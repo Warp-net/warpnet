@@ -113,7 +113,10 @@ describe('TweetBlock sponsored tweet', () => {
   it('asks to turn the wallet on before showing the bill, then shows it', async () => {
     const owner = { user_id: 'viewer1', node_id: 'node-viewer', network: 'testnet', wallet: false };
     warpnetService.getOwnerProfile.mockImplementation(() => owner);
-    warpnetService.turnWalletOn.mockImplementation(async () => { owner.wallet = true; return { enabled: true }; });
+    warpnetService.turnWalletOn.mockImplementation(async () => {
+      owner.wallet = true;
+      return { enabled: true };
+    });
     renderTweet(teaser());
 
     await fireEvent.click(await screen.findByRole('button', { name: 'Unlock for 1.5 USDT' }));

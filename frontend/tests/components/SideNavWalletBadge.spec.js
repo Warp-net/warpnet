@@ -78,14 +78,21 @@ describe('SideNav wallet badge', () => {
 
   it('badges the first transfer an empty wallet ever receives', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    let history = [];
-    warpnetService.getWalletHistory.mockImplementation(async (_l, asset) => (asset === 'USDT' ? history : []));
-    renderNav();
-    await waitFor(() => expect(localStorage.getItem(SEEN_KEY)).not.toBeNull());
-    history = [{ tx: 'first', asset: 'USDT', incoming: true, timestamp: Date.now() + 1000 }];
-    await vi.advanceTimersByTimeAsync(61000);
-    await waitFor(() => expect(screen.getByTestId('wallet-badge').textContent.trim()).toBe('1'));
-    vi.useRealTimers();
+    try {
+      let history = [];
+      warpnetService.getWalletHistory.mockImplementation(async (_limit, asset) =>
+        asset === 'USDT' ? history : [],
+      );
+      renderNav();
+      await waitFor(() => expect(localStorage.getItem(SEEN_KEY)).not.toBeNull());
+
+      history = [{ tx: 'first', asset: 'USDT', incoming: true, timestamp: Date.now() + 1000 }];
+      await vi.advanceTimersByTimeAsync(60000);
+
+      await waitFor(() => expect(screen.getByTestId('wallet-badge').textContent.trim()).toBe('1'));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('counts only the incoming transfers that arrived since the wallet was last opened', async () => {
@@ -147,16 +154,19 @@ describe('SideNav wallet badge', () => {
   });
 
   it('shows the wallet and marks where now is as soon as it is turned on', async () => {
-    let owner = { user_id: OWNER_ID, username: 'Owner', network: 'testnet', wallet: false };
-    let notify;
-    warpnetService.getOwnerProfile.mockImplementation(() => owner);
-    warpnetService.subscribeOwner.mockImplementation((cb) => { notify = cb; cb(owner); return () => {}; });
+    const owner = { user_id: OWNER_ID, username: 'Owner', network: 'testnet', wallet: false };
+    let push;
+    warpnetService.getOwnerProfile.mockReturnValue(owner);
+    warpnetService.subscribeOwner.mockImplementation((cb) => {
+      push = cb;
+      return () => {};
+    });
     renderNav();
-    await waitFor(() => expect(warpnetService.getNotifications).toHaveBeenCalled());
+    await waitFor(() => expect(push).toBeTypeOf('function'));
     expect(screen.queryByLabelText('Wallet')).toBeNull();
 
-    owner = { ...owner, wallet: true };
-    notify(owner);
+    await push({ ...owner, wallet: true });
+
     await waitFor(() => expect(screen.getByLabelText('Wallet')).toBeTruthy());
     await waitFor(() => expect(localStorage.getItem(SEEN_KEY)).not.toBeNull());
     expect(warpnetService.getWalletHistory).toHaveBeenCalled();

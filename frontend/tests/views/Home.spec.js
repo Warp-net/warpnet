@@ -497,7 +497,6 @@ describe('Home sponsored composer', () => {
     expect(screen.queryByRole('button', { name: 'Sponsored tweet' })).not.toBeInTheDocument();
   });
 
-
   const composeSponsored = async (price) => {
     renderHome();
     const box = await screen.findByLabelText('Compose a tweet');
