@@ -231,7 +231,7 @@ func main() {
 				return
 			}
 
-			bridgeHandler.AttachNode(demo.NewNode(n, authService.PrivateKey))
+			bridgeHandler.AttachNode(demo.NewNode(n))
 		}
 
 		ni := n.NodeInfo()

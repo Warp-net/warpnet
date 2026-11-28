@@ -12,7 +12,6 @@ import (
 	"net/http"
 	"sync"
 
-	"github.com/Warp-net/warpnet/core/bridge"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/domain"
@@ -106,96 +105,129 @@ func (a *Auth) AuthLogin(ev event.LoginEvent, _ security.PSK) (event.LoginRespon
 }
 
 // Node refuses the blocked routes, turns settings writes into no-ops and keeps
-// replies to other networks' posts on this node.
+// the dashboard's tweets and replies in guestTweets, showing them alongside
+// the node's own.
 type Node struct {
 	node
 
-	key func() ed25519.PrivateKey // re-signs a request whose body was changed
+	tweets *guestTweets
 }
 
-func NewNode(inner node, key func() ed25519.PrivateKey) Node {
-	return Node{node: inner, key: key}
+func NewNode(inner node) Node {
+	return Node{node: inner, tweets: newGuestTweets()}
 }
 
 func (n Node) SelfStream(from, to warpnet.WarpPeerID, path stream.WarpRoute, data any) ([]byte, error) {
 	if _, ok := blocked[path]; ok {
-		return json.Marshal(event.ResponseError{Code: http.StatusForbidden, Message: "not available on the demo node"})
+		return forbidden()
 	}
-	msg, isMsg := data.(event.Message)
-	if _, ok := settingsWrites[path]; ok && isMsg {
+	msg, ok := data.(event.Message)
+	if !ok {
+		return n.node.SelfStream(from, to, path, data)
+	}
+	if _, ok := settingsWrites[path]; ok {
 		return msg.Body, nil
 	}
-	if path == event.PRIVATE_POST_TWEET && isMsg {
-		// A reply to another network's user loses parent_user_id: the node
-		// stores it in the thread but has no author to forward it to, so it
-		// never reaches the bridge gateway.
-		if local, ok := n.withoutBridgedField(msg, "parent_user_id"); ok {
-			data = local
+	switch path {
+	case event.PRIVATE_POST_TWEET, event.PRIVATE_POST_SPONSORED_TWEET:
+		return n.postTweet(msg)
+	case event.PRIVATE_POST_TWEET_EDIT:
+		return n.editTweet(msg)
+	case event.PRIVATE_GET_TIMELINE, event.PUBLIC_GET_TWEETS:
+		return n.readTweets(from, to, path, msg)
+	case event.PUBLIC_GET_TWEET:
+		var ev event.GetTweetEvent
+		if json.Unmarshal(msg.Body, &ev) == nil {
+			if t, ok := n.tweets.get(ev.TweetId); ok {
+				return json.Marshal(t)
+			}
 		}
+	case event.PUBLIC_GET_TWEET_STATS:
+		return n.tweetStats(from, to, msg)
 	}
-	if path == event.PUBLIC_GET_TWEETS && isMsg {
-		if local, ok := n.withoutBridgedField(msg, "root_user_id"); ok {
-			return n.threadWithLocalReplies(from, to, msg, local)
-		}
-	}
-	return n.node.SelfStream(from, to, path, data)
+	return n.node.SelfStream(from, to, path, msg)
 }
 
-// threadWithLocalReplies serves a thread rooted in another network: the node
-// asks the gateway for it, which never saw the replies kept here, so the first
-// page also gets this node's own replies (the same request without
-// root_user_id reads the local index).
-func (n Node) threadWithLocalReplies(from, to warpnet.WarpPeerID, msg, local event.Message) ([]byte, error) {
-	bt, err := n.node.SelfStream(from, to, event.PUBLIC_GET_TWEETS, msg)
+func (n Node) postTweet(msg event.Message) ([]byte, error) {
+	var t domain.Tweet
+	if err := json.Unmarshal(msg.Body, &t); err != nil {
+		return nil, err
+	}
+	if t.UserId == "" || (t.Text == "" && !t.IsSponsored()) || len(t.Text) > tweetBytesLimit {
+		return json.Marshal(event.ResponseError{Code: http.StatusBadRequest, Message: "empty or too long tweet"})
+	}
+	return json.Marshal(n.tweets.add(t))
+}
+
+// editTweet edits a guest's tweet; the node's stored tweets stay as they are.
+func (n Node) editTweet(msg event.Message) ([]byte, error) {
+	var ev event.EditTweetEvent
+	if err := json.Unmarshal(msg.Body, &ev); err != nil {
+		return nil, err
+	}
+	if ev.Text == "" || len(ev.Text) > tweetBytesLimit {
+		return json.Marshal(event.ResponseError{Code: http.StatusBadRequest, Message: "empty or too long tweet"})
+	}
+	if t, ok := n.tweets.edit(ev.TweetId, ev.Text); ok {
+		return json.Marshal(t)
+	}
+	return forbidden()
+}
+
+// readTweets puts the guests' tweets on top of the first page of the timeline,
+// a profile, or a thread's replies.
+func (n Node) readTweets(from, to warpnet.WarpPeerID, path stream.WarpRoute, msg event.Message) ([]byte, error) {
+	bt, err := n.node.SelfStream(from, to, path, msg)
 	var ev event.GetAllTweetsEvent
 	if json.Unmarshal(msg.Body, &ev) != nil || (ev.Cursor != nil && *ev.Cursor != "") {
 		return bt, err
 	}
-	var remote event.TweetsResponse
-	if err != nil || json.Unmarshal(bt, &remote) != nil {
-		remote = event.TweetsResponse{}
+	var own []domain.Tweet
+	switch {
+	case ev.RootId != "" || ev.ParentId != "":
+		parent := ev.ParentId
+		if parent == "" {
+			parent = ev.RootId
+		}
+		own = n.tweets.replies(parent)
+	case path == event.PRIVATE_GET_TIMELINE:
+		own = n.tweets.roots("")
+	default:
+		own = n.tweets.roots(ev.UserId)
 	}
-	localBt, localErr := n.node.SelfStream(from, to, event.PUBLIC_GET_TWEETS, local)
-	var own event.TweetsResponse
-	if localErr != nil || json.Unmarshal(localBt, &own) != nil || len(own.Tweets) == 0 {
+	if len(own) == 0 {
 		return bt, err
 	}
-	seen := make(map[string]struct{}, len(remote.Tweets))
-	for _, t := range remote.Tweets {
-		seen[t.Id] = struct{}{}
+	var resp event.TweetsResponse
+	if err != nil || json.Unmarshal(bt, &resp) != nil {
+		resp = event.TweetsResponse{UserId: ev.UserId}
 	}
-	merged := make([]domain.Tweet, 0, len(own.Tweets)+len(remote.Tweets))
-	for _, t := range own.Tweets {
-		if _, dup := seen[t.Id]; !dup {
-			merged = append(merged, t)
-		}
-	}
-	remote.Tweets = append(merged, remote.Tweets...)
-	if remote.UserId == "" {
-		remote.UserId = own.UserId
-	}
-	return json.Marshal(remote)
+	resp.Tweets = append(own, resp.Tweets...)
+	return json.Marshal(resp)
 }
 
-// withoutBridgedField returns msg without the user-id field when it names
-// another network's user, signed again since the body changed.
-func (n Node) withoutBridgedField(msg event.Message, field string) (event.Message, bool) {
-	var body map[string]json.RawMessage
-	if err := json.Unmarshal(msg.Body, &body); err != nil {
-		return msg, false
+// tweetStats counts the guests' replies in; a guest's own tweet has no stats
+// on the node.
+func (n Node) tweetStats(from, to warpnet.WarpPeerID, msg event.Message) ([]byte, error) {
+	var ev event.GetTweetStatsEvent
+	if err := json.Unmarshal(msg.Body, &ev); err != nil {
+		return n.node.SelfStream(from, to, event.PUBLIC_GET_TWEET_STATS, msg)
 	}
-	var userId string
-	if err := json.Unmarshal(body[field], &userId); err != nil || !bridge.IsBridgedUserID(userId) {
-		return msg, false
+	replies := uint64(len(n.tweets.replies(ev.TweetId)))
+	if _, own := n.tweets.get(ev.TweetId); own {
+		return json.Marshal(event.TweetStatsResponse{TweetId: ev.TweetId, RepliesCount: replies})
 	}
-	delete(body, field)
-	bt, err := json.Marshal(body)
-	if err != nil {
-		return msg, false
+	bt, err := n.node.SelfStream(from, to, event.PUBLIC_GET_TWEET_STATS, msg)
+	var stats event.TweetStatsResponse
+	if err != nil || replies == 0 || json.Unmarshal(bt, &stats) != nil || stats.TweetId == "" {
+		return bt, err
 	}
-	msg.Body = bt
-	msg.Signature = security.Sign(n.key(), msg.SigningBytes())
-	return msg, true
+	stats.RepliesCount += replies
+	return json.Marshal(stats)
+}
+
+func forbidden() ([]byte, error) {
+	return json.Marshal(event.ResponseError{Code: http.StatusForbidden, Message: "not available on the demo node"})
 }
 
 // PathIsDemo is the public probe the dashboard uses to show "Enter the demo".

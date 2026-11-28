@@ -68,7 +68,7 @@ func TestDemo_GuestThroughTheRemoteBridge(t *testing.T) {
 		},
 		a, security.PSK("test-psk"), func() bool { return false },
 	)
-	bridge.AttachNode(NewNode(node, a.PrivateKey))
+	bridge.AttachNode(NewNode(node))
 	srv := httptest.NewServer(bridge.Handle())
 	t.Cleanup(srv.Close)
 
@@ -97,10 +97,10 @@ func TestDemo_GuestThroughTheRemoteBridge(t *testing.T) {
 	var refused event.ResponseError
 	require.NoError(t, json.Unmarshal(guest.send(t, event.PRIVATE_DELETE_TWEET, struct{}{}), &refused))
 	assert.Equal(t, http.StatusForbidden, refused.Code)
-	assert.JSONEq(t, `{"ok":true}`, string(guest.send(t, event.PRIVATE_POST_TWEET, struct{}{})))
+	assert.JSONEq(t, `{"ok":true}`, string(guest.send(t, event.PRIVATE_GET_CHATS, struct{}{})))
 
 	guest.send(t, event.PRIVATE_POST_LOGOUT, struct{}{})
-	assert.JSONEq(t, `{"ok":true}`, string(other.send(t, event.PRIVATE_POST_TWEET, struct{}{})),
+	assert.JSONEq(t, `{"ok":true}`, string(other.send(t, event.PRIVATE_GET_CHATS, struct{}{})),
 		"a guest's logout leaves other browsers signed in")
 	assert.Len(t, node.calls, 2)
 }
