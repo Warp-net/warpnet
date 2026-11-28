@@ -57,7 +57,7 @@ of approved encryption documentation.
 
 ## App Review
 
-Reviewers pair the app with a demo node: a remote node (`Dockerfile.remote`)
+Reviewers pair the app with a demo node: a remote node (`Dockerfile.demo`)
 on testnet, signed in to a demo account that follows a few accounts and has
 posts and a chat, so the timeline, notifications and messages are not empty.
 

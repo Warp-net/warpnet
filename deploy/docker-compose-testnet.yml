@@ -85,8 +85,25 @@ services:
       - LOGGING_FORMAT=json
       - NODE_SERVER_PORT=4999
       - GOMEMLIMIT=384MiB
+      - DEMO_USERNAME=${DEMO_USERNAME:-} # demo mode
+      - DEMO_PASSWORD=${DEMO_PASSWORD:-} # demo mode
     volumes:
       - /root/.warpdata-demo:/root/.warpdata:rw
+
+  # HTTPS front for the demo dashboard: https://demo.warpnet.site -> 127.0.0.1:4999.
+  # Caddy keeps the Host header, so the node's same-origin WebSocket check passes.
+  demo-proxy:
+    container_name: demo-proxy-testnet
+    image: caddy:2-alpine
+    network_mode: host
+    restart: unless-stopped
+    mem_limit: 128m
+    mem_reservation: 32m
+    command: caddy reverse-proxy --from demo.warpnet.site --to 127.0.0.1:4999
+    volumes:
+      - /root/caddy-data:/data:rw # Let's Encrypt certificates survive redeploys
+    depends_on:
+      - demo
 
   echo:
     container_name: echo-testnet

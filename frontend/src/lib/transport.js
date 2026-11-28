@@ -295,6 +295,14 @@ export async function Call(request) {
   return send(request);
 }
 
+export async function IsDemo() { // demo mode
+  if (hasWails()) {
+    return false;
+  }
+  const resp = await fetch("/is-demo");
+  return resp.ok && (await resp.json()) === true;
+}
+
 export async function IsFirstRun() {
   if (hasWails()) {
     return Wails.IsFirstRun();

@@ -1,0 +1,128 @@
+// Copyright 2025 Vadim Filin
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package demo
+
+import (
+	"crypto/ed25519"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/Warp-net/warpnet/core/stream"
+	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/event"
+	"github.com/Warp-net/warpnet/json"
+	"github.com/Warp-net/warpnet/security"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+const (
+	testUsername = "owner"
+	testPassword = "Owner1234$"
+)
+
+type fakeAuth struct{ logins int }
+
+func (f *fakeAuth) AuthLogin(event.LoginEvent, security.PSK) (event.LoginResponse, error) {
+	f.logins++
+	return event.LoginResponse{UserId: "owner-id", Token: "pairing-token", PSK: "test-psk"}, nil
+}
+
+func (f *fakeAuth) PrivateKey() ed25519.PrivateKey { return nil }
+func (f *fakeAuth) IsAuthenticated() bool          { return f.logins > 0 }
+
+type fakeNode struct{ calls []stream.WarpRoute }
+
+func (n *fakeNode) SelfStream(_, _ warpnet.WarpPeerID, path stream.WarpRoute, _ any) ([]byte, error) {
+	n.calls = append(n.calls, path)
+	return []byte(`{"ok":true}`), nil
+}
+
+func startedAuth(t *testing.T) (*Auth, *fakeAuth) {
+	t.Helper()
+	inner := &fakeAuth{}
+	a := NewAuth(inner, testUsername, testPassword)
+	require.NoError(t, a.Start(nil))
+	return a, inner
+}
+
+func TestAuth_RefusesLoginsUntilSignedIn(t *testing.T) {
+	_, err := NewAuth(&fakeAuth{}, testUsername, testPassword).AuthLogin(event.LoginEvent{}, nil)
+	assert.ErrorIs(t, err, ErrStarting)
+}
+
+func TestAuth_GuestEntersWithoutPasswordButGetsNoPairingSecrets(t *testing.T) {
+	a, inner := startedAuth(t)
+
+	resp, err := a.AuthLogin(event.LoginEvent{Username: "guest"}, nil)
+	require.NoError(t, err)
+	assert.Equal(t, "owner-id", resp.UserId)
+	assert.Empty(t, resp.Token)
+	assert.Empty(t, resp.PSK)
+	assert.True(t, a.IsAuthenticated())
+	assert.Equal(t, 1, inner.logins, "guests never reach the real sign-in")
+}
+
+func TestAuth_OwnerGetsThePairingSecrets(t *testing.T) {
+	a, _ := startedAuth(t)
+
+	resp, err := a.AuthLogin(event.LoginEvent{Username: testUsername, Password: testPassword}, nil)
+	require.NoError(t, err)
+	assert.Equal(t, "pairing-token", resp.Token)
+	assert.Equal(t, "test-psk", resp.PSK)
+}
+
+func TestNode_RefusesBlockedRoutes(t *testing.T) {
+	inner := &fakeNode{}
+	n := NewNode(inner)
+
+	for path := range blocked {
+		body, err := n.SelfStream("", "", path, event.Message{})
+		require.NoError(t, err)
+		var e event.ResponseError
+		require.NoError(t, json.Unmarshal(body, &e))
+		assert.Equal(t, http.StatusForbidden, e.Code, path)
+	}
+	assert.Empty(t, inner.calls)
+}
+
+func TestNode_SettingsWritesChangeNothing(t *testing.T) {
+	inner := &fakeNode{}
+	n := NewNode(inner)
+
+	settings := json.RawMessage(`{"bootstrap":["/ip4/1.2.3.4/tcp/1"]}`)
+	body, err := n.SelfStream("", "", event.PRIVATE_POST_SETTINGS_NETWORK, event.Message{Body: settings})
+	require.NoError(t, err)
+	assert.JSONEq(t, string(settings), string(body))
+	assert.Empty(t, inner.calls, "the write never reaches the node")
+
+	body, err = n.SelfStream("", "", event.PRIVATE_GET_SETTINGS_NETWORK, event.Message{})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"ok":true}`, string(body), "reads show the node's real settings")
+}
+
+func TestNode_WalletAndSponsoredTweetsReachTheNode(t *testing.T) {
+	inner := &fakeNode{}
+	n := NewNode(inner)
+
+	paths := []stream.WarpRoute{
+		event.PRIVATE_POST_TWEET,
+		event.PRIVATE_POST_WALLET_SEND,
+		event.PRIVATE_POST_SPONSORED_TWEET,
+		event.PRIVATE_GET_SPONSORED_QUOTE,
+		event.PRIVATE_POST_SPONSORED_ORDER,
+	}
+	for _, path := range paths {
+		_, err := n.SelfStream("", "", path, event.Message{})
+		require.NoError(t, err)
+	}
+	assert.Equal(t, paths, inner.calls)
+}
+
+func TestServeIsDemo(t *testing.T) {
+	rec := httptest.NewRecorder()
+	ServeIsDemo(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, PathIsDemo, nil))
+	assert.Equal(t, "true", rec.Body.String())
+}
