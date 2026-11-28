@@ -57,26 +57,26 @@ of approved encryption documentation.
 
 ## App Review
 
-Reviewers pair the app with a demo node: a remote node (`Dockerfile.demo`)
-on testnet, signed in to a demo account that follows a few accounts and has
-posts and a chat, so the timeline, notifications and messages are not empty.
+Reviewers pair the app with the demo node (`Dockerfile.demo`, testnet,
+https://demo.warpnet.site). It signs itself in at startup with
+`DEMO_USERNAME`/`DEMO_PASSWORD` and keeps its database in memory, so every
+restart or deploy starts the demo account empty: before a review, give it a few
+follows, posts and a chat so the timeline, notifications and messages are not
+empty. Browsers enter the dashboard as guests without a password; only the
+demo account's own login and password get the pairing data:
 
-The remote node takes one dashboard login per process: a second browser gets
-"already authenticated", and signing out closes the database, which cuts off
-every paired device. So reviewers get pairing data, never the dashboard login:
-
-1. Sign in to the demo node's dashboard once and stay signed in until the
-   review ends.
+1. Sign in to the demo dashboard with `DEMO_USERNAME`/`DEMO_PASSWORD`.
 2. Open the menu → "Sign in by QR-code", take a screenshot of the QR code and
    press "Copy connection data".
 3. In Beta App Review Information and App Review Information, leave "Sign-in
    required" off, attach the screenshot and put the connection data into the
    notes below.
 
-The pairing token lives in the node's memory: a restart replaces it and signs
-the node out. Do not restart or sign out of the demo node while a build is in
-review. If it restarts, sign in again and send the new QR code and connection
-data in the Resolution Center. Several devices can pair with the same data.
+The pairing token lives in the node's memory: a restart replaces it and wipes
+the account. Do not restart or redeploy the demo node while a build is in
+review. If it restarts, fill the account again and send the new QR code and
+connection data in the Resolution Center. Several devices can pair with the
+same data.
 
 Notes:
 
