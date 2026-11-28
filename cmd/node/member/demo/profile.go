@@ -11,7 +11,7 @@ import (
 )
 
 // guestProfile holds the last profile edit made on the demo in memory, like
-// guestTweets: visitors see it for guestTweetTTL, the node and other nodes
+// guestTweets: visitors see it for guestTTL, the node and other nodes
 // never do.
 type guestProfile struct {
 	mx   sync.Mutex
@@ -26,7 +26,7 @@ func newGuestProfile() *guestProfile {
 
 // live reports whether the edit has not expired; the caller holds mx.
 func (p *guestProfile) live() bool {
-	return !p.at.IsZero() && p.at.After(p.now().Add(-guestTweetTTL))
+	return !p.at.IsZero() && p.at.After(p.now().Add(-guestTTL))
 }
 
 func (p *guestProfile) set(ev domain.User) domain.User {

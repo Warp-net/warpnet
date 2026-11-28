@@ -127,13 +127,13 @@ func TestGuestTweets_ExpireAndAreCapped(t *testing.T) {
 	g.now = func() time.Time { return now }
 
 	g.add(domain.Tweet{UserId: "u", Text: "old"})
-	now = now.Add(guestTweetTTL + time.Minute)
+	now = now.Add(guestTTL + time.Minute)
 	assert.Empty(t, g.roots(""), "gone after the TTL")
 
-	for range maxGuestTweets + 5 {
+	for range maxGuestItems + 5 {
 		g.add(domain.Tweet{UserId: "u", Text: "t"})
 	}
-	assert.Len(t, g.roots(""), maxGuestTweets)
+	assert.Len(t, g.roots(""), maxGuestItems)
 }
 
 func TestNode_GuestsDeleteOnlyTheirOwnTweets(t *testing.T) {

@@ -52,6 +52,6 @@ func TestNode_ProfileEditsStayInMemory(t *testing.T) {
 	assert.Empty(t, u.Bio, "a cleared bio stays cleared")
 	assert.Equal(t, int64(3), u.TweetsCount, "the rest comes from the node")
 
-	now = now.Add(guestTweetTTL + time.Minute)
+	now = now.Add(guestTTL + time.Minute)
 	assert.Equal(t, "Anonymous", read().Username, "the edit expires")
 }

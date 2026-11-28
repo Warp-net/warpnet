@@ -86,14 +86,21 @@ func TestNode_RefusesBlockedRoutes(t *testing.T) {
 	inner := &fakeNode{}
 	n := NewNode(inner, "owner-id")
 
-	for path := range blocked {
-		body, err := n.SelfStream("", "", path, event.Message{})
+	paths := []stream.WarpRoute{
+		event.PRIVATE_DELETE_DEVICE,
+		event.PRIVATE_POST_UPDATE,
+		event.PRIVATE_DELETE_TWEET,
+		event.PRIVATE_DELETE_CHAT,
+		event.PRIVATE_DELETE_MESSAGE,
+	}
+	for _, path := range paths {
+		body, err := n.SelfStream("", "", path, event.Message{Body: json.RawMessage(`{"tweet_id":"stored","chat_id":"stored","id":"stored"}`)})
 		require.NoError(t, err)
 		var e event.ResponseError
 		require.NoError(t, json.Unmarshal(body, &e))
 		assert.Equal(t, http.StatusForbidden, e.Code, path)
 	}
-	assert.Empty(t, inner.calls)
+	assert.Empty(t, inner.calls, "the account's own content stays")
 }
 
 func TestNode_SettingsWritesChangeNothing(t *testing.T) {

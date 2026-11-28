@@ -13,14 +13,15 @@ import (
 )
 
 const (
-	guestTweetTTL   = time.Hour
-	maxGuestTweets  = 200
-	tweetBytesLimit = 2048 // the node's own limit for a tweet's text
+	guestTTL         = time.Hour // how long what visitors write is kept
+	maxGuestItems    = 200       // tweets, chats and messages each
+	tweetBytesLimit  = 2048      // the node's own limit for a tweet's text
+	messageRuneLimit = 5000      // the node's own limit for a chat message
 )
 
-// guestTweets holds the tweets and replies written on the demo dashboard in
-// memory instead of the node, so they are never stored, sent to followers or
-// forwarded to other networks; each lives for guestTweetTTL.
+// guestTweets holds visitors' tweets and replies in memory instead of the
+// node, so they are never stored, sent to followers or forwarded to other
+// networks; each lives for guestTTL.
 type guestTweets struct {
 	mx     sync.Mutex
 	now    func() time.Time
@@ -42,15 +43,15 @@ func (g *guestTweets) add(t domain.Tweet) domain.Tweet {
 		t.RootId = strings.TrimPrefix(t.RootId, domain.RetweetPrefix)
 	}
 	g.tweets = append([]domain.Tweet{t}, g.live()...)
-	if len(g.tweets) > maxGuestTweets {
-		g.tweets = g.tweets[:maxGuestTweets]
+	if len(g.tweets) > maxGuestItems {
+		g.tweets = g.tweets[:maxGuestItems]
 	}
 	return t
 }
 
 // live drops expired tweets; the caller holds mx.
 func (g *guestTweets) live() []domain.Tweet {
-	cutoff := g.now().Add(-guestTweetTTL)
+	cutoff := g.now().Add(-guestTTL)
 	kept := g.tweets[:0]
 	for _, t := range g.tweets {
 		if t.CreatedAt.After(cutoff) {
