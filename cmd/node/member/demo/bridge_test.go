@@ -68,7 +68,7 @@ func TestDemo_GuestThroughTheRemoteBridge(t *testing.T) {
 		},
 		a, security.PSK("test-psk"), func() bool { return false },
 	)
-	bridge.AttachNode(NewNode(node))
+	bridge.AttachNode(NewNode(node, a.PrivateKey))
 	srv := httptest.NewServer(bridge.Handle())
 	t.Cleanup(srv.Close)
 
