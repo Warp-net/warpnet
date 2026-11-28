@@ -154,13 +154,10 @@ jobs:
           test -s ~/.ssh/known_hosts
 
       - name: Deploy to Testnet DO Droplet
-        env:
-          DEMO_USERNAME: ${{ secrets.DEMO_USERNAME }} # demo mode
-          DEMO_PASSWORD: ${{ secrets.DEMO_PASSWORD }} # demo mode
         run: |
           scp ./deploy/deploy.sh root@207.154.221.44:/root
           scp ./deploy/docker-compose-testnet.yml root@207.154.221.44:/root/docker-compose-testnet.yml
-          ssh root@207.154.221.44 "GITHUB_TOKEN=${{ secrets.GITHUB_TOKEN }} MAINNET=false DEMO_USERNAME=$(printf %q "$DEMO_USERNAME") DEMO_PASSWORD=$(printf %q "$DEMO_PASSWORD") bash /root/deploy.sh"
+          ssh root@207.154.221.44 'GITHUB_TOKEN=${{ secrets.GITHUB_TOKEN }} MAINNET=false bash /root/deploy.sh'
 
 
 
