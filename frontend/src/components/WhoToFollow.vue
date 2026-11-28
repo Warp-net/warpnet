@@ -25,7 +25,7 @@ resulting from the use or misuse of this software.
   <!-- The right bar is as wide as its content, so every row has one fixed
        width (name block, button) and an empty tab is held to it: switching
        networks must not resize the column and shift the feed. -->
-  <div class="w-full lg:min-w-[23rem] rounded-lg bg-lightest my-4" data-tour="who-to-follow">
+  <div class="w-full rounded-lg bg-lightest my-4" data-tour="who-to-follow">
     <div class="p-3 flex items-center">
       <p class="text-lg font-bold">Who to follow</p>
     </div>
@@ -60,7 +60,7 @@ resulting from the use or misuse of this software.
         />
         <UserStatusDot :user="profile" />
       </div>
-      <div class="hidden lg:block ml-4 w-[9rem] flex-none">
+      <div class="hidden lg:block ml-4 min-w-0 flex-1">
         <p @click="pushToProfilePage(profile.id)" class="text-left text-sm font-bold leading-tight cursor-pointer truncate max-w-[9rem]">{{ profile.username }}</p>
         <p class="text-left text-sm leading-tight text-dark truncate max-w-[9rem]" :title="profile.id">{{ shortHandle(profile.id, 8) }}</p>
       </div>

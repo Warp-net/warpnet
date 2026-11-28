@@ -22,7 +22,9 @@ Use at your own risk. The maintainers shall not be liable for any damages or dat
 resulting from the use or misuse of this software.
 -->
 <template>
-   <div class="hidden md:block w-1/3 h-full overflow-y-scroll no-scrollbar border-l border-lighter px-6 py-2 relative min-w-max">
+   <!-- Up to 26rem wide, but never squeezing the feed below 26rem; the %
+        is what the side nav (1/12, 1/4, 1/5) leaves of the row. -->
+   <div class="hidden md:block w-1/3 h-full overflow-y-scroll no-scrollbar border-l border-lighter px-6 py-2 relative min-w-[max(14rem,min(26rem,calc(91.66%_-_26rem)))] xl:min-w-[max(14rem,min(26rem,calc(75%_-_26rem)))] 2xl:min-w-[max(14rem,min(26rem,calc(80%_-_26rem)))]">
       <SearchBar />
       <WhoToFollow
           :profile="profile"
