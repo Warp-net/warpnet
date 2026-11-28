@@ -101,7 +101,7 @@ func (a *Auth) AuthLogin(ev event.LoginEvent, _ security.PSK) (event.LoginRespon
 
 // Node refuses the blocked routes, turns settings writes into no-ops and keeps
 // the dashboard's tweets and replies in guestTweets, showing them alongside
-// the node's own.
+// the node's own; guests may edit and delete only those.
 type Node struct {
 	node
 
@@ -113,6 +113,9 @@ func NewNode(inner node) Node {
 }
 
 func (n Node) SelfStream(from, to warpnet.WarpPeerID, path stream.WarpRoute, data any) ([]byte, error) {
+	if msg, ok := data.(event.Message); ok && path == event.PRIVATE_DELETE_TWEET {
+		return n.deleteTweet(msg)
+	}
 	if _, ok := blocked[path]; ok {
 		return forbidden()
 	}
@@ -165,6 +168,15 @@ func (n Node) editTweet(msg event.Message) ([]byte, error) {
 	}
 	if t, ok := n.tweets.edit(ev.TweetId, ev.Text); ok {
 		return json.Marshal(t)
+	}
+	return forbidden()
+}
+
+// deleteTweet deletes a guest's tweet; the node's stored tweets stay.
+func (n Node) deleteTweet(msg event.Message) ([]byte, error) {
+	var ev event.DeleteTweetEvent
+	if json.Unmarshal(msg.Body, &ev) == nil && n.tweets.remove(ev.TweetId) {
+		return []byte(event.Accepted), nil
 	}
 	return forbidden()
 }

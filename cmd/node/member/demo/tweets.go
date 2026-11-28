@@ -106,3 +106,23 @@ func (g *guestTweets) edit(id, text string) (domain.Tweet, bool) {
 	}
 	return domain.Tweet{}, false
 }
+
+// remove deletes a guest's tweet together with the replies under it.
+func (g *guestTweets) remove(id string) bool {
+	g.mx.Lock()
+	defer g.mx.Unlock()
+	id = strings.TrimPrefix(id, domain.RetweetPrefix)
+	found := false
+	kept := g.live()[:0]
+	for _, t := range g.tweets {
+		switch {
+		case t.Id == id:
+			found = true
+		case t.IsReply() && *t.ParentId == id:
+		default:
+			kept = append(kept, t)
+		}
+	}
+	g.tweets = kept
+	return found
+}

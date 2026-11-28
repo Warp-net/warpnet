@@ -135,3 +135,20 @@ func TestGuestTweets_ExpireAndAreCapped(t *testing.T) {
 	}
 	assert.Len(t, g.roots(""), maxGuestTweets)
 }
+
+func TestNode_GuestsDeleteOnlyTheirOwnTweets(t *testing.T) {
+	inner := &feedNode{}
+	n := NewNode(inner)
+	mine := post(t, n, event.PRIVATE_POST_TWEET, `{"user_id":"owner-id","text":"hello"}`)
+	post(t, n, event.PRIVATE_POST_TWEET, `{"user_id":"owner-id","text":"re","parent_id":"`+mine.Id+`","root_id":"`+mine.Id+`"}`)
+
+	assert.JSONEq(t, event.Accepted, string(call(t, n, event.PRIVATE_DELETE_TWEET, `{"tweet_id":"`+mine.Id+`","user_id":"owner-id"}`)))
+	_, ok := n.tweets.get(mine.Id)
+	assert.False(t, ok)
+	assert.Empty(t, n.tweets.replies(mine.Id), "its replies go with it")
+
+	var e event.ResponseError
+	require.NoError(t, json.Unmarshal(call(t, n, event.PRIVATE_DELETE_TWEET, `{"tweet_id":"stored","user_id":"owner-id"}`), &e))
+	assert.Equal(t, http.StatusForbidden, e.Code, "the account's stored tweets stay")
+	assert.Empty(t, inner.calls)
+}
