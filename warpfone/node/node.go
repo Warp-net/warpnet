@@ -200,7 +200,7 @@ func newClient(
 	}
 	rm, _ := rcmgr.NewResourceManager(limiter)
 
-	ya := yamux.DefaultTransport
+	ya := *yamux.DefaultTransport // a copy: the default is shared by every host in the process
 	ya.KeepAliveInterval = 15 * time.Second
 	ya.ConnectionWriteTimeout = 30 * time.Second
 
@@ -216,7 +216,7 @@ func newClient(
 		libp2p.Security(noise.ID, noise.New),                // Noise protocol for encryption
 		libp2p.Transport(camouflage.NewCamouflageTransport), // TCP transport
 		libp2p.UserAgent("warpfone"),                        // Custom user agent
-		libp2p.Muxer(yamux.ID, ya),
+		libp2p.Muxer(yamux.ID, &ya),
 		libp2p.ConnectionManager(connManager),
 		libp2p.ResourceManager(rm),
 		libp2p.SwarmOpts(swarm.WithDialRanker(lanFirstDialRanker)),
