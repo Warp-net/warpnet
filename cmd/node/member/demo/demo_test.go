@@ -9,6 +9,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/Warp-net/warpnet/core/stream"
+	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
 	"github.com/Warp-net/warpnet/security"
@@ -21,15 +23,9 @@ const (
 	testPassword = "Owner1234$"
 )
 
-var (
-	guestKey = []byte("guest-browser-key")
-	otherKey = []byte("other-browser-key")
-	ownerKey = []byte("owner-browser-key")
-)
-
 type fakeAuth struct{ logins int }
 
-func (f *fakeAuth) AuthLogin(ev event.LoginEvent, _ security.PSK) (event.LoginResponse, error) {
+func (f *fakeAuth) AuthLogin(event.LoginEvent, security.PSK) (event.LoginResponse, error) {
 	f.logins++
 	return event.LoginResponse{UserId: "owner-id", Token: "pairing-token", PSK: "test-psk"}, nil
 }
@@ -37,124 +33,95 @@ func (f *fakeAuth) AuthLogin(ev event.LoginEvent, _ security.PSK) (event.LoginRe
 func (f *fakeAuth) PrivateKey() ed25519.PrivateKey { return nil }
 func (f *fakeAuth) IsAuthenticated() bool          { return f.logins > 0 }
 
-func newDemo(t *testing.T) (*Demo, *fakeAuth) {
+type fakeNode struct{ calls []stream.WarpRoute }
+
+func (n *fakeNode) SelfStream(_, _ warpnet.WarpPeerID, path stream.WarpRoute, _ any) ([]byte, error) {
+	n.calls = append(n.calls, path)
+	return []byte(`{"ok":true}`), nil
+}
+
+func startedAuth(t *testing.T) (*Auth, *fakeAuth) {
 	t.Helper()
-	t.Setenv("DEMO_USERNAME", testUsername)
-	t.Setenv("DEMO_PASSWORD", testPassword)
-	d := NewFromEnv()
-	require.NotNil(t, d)
-	auth := &fakeAuth{}
-	d.Start(auth, security.PSK("test-psk"))
-	return d, auth
+	inner := &fakeAuth{}
+	a := NewAuth(inner, testUsername, testPassword)
+	require.NoError(t, a.Start(nil))
+	return a, inner
 }
 
-func login(t *testing.T, d *Demo, key []byte, ev event.LoginEvent) event.LoginResponse {
-	t.Helper()
-	bt, err := d.Login(ev, key)
-	require.NoError(t, err)
-	var r event.LoginResponse
-	require.NoError(t, json.Unmarshal(bt, &r))
-	return r
-}
-
-func msg(path string, body string) event.Message {
-	return event.Message{Destination: path, Body: json.RawMessage(body)}
-}
-
-func TestDemo_OffWithoutCredentials(t *testing.T) {
-	t.Setenv("DEMO_USERNAME", "")
-	t.Setenv("DEMO_PASSWORD", "")
-	assert.Nil(t, NewFromEnv())
-}
-
-func TestDemo_RefusesLoginsUntilSignedIn(t *testing.T) {
-	t.Setenv("DEMO_USERNAME", testUsername)
-	t.Setenv("DEMO_PASSWORD", testPassword)
-	_, err := NewFromEnv().Login(event.LoginEvent{}, guestKey)
+func TestAuth_RefusesLoginsUntilSignedIn(t *testing.T) {
+	_, err := NewAuth(&fakeAuth{}, testUsername, testPassword).AuthLogin(event.LoginEvent{}, nil)
 	assert.Error(t, err)
 }
 
-func TestDemo_GuestEntersWithoutPasswordButGetsNoPairingSecrets(t *testing.T) {
-	d, auth := newDemo(t)
+func TestAuth_GuestEntersWithoutPasswordButGetsNoPairingSecrets(t *testing.T) {
+	a, inner := startedAuth(t)
 
-	resp := login(t, d, guestKey, event.LoginEvent{Username: "x", Password: "y"})
+	resp, err := a.AuthLogin(event.LoginEvent{Username: "guest"}, nil)
+	require.NoError(t, err)
 	assert.Equal(t, "owner-id", resp.UserId)
 	assert.Empty(t, resp.Token)
 	assert.Empty(t, resp.PSK)
-	assert.Equal(t, 1, auth.logins, "guests never reach the real sign-in")
-
-	_, intercepted := d.Intercept(guestKey, msg(event.PRIVATE_POST_TWEET, `{}`))
-	assert.False(t, intercepted)
+	assert.True(t, a.IsAuthenticated())
+	assert.Equal(t, 1, inner.logins, "guests never reach the real sign-in")
 }
 
-func TestDemo_GuestIsRefusedBlockedRoutes(t *testing.T) {
-	d, _ := newDemo(t)
-	login(t, d, guestKey, event.LoginEvent{})
+func TestAuth_OwnerGetsThePairingSecrets(t *testing.T) {
+	a, _ := startedAuth(t)
 
-	for path := range demoBlocked {
-		body, ok := d.Intercept(guestKey, msg(path, `{}`))
-		require.True(t, ok, path)
+	resp, err := a.AuthLogin(event.LoginEvent{Username: testUsername, Password: testPassword}, nil)
+	require.NoError(t, err)
+	assert.Equal(t, "pairing-token", resp.Token)
+	assert.Equal(t, "test-psk", resp.PSK)
+}
+
+func TestNode_RefusesBlockedRoutes(t *testing.T) {
+	inner := &fakeNode{}
+	n := Node{Node: inner}
+
+	for path := range blocked {
+		body, err := n.SelfStream("", "", path, event.Message{})
+		require.NoError(t, err)
 		var e event.ResponseError
 		require.NoError(t, json.Unmarshal(body, &e))
 		assert.Equal(t, http.StatusForbidden, e.Code, path)
 	}
+	assert.Empty(t, inner.calls)
 }
 
-func TestDemo_GuestUsesTheWalletAndSponsoredTweets(t *testing.T) {
-	d, _ := newDemo(t)
-	login(t, d, guestKey, event.LoginEvent{})
+func TestNode_SettingsWritesChangeNothing(t *testing.T) {
+	inner := &fakeNode{}
+	n := Node{Node: inner}
 
-	for _, path := range []string{
+	settings := json.RawMessage(`{"bootstrap":["/ip4/1.2.3.4/tcp/1"]}`)
+	body, err := n.SelfStream("", "", event.PRIVATE_POST_SETTINGS_NETWORK, event.Message{Body: settings})
+	require.NoError(t, err)
+	assert.JSONEq(t, string(settings), string(body))
+	assert.Empty(t, inner.calls, "the write never reaches the node")
+
+	body, err = n.SelfStream("", "", event.PRIVATE_GET_SETTINGS_NETWORK, event.Message{})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"ok":true}`, string(body), "reads show the node's real settings")
+}
+
+func TestNode_WalletAndSponsoredTweetsReachTheNode(t *testing.T) {
+	inner := &fakeNode{}
+	n := Node{Node: inner}
+
+	paths := []stream.WarpRoute{
+		event.PRIVATE_POST_TWEET,
 		event.PRIVATE_POST_WALLET_SEND,
 		event.PRIVATE_POST_SPONSORED_TWEET,
 		event.PRIVATE_GET_SPONSORED_QUOTE,
 		event.PRIVATE_POST_SPONSORED_ORDER,
-	} {
-		_, intercepted := d.Intercept(guestKey, msg(path, `{}`))
-		assert.False(t, intercepted, path)
 	}
-}
-
-func TestDemo_GuestSettingsStayWithTheGuest(t *testing.T) {
-	d, _ := newDemo(t)
-	login(t, d, guestKey, event.LoginEvent{})
-	login(t, d, otherKey, event.LoginEvent{})
-
-	settings := `{"bootstrap":["/ip4/1.2.3.4/tcp/1"]}`
-	saved, ok := d.Intercept(guestKey, msg(event.PRIVATE_POST_SETTINGS_NETWORK, settings))
-	assert.True(t, ok, "the write never reaches the node")
-	assert.JSONEq(t, settings, string(saved))
-
-	read, ok := d.Intercept(guestKey, msg(event.PRIVATE_GET_SETTINGS_NETWORK, `{}`))
-	assert.True(t, ok)
-	assert.JSONEq(t, settings, string(read))
-
-	_, ok = d.Intercept(otherKey, msg(event.PRIVATE_GET_SETTINGS_NETWORK, `{}`))
-	assert.False(t, ok, "other browsers read the node's real settings")
-
-	login(t, d, guestKey, event.LoginEvent{})
-	_, ok = d.Intercept(guestKey, msg(event.PRIVATE_GET_SETTINGS_NETWORK, `{}`))
-	assert.False(t, ok, "a new sign-in starts from the node's settings")
-}
-
-func TestDemo_OwnerKeepsFullAccess(t *testing.T) {
-	d, _ := newDemo(t)
-
-	resp := login(t, d, ownerKey, event.LoginEvent{Username: testUsername, Password: testPassword})
-	assert.Equal(t, "pairing-token", resp.Token)
-	assert.Equal(t, "test-psk", resp.PSK)
-
-	for _, path := range []string{event.PRIVATE_POST_PAIR, event.PRIVATE_POST_SETTINGS_NETWORK} {
-		_, intercepted := d.Intercept(ownerKey, msg(path, `{}`))
-		assert.False(t, intercepted, path)
+	for _, path := range paths {
+		_, err := n.SelfStream("", "", path, event.Message{})
+		require.NoError(t, err)
 	}
-
-	login(t, d, ownerKey, event.LoginEvent{})
-	_, intercepted := d.Intercept(ownerKey, msg(event.PRIVATE_POST_PAIR, `{}`))
-	assert.True(t, intercepted, "a guest login on the owner's browser drops the owner rights")
+	assert.Equal(t, paths, inner.calls)
 }
 
-func TestDemo_ProbeSaysDemo(t *testing.T) {
+func TestServeIsDemo(t *testing.T) {
 	rec := httptest.NewRecorder()
 	ServeIsDemo(rec, httptest.NewRequest(http.MethodGet, PathIsDemo, nil))
 	assert.Equal(t, "true", rec.Body.String())

@@ -16,9 +16,9 @@ ENV GOMODCACHE=/go/pkg/mod
 ENV GOPATH=/warpnet
 ENV GOCACHE=/root/.cache/go-build
 
-# The public demo node: the remote node plus demo-member.go (cmd/node/member/demo).
+# The public demo node (cmd/node/member/demo-member.go); serves the embedded frontend/dist over HTTP/WS.
 RUN --mount=type=cache,target=/root/.cache/go-build \
-    go build -tags remote,demo -ldflags "-s -w" -gcflags=all=-l -mod=vendor -v -o warpnet ./cmd/node/member/remote-member.go ./cmd/node/member/demo-member.go
+    go build -tags demo -ldflags "-s -w" -gcflags=all=-l -mod=vendor -v -o warpnet ./cmd/node/member/demo-member.go
 
 FROM ubuntu:24.04
 COPY --from=builder /etc/ssl/certs /etc/ssl/certs
