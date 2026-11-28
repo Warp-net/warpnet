@@ -192,9 +192,9 @@ button.border-blue:hover {
 }
 
 /* Icon action buttons (reply, like, retweet) get larger hit area + hover circle */
-button.rounded-full > i.fas,
-button.rounded-full > i.far,
-button.rounded-full > i.fa {
+button.rounded-full > i.fas:not([class*="hidden"]),
+button.rounded-full > i.far:not([class*="hidden"]),
+button.rounded-full > i.fa:not([class*="hidden"]) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
