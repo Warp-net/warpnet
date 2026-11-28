@@ -81,7 +81,7 @@ func dialThroughRelay(h host.Host, relayAddr ma.Multiaddr, dest peer.ID) error {
 func TestRelayRefusesReservationToAPeerTheDestinationBlocked(t *testing.T) {
 	relayNode := newRelayTestNode(t)
 	mw := middleware.NewWarpMiddleware(
-		relayNode.Node().ID(), nil, ratelimit.NewStreamLimiter(ratelimit.Settings{}, rating.NewPeersRatings()),
+		relayNode.Node().ID(), nil, nil, ratelimit.NewStreamLimiter(ratelimit.Settings{}, rating.NewPeersRatings()),
 	)
 	t.Cleanup(mw.Close)
 	relayNode.SetStreamMiddlewares(mw.AuthMiddleware)

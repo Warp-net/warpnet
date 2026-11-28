@@ -39,6 +39,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Warp-net/warpnet/core/middleware"
 	"github.com/Warp-net/warpnet/core/wallet"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/domain"
@@ -103,40 +104,6 @@ func marshalWallet(t *testing.T, v any) []byte {
 	return b
 }
 
-func TestWalletOn(t *testing.T) {
-	calls := 0
-	backend := stubWalletBackend{
-		addressFn: func(string) (string, error) { calls++; return "TAddr", nil },
-		balanceFn: func(string) (wallet.Account, error) { calls++; return wallet.Account{}, nil },
-	}
-	h := func(settings *stubWalletSettingsRepo) warpnet.WarpHandlerFunc {
-		return WalletOn(settings, ErrPeerWalletOff, StreamGetWalletHandler(ownerAuth(), walletKey(), backend))
-	}
-
-	t.Run("off refuses without touching the engine", func(t *testing.T) {
-		_, err := h(&stubWalletSettingsRepo{})([]byte(`{}`), nil)
-		if !errors.Is(err, ErrPeerWalletOff) || calls != 0 {
-			t.Fatalf("err = %v, engine calls = %d", err, calls)
-		}
-	})
-
-	t.Run("a settings read failure refuses too", func(t *testing.T) {
-		_, err := h(&stubWalletSettingsRepo{saved: domain.WalletSettings{Enabled: true}, err: errors.New("db closed")})([]byte(`{}`), nil)
-		if err == nil || calls != 0 {
-			t.Fatalf("err = %v, engine calls = %d", err, calls)
-		}
-	})
-
-	t.Run("on passes through", func(t *testing.T) {
-		if _, err := h(&stubWalletSettingsRepo{saved: domain.WalletSettings{Enabled: true}})([]byte(`{}`), nil); err != nil {
-			t.Fatal(err)
-		}
-		if calls == 0 {
-			t.Fatal("the wallet handler did not run")
-		}
-	})
-}
-
 func sendHandler(backend stubWalletBackend) warpnet.WarpHandlerFunc {
 	return StreamWalletSendHandler(ownerAuth(), walletKey(), backend, newStubWalletAddresses(), stubWalletUsers{}, &stubWalletPeerStreamer{})
 }
@@ -147,7 +114,7 @@ func TestWalletSendChecksAWarpnetRecipient(t *testing.T) {
 		sent++
 		return "tx-1", nil
 	}}
-	offReply, _ := json.Marshal(event.ResponseError{Code: 500, Message: ErrPeerWalletOff.Error()})
+	offReply, _ := json.Marshal(event.ResponseError{Code: 500, Message: middleware.ErrPeerWalletOff.Error()})
 	onReply, _ := json.Marshal(event.WalletAddressResponse{Address: "TPeerAddress", Chain: "testnet", UserId: "peer-1"})
 	users := stubWalletUsers{users: map[string]domain.User{"peer-1": {Id: "peer-1", NodeId: "peer-node-1"}}}
 	send := func(store *stubWalletAddresses, streamer *stubWalletPeerStreamer, to string) error {
@@ -215,7 +182,7 @@ func TestWalletSendChecksAWarpnetRecipient(t *testing.T) {
 }
 
 func TestGetWalletContactsDropsAWalletTurnedOff(t *testing.T) {
-	offReply, _ := json.Marshal(event.ResponseError{Code: 500, Message: ErrPeerWalletOff.Error()})
+	offReply, _ := json.Marshal(event.ResponseError{Code: 500, Message: middleware.ErrPeerWalletOff.Error()})
 	store := newStubWalletAddresses()
 	_ = store.SetAddress("testnet", "peer-1", "TPeerAddress")
 	out, err := StreamGetWalletContactsHandler(

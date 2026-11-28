@@ -291,7 +291,7 @@ func (rn *RelayNode) setupHandlers() {
 	}
 
 	rn.mw = middleware.NewWarpMiddleware(
-		rn.node.Node().ID(), nil, ratelimit.NewStreamLimiter(ratelimit.Settings{}, rn.ratings),
+		rn.node.Node().ID(), nil, nil, ratelimit.NewStreamLimiter(ratelimit.Settings{}, rn.ratings),
 	)
 	rn.node.SetStreamMiddlewares(
 		rn.mw.LoggingMiddleware,

@@ -38,7 +38,7 @@ import (
 
 func newLimiterMiddlewareForTest(t *testing.T, ownNodeId warpnet.WarpPeerID) *WarpMiddleware {
 	t.Helper()
-	mw := NewWarpMiddleware(ownNodeId, nil, ratelimit.NewStreamLimiter(ratelimit.Settings{}, nil))
+	mw := NewWarpMiddleware(ownNodeId, nil, nil, ratelimit.NewStreamLimiter(ratelimit.Settings{}, nil))
 	t.Cleanup(mw.Close)
 	return mw
 }

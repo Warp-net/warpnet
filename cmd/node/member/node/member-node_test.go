@@ -589,13 +589,15 @@ func serveStreams(t *testing.T, m *MemberNode) {
 	require.NoError(t, err)
 	m.node = n
 	m.mw = middleware.NewWarpMiddleware(
-		n.Node().ID(), m.aliasesRepo, ratelimit.NewStreamLimiter(m.rateLimits, m.ratings),
+		n.Node().ID(), m.aliasesRepo, database.NewSettingsRepo(m.db),
+		ratelimit.NewStreamLimiter(m.rateLimits, m.ratings),
 	)
 	n.SetStreamMiddlewares(
 		m.mw.LoggingMiddleware,
 		m.mw.RateLimiterMiddleware,
 		m.mw.AuthMiddleware,
 		m.mw.IdempotencyMiddleware,
+		m.mw.WalletMiddleware,
 	)
 	m.setupHandlers(m.authRepo, m.userRepo, m.followRepo, m.db, m.statsDb)
 }

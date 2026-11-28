@@ -45,6 +45,8 @@ const (
 	ErrInternalNodeError middlewareError = "middleware: internal node error"
 	ErrStaleMessage      middlewareError = "middleware: auth: stale or replayed message"
 	ErrRateLimited       middlewareError = "middleware: too many requests for this route"
+	ErrWalletOff         middlewareError = "wallet: turned off in Settings"
+	ErrPeerWalletOff     middlewareError = "wallet: this user has no wallet turned on and takes no payments"
 )
 
 // messageFreshnessWindow caps how far a signed timestamp may drift from now.
@@ -63,6 +65,7 @@ type WarpMiddleware struct {
 	freshnessWindow time.Duration
 	ownNodeId       warpnet.WarpPeerID
 	aliases         AliasPairer
+	wallet          WalletSwitch
 
 	limiter StreamLimiter
 
@@ -72,6 +75,7 @@ type WarpMiddleware struct {
 func NewWarpMiddleware(
 	ownNodeId warpnet.WarpPeerID,
 	aliases AliasPairer,
+	wallet WalletSwitch,
 	limiter StreamLimiter,
 ) *WarpMiddleware {
 	wm := &WarpMiddleware{
@@ -79,6 +83,7 @@ func NewWarpMiddleware(
 		freshnessWindow: messageFreshnessWindow,
 		ownNodeId:       ownNodeId,
 		aliases:         aliases,
+		wallet:          wallet,
 		limiter:         limiter,
 		events:          warpnet.NewPeerEmitter(),
 	}
