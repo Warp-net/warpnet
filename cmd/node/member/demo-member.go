@@ -91,7 +91,9 @@ func main() {
 		return
 	}
 
-	db, err := localstore.New(config.Config().Database.Path, localstore.DefaultOptions())
+	// Nothing a guest does outlives the process: the account starts empty on
+	// every start and signs in from DEMO_USERNAME/DEMO_PASSWORD.
+	db, err := localstore.New("", localstore.DefaultOptions().WithInMemory(true))
 	if err != nil {
 		log.Errorf("demo: open db: %v", err)
 		return
@@ -123,7 +125,7 @@ func main() {
 		},
 		authService,
 		psk,
-		db.IsFirstRun, // queried lazily: flips to false once the DB is opened on first login
+		func() bool { return false }, // the node signs itself in; there is no sign-up form
 	)
 
 	mux := http.NewServeMux()

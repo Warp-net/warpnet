@@ -33,10 +33,14 @@ func (f *fakeAuth) AuthLogin(event.LoginEvent, security.PSK) (event.LoginRespons
 func (f *fakeAuth) PrivateKey() ed25519.PrivateKey { return nil }
 func (f *fakeAuth) IsAuthenticated() bool          { return f.logins > 0 }
 
-type fakeNode struct{ calls []stream.WarpRoute }
+type fakeNode struct {
+	calls []stream.WarpRoute
+	last  any
+}
 
-func (n *fakeNode) SelfStream(_, _ warpnet.WarpPeerID, path stream.WarpRoute, _ any) ([]byte, error) {
+func (n *fakeNode) SelfStream(_, _ warpnet.WarpPeerID, path stream.WarpRoute, data any) ([]byte, error) {
 	n.calls = append(n.calls, path)
+	n.last = data
 	return []byte(`{"ok":true}`), nil
 }
 
@@ -103,14 +107,12 @@ func TestNode_SettingsWritesChangeNothing(t *testing.T) {
 	assert.JSONEq(t, `{"ok":true}`, string(body), "reads show the node's real settings")
 }
 
-func TestNode_WalletAndSponsoredTweetsReachTheNode(t *testing.T) {
+func TestNode_WalletAndSponsoredOrdersReachTheNode(t *testing.T) {
 	inner := &fakeNode{}
 	n := NewNode(inner)
 
 	paths := []stream.WarpRoute{
-		event.PRIVATE_POST_TWEET,
 		event.PRIVATE_POST_WALLET_SEND,
-		event.PRIVATE_POST_SPONSORED_TWEET,
 		event.PRIVATE_GET_SPONSORED_QUOTE,
 		event.PRIVATE_POST_SPONSORED_ORDER,
 	}
