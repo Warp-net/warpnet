@@ -7,9 +7,11 @@ package demo
 
 import (
 	"crypto/ed25519"
-	"crypto/subtle"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"net/http"
+	"slices"
 	"sync"
 
 	"github.com/Warp-net/warpnet/core/stream"
@@ -20,13 +22,11 @@ import (
 	"github.com/Warp-net/warpnet/security"
 )
 
-// blocked are the routes the dashboard may not call: pairing, node updates and
-// wiping the shared account's content.
+// blocked are the routes visitors may not call: unpairing devices, node updates
+// and wiping the shared account's content.
 var blocked = map[stream.WarpRoute]struct{}{
-	event.PRIVATE_POST_PAIR:      {},
 	event.PRIVATE_DELETE_DEVICE:  {},
 	event.PRIVATE_POST_UPDATE:    {},
-	event.PRIVATE_POST_USER:      {},
 	event.PRIVATE_DELETE_TWEET:   {},
 	event.PRIVATE_DELETE_CHAT:    {},
 	event.PRIVATE_DELETE_MESSAGE: {},
@@ -55,26 +55,31 @@ type node interface {
 // ErrStarting is returned to browsers until the node has signed in.
 var ErrStarting = errors.New("demo node is still starting, try again in a minute")
 
-// Auth signs the node in once with the owner's credentials and then lets every
-// browser in without a password. Only the owner's credentials get the pairing
-// token and PSK (the QR code for App Review).
+// Auth signs the node in once and then lets every browser in without a
+// password, pairing data included, so any visitor can pair a phone.
 type Auth struct {
 	authenticator
 
-	username, password string
+	login event.LoginEvent
 
 	mx   sync.RWMutex
 	resp *event.LoginResponse
 }
 
-func NewAuth(inner authenticator, username, password string) *Auth {
-	return &Auth{authenticator: inner, username: username, password: password}
+// NewAuth derives the account's credentials from seed, a secret kept on disk,
+// so the node keeps its identity across restarts and nobody holds a password.
+func NewAuth(inner authenticator, seed []byte) *Auth {
+	sum := sha256.Sum256(append([]byte("warpnet demo account "), seed...))
+	return &Auth{authenticator: inner, login: event.LoginEvent{
+		Username: "demo",
+		Password: "Demo1!" + hex.EncodeToString(sum[:13]), // meets the password rules
+	}}
 }
 
 // Start blocks until the node is signed in; run it in a goroutine once the
 // node's startup loop is reading the auth handshake.
 func (a *Auth) Start(psk security.PSK) error {
-	resp, err := a.authenticator.AuthLogin(event.LoginEvent{Username: a.username, Password: a.password}, psk)
+	resp, err := a.authenticator.AuthLogin(a.login, psk)
 	if err != nil {
 		return err
 	}
@@ -84,32 +89,28 @@ func (a *Auth) Start(psk security.PSK) error {
 	return nil
 }
 
-func (a *Auth) AuthLogin(ev event.LoginEvent, _ security.PSK) (event.LoginResponse, error) {
+func (a *Auth) AuthLogin(event.LoginEvent, security.PSK) (event.LoginResponse, error) {
 	a.mx.RLock()
 	defer a.mx.RUnlock()
 	if a.resp == nil {
 		return event.LoginResponse{}, ErrStarting
 	}
-	resp := *a.resp
-	user := subtle.ConstantTimeCompare([]byte(ev.Username), []byte(a.username))
-	pass := subtle.ConstantTimeCompare([]byte(ev.Password), []byte(a.password))
-	if user&pass != 1 {
-		resp.Token, resp.PSK = "", ""
-	}
-	return resp, nil
+	return *a.resp, nil
 }
 
 // Node refuses the blocked routes, turns settings writes into no-ops and keeps
-// the dashboard's tweets and replies in guestTweets, showing them alongside
-// the node's own; guests may edit and delete only those.
+// visitors' tweets, replies and profile edits in memory, showing them
+// alongside the node's own; visitors may edit and delete only their tweets.
 type Node struct {
 	node
 
-	tweets *guestTweets
+	ownerId string
+	tweets  *guestTweets
+	profile *guestProfile
 }
 
-func NewNode(inner node) Node {
-	return Node{node: inner, tweets: newGuestTweets()}
+func NewNode(inner node, ownerId string) Node {
+	return Node{node: inner, ownerId: ownerId, tweets: newGuestTweets(), profile: newGuestProfile()}
 }
 
 func (n Node) SelfStream(from, to warpnet.WarpPeerID, path stream.WarpRoute, data any) ([]byte, error) {
@@ -142,6 +143,10 @@ func (n Node) SelfStream(from, to warpnet.WarpPeerID, path stream.WarpRoute, dat
 		}
 	case event.PUBLIC_GET_TWEET_STATS:
 		return n.tweetStats(from, to, msg)
+	case event.PRIVATE_POST_USER:
+		return n.editProfile(msg)
+	case event.PUBLIC_GET_USER:
+		return n.readUser(from, to, msg)
 	}
 	return n.node.SelfStream(from, to, path, msg)
 }
@@ -231,6 +236,105 @@ func (n Node) tweetStats(from, to warpnet.WarpPeerID, msg event.Message) ([]byte
 	}
 	stats.RepliesCount += replies
 	return json.Marshal(stats)
+}
+
+// deviceRoutes are the routes Node changes. Paired phones call the node over
+// libp2p, not the bridge, so ServeDevices sends these through Node too.
+func deviceRoutes() []stream.WarpRoute {
+	own := []stream.WarpRoute{
+		event.PRIVATE_POST_TWEET,
+		event.PRIVATE_POST_SPONSORED_TWEET,
+		event.PRIVATE_POST_TWEET_EDIT,
+		event.PRIVATE_GET_TIMELINE,
+		event.PUBLIC_GET_TWEETS,
+		event.PUBLIC_GET_TWEET,
+		event.PUBLIC_GET_TWEET_STATS,
+		event.PRIVATE_POST_USER,
+		event.PUBLIC_GET_USER,
+	}
+	routes := make([]stream.WarpRoute, 0, len(own)+len(blocked)+len(settingsWrites))
+	routes = append(routes, own...)
+	for path := range blocked {
+		routes = append(routes, path)
+	}
+	for path := range settingsWrites {
+		routes = append(routes, path)
+	}
+	return routes
+}
+
+type streamHost interface {
+	SetStreamHandler(pid warpnet.WarpProtocolID, handler warpnet.StreamHandler)
+}
+
+type deviceList interface {
+	GetNodeIDs() ([]string, error)
+}
+
+// ServeDevices takes over the node's libp2p handlers for deviceRoutes; call it
+// after the node has started. Paired devices get Node's rules, other peers the
+// node's own answers, so they never see visitors' tweets or profile edits.
+// Either way, what reaches the node goes through its own checks, as from the
+// peer that signed it.
+func (n Node) ServeDevices(h streamHost, devices deviceList) {
+	serve := func(s warpnet.WarpStream) { n.serveDevice(s, devices) }
+	for _, path := range deviceRoutes() {
+		h.SetStreamHandler(path.ProtocolID(), serve)
+	}
+}
+
+func (n Node) serveDevice(s warpnet.WarpStream, devices deviceList) {
+	defer func() { _ = s.Close() }()
+	var (
+		from, to = s.Conn().RemotePeer(), s.Conn().LocalPeer()
+		path     = stream.FromPrIDToRoute(s.Protocol())
+		msg      event.Message
+		resp     []byte
+	)
+	data, err := stream.ReadRequest(s)
+	if err == nil && !paired(devices, from) {
+		resp, err = n.node.SelfStream(from, to, path, data)
+		data = nil
+	}
+	if data != nil {
+		if err = json.Unmarshal(data, &msg); err == nil {
+			resp, err = n.SelfStream(from, to, path, msg)
+		}
+	}
+	if err != nil {
+		resp, _ = json.Marshal(event.ResponseError{Message: err.Error()})
+	}
+	_, _ = s.Write(resp)
+}
+
+func (n Node) editProfile(msg event.Message) ([]byte, error) {
+	var ev domain.User
+	if err := json.Unmarshal(msg.Body, &ev); err != nil {
+		return nil, err
+	}
+	var sent struct {
+		Bio *string `json:"bio"`
+	}
+	if json.Unmarshal(msg.Body, &sent) == nil && sent.Bio != nil && *sent.Bio == "" {
+		ev.IsBioCleared = true
+	}
+	u := n.profile.set(ev)
+	u.Id = n.ownerId
+	return json.Marshal(u)
+}
+
+func (n Node) readUser(from, to warpnet.WarpPeerID, msg event.Message) ([]byte, error) {
+	bt, err := n.node.SelfStream(from, to, event.PUBLIC_GET_USER, msg)
+	var u domain.User
+	if err != nil || json.Unmarshal(bt, &u) != nil || u.Id != n.ownerId {
+		return bt, err
+	}
+	return json.Marshal(n.profile.apply(u))
+}
+
+func paired(devices deviceList, peer warpnet.WarpPeerID) bool {
+	ids, err := devices.GetNodeIDs()
+	return err == nil && slices.Contains(ids, peer.String())
 }
 
 func forbidden() ([]byte, error) {
