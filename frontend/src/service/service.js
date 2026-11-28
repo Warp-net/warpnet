@@ -25,7 +25,7 @@ resulting from the use or misuse of this software.
 import {buildQRCode} from "@/lib/qr";
 import {encodeQRPayload} from "@/lib/qr-payload";
 import {generateUUID} from "@/lib/uuid";
-import {Call, ConsumePendingDeepLink, IsFirstRun, IsDesktop, SelectNetwork, Network} from "@/lib/transport";
+import {Call, ConsumePendingDeepLink, IsDemo, IsFirstRun, IsDesktop, SelectNetwork, Network} from "@/lib/transport";
 import {DEFAULT_REACTION} from "@/lib/emoji";
 import {isOwnTweetEcho} from "@/lib/network";
 import {resetScreenLock} from "@/lib/screen-lock";
@@ -355,6 +355,10 @@ export const warpnetService = {
 
     async isFirstRun() {
         return Boolean(await IsFirstRun());
+    },
+
+    async isDemo() { // demo mode
+        try { return Boolean(await IsDemo()) } catch (e) { return false }
     },
 
     async selectNetwork(network) {

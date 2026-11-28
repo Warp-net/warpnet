@@ -96,6 +96,7 @@ type BridgeHandler struct {
 	auth      Authenticator
 	firstRun  func() bool
 	psk       security.PSK
+	demo      *Demo // demo mode
 
 	mx      sync.RWMutex
 	node    Node
@@ -265,6 +266,9 @@ func (b *BridgeHandler) dispatch(req event.Message, c *clientConn) event.Message
 	case pathIsFirstRun:
 		body, _ := json.Marshal(b.firstRun())
 		resp.Body = body
+	case pathIsDemo: // demo mode
+		body, _ := json.Marshal(b.demo != nil)
+		resp.Body = body
 	case event.PRIVATE_POST_LOGIN:
 		resp.Body = b.login(req.Body, c)
 	case event.PRIVATE_POST_LOGOUT:
@@ -278,6 +282,10 @@ func (b *BridgeHandler) dispatch(req event.Message, c *clientConn) event.Message
 	default:
 		if !b.isAuthorized(c) {
 			resp.Body = newUnauthorizedResp()
+			break
+		}
+		if body, ok := b.demo.intercept(c.static, req); ok { // demo mode
+			resp.Body = body
 			break
 		}
 		resp.Body = b.call(req)
@@ -297,6 +305,15 @@ func (b *BridgeHandler) login(body json.RawMessage, c *clientConn) json.RawMessa
 	var ev event.LoginEvent
 	if err := json.Unmarshal(body, &ev); err != nil {
 		return newErrorResp(err.Error())
+	}
+	if b.demo != nil { // demo mode
+		bt, err := b.demo.login(ev, c.static)
+		if err != nil {
+			return newErrorResp(err.Error())
+		}
+		b.enroll(c.static)
+		c.authorized.Store(true)
+		return bt
 	}
 	loginResp, err := b.auth.AuthLogin(ev, b.psk)
 	if err != nil {

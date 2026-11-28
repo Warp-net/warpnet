@@ -84,7 +84,19 @@ resulting from the use or misuse of this software.
               </select>
             </div>
           </template>
-          <LogInComponent v-else-if="isFirstRun === false"></LogInComponent>
+          <template v-else-if="isFirstRun === false">
+            <!-- demo mode: guests enter without a password -->
+            <button
+              v-if="isDemo"
+              @click.prevent="enterDemo"
+              :disabled="isLoading"
+              class="rounded-full bg-blue font-bold text-lg text-white mt-4 p-3 hover:bg-darkblue"
+            >
+              Enter the demo
+            </button>
+            <p v-if="demoError" class="text-red-600 text-sm font-medium mt-2" role="alert">{{ demoError }}</p>
+            <LogInComponent></LogInComponent>
+          </template>
           <!-- first-run probe failed (node unreachable): offer a retry rather
                than silently showing login with no sign-up path -->
           <div v-else-if="firstRunError" class="mt-4">
@@ -392,6 +404,8 @@ export default {
       signUpError: "",
       firstRunError: false,
       firstRunErrorMessage: "",
+      isDemo: false, // demo mode
+      demoError: "", // demo mode
     };
   },
   computed: {
@@ -428,9 +442,22 @@ export default {
         console.warn("failed to get active network:", e);
       }
     }
+    this.isDemo = await warpnetService.isDemo(); // demo mode
     await this.resolveFirstRun();
   },
   methods: {
+    async enterDemo() { // demo mode
+      this.isLoading = true;
+      this.demoError = "";
+      try {
+        await warpnetService.signInUser({username: "guest", password: ""});
+        this.$router.push({ name: "Home" });
+      } catch (e) {
+        this.demoError = e?.message || "Couldn't enter the demo.";
+      } finally {
+        this.isLoading = false;
+      }
+    },
     async resolveFirstRun() {
       this.firstRunError = false;
       this.isFirstRun = null;

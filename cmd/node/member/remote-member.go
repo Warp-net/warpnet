@@ -116,6 +116,10 @@ func main() {
 		psk,
 		db.IsFirstRun, // queried lazily: flips to false once the DB is opened on first login
 	)
+	if demo := remote.NewDemoFromEnv(); demo != nil { // demo mode
+		bridgeHandler.EnableDemo(demo)
+		go demo.Start(authService, psk)
+	}
 
 	mux := http.NewServeMux()
 	mux.Handle("/ws", bridgeHandler.Handle())

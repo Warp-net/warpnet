@@ -10,6 +10,7 @@ vi.mock('@/service/service', () => ({
     selectNetwork: vi.fn(),
     network: vi.fn(),
     resumeSession: vi.fn(),
+    isDemo: vi.fn(), // demo mode
   },
 }));
 
