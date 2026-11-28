@@ -51,11 +51,15 @@ type node interface {
 	SelfStream(from, to warpnet.WarpPeerID, path stream.WarpRoute, data any) ([]byte, error)
 }
 
+// ErrStarting is returned to browsers until the node has signed in.
+var ErrStarting = errors.New("demo node is still starting, try again in a minute")
+
 // Auth signs the node in once with the owner's credentials and then lets every
 // browser in without a password. Only the owner's credentials get the pairing
 // token and PSK (the QR code for App Review).
 type Auth struct {
 	authenticator
+
 	username, password string
 
 	mx   sync.RWMutex
@@ -83,7 +87,7 @@ func (a *Auth) AuthLogin(ev event.LoginEvent, _ security.PSK) (event.LoginRespon
 	a.mx.RLock()
 	defer a.mx.RUnlock()
 	if a.resp == nil {
-		return event.LoginResponse{}, errors.New("demo node is still starting, try again in a minute")
+		return event.LoginResponse{}, ErrStarting
 	}
 	resp := *a.resp
 	user := subtle.ConstantTimeCompare([]byte(ev.Username), []byte(a.username))

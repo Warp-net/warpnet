@@ -22,6 +22,7 @@ import (
 
 type keyedAuth struct {
 	fakeAuth
+
 	priv ed25519.PrivateKey
 }
 

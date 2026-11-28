@@ -50,7 +50,7 @@ func startedAuth(t *testing.T) (*Auth, *fakeAuth) {
 
 func TestAuth_RefusesLoginsUntilSignedIn(t *testing.T) {
 	_, err := NewAuth(&fakeAuth{}, testUsername, testPassword).AuthLogin(event.LoginEvent{}, nil)
-	assert.Error(t, err)
+	assert.ErrorIs(t, err, ErrStarting)
 }
 
 func TestAuth_GuestEntersWithoutPasswordButGetsNoPairingSecrets(t *testing.T) {
@@ -123,6 +123,6 @@ func TestNode_WalletAndSponsoredTweetsReachTheNode(t *testing.T) {
 
 func TestServeIsDemo(t *testing.T) {
 	rec := httptest.NewRecorder()
-	ServeIsDemo(rec, httptest.NewRequest(http.MethodGet, PathIsDemo, nil))
+	ServeIsDemo(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, PathIsDemo, nil))
 	assert.Equal(t, "true", rec.Body.String())
 }
