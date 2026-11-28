@@ -91,12 +91,20 @@ type Authenticator interface {
 	IsAuthenticated() bool
 }
 
+// Gate lets a build variant (the demo node) take over sign-in and answer an
+// authorized browser's request before it reaches the node; static is the
+// browser's Noise key, ok=false passes the request on.
+type Gate interface {
+	Login(ev event.LoginEvent, static []byte) (json.RawMessage, error)
+	Intercept(static []byte, req event.Message) (body json.RawMessage, ok bool)
+}
+
 type BridgeHandler struct {
 	handshake HandshakeFunc
 	auth      Authenticator
 	firstRun  func() bool
 	psk       security.PSK
-	demo      *Demo // demo mode
+	gate      Gate
 
 	mx      sync.RWMutex
 	node    Node
@@ -266,9 +274,6 @@ func (b *BridgeHandler) dispatch(req event.Message, c *clientConn) event.Message
 	case pathIsFirstRun:
 		body, _ := json.Marshal(b.firstRun())
 		resp.Body = body
-	case pathIsDemo: // demo mode
-		body, _ := json.Marshal(b.demo != nil)
-		resp.Body = body
 	case event.PRIVATE_POST_LOGIN:
 		resp.Body = b.login(req.Body, c)
 	case event.PRIVATE_POST_LOGOUT:
@@ -284,9 +289,11 @@ func (b *BridgeHandler) dispatch(req event.Message, c *clientConn) event.Message
 			resp.Body = newUnauthorizedResp()
 			break
 		}
-		if body, ok := b.demo.intercept(c.static, req); ok { // demo mode
-			resp.Body = body
-			break
+		if b.gate != nil {
+			if body, ok := b.gate.Intercept(c.static, req); ok {
+				resp.Body = body
+				break
+			}
 		}
 		resp.Body = b.call(req)
 	}
@@ -306,27 +313,35 @@ func (b *BridgeHandler) login(body json.RawMessage, c *clientConn) json.RawMessa
 	if err := json.Unmarshal(body, &ev); err != nil {
 		return newErrorResp(err.Error())
 	}
-	if b.demo != nil { // demo mode
-		bt, err := b.demo.login(ev, c.static)
-		if err != nil {
-			return newErrorResp(err.Error())
-		}
-		b.enroll(c.static)
-		c.authorized.Store(true)
-		return bt
+	var (
+		bt  json.RawMessage
+		err error
+	)
+	if b.gate != nil {
+		bt, err = b.gate.Login(ev, c.static)
+	} else {
+		bt, err = b.authLogin(ev)
 	}
-	loginResp, err := b.auth.AuthLogin(ev, b.psk)
-	if err != nil {
-		log.Errorf("remote: auth: %v", err)
-		return newErrorResp(err.Error())
-	}
-	bt, err := json.Marshal(loginResp)
 	if err != nil {
 		return newErrorResp(err.Error())
 	}
 	b.enroll(c.static)
 	c.authorized.Store(true)
 	return bt
+}
+
+func (b *BridgeHandler) authLogin(ev event.LoginEvent) (json.RawMessage, error) {
+	loginResp, err := b.auth.AuthLogin(ev, b.psk)
+	if err != nil {
+		log.Errorf("remote: auth: %v", err)
+		return nil, err
+	}
+	return json.Marshal(loginResp)
+}
+
+// SetGate must be called before the handler serves.
+func (b *BridgeHandler) SetGate(g Gate) {
+	b.gate = g
 }
 
 func (b *BridgeHandler) call(req event.Message) json.RawMessage {

@@ -122,15 +122,15 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push remote Docker image
+      - name: Build and push demo Docker image
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: Dockerfile.remote
+          file: Dockerfile.demo
           push: true
           tags: ghcr.io/warp-net/warpnet-demo:latest
-          cache-from: type=gha,scope=remote
-          cache-to: type=gha,mode=max,scope=remote
+          cache-from: type=gha,scope=demo
+          cache-to: type=gha,mode=max,scope=demo
 
   deploy:
     runs-on: ubuntu-latest

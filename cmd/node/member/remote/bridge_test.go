@@ -102,7 +102,7 @@ func (n *fakeNode) callCount() int {
 	return len(n.calls)
 }
 
-func newTestBridge(t *testing.T) (*httptest.Server, *fakeAuth, *fakeNode) {
+func newTestBridge(t *testing.T, setup ...func(*BridgeHandler)) (*httptest.Server, *fakeAuth, *fakeNode) {
 	t.Helper()
 
 	staticKey, err := noise.NewCipherSuite(noise.DH25519, noise.CipherChaChaPoly, noise.HashSHA256).
@@ -120,6 +120,9 @@ func newTestBridge(t *testing.T) (*httptest.Server, *fakeAuth, *fakeNode) {
 		func() bool { return false },
 	)
 	handler.AttachNode(node)
+	for _, f := range setup {
+		f(handler)
+	}
 
 	srv := httptest.NewServer(handler.Handle())
 	t.Cleanup(srv.Close)

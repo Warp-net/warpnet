@@ -1,10 +1,10 @@
 // Copyright 2025 Vadim Filin
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package remote
-
-// Demo mode of the public demo node. To remove it: delete demo.go, demo_test.go
-// and every line tagged "demo mode" (grep -rn "demo mode" cmd frontend/src).
+// Package demo is the public demo node: the remote node (remote-member.go) built
+// with demo-member.go and -tags demo. To remove it: delete this package,
+// demo-member.go, Dockerfile.demo and every line tagged "demo mode".
+package demo
 
 import (
 	"crypto/subtle"
@@ -13,13 +13,12 @@ import (
 	"os"
 	"sync"
 
+	"github.com/Warp-net/warpnet/cmd/node/member/remote"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
 	"github.com/Warp-net/warpnet/security"
 	log "github.com/sirupsen/logrus"
 )
-
-const pathIsDemo = "is-demo"
 
 // demoBlocked are the routes a guest may not call: pairing, node updates and
 // wiping the shared account's content.
@@ -61,8 +60,8 @@ type Demo struct {
 	settings map[string]map[string]json.RawMessage // browser key -> read path -> body
 }
 
-// NewDemoFromEnv returns nil unless DEMO_USERNAME and DEMO_PASSWORD are set.
-func NewDemoFromEnv() *Demo {
+// NewFromEnv returns nil unless DEMO_USERNAME and DEMO_PASSWORD are set.
+func NewFromEnv() *Demo {
 	username, password := os.Getenv("DEMO_USERNAME"), os.Getenv("DEMO_PASSWORD")
 	if username == "" || password == "" {
 		return nil
@@ -77,19 +76,20 @@ func NewDemoFromEnv() *Demo {
 
 // Start blocks until the node is signed in; run it in a goroutine once the
 // node's startup loop is reading the auth handshake.
-func (d *Demo) Start(auth Authenticator, psk security.PSK) {
+func (d *Demo) Start(auth remote.Authenticator, psk security.PSK) {
 	resp, err := auth.AuthLogin(event.LoginEvent{Username: d.username, Password: d.password}, psk)
 	if err != nil {
-		log.Errorf("remote: demo sign-in: %v", err)
+		log.Errorf("demo: sign-in: %v", err)
 		return
 	}
 	d.mx.Lock()
 	d.resp = &resp
 	d.mx.Unlock()
-	log.Infoln("remote: demo mode on, guests need no password")
+	log.Infoln("demo: on, guests need no password")
 }
 
-func (d *Demo) login(ev event.LoginEvent, static []byte) (json.RawMessage, error) {
+// Login implements remote.Gate.
+func (d *Demo) Login(ev event.LoginEvent, static []byte) (json.RawMessage, error) {
 	d.mx.Lock()
 	defer d.mx.Unlock()
 	if d.resp == nil {
@@ -112,12 +112,9 @@ func (d *Demo) isOwnerCredentials(ev event.LoginEvent) bool {
 	return user&pass == 1
 }
 
-// intercept answers a guest's request itself when it must not reach the node.
-// It is nil-safe so the bridge can call it whether demo mode is on or not.
-func (d *Demo) intercept(static []byte, req event.Message) (json.RawMessage, bool) {
-	if d == nil {
-		return nil, false
-	}
+// Intercept implements remote.Gate: it answers a guest's request itself when
+// it must not reach the node.
+func (d *Demo) Intercept(static []byte, req event.Message) (json.RawMessage, bool) {
 	d.mx.Lock()
 	defer d.mx.Unlock()
 	key := string(static)
@@ -143,14 +140,18 @@ func (d *Demo) intercept(static []byte, req event.Message) (json.RawMessage, boo
 	return nil, false
 }
 
-func (b *BridgeHandler) EnableDemo(d *Demo) {
-	b.demo = d
-}
-
 func newDemoForbiddenResp() json.RawMessage {
 	bt, _ := json.Marshal(event.ResponseError{
 		Code:    http.StatusForbidden,
 		Message: "not available on the demo node",
 	})
 	return bt
+}
+
+// PathIsDemo is the public probe the dashboard uses to show "Enter the demo".
+const PathIsDemo = "/is-demo"
+
+func ServeIsDemo(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write([]byte("true"))
 }

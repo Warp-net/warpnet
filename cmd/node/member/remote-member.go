@@ -51,6 +51,10 @@ import (
 	log "github.com/sirupsen/logrus"
 )
 
+// variant is set by a build variant of the remote node (demo-member.go) to wire
+// itself into the dashboard before it serves.
+var variant func(mux *http.ServeMux, bridge *remote.BridgeHandler, auth remote.Authenticator, psk security.PSK)
+
 func main() {
 	port := config.Config().Node.Server.Port
 	network := config.Config().Node.Network
@@ -116,14 +120,13 @@ func main() {
 		psk,
 		db.IsFirstRun, // queried lazily: flips to false once the DB is opened on first login
 	)
-	if demo := remote.NewDemoFromEnv(); demo != nil { // demo mode
-		bridgeHandler.EnableDemo(demo)
-		go demo.Start(authService, psk)
-	}
 
 	mux := http.NewServeMux()
 	mux.Handle("/ws", bridgeHandler.Handle())
 	mux.Handle("/", staticHandler)
+	if variant != nil {
+		variant(mux, bridgeHandler, authService, psk)
+	}
 
 	srv := &http.Server{
 		Addr:              net.JoinHostPort(config.Config().Node.Server.Host, port),

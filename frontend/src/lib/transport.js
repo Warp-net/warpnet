@@ -299,8 +299,8 @@ export async function IsDemo() { // demo mode
   if (hasWails()) {
     return false;
   }
-  const resp = await send({ path: "is-demo", body: {} });
-  return Boolean(resp && resp.body);
+  const resp = await fetch("/is-demo");
+  return resp.ok && (await resp.json()) === true;
 }
 
 export async function IsFirstRun() {
