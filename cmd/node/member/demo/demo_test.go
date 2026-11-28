@@ -76,7 +76,7 @@ func TestAuth_OwnerGetsThePairingSecrets(t *testing.T) {
 
 func TestNode_RefusesBlockedRoutes(t *testing.T) {
 	inner := &fakeNode{}
-	n := Node{Node: inner}
+	n := NewNode(inner)
 
 	for path := range blocked {
 		body, err := n.SelfStream("", "", path, event.Message{})
@@ -90,7 +90,7 @@ func TestNode_RefusesBlockedRoutes(t *testing.T) {
 
 func TestNode_SettingsWritesChangeNothing(t *testing.T) {
 	inner := &fakeNode{}
-	n := Node{Node: inner}
+	n := NewNode(inner)
 
 	settings := json.RawMessage(`{"bootstrap":["/ip4/1.2.3.4/tcp/1"]}`)
 	body, err := n.SelfStream("", "", event.PRIVATE_POST_SETTINGS_NETWORK, event.Message{Body: settings})
@@ -105,7 +105,7 @@ func TestNode_SettingsWritesChangeNothing(t *testing.T) {
 
 func TestNode_WalletAndSponsoredTweetsReachTheNode(t *testing.T) {
 	inner := &fakeNode{}
-	n := Node{Node: inner}
+	n := NewNode(inner)
 
 	paths := []stream.WarpRoute{
 		event.PRIVATE_POST_TWEET,

@@ -231,7 +231,7 @@ func main() {
 				return
 			}
 
-			bridgeHandler.AttachNode(demo.Node{Node: n})
+			bridgeHandler.AttachNode(demo.NewNode(n))
 		}
 
 		ni := n.NodeInfo()

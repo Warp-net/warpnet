@@ -6,12 +6,12 @@
 package demo
 
 import (
+	"crypto/ed25519"
 	"crypto/subtle"
 	"errors"
 	"net/http"
 	"sync"
 
-	"github.com/Warp-net/warpnet/cmd/node/member/remote"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/event"
@@ -41,25 +41,35 @@ var settingsWrites = map[stream.WarpRoute]struct{}{
 	event.PRIVATE_POST_SETTINGS_WALLET:       {},
 }
 
+type authenticator interface {
+	AuthLogin(message event.LoginEvent, psk security.PSK) (event.LoginResponse, error)
+	PrivateKey() ed25519.PrivateKey
+	IsAuthenticated() bool
+}
+
+type node interface {
+	SelfStream(from, to warpnet.WarpPeerID, path stream.WarpRoute, data any) ([]byte, error)
+}
+
 // Auth signs the node in once with the owner's credentials and then lets every
 // browser in without a password. Only the owner's credentials get the pairing
 // token and PSK (the QR code for App Review).
 type Auth struct {
-	remote.Authenticator
+	authenticator
 	username, password string
 
 	mx   sync.RWMutex
 	resp *event.LoginResponse
 }
 
-func NewAuth(inner remote.Authenticator, username, password string) *Auth {
-	return &Auth{Authenticator: inner, username: username, password: password}
+func NewAuth(inner authenticator, username, password string) *Auth {
+	return &Auth{authenticator: inner, username: username, password: password}
 }
 
 // Start blocks until the node is signed in; run it in a goroutine once the
 // node's startup loop is reading the auth handshake.
 func (a *Auth) Start(psk security.PSK) error {
-	resp, err := a.Authenticator.AuthLogin(event.LoginEvent{Username: a.username, Password: a.password}, psk)
+	resp, err := a.authenticator.AuthLogin(event.LoginEvent{Username: a.username, Password: a.password}, psk)
 	if err != nil {
 		return err
 	}
@@ -86,8 +96,10 @@ func (a *Auth) AuthLogin(ev event.LoginEvent, _ security.PSK) (event.LoginRespon
 
 // Node refuses the blocked routes and turns settings writes into no-ops.
 type Node struct {
-	remote.Node
+	node
 }
+
+func NewNode(inner node) Node { return Node{node: inner} }
 
 func (n Node) SelfStream(from, to warpnet.WarpPeerID, path stream.WarpRoute, data any) ([]byte, error) {
 	if _, ok := blocked[path]; ok {
@@ -98,7 +110,7 @@ func (n Node) SelfStream(from, to warpnet.WarpPeerID, path stream.WarpRoute, dat
 			return msg.Body, nil
 		}
 	}
-	return n.Node.SelfStream(from, to, path, data)
+	return n.node.SelfStream(from, to, path, data)
 }
 
 // PathIsDemo is the public probe the dashboard uses to show "Enter the demo".
