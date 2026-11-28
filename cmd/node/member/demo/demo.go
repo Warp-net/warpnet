@@ -20,21 +20,16 @@ import (
 	"github.com/Warp-net/warpnet/security"
 )
 
-// blocked are the routes the dashboard may not call: pairing, node updates,
-// wiping the shared account's content, and media uploads, so anonymous guests
-// can't put images or videos (CSAM above all) on this node and its followers.
+// blocked are the routes the dashboard may not call: pairing, node updates and
+// wiping the shared account's content.
 var blocked = map[stream.WarpRoute]struct{}{
-	event.PRIVATE_POST_PAIR:              {},
-	event.PRIVATE_DELETE_DEVICE:          {},
-	event.PRIVATE_POST_UPDATE:            {},
-	event.PRIVATE_POST_USER:              {},
-	event.PRIVATE_DELETE_TWEET:           {},
-	event.PRIVATE_DELETE_CHAT:            {},
-	event.PRIVATE_DELETE_MESSAGE:         {},
-	event.PRIVATE_POST_UPLOAD_IMAGE:      {},
-	event.PRIVATE_POST_UPLOAD_VIDEO:      {},
-	event.PRIVATE_POST_UPLOAD_CHAT_IMAGE: {},
-	event.PRIVATE_POST_UPLOAD_CHAT_VIDEO: {},
+	event.PRIVATE_POST_PAIR:      {},
+	event.PRIVATE_DELETE_DEVICE:  {},
+	event.PRIVATE_POST_UPDATE:    {},
+	event.PRIVATE_POST_USER:      {},
+	event.PRIVATE_DELETE_TWEET:   {},
+	event.PRIVATE_DELETE_CHAT:    {},
+	event.PRIVATE_DELETE_MESSAGE: {},
 }
 
 // settingsWrites are answered with the submitted settings and never stored.
