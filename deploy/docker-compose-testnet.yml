@@ -72,7 +72,8 @@ services:
     image: ghcr.io/warp-net/warpnet-demo:latest
     network_mode: host
     restart: unless-stopped
-    mem_limit: 512m
+    mem_limit: 256m
+    memswap_limit: 256m # no swap: visitors' uploads must not push the other nodes out of RAM
     mem_reservation: 128m
     oom_score_adj: 500
     environment:
@@ -82,7 +83,7 @@ services:
       - LOGGING_LEVEL=info
       - LOGGING_FORMAT=json
       - NODE_SERVER_PORT=4999
-      - GOMEMLIMIT=384MiB
+      - GOMEMLIMIT=200MiB
     volumes:
       - /root/.warpdata-demo:/root/.warpdata:rw
 
