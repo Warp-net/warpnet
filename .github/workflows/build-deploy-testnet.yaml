@@ -165,7 +165,7 @@ jobs:
 
   deploy:
     runs-on: ubuntu-latest
-    needs: [ build-relay, build-moderator, build-echo, build-demo ]
+    needs: [ build-relay, build-moderator, build-echo, build-demo, build-vadim ]
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
