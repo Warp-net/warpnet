@@ -7,6 +7,7 @@ import (
 	"crypto/ed25519"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/Warp-net/warpnet/core/stream"
@@ -138,4 +139,25 @@ func TestServeIsDemo(t *testing.T) {
 	rec := httptest.NewRecorder()
 	ServeIsDemo(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, PathIsDemo, nil))
 	assert.Equal(t, "true", rec.Body.String())
+}
+
+func TestNode_RefusesUploadsTooLargeForTheDemo(t *testing.T) {
+	inner := &fakeNode{}
+	n := NewNode(inner, "owner-id")
+
+	small := json.RawMessage(`{"image1":"data:image/png;base64,AAAA"}`)
+	body, err := n.SelfStream("", "", event.PRIVATE_POST_UPLOAD_IMAGE, event.Message{Body: small})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"ok":true}`, string(body))
+
+	big, err := json.Marshal(map[string]string{"image1": "data:image/png;base64,", "image2": strings.Repeat("A", maxUploadBytes+1)})
+	require.NoError(t, err)
+	for _, path := range []stream.WarpRoute{event.PRIVATE_POST_UPLOAD_IMAGE, event.PRIVATE_POST_UPLOAD_CHAT_VIDEO} {
+		body, err = n.SelfStream("", "", path, event.Message{Body: big})
+		require.NoError(t, err)
+		var e event.ResponseError
+		require.NoError(t, json.Unmarshal(body, &e))
+		assert.Equal(t, http.StatusRequestEntityTooLarge, e.Code, path)
+	}
+	assert.Equal(t, []stream.WarpRoute{event.PRIVATE_POST_UPLOAD_IMAGE}, inner.calls, "only the small file reaches the node")
 }
