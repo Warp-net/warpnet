@@ -62,6 +62,11 @@ var routes = map[stream.WarpRoute]route{
 
 	event.PRIVATE_POST_USER: Node.editProfile,
 	event.PUBLIC_GET_USER:   Node.readUser,
+
+	event.PRIVATE_POST_UPLOAD_IMAGE:      Node.upload,
+	event.PRIVATE_POST_UPLOAD_VIDEO:      Node.upload,
+	event.PRIVATE_POST_UPLOAD_CHAT_IMAGE: Node.upload,
+	event.PRIVATE_POST_UPLOAD_CHAT_VIDEO: Node.upload,
 }
 
 type authenticator interface {
@@ -388,6 +393,27 @@ func (n Node) readUser(from, to warpnet.WarpPeerID, path stream.WarpRoute, msg e
 		return bt, err
 	}
 	return json.Marshal(n.profile.apply(u))
+}
+
+// maxUploadBytes keeps each uploaded file, base64 and the metadata the node
+// embeds, under the 1 MB in-memory Badger takes for a value; past it Badger
+// answers with a dump of the value instead of a reason.
+const maxUploadBytes = 1_000_000
+
+// upload refuses files the in-memory database cannot hold.
+func (n Node) upload(from, to warpnet.WarpPeerID, path stream.WarpRoute, msg event.Message) ([]byte, error) {
+	var files map[string]any
+	if json.Unmarshal(msg.Body, &files) == nil {
+		for _, f := range files {
+			if s, ok := f.(string); ok && len(s) > maxUploadBytes {
+				return json.Marshal(event.ResponseError{
+					Code:    http.StatusRequestEntityTooLarge,
+					Message: "the demo node takes files up to 700 KB",
+				})
+			}
+		}
+	}
+	return n.node.SelfStream(from, to, path, msg)
 }
 
 type streamHost interface {
