@@ -37,7 +37,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Warp-net/warpnet/core/middleware"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/wallet"
 	"github.com/Warp-net/warpnet/core/warpnet"
@@ -59,10 +58,29 @@ const (
 	ErrOrderLimit         warpnet.WarpError = "order: one buyer gets at most 10 of an author's tweets an hour"
 	ErrWalletPayerTaken   warpnet.WarpError = "order: this wallet already paid for another buyer of this author"
 	ErrWalletPayerAddress warpnet.WarpError = "order: the paying wallet is not a TRON address in base58"
+	ErrWalletOff          warpnet.WarpError = "wallet: turned off in Settings"
+	ErrPeerWalletOff      warpnet.WarpError = "wallet: this user has no wallet turned on and takes no payments"
 	ErrAuthorWalletOff    warpnet.WarpError = "order: the author has the wallet turned off and takes no payments"
 	ErrRecipientWalletOff warpnet.WarpError = "wallet: the recipient has the wallet turned off; nothing was sent"
 	ErrRecipientUnknown   warpnet.WarpError = "wallet: the recipient's node did not confirm the wallet is on; nothing was sent"
 )
+
+type WalletSwitch interface {
+	GetWalletSettings() (domain.WalletSettings, error)
+}
+
+func WalletOn(settings WalletSwitch, refusal error, h warpnet.WarpHandlerFunc) warpnet.WarpHandlerFunc {
+	return func(buf []byte, s warpnet.WarpStream) (any, error) {
+		ws, err := settings.GetWalletSettings()
+		if err != nil {
+			return nil, err
+		}
+		if !ws.Enabled {
+			return nil, refusal
+		}
+		return h(buf, s)
+	}
+}
 
 type WalletBackend interface {
 	Address(ctx context.Context, seed string) (string, error)
@@ -607,7 +625,7 @@ func askWalletAddress(chain string, user domain.User, streamer WalletStreamer) (
 		return "", peerWalletUnknown
 	}
 	var refusal event.ResponseError
-	if _ = json.Unmarshal(resp, &refusal); refusal.Message == middleware.ErrPeerWalletOff.Error() {
+	if _ = json.Unmarshal(resp, &refusal); refusal.Message == ErrPeerWalletOff.Error() {
 		return "", peerWalletOff
 	}
 	var out event.WalletAddressResponse

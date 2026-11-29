@@ -43,7 +43,6 @@ import (
 
 	"github.com/Warp-net/warpnet/core/authorship"
 	"github.com/Warp-net/warpnet/core/media-meta"
-	"github.com/Warp-net/warpnet/core/middleware"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/video"
 	"github.com/Warp-net/warpnet/core/wallet"
@@ -538,7 +537,7 @@ func authorAddress(streamer SponsoredStreamer, author domain.User, network, paye
 		return "", "", err
 	}
 	var possibleError event.ResponseError
-	if _ = json.Unmarshal(resp, &possibleError); possibleError.Message == middleware.ErrPeerWalletOff.Error() {
+	if _ = json.Unmarshal(resp, &possibleError); possibleError.Message == ErrPeerWalletOff.Error() {
 		return "", "", ErrAuthorWalletOff
 	}
 	if possibleError.Message != "" {

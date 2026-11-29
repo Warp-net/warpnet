@@ -27,7 +27,6 @@ import (
 
 	ffmpeg "github.com/Warp-net/ffmpeg-stripped"
 	"github.com/Warp-net/warpnet/core/media-meta"
-	"github.com/Warp-net/warpnet/core/middleware"
 	"github.com/Warp-net/warpnet/core/ratelimit"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/video"
@@ -814,7 +813,7 @@ func TestStreamGetOrderQuoteHandler(t *testing.T) {
 
 	t.Run("an author with the wallet off is refused as an order", func(t *testing.T) {
 		w := &stubSponsoredWallet{splitter: "TSplitter"}
-		author := &answeringAuthor{t: t, reply: event.ResponseError{Code: 500, Message: middleware.ErrPeerWalletOff.Error()}}
+		author := &answeringAuthor{t: t, reply: event.ResponseError{Code: 500, Message: ErrPeerWalletOff.Error()}}
 		_, err := newHandler(w, author)(marshal(t, event.GetOrderQuoteEvent{TweetId: "tweet-1", UserId: "author-1"}), nil)
 		assert.ErrorIs(t, err, ErrAuthorWalletOff)
 		assert.Empty(t, w.quotes)

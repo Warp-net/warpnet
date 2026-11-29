@@ -106,7 +106,7 @@ func newRatingStack(t *testing.T, db *local_store.DB, priv ed25519.PrivateKey, l
 		rating.WithClock(func() time.Time { return hour }))
 	require.NoError(t, err)
 
-	s.mw = middleware.NewWarpMiddleware(self, nil, nil, ratelimit.NewStreamLimiter(limits, s.ratings))
+	s.mw = middleware.NewWarpMiddleware(self, nil, ratelimit.NewStreamLimiter(limits, s.ratings))
 	s.engine.Listen(s.mw.Event())
 	s.chain = s.mw.RateLimiterMiddleware(s.mw.AuthMiddleware(func([]byte, warpnet.WarpStream) (any, error) {
 		s.served++

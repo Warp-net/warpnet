@@ -201,7 +201,7 @@ func (mn *ModeratorNode) Start() (err error) {
 	}
 
 	mn.mw = middleware.NewWarpMiddleware(
-		mn.node.Node().ID(), nil, nil, ratelimit.NewStreamLimiter(ratelimit.Settings{}, mn.ratings),
+		mn.node.Node().ID(), nil, ratelimit.NewStreamLimiter(ratelimit.Settings{}, mn.ratings),
 	)
 	mn.node.SetStreamMiddlewares(
 		mn.mw.LoggingMiddleware,
