@@ -869,7 +869,7 @@ func (m *MemberNode) walletHandlers(authRepo AuthProvider, userRepo UserProvider
 		},
 		{
 			event.PRIVATE_POST_WALLET_SEND,
-			handler.StreamWalletSendHandler(authRepo, m.privKey, m.walletClient, m.walletRepo, m.userRepo, m),
+			handler.StreamWalletSendHandler(authRepo, m.privKey, m.walletClient),
 		},
 		{
 			event.PRIVATE_POST_WALLET_STAKE,

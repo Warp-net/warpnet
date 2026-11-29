@@ -60,7 +60,6 @@ const (
 	ErrWalletPayerAddress warpnet.WarpError = "order: the paying wallet is not a TRON address in base58"
 	ErrPeerWalletOff      warpnet.WarpError = "wallet: this user has no wallet turned on and takes no payments"
 	ErrAuthorWalletOff    warpnet.WarpError = "order: the author has no wallet turned on and takes no payments"
-	ErrRecipientWalletOff warpnet.WarpError = "wallet: the recipient's node did not confirm the wallet is on; nothing was sent"
 )
 
 type WalletBackend interface {
@@ -147,14 +146,7 @@ func StreamGetOwnWalletAddressHandler(auth WalletOwnerStorer, identityKey ed2551
 	}
 }
 
-func StreamWalletSendHandler(
-	auth WalletOwnerStorer,
-	identityKey ed25519.PrivateKey,
-	backend WalletBackend,
-	wallets WalletAddressStorer,
-	users WalletUserFetcher,
-	streamer WalletStreamer,
-) warpnet.WarpHandlerFunc {
+func StreamWalletSendHandler(auth WalletOwnerStorer, identityKey ed25519.PrivateKey, backend WalletBackend) warpnet.WarpHandlerFunc {
 	return func(buf []byte, _ warpnet.WarpStream) (any, error) {
 		var ev event.WalletSendEvent
 		if err := json.Unmarshal(buf, &ev); err != nil {
@@ -170,11 +162,7 @@ func StreamWalletSendHandler(
 		if err != nil {
 			return nil, err
 		}
-		owner := auth.GetOwner()
-		if err := checkRecipientWallet(backend.Network(), ev.To, owner.UserId, wallets, users, streamer); err != nil {
-			return nil, err
-		}
-		seed, err := wallet.DeriveSeed(owner, identityKey, backend.Network())
+		seed, err := wallet.DeriveSeed(auth.GetOwner(), identityKey, backend.Network())
 		if err != nil {
 			return nil, err
 		}
@@ -599,28 +587,6 @@ func fetchWalletAddress(
 		return "", false
 	}
 	return out.Address, true
-}
-
-func checkRecipientWallet(
-	chain, to, ownerId string,
-	wallets WalletAddressStorer,
-	users WalletUserFetcher,
-	streamer WalletStreamer,
-) error {
-	known, _, err := wallets.ListAddresses(chain, nil, nil)
-	if err != nil {
-		return err
-	}
-	for _, item := range known {
-		if item.Address != to || item.UserId == ownerId {
-			continue
-		}
-		address, ok := fetchWalletAddress(chain, item.UserId, streamer.NodeInfo(), users, streamer)
-		if !ok || address != to {
-			return ErrRecipientWalletOff
-		}
-	}
-	return nil
 }
 
 func walletAsset(asset string, backend WalletBackend) (string, error) {
