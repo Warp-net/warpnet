@@ -29,7 +29,7 @@ import {Call, ConsumePendingDeepLink, IsFirstRun, IsDesktop, SelectNetwork, Netw
 import {DEFAULT_REACTION} from "@/lib/emoji";
 import {isOwnTweetEcho} from "@/lib/network";
 import {resetScreenLock} from "@/lib/screen-lock";
-import {walletOn} from "@/lib/wallet";
+import {walletOn, isWalletHidden, storeWalletHidden} from "@/lib/wallet";
 
 export const PUBLIC_GET_TWEET = "/public/get/tweet/0.0.0"
 export const PUBLIC_GET_TWEET_STATS   = "/public/get/tweetstats/0.0.0"
@@ -1367,13 +1367,23 @@ export const warpnetService = {
         return resp || {};
     },
 
-    // The owner profile carries whether the wallet is turned on, so the
-    // sidebar, the router and tweets can hide it without asking the node.
+    // The owner profile carries whether the wallet is turned on and whether
+    // its tab is hidden, so the sidebar, the router and tweets know without
+    // asking the node.
     setWalletSwitch(enabled) {
         const owner = this.getOwnerProfile();
-        if (owner && owner.wallet !== !!enabled) {
-            this.setOwnerProfile({...owner, wallet: !!enabled});
+        if (!owner) return;
+        const hidden = isWalletHidden(owner.user_id);
+        if (owner.wallet !== !!enabled || owner.wallet_hidden !== hidden) {
+            this.setOwnerProfile({...owner, wallet: !!enabled, wallet_hidden: hidden});
         }
+    },
+
+    hideWallet(hidden) {
+        const owner = this.getOwnerProfile();
+        if (!owner) return;
+        storeWalletHidden(owner.user_id, hidden);
+        this.setOwnerProfile({...owner, wallet_hidden: !!hidden});
     },
 
     // turnWalletOn flips only the switch and keeps the endpoint and headers the

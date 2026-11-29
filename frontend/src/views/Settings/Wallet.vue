@@ -19,17 +19,32 @@
       <form v-if="!loading" @submit.prevent="save" class="p-5 space-y-4 max-w-xl">
         <label class="flex items-start space-x-3">
           <input
-            type="checkbox" v-model="settings.enabled" :disabled="saving"
-            @change="toggle(settings.enabled)"
+            type="checkbox" v-model="settings.enabled" :disabled="saving || settings.enabled"
+            @change="enable"
             class="mt-1" data-testid="wallet-enabled"
           />
           <span>
             <span class="font-bold">Use the wallet</span>
             <span class="block text-sm text-dark">
               Pay for sponsored tweets, sell your own and send TRX and USDT.
-              While it is off the payment engine never starts, the Wallet tab is
-              hidden and the node tells others it takes no payments. Your
-              wallet is derived from your account, so turning it off loses nothing.
+              Until then the payment engine never starts and the node tells
+              others it takes no payments. Once on, the wallet stays on, since
+              others may already be paying into it; you can only hide its tab.
+            </span>
+          </span>
+        </label>
+
+        <label v-if="settings.enabled" class="flex items-start space-x-3">
+          <input
+            type="checkbox" v-model="hidden" @change="hide"
+            class="mt-1" data-testid="wallet-hidden"
+          />
+          <span>
+            <span class="font-bold">Hide the Wallet tab</span>
+            <span class="block text-sm text-dark">
+              Takes the Wallet tab out of the menu on this device. The wallet
+              stays on: others can still pay you and you can still buy
+              sponsored tweets.
             </span>
           </span>
         </label>
@@ -86,6 +101,7 @@
 import {defineAsyncComponent} from "vue";
 import {warpnetService} from "@/service/service";
 import {toast} from "@/lib/toast";
+import {isWalletHidden} from "@/lib/wallet";
 
 export default {
   name: "SettingsWallet",
@@ -107,6 +123,7 @@ export default {
       ],
       settings: {},
       headers: '',
+      hidden: false,
     };
   },
   methods: {
@@ -146,10 +163,13 @@ export default {
     save() {
       return this.send(this.formSettings(), 'Settings saved');
     },
-    async toggle(enabled) {
-      if (!await this.send({ ...this.formSettings(), enabled }, enabled ? 'Wallet turned on' : 'Wallet turned off')) {
-        this.settings.enabled = !enabled;
+    async enable() {
+      if (!await this.send({ ...this.formSettings(), enabled: true }, 'Wallet turned on')) {
+        this.settings.enabled = false;
       }
+    },
+    hide() {
+      warpnetService.hideWallet(this.hidden);
     },
     reset() {
       return this.send({ enabled: !!this.settings.enabled }, 'Defaults restored');
@@ -160,6 +180,7 @@ export default {
   },
   async created() {
     this.ownerProfile = warpnetService.getOwnerProfile();
+    this.hidden = isWalletHidden(this.ownerProfile?.user_id);
     try {
       const saved = await warpnetService.getWalletSettings();
       if (saved && typeof saved === 'object') {

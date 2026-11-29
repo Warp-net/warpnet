@@ -182,7 +182,7 @@ func StreamNewTweetHandler(
 }
 
 type SellerWallet interface {
-	Enabled() bool
+	IsEnabled() bool
 }
 
 func StreamNewSponsoredTweetHandler(
@@ -195,7 +195,7 @@ func StreamNewSponsoredTweetHandler(
 	seller SellerWallet,
 ) warpnet.WarpHandlerFunc {
 	return func(buf []byte, _ warpnet.WarpStream) (any, error) {
-		if !seller.Enabled() {
+		if !seller.IsEnabled() {
 			return nil, wallet.ErrTurnedOff
 		}
 		var ev event.NewTweetEvent

@@ -7,6 +7,7 @@ vi.mock('@/service/service', () => ({
     getOwnerProfile: vi.fn(),
     getWalletSettings: vi.fn(),
     updateWalletSettings: vi.fn(),
+    hideWallet: vi.fn(),
   },
 }));
 vi.mock('@/lib/toast', () => ({ toast: { error: vi.fn() } }));
@@ -41,6 +42,17 @@ describe('Settings/Wallet.vue', () => {
     await waitFor(() => expect(warpnetService.updateWalletSettings).toHaveBeenCalledWith({
       enabled: true, endpoint: 'https://nile.example', binary_path: '', headers: { 'TRON-PRO-API-KEY': 'k' },
     }));
+  });
+
+  it('cannot turn an enabled wallet off, only hide its tab', async () => {
+    const box = await renderLoaded({ enabled: true, endpoint: '' });
+    expect(box.checked).toBe(true);
+    expect(box).toBeDisabled();
+
+    await fireEvent.click(screen.getByTestId('wallet-hidden'));
+
+    expect(warpnetService.hideWallet).toHaveBeenCalledWith(true);
+    expect(warpnetService.updateWalletSettings).not.toHaveBeenCalled();
   });
 
   it('keeps the switch where it was when the node refuses', async () => {

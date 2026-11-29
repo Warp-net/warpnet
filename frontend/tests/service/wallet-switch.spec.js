@@ -47,7 +47,18 @@ describe('wallet switch', () => {
 
     await warpnetService.getWalletSettings();
 
-    expect(warpnetService.getOwnerProfile()).toEqual({ ...owner, wallet: true });
+    expect(warpnetService.getOwnerProfile()).toEqual({ ...owner, wallet: true, wallet_hidden: false });
+  });
+
+  it('keeps the wallet tab hidden after the owner signs in again', async () => {
+    warpnetService.hideWallet(true);
+    expect(warpnetService.getOwnerProfile().wallet_hidden).toBe(true);
+
+    warpnetService.setOwnerProfile({ ...owner });
+    Call.mockResolvedValue({ body: { enabled: true, endpoint: 'https://nile.example' } });
+    await warpnetService.getWalletSettings();
+
+    expect(warpnetService.getOwnerProfile()).toEqual({ ...owner, wallet: true, wallet_hidden: true });
   });
 
   it('leaves the owner as it was when the node refuses to answer', async () => {

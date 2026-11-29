@@ -298,9 +298,9 @@ func TestEngineArgumentsAreOnesTheEngineAccepts(t *testing.T) {
 	}
 }
 
-func TestTurnedOffWalletStartsNoEngine(t *testing.T) {
+func TestWalletNotEnabledStartsNoEngine(t *testing.T) {
 	client, dir := engineIn(t, Config{Network: "testnet"}, []byte("embedded engine bytes"))
-	client.Switch(false)
+	client.cfg.Enabled = false
 
 	if _, err := client.Address(context.Background(), "seed"); !errors.Is(err, ErrTurnedOff) {
 		t.Fatalf("err = %v, want %v", err, ErrTurnedOff)
@@ -312,9 +312,9 @@ func TestTurnedOffWalletStartsNoEngine(t *testing.T) {
 		t.Fatalf("the engine was unpacked while the wallet is off: %v", err)
 	}
 
-	client.Switch(true)
-	if !client.Enabled() {
-		t.Fatal("the wallet stayed off after it was switched on")
+	client.Enable()
+	if !client.IsEnabled() {
+		t.Fatal("the wallet stayed off after it was enabled")
 	}
 }
 

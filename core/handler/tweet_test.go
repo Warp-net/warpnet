@@ -1768,7 +1768,7 @@ func TestStreamNewTweetHandler_RejectsPrice(t *testing.T) {
 
 type stubSellerWallet struct{ on bool }
 
-func (s stubSellerWallet) Enabled() bool { return s.on }
+func (s stubSellerWallet) IsEnabled() bool { return s.on }
 
 func TestStreamNewSponsoredTweetHandler(t *testing.T) {
 	owner := "owner-1"

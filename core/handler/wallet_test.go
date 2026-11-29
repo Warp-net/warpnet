@@ -88,7 +88,7 @@ func (s stubWalletBackend) Token() string    { return "TXYZ" }
 func (s stubWalletBackend) Decimals() uint8  { return 6 }
 func (s stubWalletBackend) Network() string  { return "testnet" }
 func (s stubWalletBackend) Splitter() string { return "TSplitter" }
-func (s stubWalletBackend) Enabled() bool    { return !s.off }
+func (s stubWalletBackend) IsEnabled() bool  { return !s.off }
 
 func walletKey() ed25519.PrivateKey { return make(ed25519.PrivateKey, ed25519.PrivateKeySize) }
 

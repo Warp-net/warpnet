@@ -77,7 +77,7 @@ type WalletBackend interface {
 	Decimals() uint8
 	Network() string
 	Splitter() string
-	Enabled() bool
+	IsEnabled() bool
 }
 
 func StreamGetWalletHandler(auth WalletOwnerStorer, identityKey ed25519.PrivateKey, backend WalletBackend) warpnet.WarpHandlerFunc {
@@ -356,7 +356,7 @@ func StreamGetWalletAddressHandler(
 	settings WalletSettingsFetcher,
 ) warpnet.WarpHandlerFunc {
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		if !backend.Enabled() {
+		if !backend.IsEnabled() {
 			return nil, ErrPeerWalletOff
 		}
 		var ev event.WalletAddressEvent

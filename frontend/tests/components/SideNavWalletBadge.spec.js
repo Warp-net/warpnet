@@ -153,6 +153,14 @@ describe('SideNav wallet badge', () => {
     expect(screen.queryByLabelText('Wallet')).toBeNull();
   });
 
+  it('leaves a hidden wallet out of the menu and never badges it', async () => {
+    warpnetService.getOwnerProfile.mockReturnValue({ user_id: OWNER_ID, username: 'Owner', network: 'testnet', wallet: true, wallet_hidden: true });
+    renderNav();
+    await waitFor(() => expect(warpnetService.getNotifications).toHaveBeenCalled());
+    expect(warpnetService.getWalletHistory).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText('Wallet')).toBeNull();
+  });
+
   it('shows the wallet and marks where now is as soon as it is turned on', async () => {
     const owner = { user_id: OWNER_ID, username: 'Owner', network: 'testnet', wallet: false };
     let push;

@@ -332,19 +332,16 @@ func (c *Client) Splitters() []string {
 	return out
 }
 
-func (c *Client) Enabled() bool {
+func (c *Client) IsEnabled() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.cfg.Enabled
 }
 
-func (c *Client) Switch(on bool) {
+func (c *Client) Enable() {
 	c.mu.Lock()
-	c.cfg.Enabled = on
-	c.mu.Unlock()
-	if !on {
-		c.Close()
-	}
+	defer c.mu.Unlock()
+	c.cfg.Enabled = true
 }
 
 func (c *Client) Close() {
