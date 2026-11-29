@@ -52,6 +52,7 @@ docker pull ghcr.io/warp-net/warpnet-relay:"$WARPNET_VERSION"
 docker pull ghcr.io/warp-net/warpnet-moderator:latest
 docker pull ghcr.io/warp-net/warpnet-echo:latest
 docker pull ghcr.io/warp-net/warpnet-demo:latest
+docker pull ghcr.io/warp-net/warpnet-vadim:latest
 
 export HOSTNAME=''
 
