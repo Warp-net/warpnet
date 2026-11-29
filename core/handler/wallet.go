@@ -58,6 +58,8 @@ const (
 	ErrOrderLimit         warpnet.WarpError = "order: one buyer gets at most 10 of an author's tweets an hour"
 	ErrWalletPayerTaken   warpnet.WarpError = "order: this wallet already paid for another buyer of this author"
 	ErrWalletPayerAddress warpnet.WarpError = "order: the paying wallet is not a TRON address in base58"
+	ErrPeerWalletOff      warpnet.WarpError = "wallet: this user has no wallet turned on and takes no payments"
+	ErrAuthorWalletOff    warpnet.WarpError = "order: the author has no wallet turned on and takes no payments"
 )
 
 type WalletBackend interface {
@@ -73,6 +75,7 @@ type WalletBackend interface {
 	Decimals() uint8
 	Network() string
 	Splitter() string
+	IsEnabled() bool
 }
 
 func StreamGetWalletHandler(auth WalletOwnerStorer, identityKey ed25519.PrivateKey, backend WalletBackend) warpnet.WarpHandlerFunc {
@@ -339,6 +342,9 @@ func StreamGetWalletAddressHandler(
 	settings WalletSettingsFetcher,
 ) warpnet.WarpHandlerFunc {
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
+		if !backend.IsEnabled() {
+			return nil, ErrPeerWalletOff
+		}
 		var ev event.WalletAddressEvent
 		if len(buf) > 0 {
 			_ = json.Unmarshal(buf, &ev)

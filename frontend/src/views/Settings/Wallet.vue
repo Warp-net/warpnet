@@ -11,12 +11,44 @@
         >
           <i class="fas fa-arrow-left text-blue"></i>
         </button>
-        <h1 class="text-xl font-bold ml-4">Wallet backend</h1>
+        <h1 class="text-xl font-bold ml-4">Wallet</h1>
       </div>
 
       <Loader :loading="loading" />
 
       <form v-if="!loading" @submit.prevent="save" class="p-5 space-y-4 max-w-xl">
+        <label class="flex items-start space-x-3">
+          <input
+            type="checkbox" v-model="settings.enabled" :disabled="saving || settings.enabled"
+            @change="enable"
+            class="mt-1" data-testid="wallet-enabled"
+          />
+          <span>
+            <span class="font-bold">Use the wallet</span>
+            <span class="block text-sm text-dark">
+              Pay for sponsored tweets, sell your own and send TRX and USDT.
+              Until then the payment engine never starts and the node tells
+              others it takes no payments. Once on, the wallet stays on, since
+              others may already be paying into it; you can only hide its tab.
+            </span>
+          </span>
+        </label>
+
+        <label v-if="settings.enabled" class="flex items-start space-x-3">
+          <input
+            type="checkbox" v-model="hidden" @change="hide"
+            class="mt-1" data-testid="wallet-hidden"
+          />
+          <span>
+            <span class="font-bold">Hide the Wallet tab</span>
+            <span class="block text-sm text-dark">
+              Takes the Wallet tab out of the menu on this device. The wallet
+              stays on: others can still pay you and you can still buy
+              sponsored tweets.
+            </span>
+          </span>
+        </label>
+
         <p class="text-sm text-dark">
           Which blockchain API and payment engine the wallet uses. Changes take
           effect after the node restarts.
@@ -69,6 +101,7 @@
 import {defineAsyncComponent} from "vue";
 import {warpnetService} from "@/service/service";
 import {toast} from "@/lib/toast";
+import {isWalletHidden} from "@/lib/wallet";
 
 export default {
   name: "SettingsWallet",
@@ -90,10 +123,12 @@ export default {
       ],
       settings: {},
       headers: '',
+      hidden: false,
     };
   },
   methods: {
     async send(settings, message) {
+      let saved = false;
       this.savedMessage = '';
       this.saveError = false;
       this.saving = true;
@@ -101,6 +136,7 @@ export default {
         await warpnetService.updateWalletSettings(settings);
         this.load(await warpnetService.getWalletSettings());
         this.savedMessage = message;
+        saved = true;
       } catch (err) {
         console.error('Failed to save wallet settings:', err);
         this.savedMessage = 'Failed to save';
@@ -111,17 +147,29 @@ export default {
         if (this._savedTimer) clearTimeout(this._savedTimer);
         this._savedTimer = setTimeout(() => { this.savedMessage = ''; }, 3000);
       }
+      return saved;
     },
     load(saved) {
       this.settings = { ...saved };
       this.headers = Object.entries(saved.headers || {}).map(([k, v]) => `${k}: ${v}`).join('\n');
     },
-    save() {
+    formSettings() {
       const headers = Object.fromEntries(this.headers.split('\n')
         .map((line) => line.split(':'))
         .filter(([name, ...value]) => name.trim() && value.length)
         .map(([name, ...value]) => [name.trim(), value.join(':').trim()]));
-      return this.send({ ...this.settings, headers }, 'Settings saved');
+      return { ...this.settings, headers };
+    },
+    save() {
+      return this.send(this.formSettings(), 'Settings saved');
+    },
+    async enable() {
+      if (!await this.send(this.formSettings(), 'Wallet turned on')) {
+        this.settings.enabled = false;
+      }
+    },
+    hide() {
+      warpnetService.hideWallet(this.hidden);
     },
     reset() {
       return this.send({}, 'Defaults restored');
@@ -132,6 +180,7 @@ export default {
   },
   async created() {
     this.ownerProfile = warpnetService.getOwnerProfile();
+    this.hidden = isWalletHidden(this.ownerProfile?.user_id);
     try {
       const saved = await warpnetService.getWalletSettings();
       if (saved && typeof saved === 'object') {

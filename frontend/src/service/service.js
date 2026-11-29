@@ -29,6 +29,7 @@ import {Call, ConsumePendingDeepLink, IsDemo, IsFirstRun, IsDesktop, SelectNetwo
 import {DEFAULT_REACTION} from "@/lib/emoji";
 import {isOwnTweetEcho} from "@/lib/network";
 import {resetScreenLock} from "@/lib/screen-lock";
+import {isWalletHidden, storeWalletHidden} from "@/lib/wallet";
 
 export const PUBLIC_GET_TWEET = "/public/get/tweet/0.0.0"
 export const PUBLIC_GET_TWEET_STATS   = "/public/get/tweetstats/0.0.0"
@@ -441,6 +442,11 @@ export const warpnetService = {
             }
         } catch (err) {
             console.error("Failed to fetch owner profile:", err)
+        }
+        try {
+            await this.getWalletSettings()
+        } catch (err) {
+            console.error("Failed to read whether the wallet is on:", err)
         }
 
         // The QR carries the full AuthNodeInfo envelope, gzip-compressed at
@@ -1359,13 +1365,46 @@ export const warpnetService = {
             path: PRIVATE_GET_SETTINGS_WALLET,
             body: {},
         });
+        if (resp && !resp.code) {
+            this.setWalletSwitch(resp.enabled);
+        }
         return resp || {};
+    },
+
+    // The owner profile carries whether the wallet is turned on and whether
+    // its tab is hidden, so the sidebar, the router and tweets know without
+    // asking the node.
+    setWalletSwitch(enabled) {
+        const owner = this.getOwnerProfile();
+        if (!owner) return;
+        const hidden = isWalletHidden(owner.user_id);
+        if (owner.wallet !== !!enabled || owner.wallet_hidden !== hidden) {
+            this.setOwnerProfile({...owner, wallet: !!enabled, wallet_hidden: hidden});
+        }
+    },
+
+    hideWallet(hidden) {
+        const owner = this.getOwnerProfile();
+        if (!owner) return;
+        storeWalletHidden(owner.user_id, hidden);
+        this.setOwnerProfile({...owner, wallet_hidden: !!hidden});
+    },
+
+    // turnWalletOn flips only the switch and keeps the endpoint and headers the
+    // owner set, so it refuses rather than save over settings it could not read.
+    async turnWalletOn() {
+        const current = await this.getWalletSettings();
+        if (!current || current.code || !('endpoint' in current)) {
+            throw new Error(current?.message || 'Failed to read the wallet settings');
+        }
+        return this.updateWalletSettings({...current, enabled: true});
     },
 
     async updateWalletSettings(settings) {
         const resp = await this.sendToNode({
             path: PRIVATE_POST_SETTINGS_WALLET,
             body: {
+                enabled: !!settings.enabled,
                 endpoint: String(settings.endpoint ?? '').trim(),
                 binary_path: String(settings.binary_path ?? '').trim(),
                 headers: settings.headers ?? {},
@@ -1374,6 +1413,7 @@ export const warpnetService = {
         if (!resp || resp.code || !('endpoint' in resp)) {
             throw new Error(resp?.message || 'Failed to save wallet settings');
         }
+        this.setWalletSwitch(resp.enabled);
         return resp;
     },
 
@@ -1628,7 +1668,9 @@ export const warpnetService = {
     // sendFunds moves USDT by default; pass asset "TRX" for the native coin.
     async sendFunds(to, amount, asset) {
         const request = { path: PRIVATE_POST_WALLET_SEND, body: { to, amount, asset: asset || "" } }
-        return await this.sendToNode(request)
+        const resp = await this.sendToNode(request)
+        if (!resp || resp.code || !resp.tx) throw new Error(resp?.message || "Couldn't send.")
+        return resp
     },
     async stakeTrx(amount) {
         const resp = await this.sendToNode({ path: PRIVATE_POST_WALLET_STAKE, body: { amount } })

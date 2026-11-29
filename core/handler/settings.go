@@ -73,6 +73,11 @@ type WalletSettingsStorer interface {
 	SetWalletSettings(s domain.WalletSettings) error
 }
 
+type WalletEnabler interface {
+	IsEnabled() bool
+	Enable()
+}
+
 // SettingsAuthStorer resolves the local node owner.
 type SettingsAuthStorer interface {
 	GetOwner() domain.Owner
@@ -291,6 +296,7 @@ func StreamGetWalletSettingsHandler(
 
 func StreamUpdateWalletSettingsHandler(
 	repo WalletSettingsStorer,
+	engine WalletEnabler,
 ) warpnet.WarpHandlerFunc {
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
 		var ev event.UpdateWalletSettingsEvent
@@ -300,8 +306,12 @@ func StreamUpdateWalletSettingsHandler(
 		if u, err := url.Parse(ev.Endpoint); ev.Endpoint != "" && (err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https")) {
 			return nil, warpnet.WarpError("update wallet settings: endpoint must be an http(s) URL")
 		}
+		ev.Enabled = ev.Enabled || engine.IsEnabled()
 		if err := repo.SetWalletSettings(ev); err != nil {
 			return nil, err
+		}
+		if ev.Enabled {
+			engine.Enable()
 		}
 		return event.GetWalletSettingsResponse(ev), nil
 	}

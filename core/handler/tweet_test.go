@@ -12,6 +12,7 @@ import (
 
 	"github.com/Warp-net/warpnet/core/media-meta"
 	"github.com/Warp-net/warpnet/core/stream"
+	"github.com/Warp-net/warpnet/core/wallet"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
@@ -1765,18 +1766,34 @@ func TestStreamNewTweetHandler_RejectsPrice(t *testing.T) {
 	assert.EqualError(t, err, "tweet: a priced tweet goes through the sponsored route")
 }
 
+type stubSellerWallet struct{ on bool }
+
+func (s stubSellerWallet) IsEnabled() bool { return s.on }
+
 func TestStreamNewSponsoredTweetHandler(t *testing.T) {
 	owner := "owner-1"
 	photo, _ := imageWithMetadata(t, owner)
 	images := stubSponsoredTweetImages{"img-1": domain.Base64Image(photo)}
 	hashes := &stubImageHashes{}
 	newHandler := func(b TweetBroadcaster, repo TweetsStorer, timeline TimelineUpdater) warpnet.WarpHandlerFunc {
-		return StreamNewSponsoredTweetHandler(b, stubAuth{owner: domain.Owner{UserId: owner}}, repo, timeline, images, hashes)
+		return StreamNewSponsoredTweetHandler(b, stubAuth{owner: domain.Owner{UserId: owner}}, repo, timeline, images, hashes, stubSellerWallet{on: true})
 	}
 
 	t.Run("invalid payload", func(t *testing.T) {
 		_, err := newHandler(stubTweetBroadcaster{}, stubTweetRepo{}, stubTimelineRepo{})([]byte("{"), nil)
 		assert.Error(t, err)
+	})
+
+	t.Run("the wallet is off", func(t *testing.T) {
+		created := false
+		repo := stubTweetRepo{createFn: func(_ string, tweet domain.Tweet) (domain.Tweet, error) {
+			created = true
+			return tweet, nil
+		}}
+		h := StreamNewSponsoredTweetHandler(stubTweetBroadcaster{}, stubAuth{owner: domain.Owner{UserId: owner}}, repo, stubTimelineRepo{}, images, hashes, stubSellerWallet{})
+		_, err := h(marshal(t, event.NewTweetEvent{UserId: owner, Text: "paid", Price: sponsoredPrice()}), nil)
+		assert.ErrorIs(t, err, wallet.ErrTurnedOff)
+		assert.False(t, created)
 	})
 
 	parentId := "tweet-0"

@@ -208,6 +208,7 @@ func NewMemberNode(
 		warpNetwork, walletSettings.BinaryPath, walletSettings.Endpoint,
 	)
 	walletConfig.Headers = walletSettings.Headers
+	walletConfig.Enabled = walletSettings.Enabled
 	walletClient := wallet.New(walletConfig)
 	walletRepo := database.NewWalletRepo(db)
 
@@ -814,7 +815,7 @@ func (m *MemberNode) sponsoredHandlers(
 	return []warpnet.WarpStreamHandler{
 		{
 			event.PRIVATE_POST_SPONSORED_TWEET,
-			handler.StreamNewSponsoredTweetHandler(m.pubsubService, authRepo, r.tweetRepo, r.timelineRepo, r.mediaRepo, r.copyRepo),
+			handler.StreamNewSponsoredTweetHandler(m.pubsubService, authRepo, r.tweetRepo, r.timelineRepo, r.mediaRepo, r.copyRepo, m.walletClient),
 		},
 		{
 			event.PUBLIC_GET_SPONSORED_TWEET,
@@ -954,7 +955,7 @@ func (m *MemberNode) settingsHandlers(authRepo AuthProvider, r *memberRepos) []w
 		},
 		{
 			event.PRIVATE_POST_SETTINGS_WALLET,
-			handler.StreamUpdateWalletSettingsHandler(r.settingsRepo),
+			handler.StreamUpdateWalletSettingsHandler(r.settingsRepo, m.walletClient),
 		},
 	}
 }

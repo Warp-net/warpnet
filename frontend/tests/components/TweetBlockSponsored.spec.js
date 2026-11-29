@@ -21,6 +21,7 @@ vi.mock('@/service/service', () => ({
     getSponsoredTweet: vi.fn(),
     quoteSponsoredTweet: vi.fn(),
     getCopyBuyer: vi.fn(),
+    turnWalletOn: vi.fn(),
   },
 }));
 
@@ -98,7 +99,7 @@ beforeEach(() => {
   warpnetService.getProfile.mockResolvedValue({ id: 'author1', username: 'author', avatar_key: '' });
   warpnetService.getImage.mockResolvedValue(null);
   warpnetService.getSponsoredImage.mockResolvedValue(null);
-  warpnetService.getOwnerProfile.mockReturnValue({ user_id: 'viewer1', node_id: 'node-viewer' });
+  warpnetService.getOwnerProfile.mockReturnValue({ user_id: 'viewer1', node_id: 'node-viewer', network: 'testnet', wallet: true });
   warpnetService.getTweetStats.mockResolvedValue({ tweet_id: 't1' });
   warpnetService.hasReactor.mockResolvedValue(false);
   warpnetService.getReactorEmoji.mockResolvedValue('');
@@ -109,6 +110,57 @@ beforeEach(() => {
 });
 
 describe('TweetBlock sponsored tweet', () => {
+  it('asks to turn the wallet on before showing the bill, then shows it', async () => {
+    const owner = { user_id: 'viewer1', node_id: 'node-viewer', network: 'testnet', wallet: false };
+    warpnetService.getOwnerProfile.mockImplementation(() => owner);
+    warpnetService.turnWalletOn.mockImplementation(async () => {
+      owner.wallet = true;
+      return { enabled: true };
+    });
+    renderTweet(teaser());
+
+    await fireEvent.click(await screen.findByRole('button', { name: 'Unlock for 1.5 USDT' }));
+    expect(await screen.findByText('Turn on the wallet?')).toBeInTheDocument();
+    expect(warpnetService.quoteSponsoredTweet).not.toHaveBeenCalled();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Turn on' }));
+
+    expect(await screen.findByRole('table', { name: 'What the tweet costs' })).toBeInTheDocument();
+    expect(warpnetService.turnWalletOn).toHaveBeenCalledTimes(1);
+    expect(warpnetService.quoteSponsoredTweet).toHaveBeenCalledTimes(1);
+  });
+
+  it('neither pays nor quotes when the reader keeps the wallet off', async () => {
+    warpnetService.getOwnerProfile.mockReturnValue({ user_id: 'viewer1', node_id: 'node-viewer', network: 'testnet', wallet: false });
+    renderTweet(teaser());
+
+    await fireEvent.click(await screen.findByRole('button', { name: 'Unlock for 1.5 USDT' }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+
+    await waitFor(() => expect(screen.queryByText('Turn on the wallet?')).not.toBeInTheDocument());
+    expect(warpnetService.turnWalletOn).not.toHaveBeenCalled();
+    expect(warpnetService.quoteSponsoredTweet).not.toHaveBeenCalled();
+    expect(warpnetService.orderSponsoredTweet).not.toHaveBeenCalled();
+  });
+
+  it('does not offer to pay where sponsored payments are not open', async () => {
+    warpnetService.getOwnerProfile.mockReturnValue({ user_id: 'viewer1', node_id: 'node-viewer', network: 'warpnet', wallet: true });
+    renderTweet(teaser());
+
+    expect(await screen.findByTestId('unlock-closed')).toHaveTextContent('not open on this network yet');
+    expect(screen.queryByRole('button', { name: 'Unlock for 1.5 USDT' })).not.toBeInTheDocument();
+  });
+
+  it('says plainly that an author with the wallet off takes no payment', async () => {
+    warpnetService.quoteSponsoredTweet.mockRejectedValue(new Error('order: the author has no wallet turned on and takes no payments'));
+    renderTweet(teaser());
+
+    await fireEvent.click(await screen.findByRole('button', { name: 'Unlock for 1.5 USDT' }));
+
+    expect(await screen.findByText('The author has no wallet turned on and takes no payments')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pay' })).toBeDisabled();
+  });
+
   it('shows a teaser as a locked card with its price', async () => {
     renderTweet(teaser());
 

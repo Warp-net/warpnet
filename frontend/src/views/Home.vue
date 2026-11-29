@@ -226,6 +226,7 @@ resulting from the use or misuse of this software.
                 <i class="far fa-chart-bar" aria-hidden="true"></i>
               </button>
               <button
+                  v-if="offersSponsored"
                   @click="toggleSponsored"
                   class="text-lg mr-3 rounded-full w-9 h-9 flex items-center justify-center hover:bg-lightblue"
                   :class="[sponsored ? 'text-white bg-blue' : 'text-blue', {'opacity-50 cursor-not-allowed': !!poll}]"
@@ -326,6 +327,13 @@ resulting from the use or misuse of this software.
         @close="showImportModal = false"
         @imported="onTweetsImported"
     />
+
+    <WalletSwitchDialog
+        :show="askWallet"
+        reason="Readers pay for a sponsored tweet into your wallet, so it cannot be published while the wallet is off."
+        @on="onWalletOn"
+        @cancel="askWallet = false"
+    />
   </div>
 </template>
 
@@ -340,6 +348,7 @@ import {pastedFiles} from "@/lib/clipboard";
 import {createTimelineMerger} from "@/lib/unified-timeline";
 import {isBridgedTweet, isBridgedUser, isOwnTweetEcho} from "@/lib/network";
 import {startQueuedOnboarding} from "@/lib/onboarding";
+import {walletOn} from "@/lib/wallet";
 
 const tweetByteLimit = 2048;
 // Bridged sources are polled much slower than the 10s local-timeline poll:
@@ -383,6 +392,7 @@ export default {
     Loader: defineAsyncComponent(() => import('@/components/Loader.vue')),
     InfoOverlay: defineAsyncComponent(() => import('@/components/InfoOverlay.vue')),
     ImportTweetsModal: defineAsyncComponent(() => import('@/components/ImportTweetsModal.vue')),
+    WalletSwitchDialog: defineAsyncComponent(() => import('@/components/WalletSwitchDialog.vue')),
     EmojiPicker: defineAsyncComponent(() => import('@/components/EmojiPicker.vue')),
   },
   data() {
@@ -414,6 +424,7 @@ export default {
       showFileDropInput: false,
       poll: null,
       sponsored: null,
+      askWallet: false,
     };
   },
   watch: {
@@ -442,6 +453,11 @@ export default {
     },
   },
   computed: {
+    // Sponsored tweets are paid in testnet USDT; selling one also needs the
+    // wallet turned on, which the button asks for.
+    offersSponsored() {
+      return !!this.profile && this.profile.network === 'testnet';
+    },
     tweetLength() {
       return byteLength(this.tweet.text);
     },
@@ -705,7 +721,20 @@ export default {
       this.poll.options.splice(index, 1);
     },
     toggleSponsored() {
-      this.sponsored = this.sponsored ? null : {price: ''};
+      if (this.sponsored) {
+        this.sponsored = null;
+        return;
+      }
+      if (!walletOn(this.profile)) {
+        this.askWallet = true;
+        return;
+      }
+      this.sponsored = {price: ''};
+    },
+    onWalletOn() {
+      this.askWallet = false;
+      this.profile = {...this.profile, wallet: true};
+      this.sponsored = {price: ''};
     },
     // The wire carries an absolute deadline, not a duration, so every node
     // reading the tweet closes the poll at the same moment.

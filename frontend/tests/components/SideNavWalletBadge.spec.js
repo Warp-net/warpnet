@@ -49,7 +49,7 @@ afterAll(() => {
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
-  warpnetService.getOwnerProfile.mockReturnValue({ user_id: OWNER_ID, username: 'Owner', network: 'testnet' });
+  warpnetService.getOwnerProfile.mockReturnValue({ user_id: OWNER_ID, username: 'Owner', network: 'testnet', wallet: true });
   warpnetService.getProfile.mockResolvedValue({ id: OWNER_ID, username: 'Owner' });
   warpnetService.getImage.mockResolvedValue('');
   warpnetService.getNotifications.mockResolvedValue({ notifications: [], unread_count: 0 });
@@ -69,10 +69,30 @@ describe('SideNav wallet badge', () => {
         { tx: 'b', incoming: true, timestamp: 900 },
       ],
     );
+    const before = Date.now();
     renderNav();
     await waitFor(() => expect(warpnetService.getWalletHistory).toHaveBeenCalled());
-    await waitFor(() => expect(localStorage.getItem(SEEN_KEY)).toBe('1000'));
+    await waitFor(() => expect(Number(localStorage.getItem(SEEN_KEY))).toBeGreaterThanOrEqual(before));
     expect(screen.queryByTestId('wallet-badge')).toBeNull();
+  });
+
+  it('badges the first transfer an empty wallet ever receives', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let history = [];
+      warpnetService.getWalletHistory.mockImplementation(async (_limit, asset) =>
+        asset === 'USDT' ? history : [],
+      );
+      renderNav();
+      await waitFor(() => expect(localStorage.getItem(SEEN_KEY)).not.toBeNull());
+
+      history = [{ tx: 'first', asset: 'USDT', incoming: true, timestamp: Date.now() + 1000 }];
+      await vi.advanceTimersByTimeAsync(60000);
+
+      await waitFor(() => expect(screen.getByTestId('wallet-badge').textContent.trim()).toBe('1'));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('counts only the incoming transfers that arrived since the wallet was last opened', async () => {
@@ -123,6 +143,41 @@ describe('SideNav wallet badge', () => {
 
     expect(warpnetService.getWalletHistory.mock.calls.length).toBe(mounting);
     vi.useRealTimers();
+  });
+
+  it('hides the wallet and never asks for its history while it is turned off', async () => {
+    warpnetService.getOwnerProfile.mockReturnValue({ user_id: OWNER_ID, username: 'Owner', network: 'testnet', wallet: false });
+    renderNav();
+    await waitFor(() => expect(warpnetService.getNotifications).toHaveBeenCalled());
+    expect(warpnetService.getWalletHistory).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText('Wallet')).toBeNull();
+  });
+
+  it('leaves a hidden wallet out of the menu and never badges it', async () => {
+    warpnetService.getOwnerProfile.mockReturnValue({ user_id: OWNER_ID, username: 'Owner', network: 'testnet', wallet: true, wallet_hidden: true });
+    renderNav();
+    await waitFor(() => expect(warpnetService.getNotifications).toHaveBeenCalled());
+    expect(warpnetService.getWalletHistory).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText('Wallet')).toBeNull();
+  });
+
+  it('shows the wallet and marks where now is as soon as it is turned on', async () => {
+    const owner = { user_id: OWNER_ID, username: 'Owner', network: 'testnet', wallet: false };
+    let push;
+    warpnetService.getOwnerProfile.mockReturnValue(owner);
+    warpnetService.subscribeOwner.mockImplementation((cb) => {
+      push = cb;
+      return () => {};
+    });
+    renderNav();
+    await waitFor(() => expect(push).toBeTypeOf('function'));
+    expect(screen.queryByLabelText('Wallet')).toBeNull();
+
+    await push({ ...owner, wallet: true });
+
+    await waitFor(() => expect(screen.getByLabelText('Wallet')).toBeTruthy());
+    await waitFor(() => expect(localStorage.getItem(SEEN_KEY)).not.toBeNull());
+    expect(warpnetService.getWalletHistory).toHaveBeenCalled();
   });
 
   it('never asks for wallet history when the wallet is not offered', async () => {

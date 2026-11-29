@@ -57,6 +57,7 @@ type stubWalletBackend struct {
 	exportFn   func(string) (string, string, error)
 	historyFn  func(address, asset string, limit int) ([]wallet.Transfer, error)
 	stakeFn    func(method, seed, amount string) (string, error)
+	off        bool
 }
 
 func (s stubWalletBackend) Address(_ context.Context, seed string) (string, error) {
@@ -87,6 +88,7 @@ func (s stubWalletBackend) Token() string    { return "TXYZ" }
 func (s stubWalletBackend) Decimals() uint8  { return 6 }
 func (s stubWalletBackend) Network() string  { return "testnet" }
 func (s stubWalletBackend) Splitter() string { return "TSplitter" }
+func (s stubWalletBackend) IsEnabled() bool  { return !s.off }
 
 func walletKey() ed25519.PrivateKey { return make(ed25519.PrivateKey, ed25519.PrivateKeySize) }
 
@@ -483,6 +485,15 @@ func (s *stubWalletPeerStreamer) GenericStream(nodeId string, _ stream.WarpRoute
 func walletContactsBackend() stubWalletBackend {
 	return stubWalletBackend{
 		addressFn: func(string) (string, error) { return "TOwnAddress", nil },
+	}
+}
+
+func TestGetWalletAddressHandlerRefusesWhileTheWalletIsOff(t *testing.T) {
+	backend := walletContactsBackend()
+	backend.off = true
+	_, err := StreamGetWalletAddressHandler(ownerAuth(), walletKey(), backend, stubOrders{}, stubSponsoredUsers{}, stubSponsoredSettings{})([]byte(`{}`), nil)
+	if !errors.Is(err, ErrPeerWalletOff) {
+		t.Fatalf("err = %v, want %v", err, ErrPeerWalletOff)
 	}
 }
 
