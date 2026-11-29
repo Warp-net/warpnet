@@ -56,7 +56,7 @@ func (c *wsClient) send(t *testing.T, path string, body any) json.RawMessage {
 func TestDemo_GuestThroughTheRemoteBridge(t *testing.T) {
 	_, priv, err := ed25519.GenerateKey(nil)
 	require.NoError(t, err)
-	a := NewAuth(&keyedAuth{priv: priv}, testUsername, testPassword)
+	a := NewAuth(&keyedAuth{priv: priv}, []byte("seed"))
 	require.NoError(t, a.Start(nil))
 	node := &fakeNode{}
 
@@ -68,7 +68,7 @@ func TestDemo_GuestThroughTheRemoteBridge(t *testing.T) {
 		},
 		a, security.PSK("test-psk"), func() bool { return false },
 	)
-	bridge.AttachNode(NewNode(node))
+	bridge.AttachNode(NewNode(node, "owner-id"))
 	srv := httptest.NewServer(bridge.Handle())
 	t.Cleanup(srv.Close)
 
@@ -91,7 +91,7 @@ func TestDemo_GuestThroughTheRemoteBridge(t *testing.T) {
 	var login event.LoginResponse
 	require.NoError(t, json.Unmarshal(guest.send(t, event.PRIVATE_POST_LOGIN, event.LoginEvent{Username: "guest"}), &login))
 	assert.Equal(t, "owner-id", login.UserId)
-	assert.Empty(t, login.Token)
+	assert.Equal(t, "pairing-token", login.Token)
 	other.send(t, event.PRIVATE_POST_LOGIN, event.LoginEvent{Username: "guest"})
 
 	var refused event.ResponseError

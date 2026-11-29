@@ -59,7 +59,7 @@ func ids(t *testing.T, bt []byte) []string {
 
 func TestNode_GuestTweetsNeverReachTheNode(t *testing.T) {
 	inner := &feedNode{}
-	n := NewNode(inner)
+	n := NewNode(inner, "owner-id")
 
 	post(t, n, event.PRIVATE_POST_TWEET, `{"user_id":"owner-id","text":"hello"}`)
 	post(t, n, event.PRIVATE_POST_TWEET, `{"user_id":"owner-id","text":"hi","parent_id":"p1","root_id":"p1","parent_user_id":"alice@mastodon.social"}`)
@@ -69,7 +69,7 @@ func TestNode_GuestTweetsNeverReachTheNode(t *testing.T) {
 }
 
 func TestNode_RefusesEmptyAndOverlongTweets(t *testing.T) {
-	n := NewNode(&feedNode{})
+	n := NewNode(&feedNode{}, "owner-id")
 	for _, body := range []string{`{"user_id":"owner-id","text":""}`, `{"text":"no author"}`, `{"user_id":"owner-id","text":"` + strings.Repeat("a", tweetBytesLimit+1) + `"}`} {
 		var e event.ResponseError
 		require.NoError(t, json.Unmarshal(call(t, n, event.PRIVATE_POST_TWEET, body), &e))
@@ -80,7 +80,7 @@ func TestNode_RefusesEmptyAndOverlongTweets(t *testing.T) {
 
 func TestNode_GuestTweetsShowAlongsideTheNodes(t *testing.T) {
 	inner := &feedNode{}
-	n := NewNode(inner)
+	n := NewNode(inner, "owner-id")
 
 	mine := post(t, n, event.PRIVATE_POST_TWEET, `{"user_id":"owner-id","text":"hello"}`)
 	onStored := post(t, n, event.PRIVATE_POST_TWEET, `{"user_id":"owner-id","text":"re","parent_id":"stored","root_id":"stored"}`)
@@ -109,7 +109,7 @@ func TestNode_GuestTweetsShowAlongsideTheNodes(t *testing.T) {
 
 func TestNode_GuestsEditOnlyTheirOwnTweets(t *testing.T) {
 	inner := &feedNode{}
-	n := NewNode(inner)
+	n := NewNode(inner, "owner-id")
 	mine := post(t, n, event.PRIVATE_POST_TWEET, `{"user_id":"owner-id","text":"hello"}`)
 
 	edited := post(t, n, event.PRIVATE_POST_TWEET_EDIT, `{"tweet_id":"`+mine.Id+`","user_id":"owner-id","text":"edited"}`)
@@ -127,18 +127,18 @@ func TestGuestTweets_ExpireAndAreCapped(t *testing.T) {
 	g.now = func() time.Time { return now }
 
 	g.add(domain.Tweet{UserId: "u", Text: "old"})
-	now = now.Add(guestTweetTTL + time.Minute)
+	now = now.Add(guestTTL + time.Minute)
 	assert.Empty(t, g.roots(""), "gone after the TTL")
 
-	for range maxGuestTweets + 5 {
+	for range maxGuestItems + 5 {
 		g.add(domain.Tweet{UserId: "u", Text: "t"})
 	}
-	assert.Len(t, g.roots(""), maxGuestTweets)
+	assert.Len(t, g.roots(""), maxGuestItems)
 }
 
 func TestNode_GuestsDeleteOnlyTheirOwnTweets(t *testing.T) {
 	inner := &feedNode{}
-	n := NewNode(inner)
+	n := NewNode(inner, "owner-id")
 	mine := post(t, n, event.PRIVATE_POST_TWEET, `{"user_id":"owner-id","text":"hello"}`)
 	post(t, n, event.PRIVATE_POST_TWEET, `{"user_id":"owner-id","text":"re","parent_id":"`+mine.Id+`","root_id":"`+mine.Id+`"}`)
 

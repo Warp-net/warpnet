@@ -73,12 +73,6 @@ func main() {
 
 	log.Infof("network: %s", network)
 
-	username, password := os.Getenv("DEMO_USERNAME"), os.Getenv("DEMO_PASSWORD")
-	if username == "" || password == "" {
-		log.Errorln("demo: DEMO_USERNAME and DEMO_PASSWORD must be set")
-		return
-	}
-
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
@@ -92,7 +86,7 @@ func main() {
 	}
 
 	// Nothing a guest does outlives the process: the account starts empty on
-	// every start and signs in from DEMO_USERNAME/DEMO_PASSWORD.
+	// every start.
 	db, err := localstore.New("", localstore.DefaultOptions().WithInMemory(true))
 	if err != nil {
 		log.Errorf("demo: open db: %v", err)
@@ -103,7 +97,6 @@ func main() {
 	readyChan := make(chan domain.AuthNodeInfo, 1)
 	userRepo := database.NewUserRepo(db)
 	authRepo := database.NewAuthRepo(db, network)
-	authService := demo.NewAuth(auth.NewAuthService(ctx, authRepo, userRepo, readyChan), username, password)
 
 	staticHandler, err := remote.NewStaticHandler()
 	if err != nil {
@@ -118,6 +111,7 @@ func main() {
 		log.Errorf("demo: noise static key: %v", err)
 		return
 	}
+	authService := demo.NewAuth(auth.NewAuthService(ctx, authRepo, userRepo, readyChan), staticKey.Private)
 
 	bridgeHandler := remote.NewBridgeHandler(
 		func(read func() ([]byte, error), write func([]byte) error) (remote.Channel, error) {
@@ -163,7 +157,7 @@ func main() {
 			log.Errorf("demo: sign-in: %v", err)
 			return
 		}
-		log.Infoln("demo: signed in, guests need no password")
+		log.Infoln("demo: signed in, visitors need no password")
 	}()
 
 	var (
@@ -233,7 +227,9 @@ func main() {
 				return
 			}
 
-			bridgeHandler.AttachNode(demo.NewNode(n))
+			demoNode := demo.NewNode(n, info.UserId)
+			demoNode.ServeDevices(n.Node(), database.NewAliasesRepo(db))
+			bridgeHandler.AttachNode(demoNode)
 		}
 
 		ni := n.NodeInfo()
