@@ -85,9 +85,4 @@ describe('wallet switch', () => {
     await expect(warpnetService.turnWalletOn()).rejects.toThrow();
     expect(Call).toHaveBeenCalledTimes(1);
   });
-
-  it('refuses to publish a priced tweet while the wallet is off', async () => {
-    await expect(warpnetService.createTweet({ text: 'members only', price: '1500000' })).rejects.toThrow('Turn on the wallet');
-    expect(Call).not.toHaveBeenCalled();
-  });
 });

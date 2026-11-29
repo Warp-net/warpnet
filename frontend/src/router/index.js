@@ -142,7 +142,7 @@ const routes = [
     component: () =>
       import(/* webpackChunkName: "wallet" */ "../views/Wallet.vue"),
     meta: { protected: true },
-    // The tab is hidden off testnet and while the wallet is turned off, so a
+    // The tab is hidden off testnet and until the wallet is turned on, so a
     // hand-typed /wallet must not reach it either: on testnet it leads to the
     // switch in Settings instead.
     beforeEnter: (to, from, next) => {

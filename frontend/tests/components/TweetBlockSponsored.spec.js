@@ -152,12 +152,12 @@ describe('TweetBlock sponsored tweet', () => {
   });
 
   it('says plainly that an author with the wallet off takes no payment', async () => {
-    warpnetService.quoteSponsoredTweet.mockRejectedValue(new Error('order: the author has the wallet turned off and takes no payments'));
+    warpnetService.quoteSponsoredTweet.mockRejectedValue(new Error('order: the author has no wallet turned on and takes no payments'));
     renderTweet(teaser());
 
     await fireEvent.click(await screen.findByRole('button', { name: 'Unlock for 1.5 USDT' }));
 
-    expect(await screen.findByText('The author has the wallet turned off and takes no payments')).toBeInTheDocument();
+    expect(await screen.findByText('The author has no wallet turned on and takes no payments')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Pay' })).toBeDisabled();
   });
 

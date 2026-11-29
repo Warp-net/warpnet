@@ -748,10 +748,6 @@ export default {
     },
     async addNewTweet() {
       if (this.posting || !this.tweet.text.trim() || !this.pollReady || !this.sponsoredReady) return;
-      if (this.sponsored && !walletOn(this.profile)) {
-        this.askWallet = true;
-        return;
-      }
       const draftText = this.tweet.text;
       const draftImages = this.imageAttachments;
       const price = this.sponsored ? toPriceUnits(this.sponsored.price) : '';

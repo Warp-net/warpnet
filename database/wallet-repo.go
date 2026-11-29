@@ -4,7 +4,6 @@
 package database
 
 import (
-	"errors"
 	"time"
 
 	local_store "github.com/Warp-net/warpnet/database/local-store"
@@ -91,31 +90,6 @@ func (repo *WalletRepo) GetAddress(chain, userId string) (domain.WalletAddress, 
 		return domain.WalletAddress{}, err
 	}
 	return stored, nil
-}
-
-func (repo *WalletRepo) SetWalletOff(chain, userId string) error {
-	stored, err := repo.GetAddress(chain, userId)
-	if errors.Is(err, ErrWalletAddressNotFound) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	stored.Off = true
-	stored.UpdatedAt = time.Now()
-	value, err := json.Marshal(stored)
-	if err != nil {
-		return err
-	}
-	txn, err := repo.db.NewTxn()
-	if err != nil {
-		return err
-	}
-	defer txn.Rollback()
-	if err := txn.Set(walletAddressKey(chain, userId), value); err != nil {
-		return err
-	}
-	return txn.Commit()
 }
 
 func (repo *WalletRepo) ListAddresses(chain string, limit *uint64, cursor *string) ([]domain.WalletAddress, string, error) {

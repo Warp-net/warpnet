@@ -59,9 +59,8 @@ const (
 	ErrWalletPayerTaken   warpnet.WarpError = "order: this wallet already paid for another buyer of this author"
 	ErrWalletPayerAddress warpnet.WarpError = "order: the paying wallet is not a TRON address in base58"
 	ErrPeerWalletOff      warpnet.WarpError = "wallet: this user has no wallet turned on and takes no payments"
-	ErrAuthorWalletOff    warpnet.WarpError = "order: the author has the wallet turned off and takes no payments"
-	ErrRecipientWalletOff warpnet.WarpError = "wallet: the recipient has the wallet turned off; nothing was sent"
-	ErrRecipientUnknown   warpnet.WarpError = "wallet: the recipient's node did not confirm the wallet is on; nothing was sent"
+	ErrAuthorWalletOff    warpnet.WarpError = "order: the author has no wallet turned on and takes no payments"
+	ErrRecipientWalletOff warpnet.WarpError = "wallet: the recipient's node did not confirm the wallet is on; nothing was sent"
 )
 
 type WalletBackend interface {
@@ -172,7 +171,7 @@ func StreamWalletSendHandler(
 			return nil, err
 		}
 		owner := auth.GetOwner()
-		if err := checkRecipientWallet(backend.Network(), ev.To, owner, wallets, users, streamer); err != nil {
+		if err := checkRecipientWallet(backend.Network(), ev.To, owner.UserId, wallets, users, streamer); err != nil {
 			return nil, err
 		}
 		seed, err := wallet.DeriveSeed(owner, identityKey, backend.Network())
@@ -316,7 +315,6 @@ const (
 
 type WalletAddressStorer interface {
 	SetAddress(chain, userId, address string) error
-	SetWalletOff(chain, userId string) error
 	ListAddresses(chain string, limit *uint64, cursor *string) ([]domain.WalletAddress, string, error)
 }
 
@@ -455,7 +453,7 @@ func StreamGetWalletContactsHandler(
 		}
 		contacts := make([]event.WalletContact, 0, len(stored))
 		for _, item := range stored {
-			if item.UserId == owner.UserId || item.Address == "" || item.Off {
+			if item.UserId == owner.UserId || item.Address == "" {
 				continue
 			}
 			contact := event.WalletContact{Address: item.Address, UserId: item.UserId}
@@ -563,13 +561,8 @@ func (r *walletContactsRefresher) refresh(
 			if r.skipped(peerId) {
 				return
 			}
-			address, state := fetchWalletAddress(chain, peerId, ownNode, users, streamer)
-			if state == peerWalletOff {
-				if err := wallets.SetWalletOff(chain, peerId); err != nil {
-					log.Warnf("wallet: contacts: marking the wallet of %s off failed: %v", peerId, err)
-				}
-			}
-			if state != peerWalletOn {
+			address, ok := fetchWalletAddress(chain, peerId, ownNode, users, streamer)
+			if !ok {
 				r.hold(peerId)
 				return
 			}
@@ -581,52 +574,35 @@ func (r *walletContactsRefresher) refresh(
 	wg.Wait()
 }
 
-type peerWallet int
-
-const (
-	peerWalletUnknown peerWallet = iota
-	peerWalletOn
-	peerWalletOff
-)
-
 func fetchWalletAddress(
 	chain, peerId string,
 	ownNode warpnet.NodeInfo,
 	users WalletUserFetcher,
 	streamer WalletStreamer,
-) (string, peerWallet) {
+) (string, bool) {
 	user, err := users.Get(peerId)
 	if err != nil || user.NodeId == "" || user.NodeId == ownNode.ID.String() {
-		return "", peerWalletUnknown
+		return "", false
 	}
-	return askWalletAddress(chain, user, streamer)
-}
-
-func askWalletAddress(chain string, user domain.User, streamer WalletStreamer) (string, peerWallet) {
 	resp, err := streamer.GenericStream(user.NodeId, event.PUBLIC_GET_WALLET_ADDRESS, event.WalletAddressEvent{Chain: chain})
 	if err != nil {
 		if !errors.Is(err, warpnet.ErrNodeIsOffline) {
-			log.Warnf("wallet: asking %s for an address: %v", user.Id, err)
+			log.Warnf("wallet: contacts: asking %s for an address: %v", peerId, err)
 		}
-		return "", peerWalletUnknown
-	}
-	var refusal event.ResponseError
-	if _ = json.Unmarshal(resp, &refusal); refusal.Message == ErrPeerWalletOff.Error() {
-		return "", peerWalletOff
+		return "", false
 	}
 	var out event.WalletAddressResponse
 	if err := json.Unmarshal(resp, &out); err != nil {
-		return "", peerWalletUnknown
+		return "", false
 	}
 	if out.Address == "" || out.Chain != chain {
-		return "", peerWalletUnknown
+		return "", false
 	}
-	return out.Address, peerWalletOn
+	return out.Address, true
 }
 
 func checkRecipientWallet(
-	chain, to string,
-	owner domain.Owner,
+	chain, to, ownerId string,
 	wallets WalletAddressStorer,
 	users WalletUserFetcher,
 	streamer WalletStreamer,
@@ -636,22 +612,12 @@ func checkRecipientWallet(
 		return err
 	}
 	for _, item := range known {
-		if item.Address != to || item.UserId == owner.UserId {
+		if item.Address != to || item.UserId == ownerId {
 			continue
 		}
-		user, err := users.Get(item.UserId)
-		if err != nil || user.NodeId == "" {
-			return ErrRecipientUnknown
-		}
-		address, state := askWalletAddress(chain, user, streamer)
-		if state == peerWalletOff {
-			if err := wallets.SetWalletOff(chain, item.UserId); err != nil {
-				log.Warnf("wallet: marking the wallet of %s off failed: %v", item.UserId, err)
-			}
+		address, ok := fetchWalletAddress(chain, item.UserId, streamer.NodeInfo(), users, streamer)
+		if !ok || address != to {
 			return ErrRecipientWalletOff
-		}
-		if state != peerWalletOn || address != to {
-			return ErrRecipientUnknown
 		}
 	}
 	return nil

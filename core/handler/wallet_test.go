@@ -129,27 +129,10 @@ func TestWalletSendChecksAWarpnetRecipient(t *testing.T) {
 		return store
 	}
 
-	t.Run("refuses a recipient whose wallet is off, now and when the address is pasted again", func(t *testing.T) {
+	t.Run("refuses a recipient whose wallet is off", func(t *testing.T) {
 		sent = 0
-		store := known()
 		streamer := &stubWalletPeerStreamer{responses: map[string][]byte{"peer-node-1": offReply}}
-		for range 2 {
-			err := send(store, streamer, "TPeerAddress")
-			if !errors.Is(err, ErrRecipientWalletOff) || sent != 0 {
-				t.Fatalf("err = %v, transfers = %d", err, sent)
-			}
-		}
-		stored, _, _ := store.ListAddresses("testnet", nil, nil)
-		if len(stored) != 1 || !stored[0].Off {
-			t.Fatalf("the address must stay known and be marked off, have %+v", stored)
-		}
-	})
-
-	t.Run("sends again once the recipient turns the wallet back on", func(t *testing.T) {
-		sent = 0
-		store := known()
-		_ = store.SetWalletOff("testnet", "peer-1")
-		if err := send(store, &stubWalletPeerStreamer{responses: map[string][]byte{"peer-node-1": onReply}}, "TPeerAddress"); err != nil || sent != 1 {
+		if err := send(known(), streamer, "TPeerAddress"); !errors.Is(err, ErrRecipientWalletOff) || sent != 0 {
 			t.Fatalf("err = %v, transfers = %d", err, sent)
 		}
 	})
@@ -157,7 +140,7 @@ func TestWalletSendChecksAWarpnetRecipient(t *testing.T) {
 	t.Run("refuses when the recipient's node cannot confirm", func(t *testing.T) {
 		sent = 0
 		err := send(known(), &stubWalletPeerStreamer{errs: map[string]error{"peer-node-1": warpnet.ErrNodeIsOffline}}, "TPeerAddress")
-		if !errors.Is(err, ErrRecipientUnknown) || sent != 0 {
+		if !errors.Is(err, ErrRecipientWalletOff) || sent != 0 {
 			t.Fatalf("err = %v, transfers = %d", err, sent)
 		}
 	})
@@ -180,24 +163,6 @@ func TestWalletSendChecksAWarpnetRecipient(t *testing.T) {
 			t.Fatalf("err = %v, transfers = %d, asked %v", err, sent, streamer.asked)
 		}
 	})
-}
-
-func TestGetWalletContactsDropsAWalletTurnedOff(t *testing.T) {
-	offReply, _ := json.Marshal(event.ResponseError{Code: 500, Message: ErrPeerWalletOff.Error()})
-	store := newStubWalletAddresses()
-	_ = store.SetAddress("testnet", "peer-1", "TPeerAddress")
-	out, err := StreamGetWalletContactsHandler(
-		ownerAuth(), walletKey(), walletContactsBackend(), store,
-		stubWalletFollows{followings: []string{"peer-1"}},
-		stubWalletUsers{users: map[string]domain.User{"peer-1": {Id: "peer-1", NodeId: "peer-node-1"}}},
-		&stubWalletPeerStreamer{responses: map[string][]byte{"peer-node-1": offReply}},
-	)([]byte(`{}`), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if contacts := out.(event.WalletContactsResponse).Contacts; len(contacts) != 0 {
-		t.Fatalf("contacts = %+v, want the peer with the wallet off gone", contacts)
-	}
 }
 
 func TestGetWalletHandler(t *testing.T) {
@@ -518,16 +483,6 @@ func (s *stubWalletAddresses) SetAddress(chain, userId, address string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.stored[chain+"/"+userId] = domain.WalletAddress{Address: address, Chain: chain, UserId: userId}
-	return nil
-}
-
-func (s *stubWalletAddresses) SetWalletOff(chain, userId string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if item, ok := s.stored[chain+"/"+userId]; ok {
-		item.Off = true
-		s.stored[chain+"/"+userId] = item
-	}
 	return nil
 }
 

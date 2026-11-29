@@ -27,10 +27,10 @@ describe('sendFunds', () => {
   });
 
   it('says why when the node refuses to send', async () => {
-    Call.mockResolvedValue({ body: { code: 500, message: 'wallet: the recipient has the wallet turned off; nothing was sent' } });
+    Call.mockResolvedValue({ body: { code: 500, message: "wallet: the recipient's node did not confirm the wallet is on; nothing was sent" } });
 
     await expect(warpnetService.sendFunds('TPeer', '1000000', 'TRX'))
-      .rejects.toThrow('wallet: the recipient has the wallet turned off; nothing was sent');
+      .rejects.toThrow("wallet: the recipient's node did not confirm the wallet is on; nothing was sent");
   });
 
   it('does not report a send that has no transaction', async () => {

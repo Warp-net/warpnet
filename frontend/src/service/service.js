@@ -29,7 +29,7 @@ import {Call, ConsumePendingDeepLink, IsFirstRun, IsDesktop, SelectNetwork, Netw
 import {DEFAULT_REACTION} from "@/lib/emoji";
 import {isOwnTweetEcho} from "@/lib/network";
 import {resetScreenLock} from "@/lib/screen-lock";
-import {walletOn, isWalletHidden, storeWalletHidden} from "@/lib/wallet";
+import {isWalletHidden, storeWalletHidden} from "@/lib/wallet";
 
 export const PUBLIC_GET_TWEET = "/public/get/tweet/0.0.0"
 export const PUBLIC_GET_TWEET_STATS   = "/public/get/tweetstats/0.0.0"
@@ -1932,9 +1932,6 @@ export const warpnetService = {
     // price is in the wallet token's base units.
     async createTweet({text, imageKeys, videoKey, poll, price}) {
         const owner = this.getOwnerProfile()
-        if (price && !walletOn(owner)) {
-            throw new Error('Turn on the wallet to publish a sponsored tweet: buyers pay into it.')
-        }
 
         const request ={
             path: price ? PRIVATE_POST_SPONSORED_TWEET : PRIVATE_POST_TWEET,

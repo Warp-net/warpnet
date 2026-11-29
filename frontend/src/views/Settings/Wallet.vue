@@ -164,7 +164,7 @@ export default {
       return this.send(this.formSettings(), 'Settings saved');
     },
     async enable() {
-      if (!await this.send({ ...this.formSettings(), enabled: true }, 'Wallet turned on')) {
+      if (!await this.send(this.formSettings(), 'Wallet turned on')) {
         this.settings.enabled = false;
       }
     },
@@ -172,7 +172,7 @@ export default {
       warpnetService.hideWallet(this.hidden);
     },
     reset() {
-      return this.send({ enabled: !!this.settings.enabled }, 'Defaults restored');
+      return this.send({}, 'Defaults restored');
     },
   },
   beforeUnmount() {

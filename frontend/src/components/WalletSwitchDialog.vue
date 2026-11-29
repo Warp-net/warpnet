@@ -31,7 +31,7 @@ export default {
   },
   computed: {
     message() {
-      return `${this.reason}\n\nThe wallet comes from your account and lives on your node. Turning it on starts the payment engine; you can turn it off again in Settings.`;
+      return `${this.reason}\n\nThe wallet comes from your account and lives on your node. Turning it on starts the payment engine. Once on, it stays on; you can only hide its tab in Settings.`;
     },
   },
   methods: {

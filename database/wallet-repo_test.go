@@ -89,26 +89,6 @@ func (s *WalletRepoTestSuite) TestSetGetList() {
 	s.Equal("SoLaNa", solana[0].Address)
 }
 
-func (s *WalletRepoTestSuite) TestSetWalletOff() {
-	repo := NewWalletRepo(s.db)
-	user := uuid.New().String()
-	s.Require().NoError(repo.SetAddress("tron-testnet", user, "TAddr"))
-
-	s.Require().NoError(repo.SetWalletOff("tron-testnet", user))
-	stored, err := repo.GetAddress("tron-testnet", user)
-	s.Require().NoError(err)
-	s.True(stored.Off)
-	s.Equal("TAddr", stored.Address, "the address stays known so a pasted copy is still recognised")
-
-	s.Require().NoError(repo.SetAddress("tron-testnet", user, "TAddr"))
-	stored, err = repo.GetAddress("tron-testnet", user)
-	s.Require().NoError(err)
-	s.False(stored.Off, "an address published again means the wallet is on")
-
-	s.NoError(repo.SetWalletOff("tron-testnet", uuid.New().String()), "an unknown user has nothing to mark")
-	s.Error(repo.SetWalletOff("", user))
-}
-
 func (s *WalletRepoTestSuite) TestValidation() {
 	repo := NewWalletRepo(s.db)
 	s.Error(repo.SetAddress("", "user", "TAddr"))

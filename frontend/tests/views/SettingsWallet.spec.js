@@ -64,12 +64,4 @@ describe('Settings/Wallet.vue', () => {
     await waitFor(() => expect(screen.getByText('Failed to save')).toBeInTheDocument());
     expect(box.checked).toBe(false);
   });
-
-  it('restores the backend defaults without turning the wallet off', async () => {
-    await renderLoaded({ enabled: true, endpoint: 'https://nile.example' });
-
-    await fireEvent.click(screen.getByRole('button', { name: 'Reset to defaults' }));
-
-    expect(warpnetService.updateWalletSettings).toHaveBeenCalledWith({ enabled: true });
-  });
 });
