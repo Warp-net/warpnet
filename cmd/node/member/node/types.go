@@ -126,6 +126,8 @@ type WalletProvider interface {
 	Splitter() string
 	Splitters() []string
 	MaxFeePercent() uint64
+	Enabled() bool
+	Switch(on bool)
 	Close()
 }
 

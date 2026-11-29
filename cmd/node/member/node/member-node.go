@@ -208,6 +208,7 @@ func NewMemberNode(
 		warpNetwork, walletSettings.BinaryPath, walletSettings.Endpoint,
 	)
 	walletConfig.Headers = walletSettings.Headers
+	walletConfig.Enabled = walletSettings.Enabled
 	walletClient := wallet.New(walletConfig)
 	walletRepo := database.NewWalletRepo(db)
 
@@ -814,9 +815,7 @@ func (m *MemberNode) sponsoredHandlers(
 	return []warpnet.WarpStreamHandler{
 		{
 			event.PRIVATE_POST_SPONSORED_TWEET,
-			handler.WalletOn(r.settingsRepo, handler.ErrWalletOff,
-				handler.StreamNewSponsoredTweetHandler(m.pubsubService, authRepo, r.tweetRepo, r.timelineRepo, r.mediaRepo, r.copyRepo),
-			),
+			handler.StreamNewSponsoredTweetHandler(m.pubsubService, authRepo, r.tweetRepo, r.timelineRepo, r.mediaRepo, r.copyRepo, m.walletClient),
 		},
 		{
 			event.PUBLIC_GET_SPONSORED_TWEET,
@@ -824,15 +823,11 @@ func (m *MemberNode) sponsoredHandlers(
 		},
 		{
 			event.PRIVATE_POST_SPONSORED_ORDER,
-			handler.WalletOn(r.settingsRepo, handler.ErrWalletOff,
-				handler.StreamNewOrderHandler(authRepo, m.privKey, m.walletClient, r.orderRepo, userRepo, m),
-			),
+			handler.StreamNewOrderHandler(authRepo, m.privKey, m.walletClient, r.orderRepo, userRepo, m),
 		},
 		{
 			event.PRIVATE_GET_SPONSORED_QUOTE,
-			handler.WalletOn(r.settingsRepo, handler.ErrWalletOff,
-				handler.StreamGetOrderQuoteHandler(authRepo, m.privKey, m.walletClient, userRepo, m),
-			),
+			handler.StreamGetOrderQuoteHandler(authRepo, m.privKey, m.walletClient, userRepo, m),
 		},
 		{
 			event.PUBLIC_POST_SPONSORED_ORDER,
@@ -854,54 +849,49 @@ func (m *MemberNode) sponsoredHandlers(
 }
 
 func (m *MemberNode) walletHandlers(authRepo AuthProvider, userRepo UserProvider, r *memberRepos) []warpnet.WarpStreamHandler {
-	on := func(h warpnet.WarpHandlerFunc) warpnet.WarpHandlerFunc {
-		return handler.WalletOn(r.settingsRepo, handler.ErrWalletOff, h)
-	}
 	//nolint:govet
 	return []warpnet.WarpStreamHandler{
 		{
 			event.PRIVATE_GET_WALLET,
-			on(handler.StreamGetWalletHandler(authRepo, m.privKey, m.walletClient)),
+			handler.StreamGetWalletHandler(authRepo, m.privKey, m.walletClient),
 		},
 		{
 			event.PRIVATE_GET_WALLET_ADDRESS,
-			on(handler.StreamGetOwnWalletAddressHandler(authRepo, m.privKey, m.walletClient)),
+			handler.StreamGetOwnWalletAddressHandler(authRepo, m.privKey, m.walletClient),
 		},
 		{
 			event.PRIVATE_GET_WALLET_HISTORY,
-			on(handler.StreamGetWalletHistoryHandler(authRepo, m.privKey, m.walletClient)),
+			handler.StreamGetWalletHistoryHandler(authRepo, m.privKey, m.walletClient),
 		},
 		{
 			event.PRIVATE_GET_WALLET_KEY,
-			on(handler.StreamGetWalletKeyHandler(authRepo, m.privKey, m.walletClient)),
+			handler.StreamGetWalletKeyHandler(authRepo, m.privKey, m.walletClient),
 		},
 		{
 			event.PRIVATE_POST_WALLET_SEND,
-			on(handler.StreamWalletSendHandler(authRepo, m.privKey, m.walletClient, m.walletRepo, m.userRepo, m)),
+			handler.StreamWalletSendHandler(authRepo, m.privKey, m.walletClient, m.walletRepo, m.userRepo, m),
 		},
 		{
 			event.PRIVATE_POST_WALLET_STAKE,
-			on(handler.StreamWalletStakeHandler(authRepo, m.privKey, m.walletClient)),
+			handler.StreamWalletStakeHandler(authRepo, m.privKey, m.walletClient),
 		},
 		{
 			event.PRIVATE_POST_WALLET_UNSTAKE,
-			on(handler.StreamWalletUnstakeHandler(authRepo, m.privKey, m.walletClient)),
+			handler.StreamWalletUnstakeHandler(authRepo, m.privKey, m.walletClient),
 		},
 		{
 			event.PRIVATE_POST_WALLET_WITHDRAW,
-			on(handler.StreamWalletWithdrawHandler(authRepo, m.privKey, m.walletClient)),
+			handler.StreamWalletWithdrawHandler(authRepo, m.privKey, m.walletClient),
 		},
 		{
 			event.PRIVATE_GET_WALLET_CONTACTS,
-			on(handler.StreamGetWalletContactsHandler(
+			handler.StreamGetWalletContactsHandler(
 				authRepo, m.privKey, m.walletClient, m.walletRepo, m.followRepo, m.userRepo, m,
-			)),
+			),
 		},
 		{
 			event.PUBLIC_GET_WALLET_ADDRESS,
-			handler.WalletOn(r.settingsRepo, handler.ErrPeerWalletOff,
-				handler.StreamGetWalletAddressHandler(authRepo, m.privKey, m.walletClient, r.orderRepo, userRepo, r.settingsRepo),
-			),
+			handler.StreamGetWalletAddressHandler(authRepo, m.privKey, m.walletClient, r.orderRepo, userRepo, r.settingsRepo),
 		},
 	}
 }

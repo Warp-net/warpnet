@@ -89,6 +89,7 @@ var (
 	ErrNoAnswer    = errors.New("wallet: the payment engine never answered")
 	ErrReverted    = errors.New("wallet: the payment reverted")
 	ErrAlreadyPaid = errors.New("wallet: the order is already paid")
+	ErrTurnedOff   = errors.New("wallet: turned off in Settings")
 )
 
 // engineErrors are the engine's error codes a caller acts on rather than shows.
@@ -155,6 +156,7 @@ type Config struct {
 	// author will confirm.
 	Retired       []string
 	MaxFeePercent uint64
+	Enabled       bool
 }
 
 type Transfer struct {
@@ -328,6 +330,21 @@ func (c *Client) Splitters() []string {
 		}
 	}
 	return out
+}
+
+func (c *Client) Enabled() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.cfg.Enabled
+}
+
+func (c *Client) Switch(on bool) {
+	c.mu.Lock()
+	c.cfg.Enabled = on
+	c.mu.Unlock()
+	if !on {
+		c.Close()
+	}
 }
 
 func (c *Client) Close() {
@@ -580,6 +597,10 @@ func (c *Client) invoke(ctx context.Context, method string, params map[string]an
 		return err
 	}
 	c.mu.Lock()
+	if !c.cfg.Enabled {
+		c.mu.Unlock()
+		return ErrTurnedOff
+	}
 	if err := c.ensure(); err != nil {
 		c.mu.Unlock()
 		return fmt.Errorf("%w: %w", ErrUnavailable, err)

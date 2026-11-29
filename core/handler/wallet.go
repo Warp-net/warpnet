@@ -58,29 +58,11 @@ const (
 	ErrOrderLimit         warpnet.WarpError = "order: one buyer gets at most 10 of an author's tweets an hour"
 	ErrWalletPayerTaken   warpnet.WarpError = "order: this wallet already paid for another buyer of this author"
 	ErrWalletPayerAddress warpnet.WarpError = "order: the paying wallet is not a TRON address in base58"
-	ErrWalletOff          warpnet.WarpError = "wallet: turned off in Settings"
 	ErrPeerWalletOff      warpnet.WarpError = "wallet: this user has no wallet turned on and takes no payments"
 	ErrAuthorWalletOff    warpnet.WarpError = "order: the author has the wallet turned off and takes no payments"
 	ErrRecipientWalletOff warpnet.WarpError = "wallet: the recipient has the wallet turned off; nothing was sent"
 	ErrRecipientUnknown   warpnet.WarpError = "wallet: the recipient's node did not confirm the wallet is on; nothing was sent"
 )
-
-type WalletSwitch interface {
-	GetWalletSettings() (domain.WalletSettings, error)
-}
-
-func WalletOn(settings WalletSwitch, refusal error, h warpnet.WarpHandlerFunc) warpnet.WarpHandlerFunc {
-	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		ws, err := settings.GetWalletSettings()
-		if err != nil {
-			return nil, err
-		}
-		if !ws.Enabled {
-			return nil, refusal
-		}
-		return h(buf, s)
-	}
-}
 
 type WalletBackend interface {
 	Address(ctx context.Context, seed string) (string, error)
@@ -95,6 +77,7 @@ type WalletBackend interface {
 	Decimals() uint8
 	Network() string
 	Splitter() string
+	Enabled() bool
 }
 
 func StreamGetWalletHandler(auth WalletOwnerStorer, identityKey ed25519.PrivateKey, backend WalletBackend) warpnet.WarpHandlerFunc {
@@ -373,6 +356,9 @@ func StreamGetWalletAddressHandler(
 	settings WalletSettingsFetcher,
 ) warpnet.WarpHandlerFunc {
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
+		if !backend.Enabled() {
+			return nil, ErrPeerWalletOff
+		}
 		var ev event.WalletAddressEvent
 		if len(buf) > 0 {
 			_ = json.Unmarshal(buf, &ev)

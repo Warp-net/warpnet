@@ -57,6 +57,7 @@ type stubWalletBackend struct {
 	exportFn   func(string) (string, string, error)
 	historyFn  func(address, asset string, limit int) ([]wallet.Transfer, error)
 	stakeFn    func(method, seed, amount string) (string, error)
+	off        bool
 }
 
 func (s stubWalletBackend) Address(_ context.Context, seed string) (string, error) {
@@ -87,6 +88,7 @@ func (s stubWalletBackend) Token() string    { return "TXYZ" }
 func (s stubWalletBackend) Decimals() uint8  { return 6 }
 func (s stubWalletBackend) Network() string  { return "testnet" }
 func (s stubWalletBackend) Splitter() string { return "TSplitter" }
+func (s stubWalletBackend) Enabled() bool    { return !s.off }
 
 func walletKey() ed25519.PrivateKey { return make(ed25519.PrivateKey, ed25519.PrivateKeySize) }
 
@@ -101,40 +103,6 @@ func marshalWallet(t *testing.T, v any) []byte {
 		t.Fatal(err)
 	}
 	return b
-}
-
-func TestWalletOn(t *testing.T) {
-	calls := 0
-	backend := stubWalletBackend{
-		addressFn: func(string) (string, error) { calls++; return "TAddr", nil },
-		balanceFn: func(string) (wallet.Account, error) { calls++; return wallet.Account{}, nil },
-	}
-	h := func(settings *stubWalletSettingsRepo) warpnet.WarpHandlerFunc {
-		return WalletOn(settings, ErrPeerWalletOff, StreamGetWalletHandler(ownerAuth(), walletKey(), backend))
-	}
-
-	t.Run("off refuses without touching the engine", func(t *testing.T) {
-		_, err := h(&stubWalletSettingsRepo{})([]byte(`{}`), nil)
-		if !errors.Is(err, ErrPeerWalletOff) || calls != 0 {
-			t.Fatalf("err = %v, engine calls = %d", err, calls)
-		}
-	})
-
-	t.Run("a settings read failure refuses too", func(t *testing.T) {
-		_, err := h(&stubWalletSettingsRepo{saved: domain.WalletSettings{Enabled: true}, err: errors.New("db closed")})([]byte(`{}`), nil)
-		if err == nil || calls != 0 {
-			t.Fatalf("err = %v, engine calls = %d", err, calls)
-		}
-	})
-
-	t.Run("on passes through", func(t *testing.T) {
-		if _, err := h(&stubWalletSettingsRepo{saved: domain.WalletSettings{Enabled: true}})([]byte(`{}`), nil); err != nil {
-			t.Fatal(err)
-		}
-		if calls == 0 {
-			t.Fatal("the wallet handler did not run")
-		}
-	})
 }
 
 func sendHandler(backend stubWalletBackend) warpnet.WarpHandlerFunc {
@@ -622,6 +590,15 @@ func (s *stubWalletPeerStreamer) GenericStream(nodeId string, _ stream.WarpRoute
 func walletContactsBackend() stubWalletBackend {
 	return stubWalletBackend{
 		addressFn: func(string) (string, error) { return "TOwnAddress", nil },
+	}
+}
+
+func TestGetWalletAddressHandlerRefusesWhileTheWalletIsOff(t *testing.T) {
+	backend := walletContactsBackend()
+	backend.off = true
+	_, err := StreamGetWalletAddressHandler(ownerAuth(), walletKey(), backend, stubOrders{}, stubSponsoredUsers{}, stubSponsoredSettings{})([]byte(`{}`), nil)
+	if !errors.Is(err, ErrPeerWalletOff) {
+		t.Fatalf("err = %v, want %v", err, ErrPeerWalletOff)
 	}
 }
 

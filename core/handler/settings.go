@@ -73,8 +73,8 @@ type WalletSettingsStorer interface {
 	SetWalletSettings(s domain.WalletSettings) error
 }
 
-type WalletStopper interface {
-	Close()
+type WalletSwitch interface {
+	Switch(on bool)
 }
 
 // SettingsAuthStorer resolves the local node owner.
@@ -295,7 +295,7 @@ func StreamGetWalletSettingsHandler(
 
 func StreamUpdateWalletSettingsHandler(
 	repo WalletSettingsStorer,
-	engine WalletStopper,
+	engine WalletSwitch,
 ) warpnet.WarpHandlerFunc {
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
 		var ev event.UpdateWalletSettingsEvent
@@ -308,9 +308,7 @@ func StreamUpdateWalletSettingsHandler(
 		if err := repo.SetWalletSettings(ev); err != nil {
 			return nil, err
 		}
-		if !ev.Enabled {
-			engine.Close()
-		}
+		engine.Switch(ev.Enabled)
 		return event.GetWalletSettingsResponse(ev), nil
 	}
 }

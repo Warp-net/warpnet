@@ -57,6 +57,7 @@ import (
 func engineIn(t *testing.T, cfg Config, binary []byte) (*Client, string) {
 	t.Helper()
 	root := t.TempDir()
+	cfg.Enabled = true
 	client := New(cfg)
 	client.cacheDir = func() (string, error) { return root, nil }
 	client.engine = func() ([]byte, error) {
@@ -294,6 +295,26 @@ func TestEngineArgumentsAreOnesTheEngineAccepts(t *testing.T) {
 		if len(arg) > 1 && arg[0] == '-' && !accepted[arg] {
 			t.Fatalf("the engine does not define %s: it prints that on stderr and exits, and args = %v", arg, args)
 		}
+	}
+}
+
+func TestTurnedOffWalletStartsNoEngine(t *testing.T) {
+	client, dir := engineIn(t, Config{Network: "testnet"}, []byte("embedded engine bytes"))
+	client.Switch(false)
+
+	if _, err := client.Address(context.Background(), "seed"); !errors.Is(err, ErrTurnedOff) {
+		t.Fatalf("err = %v, want %v", err, ErrTurnedOff)
+	}
+	if client.cmd != nil {
+		t.Fatal("the engine started while the wallet is off")
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatalf("the engine was unpacked while the wallet is off: %v", err)
+	}
+
+	client.Switch(true)
+	if !client.Enabled() {
+		t.Fatal("the wallet stayed off after it was switched on")
 	}
 }
 

@@ -39,6 +39,7 @@ import (
 	"github.com/Warp-net/warpnet/core/authorship"
 	"github.com/Warp-net/warpnet/core/media-meta"
 	"github.com/Warp-net/warpnet/core/stream"
+	"github.com/Warp-net/warpnet/core/wallet"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
@@ -180,6 +181,10 @@ func StreamNewTweetHandler(
 	}
 }
 
+type SellerWallet interface {
+	Enabled() bool
+}
+
 func StreamNewSponsoredTweetHandler(
 	broadcaster TweetBroadcaster,
 	authRepo OwnerTweetStorer,
@@ -187,8 +192,12 @@ func StreamNewSponsoredTweetHandler(
 	timelineRepo TimelineUpdater,
 	mediaRepo TweetImageFetcher,
 	copyRepo TweetImageHashStorer,
+	seller SellerWallet,
 ) warpnet.WarpHandlerFunc {
 	return func(buf []byte, _ warpnet.WarpStream) (any, error) {
+		if !seller.Enabled() {
+			return nil, wallet.ErrTurnedOff
+		}
 		var ev event.NewTweetEvent
 		if err := json.Unmarshal(buf, &ev); err != nil {
 			return nil, err
