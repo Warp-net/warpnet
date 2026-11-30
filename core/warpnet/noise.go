@@ -4,6 +4,7 @@ import (
 	"context"
 	coreconnmgr "github.com/libp2p/go-libp2p/core/connmgr"
 	p2pCrypto "github.com/libp2p/go-libp2p/core/crypto"
+	"github.com/libp2p/go-libp2p/core/crypto/pb"
 	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/libp2p/go-libp2p/core/sec"
@@ -12,6 +13,8 @@ import (
 	manet "github.com/multiformats/go-multiaddr/net"
 	gonet "net"
 )
+
+const ErrRSAPeer WarpError = "RSA peers are refused"
 
 func NewNoise(
 	id protocol.ID, pk p2pCrypto.PrivKey, mxs []tptu.StreamMuxer, gater coreconnmgr.ConnectionGater,
@@ -34,13 +37,25 @@ func (n *gatedNoise) SecureOutbound(ctx context.Context, insecure gonet.Conn, p 
 		_ = insecure.Close()
 		return nil, ErrPeerBlocked
 	}
-	return n.Transport.SecureOutbound(ctx, insecure, p)
+	conn, err := n.Transport.SecureOutbound(ctx, insecure, p)
+	if err != nil {
+		return conn, err
+	}
+	if conn.RemotePublicKey().Type() == pb.KeyType_RSA {
+		_ = conn.Close()
+		return nil, ErrRSAPeer
+	}
+	return conn, nil
 }
 
 func (n *gatedNoise) SecureInbound(ctx context.Context, insecure gonet.Conn, p WarpPeerID) (sec.SecureConn, error) {
 	conn, err := n.Transport.SecureInbound(ctx, insecure, p)
 	if err != nil {
 		return conn, err
+	}
+	if conn.RemotePublicKey().Type() == pb.KeyType_RSA {
+		_ = conn.Close()
+		return nil, ErrRSAPeer
 	}
 	if !n.isAllowed(network.DirInbound, conn.RemotePeer(), insecure) {
 		_ = conn.Close()
