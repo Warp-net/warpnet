@@ -164,7 +164,7 @@ func TestFirstContactActor(t *testing.T) {
 			notification = not
 			return nil
 		}}
-		h := StreamReactionHandler(stubReactionRepo{}, unknownReactor(&created), notifier, streamer)
+		h := StreamReactionHandler(stubReactionRepo{}, unknownReactor(&created), notifier, streamer, nil)
 
 		resp, err := h(marshal(t, reaction), fromGateway)
 		if err != nil {
@@ -189,7 +189,7 @@ func TestFirstContactActor(t *testing.T) {
 				return marshal(t, bridgedUser("somebody-elses-node")), nil
 			},
 		}
-		h := StreamReactionHandler(stubReactionRepo{}, unknownReactor(&created), stubModerationNotifier{}, streamer)
+		h := StreamReactionHandler(stubReactionRepo{}, unknownReactor(&created), stubModerationNotifier{}, streamer, nil)
 
 		if _, err := h(marshal(t, reaction), fromGateway); !errors.Is(err, warpnet.ErrForeignAuthor) {
 			t.Fatalf("expected ErrForeignAuthor, got %v", err)

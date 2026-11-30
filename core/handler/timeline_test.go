@@ -115,15 +115,16 @@ func TestStreamTimelineNewTweetHandler_AcceptsTeaser(t *testing.T) {
 	userRepo, s := authorStream(t)
 	var stored domain.Tweet
 	h := StreamTimelineNewTweetHandler(
-		stubAuth{owner: domain.Owner{UserId: "owner-1"}},
-		stubTweetRepo{createFn: func(_ string, tweet domain.Tweet) (domain.Tweet, error) {
-			stored = tweet
-			return tweet, nil
-		}},
-		stubTimelineRepo{},
-		stubFollowChecker{following: true},
+		newTimelineService(t,
+			stubTweetRepo{createFn: func(_ string, tweet domain.Tweet) (domain.Tweet, error) {
+				stored = tweet
+				return tweet, nil
+			}},
+			stubTimelineRepo{},
+			stubFollowChecker{following: true},
+			&stubImageHashes{}),
 		userRepo,
-		stubPeersRatings{}, &stubImageHashes{},
+		stubPeersRatings{},
 	)
 	_, err := h(marshal(t, event.NewTweetEvent{Id: "t1", UserId: "author-1", Price: &domain.Price{Amount: "1.5", Units: big.NewInt(1500000)}}), s)
 	if err != nil {
@@ -138,12 +139,13 @@ func TestStreamTimelineNewTweetHandler_KeepsTheTeasersImageHashes(t *testing.T) 
 	userRepo, s := authorStream(t)
 	hashes := &stubImageHashes{}
 	h := StreamTimelineNewTweetHandler(
-		stubAuth{owner: domain.Owner{UserId: "owner-1"}},
-		stubTweetRepo{createFn: func(_ string, tweet domain.Tweet) (domain.Tweet, error) { return tweet, nil }},
-		stubTimelineRepo{},
-		stubFollowChecker{following: true},
+		newTimelineService(t,
+			stubTweetRepo{createFn: func(_ string, tweet domain.Tweet) (domain.Tweet, error) { return tweet, nil }},
+			stubTimelineRepo{},
+			stubFollowChecker{following: true},
+			hashes),
 		userRepo,
-		stubPeersRatings{}, hashes,
+		stubPeersRatings{},
 	)
 	teaser := event.NewTweetEvent{Id: "t1", UserId: "author-1", ImageHashes: []string{"d854389628e79c33"}, Price: &domain.Price{Amount: "1.5", Units: big.NewInt(1500000)}}
 	if _, err := h(marshal(t, teaser), s); err != nil {

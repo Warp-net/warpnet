@@ -179,6 +179,26 @@ type Tweet struct {
 	QuotedUserId  *string          `json:"quoted_user_id,omitempty"`
 	Poll          *Poll            `json:"poll,omitempty"`
 	Price         *Price           `json:"price,omitempty"`
+	// Recommendation is set on a timeline entry a followee surfaced by
+	// liking or replying to a tweet of someone the owner does not follow.
+	// Which followee it was is not kept.
+	Recommendation *TweetRecommendation `json:"recommendation,omitempty"`
+}
+
+type RecommendationReason string
+
+const (
+	RecommendationLike  RecommendationReason = "like"
+	RecommendationReply RecommendationReason = "reply"
+)
+
+func (r RecommendationReason) IsValid() bool {
+	return r == RecommendationLike || r == RecommendationReply
+}
+
+type TweetRecommendation struct {
+	Reason RecommendationReason `json:"reason"`
+	At     time.Time            `json:"at"`
 }
 
 type TweetImageHashes struct {

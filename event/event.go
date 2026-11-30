@@ -263,6 +263,16 @@ type GetRetweetersResponse = UsersResponse
 // GetTimelineEvent defines model for GetTimelineEvent.
 type GetTimelineEvent = GetAllTweetsEvent
 
+// TimelineRecommendEvent points a followee's followers to a tweet it liked or
+// replied to. It names no recommender: the receiver knows the followee only
+// as the gossip publisher and keeps it nowhere. It carries no content either:
+// the tweet is fetched from its author's node.
+type TimelineRecommendEvent struct {
+	AuthorId domain.ID                   `json:"author_id"`
+	TweetId  domain.ID                   `json:"tweet_id"`
+	Reason   domain.RecommendationReason `json:"reason"`
+}
+
 // GetTweetEvent defines model for GetTweetEvent.
 //
 // For a reply, the target is stored under its parent tweet's partition. The

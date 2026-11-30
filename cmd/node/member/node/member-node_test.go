@@ -45,6 +45,7 @@ import (
 	corePubsub "github.com/Warp-net/warpnet/core/pubsub"
 	"github.com/Warp-net/warpnet/core/ratelimit"
 	"github.com/Warp-net/warpnet/core/stream"
+	"github.com/Warp-net/warpnet/core/timeline"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
 	local_store "github.com/Warp-net/warpnet/database/local-store"
@@ -259,7 +260,6 @@ func TestHandlerListsAreComplete(t *testing.T) {
 
 	statsDB := database.NewStatsRepo(db)
 	r := &memberRepos{
-		timelineRepo:     database.NewTimelineRepo(db),
 		tweetRepo:        database.NewTweetRepo(db, nil),
 		reactionRepo:     database.NewReactionRepo(db, nil),
 		pollRepo:         database.NewPollRepo(db, nil),
@@ -273,6 +273,8 @@ func TestHandlerListsAreComplete(t *testing.T) {
 		subsRepo:         database.NewSubscriptionsRepo(db),
 		filterRepo:       database.NewFilterRepo(db),
 	}
+	r.timelineRepo = timeline.New(timeline.Deps{Store: database.NewTimelineRepo(db), Tweets: r.tweetRepo, Owner: authRepo})
+	t.Cleanup(r.timelineRepo.Close)
 	_ = statsDB
 
 	followRepo := database.NewFollowRepo(db)

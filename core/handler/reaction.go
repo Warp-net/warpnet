@@ -80,6 +80,7 @@ func StreamReactionHandler(
 	userRepo ReactedUserFetcher,
 	notifyRepo ReactionNotifier,
 	streamer ReactionStreamer,
+	recommender TimelineRecommender,
 ) warpnet.WarpHandlerFunc {
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
 		var ev event.ReactionEvent
@@ -140,6 +141,10 @@ func StreamReactionHandler(
 				log.Errorf("reaction handler: adding notification: %v", err)
 			}
 			return resp, nil
+		}
+
+		if recommender != nil { // the owner liked someone else's tweet
+			recommender.Recommend(domain.RecommendationLike, ev.UserId, tweetId)
 		}
 
 		reactedUser, err := userRepo.Get(ev.UserId)

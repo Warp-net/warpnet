@@ -7,12 +7,29 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/Warp-net/warpnet/core/timeline"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+// newTimelineService is the feed of "owner-1", the owner every timeline test uses.
+func newTimelineService(
+	t *testing.T, tweets timeline.TweetStore, store stubTimelineRepo, follows stubFollowChecker, hashes timeline.ImageHashStorer,
+) *timeline.Service {
+	t.Helper()
+	svc := timeline.New(timeline.Deps{
+		Store:   store,
+		Tweets:  tweets,
+		Owner:   stubAuth{owner: domain.Owner{UserId: "owner-1"}},
+		Follows: follows,
+		Hashes:  hashes,
+	})
+	t.Cleanup(svc.Close)
+	return svc
+}
 
 func TestStreamTimelineTweetHandler(t *testing.T) {
 	t.Parallel()
@@ -22,18 +39,19 @@ func TestStreamTimelineTweetHandler(t *testing.T) {
 
 	newHandler := func(users TimelineUserFetcher, following bool, created, timelined *bool) warpnet.WarpHandlerFunc {
 		return StreamTimelineNewTweetHandler(
-			stubAuth{owner: domain.Owner{UserId: owner}},
-			stubTweetRepo{createFn: func(_ string, tweet domain.Tweet) (domain.Tweet, error) {
-				*created = true
-				return tweet, nil
-			}},
-			stubTimelineRepo{addFn: func(string, domain.Tweet) error {
-				*timelined = true
-				return nil
-			}},
-			stubFollowChecker{following: following},
+			newTimelineService(t,
+				stubTweetRepo{createFn: func(_ string, tweet domain.Tweet) (domain.Tweet, error) {
+					*created = true
+					return tweet, nil
+				}},
+				stubTimelineRepo{addFn: func(string, domain.Tweet) error {
+					*timelined = true
+					return nil
+				}},
+				stubFollowChecker{following: following},
+				&stubImageHashes{}),
 			users,
-			stubPeersRatings{}, &stubImageHashes{})
+			stubPeersRatings{})
 	}
 
 	t.Run("sent by its author's node", func(t *testing.T) {
@@ -101,15 +119,16 @@ func TestStreamTimelineTweetHandler_FlooredPeerMedia(t *testing.T) {
 
 		var stored domain.Tweet
 		_, err := StreamTimelineNewTweetHandler(
-			stubAuth{owner: domain.Owner{UserId: "owner-1"}},
-			stubTweetRepo{createFn: func(_ string, tweet domain.Tweet) (domain.Tweet, error) {
-				stored = tweet
-				return tweet, nil
-			}},
-			stubTimelineRepo{},
-			stubFollowChecker{following: true},
+			newTimelineService(t,
+				stubTweetRepo{createFn: func(_ string, tweet domain.Tweet) (domain.Tweet, error) {
+					stored = tweet
+					return tweet, nil
+				}},
+				stubTimelineRepo{},
+				stubFollowChecker{following: true},
+				&stubImageHashes{}),
 			users,
-			ratings, &stubImageHashes{},
+			ratings,
 		)(marshal(t, ev), conn)
 		require.NoError(t, err)
 		return stored
@@ -142,15 +161,17 @@ func TestStreamTimelineDeleteTweetHandler(t *testing.T) {
 
 	newHandler := func(users TimelineUserFetcher, deleteErr error, deleted, untimelined *string) warpnet.WarpHandlerFunc {
 		return StreamTimelineDeleteTweetHandler(
-			stubAuth{owner: domain.Owner{UserId: owner}},
-			stubTweetRepo{deleteFn: func(userId, tweetId string) error {
-				*deleted = userId + "/" + tweetId
-				return deleteErr
-			}},
-			stubTimelineRepo{deleteFn: func(userId, tweetId string) error {
-				*untimelined = userId + "/" + tweetId
-				return nil
-			}},
+			newTimelineService(t,
+				stubTweetRepo{deleteFn: func(userId, tweetId string) error {
+					*deleted = userId + "/" + tweetId
+					return deleteErr
+				}},
+				stubTimelineRepo{deleteFn: func(userId, tweetId string) error {
+					*untimelined = userId + "/" + tweetId
+					return nil
+				}},
+				stubFollowChecker{},
+				nil),
 			users)
 	}
 

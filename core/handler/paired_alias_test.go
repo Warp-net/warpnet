@@ -104,6 +104,7 @@ func TestPairedDeviceAuthorship(t *testing.T) {
 			users,
 			stubModerationNotifier{},
 			stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: author}},
+			nil,
 		)
 
 		if _, err := h(marshal(t, event.ReactionEvent{

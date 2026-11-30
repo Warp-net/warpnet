@@ -119,8 +119,9 @@ func NewStreamLimiter(s Settings, ratings PeersRatings) *StreamLimiter {
 			event.PRIVATE_POST_UPLOAD_CHAT_IMAGE: upload,
 			event.PRIVATE_POST_UPLOAD_CHAT_VIDEO: upload,
 
-			event.PUBLIC_POST_TIMELINE:          delivery,
-			event.PUBLIC_POST_MODERATION_RESULT: delivery,
+			event.PUBLIC_POST_TIMELINE:           delivery,
+			event.PUBLIC_POST_TIMELINE_RECOMMEND: delivery,
+			event.PUBLIC_POST_MODERATION_RESULT:  delivery,
 
 			event.PUBLIC_POST_CHAT:    messaging,
 			event.PUBLIC_POST_MESSAGE: messaging,
