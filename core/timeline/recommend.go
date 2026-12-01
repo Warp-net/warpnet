@@ -40,10 +40,10 @@ import (
 
 const ErrMalformedRecommendation = warpnet.WarpError("timeline: malformed recommendation")
 
-// RecommendTweet points the owner's followers to someone else's tweet the owner
+// RecommendToFollowers points the owner's followers to someone else's tweet the owner
 // liked or replied to: only the ids go out, followers fetch the tweet from
 // its author. Best effort: a lost recommendation costs nothing.
-func (tl *Timeline) RecommendTweet(reason domain.RecommendationReason, authorId, tweetId string) {
+func (tl *Timeline) RecommendToFollowers(reason domain.RecommendationReason, authorId, tweetId string) {
 	tweetId = strings.TrimPrefix(tweetId, domain.RetweetPrefix)
 	if !reason.IsValid() || authorId == "" || tweetId == "" || authorId == tl.ownerId {
 		return
@@ -76,7 +76,7 @@ func (tl *Timeline) AddRecommendedTweet(recommenderId string, ref domain.Tweet, 
 	}
 	ref.Id = strings.TrimPrefix(ref.Id, domain.RetweetPrefix)
 
-	if !tl.isWantedRecommendation(recommenderId, ref) || !tl.limiter.allowIncoming(recommenderId, ref.Id) {
+	if !tl.isAllowed(recommenderId, ref) || !tl.limiter.allowIncoming(recommenderId, ref.Id) {
 		return nil
 	}
 	tweet, ok := tl.fetchTweet(ref)
@@ -91,7 +91,7 @@ func (tl *Timeline) AddRecommendedTweet(recommenderId string, ref domain.Tweet, 
 	return tl.repo.AddTweetToTimeline(tl.ownerId, tweet)
 }
 
-func (tl *Timeline) isWantedRecommendation(recommenderId string, ref domain.Tweet) bool {
+func (tl *Timeline) isAllowed(recommenderId string, ref domain.Tweet) bool {
 	if ref.UserId == tl.ownerId || recommenderId == tl.ownerId {
 		return false
 	}

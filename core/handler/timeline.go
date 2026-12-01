@@ -72,7 +72,7 @@ type TimelineImageHashStorer interface {
 }
 
 type TimelineRecommender interface {
-	RecommendTweet(reason domain.RecommendationReason, authorId, tweetId string)
+	RecommendToFollowers(reason domain.RecommendationReason, authorId, tweetId string)
 }
 
 func StreamTimelineHandler(repo TimelineFetcher) warpnet.WarpHandlerFunc {

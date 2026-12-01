@@ -249,14 +249,14 @@ func TestDeleteTweet(t *testing.T) {
 	})
 }
 
-func TestRecommendTweet(t *testing.T) {
+func TestRecommendToFollowers(t *testing.T) {
 	t.Parallel()
 
 	t.Run("points the owner's followers to a liked tweet", func(t *testing.T) {
 		t.Parallel()
 		e := newEnv(t)
 
-		e.tl.RecommendTweet(domain.RecommendationLike, stranger, domain.RetweetPrefix+"t1")
+		e.tl.RecommendToFollowers(domain.RecommendationLike, stranger, domain.RetweetPrefix+"t1")
 
 		require.Len(t, e.pub.sent, 1)
 		assert.Equal(t, owner, e.pub.sent[0].ownerId)
@@ -269,8 +269,8 @@ func TestRecommendTweet(t *testing.T) {
 		t.Parallel()
 		e := newEnv(t)
 
-		e.tl.RecommendTweet(domain.RecommendationLike, stranger, "t1")
-		e.tl.RecommendTweet(domain.RecommendationReply, stranger, "t1")
+		e.tl.RecommendToFollowers(domain.RecommendationLike, stranger, "t1")
+		e.tl.RecommendToFollowers(domain.RecommendationReply, stranger, "t1")
 
 		assert.Len(t, e.pub.sent, 1)
 	})
@@ -279,7 +279,7 @@ func TestRecommendTweet(t *testing.T) {
 		t.Parallel()
 		e := newEnv(t)
 
-		e.tl.RecommendTweet(domain.RecommendationLike, owner, "t1")
+		e.tl.RecommendToFollowers(domain.RecommendationLike, owner, "t1")
 
 		assert.Empty(t, e.pub.sent)
 	})
@@ -290,7 +290,7 @@ func TestRecommendTweet(t *testing.T) {
 		e.tl.limiter.quotas.outgoing = 2
 
 		for _, id := range []string{"t1", "t2", "t3"} {
-			e.tl.RecommendTweet(domain.RecommendationLike, stranger, id)
+			e.tl.RecommendToFollowers(domain.RecommendationLike, stranger, id)
 		}
 
 		assert.Len(t, e.pub.sent, 2)

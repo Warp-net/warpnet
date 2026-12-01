@@ -23,7 +23,7 @@ type recommended struct {
 
 type stubRecommender struct{ calls []recommended }
 
-func (s *stubRecommender) RecommendTweet(reason domain.RecommendationReason, authorId, tweetId string) {
+func (s *stubRecommender) RecommendToFollowers(reason domain.RecommendationReason, authorId, tweetId string) {
 	s.calls = append(s.calls, recommended{reason, authorId, tweetId})
 }
 
