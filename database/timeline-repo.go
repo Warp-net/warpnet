@@ -131,7 +131,7 @@ func (repo *TimelineRepo) DeleteTweetFromTimeline(userID, tweetID string) error 
 	return txn.Commit()
 }
 
-func (repo *TimelineRepo) IsInTimeline(userID, tweetID string) (bool, error) {
+func (repo *TimelineRepo) Exists(userID, tweetID string) (bool, error) {
 	if userID == "" {
 		return false, local_store.DBError("user ID cannot be blank")
 	}

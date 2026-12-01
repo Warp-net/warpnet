@@ -106,21 +106,21 @@ func (s *TimelineRepoTestSuite) TestDeleteTweetFromTimeline() {
 	s.Len(timeline, 0)
 }
 
-func (s *TimelineRepoTestSuite) TestIsInTimeline() {
+func (s *TimelineRepoTestSuite) TestExists() {
 	userID := ulid.Make().String()
 	tweet := domain.Tweet{Id: ulid.Make().String(), UserId: userID, Text: "present", CreatedAt: time.Now()}
 
-	ok, err := s.repo.IsInTimeline(userID, tweet.Id)
+	ok, err := s.repo.Exists(userID, tweet.Id)
 	s.Require().NoError(err)
 	s.False(ok)
 
 	s.Require().NoError(s.repo.AddTweetToTimeline(userID, tweet))
-	ok, err = s.repo.IsInTimeline(userID, tweet.Id)
+	ok, err = s.repo.Exists(userID, tweet.Id)
 	s.Require().NoError(err)
 	s.True(ok)
 
 	s.Require().NoError(s.repo.DeleteTweetFromTimeline(userID, tweet.Id))
-	ok, err = s.repo.IsInTimeline(userID, tweet.Id)
+	ok, err = s.repo.Exists(userID, tweet.Id)
 	s.Require().NoError(err)
 	s.False(ok)
 }

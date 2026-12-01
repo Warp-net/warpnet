@@ -366,8 +366,8 @@ type Timeline interface {
 type TimelineProvider interface {
 	AddTweetToTimeline(userId string, tweet domain.Tweet) error
 	DeleteTweetFromTimeline(userID string, tweetID string) error
+	Exists(userID string, tweetID string) (bool, error)
 	GetTimeline(string, *uint64, *string) ([]domain.Tweet, string, error)
-	IsInTimeline(userID string, tweetID string) (bool, error)
 }
 
 type TweetsProvider interface {

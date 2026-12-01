@@ -43,10 +43,10 @@ import (
 
 const ErrMalformedRecommendation = warpnet.WarpError("timeline: malformed recommendation")
 
-type TimelineStorer interface {
+type Storer interface {
 	AddTweetToTimeline(userId string, tweet domain.Tweet) error
 	DeleteTweetFromTimeline(userID, tweetID string) error
-	IsInTimeline(userID, tweetID string) (bool, error)
+	Exists(userID, tweetID string) (bool, error)
 }
 
 type TweetsStorer interface {
@@ -74,7 +74,7 @@ type FollowersPublisher interface {
 
 type Timeline struct {
 	ownerId   string
-	repo      TimelineStorer
+	repo      Storer
 	tweets    TweetsStorer
 	follows   FollowsReader
 	users     UsersReader
@@ -85,7 +85,7 @@ type Timeline struct {
 
 func NewTimeline(
 	ownerId string,
-	repo TimelineStorer,
+	repo Storer,
 	tweets TweetsStorer,
 	follows FollowsReader,
 	users UsersReader,
@@ -216,7 +216,7 @@ func (tl *Timeline) isAllowed(recommenderId string, ref domain.Tweet) bool {
 	if tl.tweets.IsBlocklisted(ref.Id) {
 		return false
 	}
-	isPresent, err := tl.repo.IsInTimeline(tl.ownerId, ref.Id)
+	isPresent, err := tl.repo.Exists(tl.ownerId, ref.Id)
 	if err != nil {
 		log.Warnf("timeline: recommendation: %v", err)
 		return false

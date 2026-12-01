@@ -52,7 +52,7 @@ func (f *fakeStore) DeleteTweetFromTimeline(_, id string) error {
 	return nil
 }
 
-func (f *fakeStore) IsInTimeline(_, id string) (bool, error) {
+func (f *fakeStore) Exists(_, id string) (bool, error) {
 	f.mx.Lock()
 	defer f.mx.Unlock()
 	_, ok := f.tweets[id]

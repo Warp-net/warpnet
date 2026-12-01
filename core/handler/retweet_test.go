@@ -103,7 +103,7 @@ func (s stubTimelineRepo) AddTweetToTimeline(userId string, tweet domain.Tweet) 
 	return nil
 }
 
-func (s stubTimelineRepo) IsInTimeline(string, string) (bool, error) {
+func (s stubTimelineRepo) Exists(string, string) (bool, error) {
 	return false, nil
 }
 
