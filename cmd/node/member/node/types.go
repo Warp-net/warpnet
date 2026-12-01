@@ -356,11 +356,11 @@ type SubscriptionProvider interface {
 }
 
 type Timeline interface {
-	AcceptRecommendation(recommenderId string, ref domain.Tweet, isMediaAllowed bool) error
-	Block(tweetId string) error
-	Deliver(tweet domain.Tweet, isMediaAllowed bool) (domain.Tweet, bool, error)
-	Recommend(reason domain.RecommendationReason, authorId string, tweetId string)
-	Remove(authorId string, tweetId string) error
+	AddRecommendedTweet(recommenderId string, ref domain.Tweet, isMediaAllowed bool) error
+	AddTweet(tweet domain.Tweet, isMediaAllowed bool) (domain.Tweet, bool, error)
+	BlockTweet(tweetId string) error
+	DeleteTweet(authorId string, tweetId string) error
+	RecommendTweet(reason domain.RecommendationReason, authorId string, tweetId string)
 }
 
 type TimelineProvider interface {

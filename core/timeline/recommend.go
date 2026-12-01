@@ -40,10 +40,10 @@ import (
 
 const ErrMalformedRecommendation = warpnet.WarpError("timeline: malformed recommendation")
 
-// Recommend points the owner's followers to someone else's tweet the owner
+// RecommendTweet points the owner's followers to someone else's tweet the owner
 // liked or replied to: only the ids go out, followers fetch the tweet from
 // its author. Best effort: a lost recommendation costs nothing.
-func (tl *Timeline) Recommend(reason domain.RecommendationReason, authorId, tweetId string) {
+func (tl *Timeline) RecommendTweet(reason domain.RecommendationReason, authorId, tweetId string) {
 	tweetId = strings.TrimPrefix(tweetId, domain.RetweetPrefix)
 	if !reason.IsValid() || authorId == "" || tweetId == "" || authorId == tl.ownerId {
 		return
@@ -66,20 +66,20 @@ func (tl *Timeline) Recommend(reason domain.RecommendationReason, authorId, twee
 	}
 }
 
-// AcceptRecommendation takes a followee's recommendation, the ids of a tweet,
+// AddRecommendedTweet takes a followee's recommendation, the ids of a tweet,
 // and puts the tweet, fetched from its author's node, into the timeline. Who
 // recommended only counts against its quota and is not stored. An unwanted
 // recommendation is dropped silently.
-func (tl *Timeline) AcceptRecommendation(recommenderId string, ref domain.Tweet, isMediaAllowed bool) error {
+func (tl *Timeline) AddRecommendedTweet(recommenderId string, ref domain.Tweet, isMediaAllowed bool) error {
 	if recommenderId == "" || ref.Id == "" || ref.UserId == "" || ref.Recommendation == nil || !ref.Recommendation.Reason.IsValid() {
 		return ErrMalformedRecommendation
 	}
 	ref.Id = strings.TrimPrefix(ref.Id, domain.RetweetPrefix)
 
-	if !tl.isWanted(recommenderId, ref) || !tl.limiter.allowIncoming(recommenderId, ref.Id) {
+	if !tl.isWantedRecommendation(recommenderId, ref) || !tl.limiter.allowIncoming(recommenderId, ref.Id) {
 		return nil
 	}
-	tweet, ok := tl.fetchRecommended(ref)
+	tweet, ok := tl.fetchTweet(ref)
 	if !ok {
 		return nil
 	}
@@ -91,7 +91,7 @@ func (tl *Timeline) AcceptRecommendation(recommenderId string, ref domain.Tweet,
 	return tl.repo.AddTweetToTimeline(tl.ownerId, tweet)
 }
 
-func (tl *Timeline) isWanted(recommenderId string, ref domain.Tweet) bool {
+func (tl *Timeline) isWantedRecommendation(recommenderId string, ref domain.Tweet) bool {
 	if ref.UserId == tl.ownerId || recommenderId == tl.ownerId {
 		return false
 	}
@@ -110,10 +110,10 @@ func (tl *Timeline) isWanted(recommenderId string, ref domain.Tweet) bool {
 	return !isPresent
 }
 
-// fetchRecommended asks the author's node for the tweet, so the content is
+// fetchTweet asks the author's node for the tweet, so the content is
 // the author's and the author's node decides who may see it. A blocked
 // author's node is refused at the connection.
-func (tl *Timeline) fetchRecommended(ref domain.Tweet) (domain.Tweet, bool) {
+func (tl *Timeline) fetchTweet(ref domain.Tweet) (domain.Tweet, bool) {
 	author, err := tl.users.Get(ref.UserId)
 	if err != nil || author.NodeId == "" {
 		return domain.Tweet{}, false

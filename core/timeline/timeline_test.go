@@ -170,7 +170,7 @@ func recommendation(id string) domain.Tweet {
 	return domain.Tweet{Id: id, UserId: stranger, Recommendation: &domain.TweetRecommendation{Reason: domain.RecommendationLike}}
 }
 
-func TestDeliver(t *testing.T) {
+func TestAddTweet(t *testing.T) {
 	t.Parallel()
 
 	t.Run("a followee's tweet enters the feed", func(t *testing.T) {
@@ -178,7 +178,7 @@ func TestDeliver(t *testing.T) {
 		e := newEnv(t)
 		forged := &domain.TweetRecommendation{Reason: domain.RecommendationLike}
 
-		_, ok, err := e.tl.Deliver(domain.Tweet{Id: "t1", UserId: friend, Text: "hi", Recommendation: forged}, true)
+		_, ok, err := e.tl.AddTweet(domain.Tweet{Id: "t1", UserId: friend, Text: "hi", Recommendation: forged}, true)
 
 		require.NoError(t, err)
 		assert.True(t, ok)
@@ -191,7 +191,7 @@ func TestDeliver(t *testing.T) {
 		t.Parallel()
 		e := newEnv(t)
 
-		_, ok, err := e.tl.Deliver(domain.Tweet{Id: "t1", UserId: stranger, Text: "hi"}, true)
+		_, ok, err := e.tl.AddTweet(domain.Tweet{Id: "t1", UserId: stranger, Text: "hi"}, true)
 
 		require.NoError(t, err)
 		assert.False(t, ok)
@@ -203,26 +203,26 @@ func TestDeliver(t *testing.T) {
 		t.Parallel()
 		e := newEnv(t)
 
-		_, ok, err := e.tl.Deliver(domain.Tweet{Id: "t1", UserId: owner, Text: "hi"}, true)
+		_, ok, err := e.tl.AddTweet(domain.Tweet{Id: "t1", UserId: owner, Text: "hi"}, true)
 
 		require.NoError(t, err)
 		assert.False(t, ok)
 	})
 }
 
-func TestBlock(t *testing.T) {
+func TestBlockTweet(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	require.NoError(t, e.store.AddTweetToTimeline(owner, domain.Tweet{Id: "t1", UserId: friend}))
 
-	require.NoError(t, e.tl.Block("t1"))
+	require.NoError(t, e.tl.BlockTweet("t1"))
 
 	assert.True(t, e.tweets.IsBlocklisted("t1"))
 	_, present := e.store.get("t1")
 	assert.False(t, present, "a blocked tweet leaves the feed")
 }
 
-func TestRemove(t *testing.T) {
+func TestDeleteTweet(t *testing.T) {
 	t.Parallel()
 
 	t.Run("the author deleted it", func(t *testing.T) {
@@ -230,7 +230,7 @@ func TestRemove(t *testing.T) {
 		e := newEnv(t)
 		require.NoError(t, e.store.AddTweetToTimeline(owner, domain.Tweet{Id: "t1", UserId: friend}))
 
-		require.NoError(t, e.tl.Remove(friend, "t1"))
+		require.NoError(t, e.tl.DeleteTweet(friend, "t1"))
 
 		_, present := e.store.get("t1")
 		assert.False(t, present)
@@ -242,21 +242,21 @@ func TestRemove(t *testing.T) {
 		e.tweets.deleteErr = errors.New("tweet not found")
 		require.NoError(t, e.store.AddTweetToTimeline(owner, domain.Tweet{Id: "t1", UserId: friend}))
 
-		require.Error(t, e.tl.Remove(friend, "t1"))
+		require.Error(t, e.tl.DeleteTweet(friend, "t1"))
 
 		_, present := e.store.get("t1")
 		assert.True(t, present)
 	})
 }
 
-func TestRecommend(t *testing.T) {
+func TestRecommendTweet(t *testing.T) {
 	t.Parallel()
 
 	t.Run("points the owner's followers to a liked tweet", func(t *testing.T) {
 		t.Parallel()
 		e := newEnv(t)
 
-		e.tl.Recommend(domain.RecommendationLike, stranger, domain.RetweetPrefix+"t1")
+		e.tl.RecommendTweet(domain.RecommendationLike, stranger, domain.RetweetPrefix+"t1")
 
 		require.Len(t, e.pub.sent, 1)
 		assert.Equal(t, owner, e.pub.sent[0].ownerId)
@@ -269,8 +269,8 @@ func TestRecommend(t *testing.T) {
 		t.Parallel()
 		e := newEnv(t)
 
-		e.tl.Recommend(domain.RecommendationLike, stranger, "t1")
-		e.tl.Recommend(domain.RecommendationReply, stranger, "t1")
+		e.tl.RecommendTweet(domain.RecommendationLike, stranger, "t1")
+		e.tl.RecommendTweet(domain.RecommendationReply, stranger, "t1")
 
 		assert.Len(t, e.pub.sent, 1)
 	})
@@ -279,7 +279,7 @@ func TestRecommend(t *testing.T) {
 		t.Parallel()
 		e := newEnv(t)
 
-		e.tl.Recommend(domain.RecommendationLike, owner, "t1")
+		e.tl.RecommendTweet(domain.RecommendationLike, owner, "t1")
 
 		assert.Empty(t, e.pub.sent)
 	})
@@ -290,14 +290,14 @@ func TestRecommend(t *testing.T) {
 		e.tl.limiter.quotas.outgoing = 2
 
 		for _, id := range []string{"t1", "t2", "t3"} {
-			e.tl.Recommend(domain.RecommendationLike, stranger, id)
+			e.tl.RecommendTweet(domain.RecommendationLike, stranger, id)
 		}
 
 		assert.Len(t, e.pub.sent, 2)
 	})
 }
 
-func TestAcceptRecommendation(t *testing.T) {
+func TestAddRecommendedTweet(t *testing.T) {
 	t.Parallel()
 
 	t.Run("the tweet comes from its author's node, the recommender stays unnamed", func(t *testing.T) {
@@ -305,7 +305,7 @@ func TestAcceptRecommendation(t *testing.T) {
 		e := newEnv(t)
 		e.publish("t1")
 
-		require.NoError(t, e.tl.AcceptRecommendation(friend, recommendation("t1"), true))
+		require.NoError(t, e.tl.AddRecommendedTweet(friend, recommendation("t1"), true))
 
 		stored, present := e.store.get("t1")
 		require.True(t, present)
@@ -326,7 +326,7 @@ func TestAcceptRecommendation(t *testing.T) {
 		tweet.Recommendation = &domain.TweetRecommendation{Reason: domain.RecommendationReply}
 		e.net.tweets["t1"] = tweet
 
-		require.NoError(t, e.tl.AcceptRecommendation(friend, recommendation("t1"), true))
+		require.NoError(t, e.tl.AddRecommendedTweet(friend, recommendation("t1"), true))
 
 		stored, _ := e.store.get("t1")
 		require.NotNil(t, stored.Recommendation)
@@ -341,7 +341,7 @@ func TestAcceptRecommendation(t *testing.T) {
 		tweet.ImageKeys = []string{"image-1"}
 		e.net.tweets["t1"] = tweet
 
-		require.NoError(t, e.tl.AcceptRecommendation(friend, recommendation("t1"), false))
+		require.NoError(t, e.tl.AddRecommendedTweet(friend, recommendation("t1"), false))
 
 		stored, _ := e.store.get("t1")
 		assert.Empty(t, stored.ImageKeys)
@@ -353,7 +353,7 @@ func TestAcceptRecommendation(t *testing.T) {
 		bad := recommendation("t1")
 		bad.Recommendation.Reason = "retweet"
 
-		require.ErrorIs(t, e.tl.AcceptRecommendation(friend, bad, true), ErrMalformedRecommendation)
+		require.ErrorIs(t, e.tl.AddRecommendedTweet(friend, bad, true), ErrMalformedRecommendation)
 	})
 
 	unwanted := map[string]func(e *env) (string, domain.Tweet){
@@ -385,7 +385,7 @@ func TestAcceptRecommendation(t *testing.T) {
 			e.publish("t1")
 			by, ev := setup(e)
 
-			require.NoError(t, e.tl.AcceptRecommendation(by, ev, true))
+			require.NoError(t, e.tl.AddRecommendedTweet(by, ev, true))
 
 			assert.Zero(t, e.net.fetchCount(), "an unwanted recommendation costs no fetch")
 			stored, _ := e.store.get("t1")
@@ -410,7 +410,7 @@ func TestAcceptRecommendation(t *testing.T) {
 			spoil(&tweet)
 			e.net.tweets["t1"] = tweet
 
-			require.NoError(t, e.tl.AcceptRecommendation(friend, recommendation("t1"), true))
+			require.NoError(t, e.tl.AddRecommendedTweet(friend, recommendation("t1"), true))
 
 			_, present := e.store.get("t1")
 			assert.False(t, present)
@@ -418,7 +418,7 @@ func TestAcceptRecommendation(t *testing.T) {
 	}
 }
 
-func TestAcceptRecommendation_Limits(t *testing.T) {
+func TestAddRecommendedTweet_Limits(t *testing.T) {
 	t.Parallel()
 
 	t.Run("one followee cannot flood the feed", func(t *testing.T) {
@@ -427,10 +427,10 @@ func TestAcceptRecommendation_Limits(t *testing.T) {
 		e.tl.limiter.quotas.perRecommender = 2
 		for _, id := range []string{"t1", "t2", "t3", "t4"} {
 			e.publish(id)
-			require.NoError(t, e.tl.AcceptRecommendation(friend, recommendation(id), true))
+			require.NoError(t, e.tl.AddRecommendedTweet(friend, recommendation(id), true))
 		}
 		e.publish("t5")
-		require.NoError(t, e.tl.AcceptRecommendation(friend2, recommendation("t5"), true))
+		require.NoError(t, e.tl.AddRecommendedTweet(friend2, recommendation("t5"), true))
 
 		for _, id := range []string{"t1", "t2", "t5"} {
 			_, present := e.store.get(id)
@@ -453,7 +453,7 @@ func TestAcceptRecommendation_Limits(t *testing.T) {
 				by = friend2
 			}
 			e.publish(id)
-			require.NoError(t, e.tl.AcceptRecommendation(by, recommendation(id), true))
+			require.NoError(t, e.tl.AddRecommendedTweet(by, recommendation(id), true))
 		}
 
 		_, present := e.store.get("t3")
@@ -466,9 +466,9 @@ func TestAcceptRecommendation_Limits(t *testing.T) {
 		e := newEnv(t)
 		e.publish("t1")
 
-		require.NoError(t, e.tl.AcceptRecommendation(friend, recommendation("t1"), true))
+		require.NoError(t, e.tl.AddRecommendedTweet(friend, recommendation("t1"), true))
 		require.NoError(t, e.store.DeleteTweetFromTimeline(owner, "t1")) // the owner hid it
-		require.NoError(t, e.tl.AcceptRecommendation(friend2, recommendation("t1"), true))
+		require.NoError(t, e.tl.AddRecommendedTweet(friend2, recommendation("t1"), true))
 
 		assert.Equal(t, 1, e.net.fetchCount())
 		_, present := e.store.get("t1")

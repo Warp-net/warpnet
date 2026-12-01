@@ -144,7 +144,7 @@ func StreamReactionHandler(
 		}
 
 		if recommender != nil { // the owner liked someone else's tweet
-			recommender.Recommend(domain.RecommendationLike, ev.UserId, tweetId)
+			recommender.RecommendTweet(domain.RecommendationLike, ev.UserId, tweetId)
 		}
 
 		reactedUser, err := userRepo.Get(ev.UserId)

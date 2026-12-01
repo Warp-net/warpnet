@@ -97,9 +97,9 @@ func NewTimeline(
 	}
 }
 
-// Deliver stores a followee's tweet. False means the tweet is not for this
+// AddTweet stores a followee's tweet. False means the tweet is not for this
 // timeline: the owner's own echo or an author the owner does not follow.
-func (tl *Timeline) Deliver(tweet domain.Tweet, isMediaAllowed bool) (domain.Tweet, bool, error) {
+func (tl *Timeline) AddTweet(tweet domain.Tweet, isMediaAllowed bool) (domain.Tweet, bool, error) {
 	if tweet.UserId == tl.ownerId || !tl.follows.IsFollowing(tl.ownerId, tweet.UserId) {
 		return domain.Tweet{}, false, nil
 	}
@@ -122,8 +122,8 @@ func (tl *Timeline) Deliver(tweet domain.Tweet, isMediaAllowed bool) (domain.Twe
 	return stored, true, nil
 }
 
-// Remove takes a tweet its author deleted out of the timeline.
-func (tl *Timeline) Remove(authorId, tweetId string) error {
+// DeleteTweet takes a tweet its author deleted out of the timeline.
+func (tl *Timeline) DeleteTweet(authorId, tweetId string) error {
 	if authorId == tl.ownerId {
 		return nil
 	}
@@ -136,8 +136,8 @@ func (tl *Timeline) Remove(authorId, tweetId string) error {
 	return nil
 }
 
-// Block blocklists a tweet moderation failed and takes it out of the timeline.
-func (tl *Timeline) Block(tweetId string) error {
+// BlockTweet blocklists a tweet moderation failed and takes it out of the timeline.
+func (tl *Timeline) BlockTweet(tweetId string) error {
 	if err := tl.tweets.Blocklist(tweetId); err != nil {
 		return err
 	}

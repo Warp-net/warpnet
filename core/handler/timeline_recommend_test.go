@@ -23,25 +23,25 @@ type recommended struct {
 
 type stubRecommender struct{ calls []recommended }
 
-func (s *stubRecommender) Recommend(reason domain.RecommendationReason, authorId, tweetId string) {
+func (s *stubRecommender) RecommendTweet(reason domain.RecommendationReason, authorId, tweetId string) {
 	s.calls = append(s.calls, recommended{reason, authorId, tweetId})
 }
 
 type stubTimelineService struct {
-	accepted     []domain.Tweet
+	added        []domain.Tweet
 	recommenders []string
-	acceptErr    error
+	addErr       error
 }
 
-func (s *stubTimelineService) Deliver(t domain.Tweet, _ bool) (domain.Tweet, bool, error) {
+func (s *stubTimelineService) AddTweet(t domain.Tweet, _ bool) (domain.Tweet, bool, error) {
 	return t, true, nil
 }
-func (s *stubTimelineService) Remove(string, string) error { return nil }
-func (s *stubTimelineService) Block(string) error          { return nil }
-func (s *stubTimelineService) AcceptRecommendation(recommenderId string, ref domain.Tweet, _ bool) error {
+func (s *stubTimelineService) DeleteTweet(string, string) error { return nil }
+func (s *stubTimelineService) BlockTweet(string) error          { return nil }
+func (s *stubTimelineService) AddRecommendedTweet(recommenderId string, ref domain.Tweet, _ bool) error {
 	s.recommenders = append(s.recommenders, recommenderId)
-	s.accepted = append(s.accepted, ref)
-	return s.acceptErr
+	s.added = append(s.added, ref)
+	return s.addErr
 }
 
 // stubNodeUsers binds users to their nodes.
@@ -77,9 +77,9 @@ func TestStreamTimelineNewTweetHandler_Recommendation(t *testing.T) {
 
 		require.NoError(t, err)
 		assert.Equal(t, event.Accepted, resp)
-		require.Len(t, timeline.accepted, 1)
-		assert.Equal(t, "t1", timeline.accepted[0].Id)
-		assert.Equal(t, "stranger", timeline.accepted[0].UserId)
+		require.Len(t, timeline.added, 1)
+		assert.Equal(t, "t1", timeline.added[0].Id)
+		assert.Equal(t, "stranger", timeline.added[0].UserId)
 		assert.Equal(t, []string{"friend-1"}, timeline.recommenders)
 	})
 
@@ -91,7 +91,7 @@ func TestStreamTimelineNewTweetHandler_Recommendation(t *testing.T) {
 		_, err := handle(timeline, stubNodeUsers{})(marshal(t, ref), conn)
 
 		require.ErrorIs(t, err, warpnet.ErrForeignAuthor)
-		assert.Empty(t, timeline.accepted)
+		assert.Empty(t, timeline.added)
 	})
 
 	t.Run("no sender", func(t *testing.T) {
@@ -109,7 +109,7 @@ func TestStreamTimelineNewTweetHandler_Recommendation(t *testing.T) {
 		malformed := errors.New("malformed")
 		users := stubNodeUsers{nodeId.String(): {Id: "friend-1"}}
 
-		_, err := handle(&stubTimelineService{acceptErr: malformed}, users)(marshal(t, ref), conn)
+		_, err := handle(&stubTimelineService{addErr: malformed}, users)(marshal(t, ref), conn)
 
 		require.ErrorIs(t, err, malformed)
 	})
