@@ -35,12 +35,9 @@ import (
 	"time"
 
 	"github.com/Warp-net/warpnet/json"
-	log "github.com/sirupsen/logrus"
 )
 
 type ID = string
-
-const QRByteModeCapacity = 2953
 
 // AuthNodeInfo defines model for AuthNodeInfo.
 type AuthNodeInfo struct {
@@ -60,22 +57,6 @@ type UpdateInfo struct {
 	ReleaseURL     string `json:"release_url,omitempty"`
 	IsInstallable  bool   `json:"is_installable"`
 	IsAllowed      bool   `json:"is_allowed"`
-}
-
-func (a AuthNodeInfo) LogSize() {
-	data, err := json.Marshal(a)
-	if err != nil {
-		log.Warnf("auth node info: marshal for size check: %v", err)
-		return
-	}
-	size := len(data)
-	log.Infof("auth node info size: %d bytes", size)
-	if size > QRByteModeCapacity {
-		log.Warnf(
-			"auth node info size (%d bytes) exceeds QR byte-mode capacity (%d bytes); pairing QR generation will fail",
-			size, QRByteModeCapacity,
-		)
-	}
 }
 
 // Chat defines model for Chat.

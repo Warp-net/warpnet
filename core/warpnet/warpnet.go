@@ -289,18 +289,18 @@ func (a *AliasIDs) UnmarshalJSON(data []byte) error {
 }
 
 type NodeInfo struct {
-	Type           string           `json:"type"`
-	OwnerId        string           `json:"owner_id"`
-	ID             WarpPeerID       `json:"node_id"`
-	Aliases        AliasIDs         `json:"aliases"`
-	Version        *semver.Version  `json:"version"`
-	Addresses      []string         `json:"addresses"`
-	StartTime      time.Time        `json:"start_time"`
-	RelayState     relayStatus      `json:"relay_state"`
-	BootstrapPeers []WarpAddrInfo   `json:"bootstrap_peers"`
-	Reachability   WarpReachability `json:"reachability"`
-	Protocols      []WarpProtocolID `json:"protocols"`
-	Network        string           `json:"network,omitempty"`
+	Type           string           `json:"t"`
+	OwnerId        string           `json:"o"`
+	ID             WarpPeerID       `json:"n"`
+	Aliases        AliasIDs         `json:"a"`
+	Version        *semver.Version  `json:"v"`
+	Addresses      []string         `json:"as"`
+	StartTime      time.Time        `json:"st"`
+	RelayState     relayStatus      `json:"rt"`
+	BootstrapPeers []WarpAddrInfo   `json:"bp"`
+	Reachability   WarpReachability `json:"r"`
+	Protocols      []WarpProtocolID `json:"ps"`
+	Network        string           `json:"nw,omitempty"`
 }
 
 func (ni NodeInfo) IsRelay() bool {
