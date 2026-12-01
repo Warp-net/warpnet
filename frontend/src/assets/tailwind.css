@@ -478,7 +478,8 @@ button.bg-darkblue {
 /* Pale alert surfaces are readable in the light theme, but the dark theme's
    bone text lands on them at ~1.1:1 — the moderation notice on a hidden tweet
    was effectively invisible. Darken the fill and keep the text warm. */
-.dark .bg-red-300 {
+.dark .bg-red-300,
+.dark .bg-red-100 {
   background-color: #4a1010 !important;
   color: #f0c3c3 !important;
 }

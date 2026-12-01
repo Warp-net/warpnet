@@ -320,7 +320,15 @@ resulting from the use or misuse of this software.
     <!-- default right bar -->
     <DefaultRightBar
         :profile="profile"
-    />
+    >
+      <div v-if="imageAttachments.length > 0 || videoAttachment" role="alert" class="bg-red-700 text-white rounded-lg px-4 py-3">
+        <p class="font-bold mb-1"><i class="fas fa-exclamation-triangle mr-1" aria-hidden="true"></i>Media on Warpnet can be traced back to you</p>
+        <p>
+          Warpnet doesn't hide who uploaded a file, so anyone, including the police, can find out who posted it.
+          Never upload illegal content, such as child sexual abuse material (CSAM).
+        </p>
+      </div>
+    </DefaultRightBar>
 
     <ImportTweetsModal
         :show="showImportModal"

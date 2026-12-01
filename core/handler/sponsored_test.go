@@ -569,7 +569,7 @@ func TestStreamNewOrderHandler(t *testing.T) {
 
 	t.Run("the author's stake demand stops the payment and says why", func(t *testing.T) {
 		w := &stubSponsoredWallet{address: "TBuyerAddress", splitter: "TSplitter", payTx: "tx-1"}
-		refusal := "order: the author sells only to wallets with at least 500 TRX staked"
+		refusal := "order: the author sells only to buyers with at least 500 TRX on deposit"
 		var asked event.WalletAddressEvent
 		demanding := stubStreamer{genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
 			if path == event.PUBLIC_GET_WALLET_ADDRESS {
@@ -873,7 +873,7 @@ func TestStreamVerifyOrderHandler(t *testing.T) {
 		w := &stubSponsoredWallet{splitter: "TSplitter", isPaid: true, staked: "499999999"}
 		orders := stubOrders{}
 		_, err := newDemandingHandler(w, orders)(marshal(t, staking), fromBuyer())
-		assert.EqualError(t, err, "order: the author sells only to wallets with at least 500 TRX staked")
+		assert.EqualError(t, err, "order: the author sells only to buyers with at least 500 TRX on deposit")
 		assert.Empty(t, orders)
 	})
 
@@ -886,7 +886,7 @@ func TestStreamVerifyOrderHandler(t *testing.T) {
 
 		w.blockTime = time.Now().Add(-time.Hour)
 		_, err = newChangedHandler(w, raised)(marshal(t, staking), fromBuyer())
-		assert.EqualError(t, err, "order: the author sells only to wallets with at least 500 TRX staked", "a payment made after the change meets the new rule")
+		assert.EqualError(t, err, "order: the author sells only to buyers with at least 500 TRX on deposit", "a payment made after the change meets the new rule")
 	})
 
 	t.Run("a payment still landing when the stake was raised is held to the old one", func(t *testing.T) {
@@ -900,7 +900,7 @@ func TestStreamVerifyOrderHandler(t *testing.T) {
 	t.Run("a claim that names no payer is refused when a stake is asked", func(t *testing.T) {
 		w := &stubSponsoredWallet{splitter: "TSplitter", isPaid: true, staked: "500000000"}
 		_, err := newDemandingHandler(w, stubOrders{})(marshal(t, claim), fromBuyer())
-		assert.EqualError(t, err, "order: the author sells only to wallets with at least 500 TRX staked")
+		assert.EqualError(t, err, "order: the author sells only to buyers with at least 500 TRX on deposit")
 		assert.Empty(t, w.balances)
 	})
 
@@ -929,7 +929,7 @@ func TestStreamVerifyOrderHandler(t *testing.T) {
 		w.blockTime = time.Now()
 		enabled.ChangedAt = time.Now().Add(-domain.MinStakeChangeWindow - time.Minute)
 		_, err = newChangedHandler(w, enabled)(marshal(t, claim), fromBuyer())
-		assert.EqualError(t, err, "order: the author sells only to wallets with at least 500 TRX staked", "a payment made once the change settled meets the new rule")
+		assert.EqualError(t, err, "order: the author sells only to buyers with at least 500 TRX on deposit", "a payment made once the change settled meets the new rule")
 	})
 
 	t.Run("a payer named in another form of the same address is refused", func(t *testing.T) {
@@ -1624,7 +1624,7 @@ func TestAdmitPaidOrder(t *testing.T) {
 	t.Run("a buyer under the limit is held to the stake", func(t *testing.T) {
 		w := &stubSponsoredWallet{staked: "0"}
 		isAdmitted, err := admitPaidOrder(confirmedSales("buyer-1", domain.OrderLimit-1, now.Add(-30*time.Minute)), w, demanding, order, paidAt)
-		assert.EqualError(t, err, "order: the author sells only to wallets with at least 500 TRX staked")
+		assert.EqualError(t, err, "order: the author sells only to buyers with at least 500 TRX on deposit")
 		assert.False(t, isAdmitted)
 		assert.Equal(t, []string{testPayer}, w.balances)
 	})

@@ -29,6 +29,9 @@ resulting from the use or misuse of this software.
       <WhoToFollow
           :profile="profile"
       />
+      <div v-if="$slots.default" class="w-full flex flex-col gap-3 mb-4 text-sm">
+        <slot />
+      </div>
     </div>
 </template>
 <script>

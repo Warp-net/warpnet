@@ -53,7 +53,7 @@ const renderHome = (query = {}) =>
       directives: { scroll: scrollDirective },
       stubs: {
         SideNav: true,
-        DefaultRightBar: true,
+        DefaultRightBar: { template: '<aside><slot /></aside>' },
         Loader: true,
         InfoOverlay: true,
         AltTextModal: true,
@@ -321,6 +321,17 @@ describe('Home composer watchers', () => {
 
     await waitFor(() => expect(warpnetService.uploadImage).toHaveBeenCalledWith(expect.stringMatching(/^data:image\/png;base64,/)));
     expect(screen.getByAltText('Image preview')).toBeInTheDocument();
+  });
+
+  it('warns that attached media can be traced back to the uploader', async () => {
+    warpnetService.uploadImage.mockResolvedValue('img-key');
+    renderHome();
+    const box = await screen.findByLabelText('Compose a tweet');
+    expect(screen.queryByText(/can be traced back to you/)).toBeNull();
+
+    await fireEvent.paste(box, { clipboardData: { files: [new File(['png'], 'shot.png', { type: 'image/png' })], types: ['Files'] } });
+
+    expect(await screen.findByText(/can be traced back to you/)).toBeInTheDocument();
   });
 
   describe('with object URLs', () => {

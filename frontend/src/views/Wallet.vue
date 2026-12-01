@@ -7,7 +7,7 @@
           <i class="fas fa-arrow-left text-blue"></i>
         </button>
         <h1 class="text-xl font-bold ml-4">Wallet</h1>
-        <span class="ml-3 text-sm text-dark capitalize">{{ wallet.network }}</span>
+        <span v-if="isTestnet" class="ml-3 text-sm text-dark">Test network</span>
         <button @click="refresh(true)" class="ml-auto rounded-full px-2 py-1 hover:bg-lightblue" aria-label="Refresh" :disabled="busy">
           <i class="fas fa-rotate-right text-blue" :class="busy ? 'fa-spin' : ''"></i>
         </button>
@@ -15,16 +15,6 @@
 
       <div class="p-5 flex flex-col gap-5">
         <p v-if="loadError" class="text-red-700 bg-red-100 rounded-lg px-4 py-3">{{ loadError }}</p>
-
-        <div role="note" class="bg-yellow-100 border border-yellow-400 text-yellow-800 rounded-lg px-4 py-3 text-sm flex items-start">
-          <i class="fas fa-exclamation-triangle mt-1 mr-2" aria-hidden="true"></i>
-          <p>
-            <b>Keep only small amounts here.</b> This wallet is for small payments between Warpnet members
-            and for paying for sponsored tweets, not for savings or large sums. Its key lives in your Warpnet node,
-            so anyone who breaks into the node or this device can spend everything in it. Keep larger amounts
-            in a wallet of your own. Warpnet and its developers are not liable for funds lost from this wallet.
-          </p>
-        </div>
 
         <div class="bg-paper border border-lighter rounded-2xl p-5 card">
           <p class="text-dark text-sm uppercase tracking-wide">Balance</p>
@@ -36,10 +26,6 @@
               <p class="text-4xl font-bold">{{ loadingWallet ? '—' : format(wallet.trx_balance, 6) }} <span class="text-2xl text-dark">TRX</span></p>
             </div>
           </div>
-          <p v-if="!loadingWallet && wallet.address" class="text-dark text-sm mt-4 pt-3 border-t border-lighter">
-            <span class="font-semibold">{{ originLead }}</span>
-            {{ originText }}
-          </p>
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
@@ -57,7 +43,7 @@
                   This page cannot reach the clipboard — it is served over plain HTTP, which browsers do not trust with it.
                   Select the address above and copy it by hand.
                 </p>
-                <p class="text-dark text-xs mt-2">Send only USDT (TRC-20) and TRX on {{ wallet.network }} to this address.</p>
+                <p class="text-dark text-xs mt-2">Send only TRX and USDT here, over the TRON (TRC-20) network.</p>
               </div>
             </div>
           </div>
@@ -71,7 +57,7 @@
               </label>
               <label class="flex items-center gap-2 cursor-pointer">
                 <input type="radio" value="address" v-model="recipientMode" />
-                External address
+                Wallet address
               </label>
             </div>
             <div v-if="recipientMode === 'user'" class="mb-3" ref="recipientMenu">
@@ -115,7 +101,7 @@
               </ul>
               <p v-if="loadingContacts" class="text-dark text-xs mt-1">Looking for the wallets of people you follow…</p>
               <p v-else-if="!contacts.length" class="text-dark text-xs mt-1">
-                Nobody you follow has opened their wallet yet, so no addresses are known. Send to an external address meanwhile.
+                Nobody you follow has opened their wallet yet. Send to a wallet address instead.
               </p>
             </div>
             <div v-else class="mb-3">
@@ -141,35 +127,29 @@
               {{ sending ? 'Sending…' : 'Send' }}
             </button>
             <p v-if="!loadingWallet && !hasTrx" class="text-red-700 text-sm mt-3">
-              This address holds no TRX. A USDT transfer pays its network fee in TRX, so the network would refuse it.
-              Send some TRX here first.
+              You have no TRX. Every payment, USDT ones too, takes a little TRX to go through. Add some TRX first.
             </p>
             <p v-if="sendError" class="text-red-700 mt-3">{{ sendError }}</p>
-            <p v-if="sendResult" class="text-green-700 mt-3 break-all">
-              Sent. Tx: <a :href="scan('tx', sendResult)" target="_blank" rel="noopener" class="mono underline">{{ sendResult }}</a>
+            <p v-if="sendResult" class="text-green-700 mt-3">
+              Sent. <a :href="scan('tx', sendResult)" target="_blank" rel="noopener" class="underline">View the payment</a>
             </p>
           </div>
         </div>
 
         <div class="bg-paper border border-lighter rounded-2xl p-5 card">
-          <p class="text-dark text-sm uppercase tracking-wide mb-2">Stake</p>
-          <p class="text-2xl font-bold">{{ loadingWallet ? '—' : format(wallet.staked, 6) }} <span class="text-lg text-dark">TRX staked</span></p>
-          <p class="text-dark text-sm mt-2 mb-3">
-            Some authors sell only to wallets that keep a stake. Staking also gives a little energy each day, far less than a payment burns,
-            so keep enough TRX unstaked for network fees. TRX you unstake stays locked for the network's unstaking period, 14 days on mainnet,
-            before you can take it back.
-          </p>
-          <input v-model="stakeAmount" inputmode="decimal" placeholder="TRX" aria-label="TRX to stake or unstake" class="w-full mono text-sm px-3 py-2 rounded-lg border border-lighter bg-lightest mb-3" />
+          <p class="text-dark text-sm uppercase tracking-wide mb-2">Deposit</p>
+          <p class="text-2xl font-bold mb-3">{{ loadingWallet ? '—' : format(wallet.staked, 6) }} <span class="text-lg text-dark">TRX on deposit</span></p>
+          <input v-model="stakeAmount" inputmode="decimal" placeholder="TRX" aria-label="TRX to deposit or withdraw" class="w-full mono text-sm px-3 py-2 rounded-lg border border-lighter bg-lightest mb-3" />
           <div class="flex flex-wrap gap-2">
             <button @click="stake()" :disabled="staking || loadingWallet || !hasTrx" class="text-white bg-blue rounded-full px-5 py-2 hover:bg-darkblue disabled:opacity-50">
-              {{ staking ? 'Sending…' : 'Stake' }}
+              {{ staking ? 'Sending…' : 'Deposit' }}
             </button>
             <button @click="unstake()" :disabled="staking || loadingWallet || !hasStake" class="text-blue border border-blue rounded-full px-5 py-2 hover:bg-lightblue disabled:opacity-50">
-              Unstake
+              Withdraw
             </button>
           </div>
           <div v-if="unstaking.length" class="mt-4">
-            <p class="text-dark text-sm mb-1">Unstaking</p>
+            <p class="text-dark text-sm mb-1">On the way back</p>
             <div v-for="u in unstaking" :key="u.available_at + '-' + u.amount" class="flex items-center justify-between border-b border-lighter py-2 last:border-0 text-sm">
               <span>{{ format(u.amount, 6) }} TRX</span>
               <span class="text-dark">{{ isReady(u) ? 'ready to take back' : 'available ' + when(u.available_at) }}</span>
@@ -180,15 +160,15 @@
           </div>
           <ConfirmDialog
             :show="!!unstakeAmount"
-            title="Unstake TRX?"
+            title="Withdraw from the deposit?"
             :message="unstakeMessage"
-            confirm-label="Unstake"
+            confirm-label="Withdraw"
             @confirm="confirmUnstake()"
             @cancel="unstakeAmount = ''"
           />
           <p v-if="stakeError" class="text-red-700 mt-3">{{ stakeError }}</p>
-          <p v-if="stakeResult" class="text-green-700 mt-3 break-all">
-            Sent. Tx: <a :href="scan('tx', stakeResult)" target="_blank" rel="noopener" class="mono underline">{{ stakeResult }}</a>
+          <p v-if="stakeResult" class="text-green-700 mt-3">
+            Sent. <a :href="scan('tx', stakeResult)" target="_blank" rel="noopener" class="underline">View the payment</a>
           </p>
         </div>
 
@@ -221,7 +201,7 @@
 
         <div class="bg-paper border border-lighter rounded-2xl p-5 card">
           <p class="text-dark text-sm uppercase tracking-wide mb-2">Move your wallet elsewhere</p>
-          <p class="text-dark text-sm mb-3">Your private key gives full control of these funds. Never share it. Import it into TronLink or any TRON wallet to use this account there.</p>
+          <p class="text-dark text-sm mb-3">The private key is the master password to this wallet: whoever has it can spend everything. Never share it. To use this wallet in another app, such as TronLink, import the key there.</p>
           <button v-if="!privateKey" @click="revealKey()" :disabled="revealing" class="text-blue border border-blue rounded-full px-4 py-1 hover:bg-lightblue">
             {{ revealing ? 'Revealing…' : 'Show private key' }}
           </button>
@@ -242,7 +222,42 @@
         </div>
       </div>
     </div>
-    <DefaultRightBar :profile="ownerProfile" />
+    <DefaultRightBar :profile="ownerProfile">
+      <div v-if="isInactive" role="alert" class="bg-red-700 text-white rounded-lg px-4 py-3">
+        <p class="font-bold mb-1"><i class="fas fa-circle-exclamation mr-1" aria-hidden="true"></i>Your wallet is not active</p>
+        <p>
+          A wallet with no money in it is inactive: it can't pay anyone or buy sponsored tweets.
+          To activate it, send at least 1 TRX to your address.<template v-if="inUse"> USDT alone doesn't activate it.</template>
+        </p>
+      </div>
+      <div role="note" class="bg-yellow-100 border border-yellow-400 text-yellow-800 rounded-lg px-4 py-3">
+        <p class="font-bold mb-1"><i class="fas fa-exclamation-triangle mr-1" aria-hidden="true"></i>Keep only small amounts here</p>
+        <p>
+          This wallet is for small payments between Warpnet members and for sponsored tweets, not for savings.
+          It lives inside your Warpnet app, so anyone who breaks into this device can spend everything in it.
+          Warpnet and its developers are not liable for money lost from this wallet.
+        </p>
+      </div>
+      <div role="note" class="bg-lightest rounded-lg px-4 py-3">
+        <p class="font-bold mb-1">Why a deposit?</p>
+        <p>
+          Some authors sell sponsored tweets only to buyers who keep TRX on deposit. Getting a deposit back takes 14 days,
+          so a blocked account can't simply be replaced with a new one: its owner waits two weeks for the money.
+          The deposit stays yours the whole time.
+        </p>
+      </div>
+      <div role="note" class="bg-lightest rounded-lg px-4 py-3">
+        <p class="font-bold mb-1">Where this wallet comes from</p>
+        <p>
+          Warpnet made it from your login and password, so signing in again always brings back the same wallet.
+          <template v-if="activeSince">Active since {{ activeSince }}.</template>
+        </p>
+      </div>
+      <div v-if="isTestnet" role="note" class="bg-lightest rounded-lg px-4 py-3">
+        <p class="font-bold mb-1">Test network</p>
+        <p>The coins here are for trying things out and have no real value.</p>
+      </div>
+    </DefaultRightBar>
   </div>
 </template>
 
@@ -347,8 +362,8 @@ export default {
       return feeReserve[this.wallet.network] || feeReserve.mainnet;
     },
     unstakeMessage() {
-      return `${this.format(this.unstakeAmount, 6)} TRX stops counting toward authors' stake requirements at once`
-        + " and stays locked for the network's unstaking period, 14 days on mainnet, before you can take it back.";
+      return `${this.format(this.unstakeAmount, 6)} TRX leaves your deposit at once,`
+        + " so authors who ask for a deposit stop counting it, and you can take it back in 14 days.";
     },
     hasReadyStake() {
       return this.units(this.readyAmount) > 0n;
@@ -362,28 +377,15 @@ export default {
     inUse() {
       return this.units(this.wallet.usdt_balance) > 0n || this.hasTrx || this.history.length > 0;
     },
-    originLead() {
-      if (this.wallet.activated) return "Existing wallet.";
-      return this.inUse ? "Not activated yet." : "New wallet.";
+    isInactive() {
+      return !this.loadingWallet && !!this.wallet.address && !this.wallet.activated;
     },
-    originText() {
-      const net = this.wallet.network || "this network";
-      const derived = "Warpnet created it automatically from your account: your login and password derive the key, "
-        + "so signing in again always restores the very same address.";
-      if (this.wallet.activated) {
-        const when = this.wallet.created_at
-          ? new Date(this.wallet.created_at).toLocaleDateString()
-          : "";
-        return "This address already exists on " + net + (when ? ", active since " + when : "")
-          + ". Warpnet re-derived it from your account rather than creating a new one, so the funds on it are yours.";
-      }
-      if (this.inUse) {
-        return derived + " It already holds funds, but TRON has not activated the account behind it: on " + net
-          + " an address is activated by incoming TRX, and receiving USDT does not do it. Until some TRX arrives,"
-          + " this address cannot pay a network fee, so it can receive but not send.";
-      }
-      return derived + " It becomes active once it receives TRX on " + net
-        + ", which is what pays the network fee on anything it sends.";
+    activeSince() {
+      if (!this.wallet.activated || !this.wallet.created_at) return "";
+      return new Date(this.wallet.created_at).toLocaleDateString();
+    },
+    isTestnet() {
+      return this.wallet.network === "testnet";
     },
   },
   methods: {
@@ -573,7 +575,7 @@ export default {
         return;
       }
       if (this.units(amount) < minStake) {
-        this.stakeError = "Stake at least 1 TRX.";
+        this.stakeError = "Deposit at least 1 TRX.";
         return;
       }
       if (this.units(amount) > this.units(this.wallet.trx_balance)) {
@@ -581,7 +583,7 @@ export default {
         return;
       }
       if (this.units(amount) > this.units(this.wallet.trx_balance) - this.stakeReserve) {
-        this.stakeError = `Keep at least ${this.format(this.stakeReserve, 6)} TRX unstaked: a purchase burns about that much in network fees.`;
+        this.stakeError = `Keep at least ${this.format(this.stakeReserve, 6)} TRX outside the deposit: buying a sponsored tweet can take about that much TRX to go through.`;
         return;
       }
       await this.sendStaking(() => warpnetService.stakeTrx(amount));
@@ -597,7 +599,7 @@ export default {
         return;
       }
       if (this.units(amount) > this.units(this.wallet.staked)) {
-        this.stakeError = "That is more TRX than you have staked.";
+        this.stakeError = "That is more TRX than your deposit holds.";
         return;
       }
       this.unstakeAmount = amount;
