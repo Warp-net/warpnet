@@ -64,7 +64,7 @@ func (tl *Timeline) Recommend(reason domain.RecommendationReason, authorId, twee
 // AcceptRecommendation puts a followee's recommendation into the timeline,
 // fetched from the author's node. Who recommended only counts against its
 // quota and is not stored. An unwanted recommendation is dropped silently.
-func (tl *Timeline) AcceptRecommendation(recommenderId string, ev event.TimelineRecommendEvent) error {
+func (tl *Timeline) AcceptRecommendation(recommenderId string, ev event.TimelineRecommendEvent, isMediaAllowed bool) error {
 	if recommenderId == "" || ev.AuthorId == "" || ev.TweetId == "" || !ev.Reason.IsValid() {
 		return ErrMalformedRecommendation
 	}
@@ -76,6 +76,10 @@ func (tl *Timeline) AcceptRecommendation(recommenderId string, ev event.Timeline
 	tweet, ok := tl.fetchRecommended(ev)
 	if !ok {
 		return nil
+	}
+	if !isMediaAllowed {
+		tweet.ImageKeys = nil
+		tweet.VideoKey = nil
 	}
 	tweet.Recommendation = &domain.TweetRecommendation{Reason: ev.Reason, At: time.Now()}
 	return tl.repo.AddTweetToTimeline(tl.ownerId, tweet)
@@ -89,7 +93,7 @@ func (tl *Timeline) isWanted(recommenderId string, ev event.TimelineRecommendEve
 	if !tl.follows.IsFollowing(tl.ownerId, recommenderId) || tl.follows.IsFollowing(tl.ownerId, ev.AuthorId) {
 		return false
 	}
-	if tl.tweets.IsBlocklisted(ev.TweetId) || tl.isShunned(ev.AuthorId) {
+	if tl.tweets.IsBlocklisted(ev.TweetId) {
 		return false
 	}
 	isPresent, err := tl.repo.IsInTimeline(tl.ownerId, ev.TweetId)
@@ -100,17 +104,9 @@ func (tl *Timeline) isWanted(recommenderId string, ev event.TimelineRecommendEve
 	return !isPresent
 }
 
-func (tl *Timeline) isShunned(userId string) bool {
-	isBlocked, err := tl.blocks.IsBlocked(tl.ownerId, userId)
-	if err != nil || isBlocked {
-		return true
-	}
-	isMuted, err := tl.mutes.IsMuted(tl.ownerId, userId)
-	return err != nil || isMuted
-}
-
 // fetchRecommended asks the author's node for the tweet, so the content is
-// the author's and the author's node decides who may see it.
+// the author's and the author's node decides who may see it. A blocked
+// author's node is refused at the connection.
 func (tl *Timeline) fetchRecommended(ev event.TimelineRecommendEvent) (domain.Tweet, bool) {
 	author, err := tl.users.Get(ev.AuthorId)
 	if err != nil || author.NodeId == "" {
@@ -135,10 +131,6 @@ func (tl *Timeline) fetchRecommended(ev event.TimelineRecommendEvent) (domain.Tw
 	}
 	if tweet.Id != ev.TweetId || tweet.UserId != ev.AuthorId || !tl.isRecommendable(tweet) {
 		return domain.Tweet{}, false
-	}
-	if !tl.ratings.IsMediaAllowed(warpnet.FromStringToPeerID(author.NodeId)) {
-		tweet.ImageKeys = nil
-		tweet.VideoKey = nil
 	}
 	return tweet, true
 }

@@ -58,22 +58,6 @@ type UsersReader interface {
 	Get(userId string) (domain.User, error)
 }
 
-type BlocksReader interface {
-	IsBlocked(blockerId, blockeeId string) (bool, error)
-}
-
-type MutesReader interface {
-	IsMuted(muterId, muteeId string) (bool, error)
-}
-
-type ImageHashesStorer interface {
-	SetImageHashes(h domain.TweetImageHashes) error
-}
-
-type PeersRatings interface {
-	IsMediaAllowed(peerID warpnet.WarpPeerID) bool
-}
-
 type NodeStreamer interface {
 	GenericStream(nodeId string, path stream.WarpRoute, data any) ([]byte, error)
 }
@@ -88,10 +72,6 @@ type Timeline struct {
 	tweets    TweetsStorer
 	follows   FollowsReader
 	users     UsersReader
-	blocks    BlocksReader
-	mutes     MutesReader
-	hashes    ImageHashesStorer
-	ratings   PeersRatings
 	streamer  NodeStreamer
 	publisher FollowersPublisher
 	limiter   *limiter
@@ -103,10 +83,6 @@ func NewTimeline(
 	tweets TweetsStorer,
 	follows FollowsReader,
 	users UsersReader,
-	blocks BlocksReader,
-	mutes MutesReader,
-	hashes ImageHashesStorer,
-	ratings PeersRatings,
 	streamer NodeStreamer,
 	publisher FollowersPublisher,
 ) *Timeline {
@@ -116,10 +92,6 @@ func NewTimeline(
 		tweets:    tweets,
 		follows:   follows,
 		users:     users,
-		blocks:    blocks,
-		mutes:     mutes,
-		hashes:    hashes,
-		ratings:   ratings,
 		streamer:  streamer,
 		publisher: publisher,
 		limiter:   newLimiter(),
@@ -159,12 +131,6 @@ func (tl *Timeline) Deliver(tweet domain.Tweet, isMediaAllowed bool) (domain.Twe
 	}
 	if err := tl.repo.AddTweetToTimeline(tl.ownerId, stored); err != nil {
 		log.Infof("timeline: adding tweet: %v", err)
-	}
-	if stored.IsSponsored() && len(stored.ImageHashes) > 0 {
-		hashes := domain.TweetImageHashes{UserId: stored.UserId, TweetId: stored.Id, Hashes: stored.ImageHashes}
-		if err := tl.hashes.SetImageHashes(hashes); err != nil {
-			log.Errorf("timeline: storing image hashes of %s: %v", stored.Id, err)
-		}
 	}
 	return stored, true, nil
 }

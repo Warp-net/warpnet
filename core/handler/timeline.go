@@ -36,6 +36,7 @@ import (
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
+	log "github.com/sirupsen/logrus"
 )
 
 const (
@@ -62,7 +63,11 @@ type TimelineStorer interface {
 	Deliver(tweet domain.Tweet, isMediaAllowed bool) (domain.Tweet, bool, error)
 	Remove(authorId, tweetId string) error
 	Block(tweetId string) error
-	AcceptRecommendation(recommenderId string, ev event.TimelineRecommendEvent) error
+	AcceptRecommendation(recommenderId string, ev event.TimelineRecommendEvent, isMediaAllowed bool) error
+}
+
+type TimelineImageHashStorer interface {
+	SetImageHashes(h domain.TweetImageHashes) error
 }
 
 type TimelineRecommenderFetcher interface {
@@ -104,6 +109,7 @@ func StreamTimelineNewTweetHandler(
 	timelineRepo TimelineStorer,
 	userRepo TimelineUserFetcher,
 	ratings TimelinePeersRatings,
+	copyRepo TimelineImageHashStorer,
 ) warpnet.WarpHandlerFunc {
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
 		var ev event.NewTweetEvent
@@ -129,6 +135,12 @@ func StreamTimelineNewTweetHandler(
 		}
 		if !isDelivered {
 			return event.Accepted, nil
+		}
+		if tweet.IsSponsored() && len(tweet.ImageHashes) > 0 {
+			hashes := domain.TweetImageHashes{UserId: tweet.UserId, TweetId: tweet.Id, Hashes: tweet.ImageHashes}
+			if err := copyRepo.SetImageHashes(hashes); err != nil {
+				log.Errorf("timeline: storing image hashes of %s: %v", tweet.Id, err)
+			}
 		}
 		return tweet, nil
 	}
@@ -161,6 +173,7 @@ func StreamTimelineDeleteTweetHandler(
 func StreamTimelineRecommendHandler(
 	timelineRepo TimelineStorer,
 	userRepo TimelineRecommenderFetcher,
+	ratings TimelinePeersRatings,
 ) warpnet.WarpHandlerFunc {
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
 		var ev event.TimelineRecommendEvent
@@ -175,7 +188,7 @@ func StreamTimelineRecommendHandler(
 			return nil, warpnet.ErrForeignAuthor
 		}
 
-		if err := timelineRepo.AcceptRecommendation(recommender.Id, ev); err != nil {
+		if err := timelineRepo.AcceptRecommendation(recommender.Id, ev, ratings.IsMediaAllowed(s.Conn().RemotePeer())); err != nil {
 			return nil, err
 		}
 		return event.Accepted, nil

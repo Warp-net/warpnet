@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/Warp-net/warpnet/core/stream"
-	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -87,10 +86,6 @@ func (f *fakeTweets) Blocklist(id string) error {
 }
 func (f *fakeTweets) IsBlocklisted(id string) bool { return f.blocklisted[id] }
 
-type fakeRatings struct{}
-
-func (fakeRatings) IsMediaAllowed(warpnet.WarpPeerID) bool { return true }
-
 type fakeFollows map[string]bool
 
 func (f fakeFollows) IsFollowing(_, userId string) bool { return f[userId] }
@@ -104,11 +99,6 @@ func (f fakeUsers) Get(id string) (domain.User, error) {
 	}
 	return u, nil
 }
-
-type fakeShun map[string]bool
-
-func (f fakeShun) IsBlocked(_, id string) (bool, error) { return f[id], nil }
-func (f fakeShun) IsMuted(_, id string) (bool, error)   { return f[id], nil }
 
 // fakeNetwork serves the author's tweets from the author's node only.
 type fakeNetwork struct {
@@ -159,7 +149,6 @@ type env struct {
 	store   *fakeStore
 	tweets  *fakeTweets
 	follows fakeFollows
-	shun    fakeShun
 	net     *fakeNetwork
 	pub     *fakePublisher
 }
@@ -170,14 +159,10 @@ func newEnv(t *testing.T) *env {
 		store:   &fakeStore{},
 		tweets:  &fakeTweets{},
 		follows: fakeFollows{friend: true, friend2: true},
-		shun:    fakeShun{},
 		net:     &fakeNetwork{tweets: map[string]domain.Tweet{}},
 		pub:     &fakePublisher{},
 	}
-	e.tl = NewTimeline(
-		owner, e.store, e.tweets, e.follows, fakeUsers{stranger: {Id: stranger, NodeId: authorNode}},
-		e.shun, e.shun, nil, fakeRatings{}, e.net, e.pub,
-	)
+	e.tl = NewTimeline(owner, e.store, e.tweets, e.follows, fakeUsers{stranger: {Id: stranger, NodeId: authorNode}}, e.net, e.pub)
 	return e
 }
 
@@ -323,7 +308,7 @@ func TestAcceptRecommendation(t *testing.T) {
 		e := newEnv(t)
 		e.publish("t1")
 
-		require.NoError(t, e.tl.AcceptRecommendation(friend, recommendation("t1")))
+		require.NoError(t, e.tl.AcceptRecommendation(friend, recommendation("t1"), true))
 
 		stored, present := e.store.get("t1")
 		require.True(t, present)
@@ -344,11 +329,25 @@ func TestAcceptRecommendation(t *testing.T) {
 		tweet.Recommendation = &domain.TweetRecommendation{Reason: domain.RecommendationReply}
 		e.net.tweets["t1"] = tweet
 
-		require.NoError(t, e.tl.AcceptRecommendation(friend, recommendation("t1")))
+		require.NoError(t, e.tl.AcceptRecommendation(friend, recommendation("t1"), true))
 
 		stored, _ := e.store.get("t1")
 		require.NotNil(t, stored.Recommendation)
 		assert.Equal(t, domain.RecommendationLike, stored.Recommendation.Reason)
+	})
+
+	t.Run("a floored recommender's media is dropped", func(t *testing.T) {
+		t.Parallel()
+		e := newEnv(t)
+		e.publish("t1")
+		tweet := e.net.tweets["t1"]
+		tweet.ImageKeys = []string{"image-1"}
+		e.net.tweets["t1"] = tweet
+
+		require.NoError(t, e.tl.AcceptRecommendation(friend, recommendation("t1"), false))
+
+		stored, _ := e.store.get("t1")
+		assert.Empty(t, stored.ImageKeys)
 	})
 
 	t.Run("malformed", func(t *testing.T) {
@@ -357,7 +356,7 @@ func TestAcceptRecommendation(t *testing.T) {
 		bad := recommendation("t1")
 		bad.Reason = "retweet"
 
-		require.ErrorIs(t, e.tl.AcceptRecommendation(friend, bad), ErrMalformedRecommendation)
+		require.ErrorIs(t, e.tl.AcceptRecommendation(friend, bad, true), ErrMalformedRecommendation)
 	})
 
 	unwanted := map[string]func(e *env) (string, event.TimelineRecommendEvent){
@@ -366,10 +365,6 @@ func TestAcceptRecommendation(t *testing.T) {
 		},
 		"of an author the owner follows": func(e *env) (string, event.TimelineRecommendEvent) {
 			e.follows[stranger] = true
-			return friend, recommendation("t1")
-		},
-		"of a blocked or muted author": func(e *env) (string, event.TimelineRecommendEvent) {
-			e.shun[stranger] = true
 			return friend, recommendation("t1")
 		},
 		"of a tweet moderation blocked": func(e *env) (string, event.TimelineRecommendEvent) {
@@ -393,7 +388,7 @@ func TestAcceptRecommendation(t *testing.T) {
 			e.publish("t1")
 			by, ev := setup(e)
 
-			require.NoError(t, e.tl.AcceptRecommendation(by, ev))
+			require.NoError(t, e.tl.AcceptRecommendation(by, ev, true))
 
 			assert.Zero(t, e.net.fetchCount(), "an unwanted recommendation costs no fetch")
 			stored, _ := e.store.get("t1")
@@ -418,7 +413,7 @@ func TestAcceptRecommendation(t *testing.T) {
 			spoil(&tweet)
 			e.net.tweets["t1"] = tweet
 
-			require.NoError(t, e.tl.AcceptRecommendation(friend, recommendation("t1")))
+			require.NoError(t, e.tl.AcceptRecommendation(friend, recommendation("t1"), true))
 
 			_, present := e.store.get("t1")
 			assert.False(t, present)
@@ -435,10 +430,10 @@ func TestAcceptRecommendation_Limits(t *testing.T) {
 		e.tl.limiter.quotas.perRecommender = 2
 		for _, id := range []string{"t1", "t2", "t3", "t4"} {
 			e.publish(id)
-			require.NoError(t, e.tl.AcceptRecommendation(friend, recommendation(id)))
+			require.NoError(t, e.tl.AcceptRecommendation(friend, recommendation(id), true))
 		}
 		e.publish("t5")
-		require.NoError(t, e.tl.AcceptRecommendation(friend2, recommendation("t5")))
+		require.NoError(t, e.tl.AcceptRecommendation(friend2, recommendation("t5"), true))
 
 		for _, id := range []string{"t1", "t2", "t5"} {
 			_, present := e.store.get(id)
@@ -461,7 +456,7 @@ func TestAcceptRecommendation_Limits(t *testing.T) {
 				by = friend2
 			}
 			e.publish(id)
-			require.NoError(t, e.tl.AcceptRecommendation(by, recommendation(id)))
+			require.NoError(t, e.tl.AcceptRecommendation(by, recommendation(id), true))
 		}
 
 		_, present := e.store.get("t3")
@@ -474,9 +469,9 @@ func TestAcceptRecommendation_Limits(t *testing.T) {
 		e := newEnv(t)
 		e.publish("t1")
 
-		require.NoError(t, e.tl.AcceptRecommendation(friend, recommendation("t1")))
+		require.NoError(t, e.tl.AcceptRecommendation(friend, recommendation("t1"), true))
 		require.NoError(t, e.store.DeleteTweetFromTimeline(owner, "t1")) // the owner hid it
-		require.NoError(t, e.tl.AcceptRecommendation(friend2, recommendation("t1")))
+		require.NoError(t, e.tl.AcceptRecommendation(friend2, recommendation("t1"), true))
 
 		assert.Equal(t, 1, e.net.fetchCount())
 		_, present := e.store.get("t1")

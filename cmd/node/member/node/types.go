@@ -253,7 +253,6 @@ type StatsStorer interface {
 
 type BlocksProvider interface {
 	Block(blockerId string, blockeeId string) error
-	IsBlocked(blockerId, blockeeId string) (bool, error)
 	List(blockerId string, limit *uint64, cursor *string) ([]string, string, error)
 	Unblock(blockerId string, blockeeId string) error
 }
@@ -316,7 +315,6 @@ type MediaProvider interface {
 }
 
 type MutesProvider interface {
-	IsMuted(muterId, muteeId string) (bool, error)
 	List(muterId string, limit *uint64, cursor *string) ([]string, string, error)
 	Mute(muterId string, muteeId string) error
 	Unmute(muterId string, muteeId string) error
@@ -358,7 +356,7 @@ type SubscriptionProvider interface {
 }
 
 type TimelineProvider interface {
-	AcceptRecommendation(recommenderId string, ev event.TimelineRecommendEvent) error
+	AcceptRecommendation(recommenderId string, ev event.TimelineRecommendEvent, isMediaAllowed bool) error
 	AddTweetToTimeline(userId string, tweet domain.Tweet) error
 	Block(tweetId string) error
 	DeleteTweetFromTimeline(userID string, tweetID string) error

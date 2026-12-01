@@ -15,10 +15,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func newTimeline(
-	tweets timeline.TweetsStorer, store stubTimelineRepo, follows stubFollowChecker, hashes timeline.ImageHashesStorer,
-) *timeline.Timeline {
-	return timeline.NewTimeline("owner-1", store, tweets, follows, nil, nil, nil, hashes, nil, nil, nil)
+func newTimeline(tweets timeline.TweetsStorer, store stubTimelineRepo, follows stubFollowChecker) *timeline.Timeline {
+	return timeline.NewTimeline("owner-1", store, tweets, follows, nil, nil, nil)
 }
 
 func TestStreamTimelineTweetHandler(t *testing.T) {
@@ -37,10 +35,10 @@ func TestStreamTimelineTweetHandler(t *testing.T) {
 					*timelined = true
 					return nil
 				}},
-				stubFollowChecker{following: following},
-				&stubImageHashes{}),
+				stubFollowChecker{following: following}),
 			users,
-			stubPeersRatings{})
+			stubPeersRatings{},
+			&stubImageHashes{})
 	}
 
 	t.Run("sent by its author's node", func(t *testing.T) {
@@ -113,10 +111,10 @@ func TestStreamTimelineTweetHandler_FlooredPeerMedia(t *testing.T) {
 				return tweet, nil
 			}},
 				stubTimelineRepo{},
-				stubFollowChecker{following: true},
-				&stubImageHashes{}),
+				stubFollowChecker{following: true}),
 			users,
 			ratings,
+			&stubImageHashes{},
 		)(marshal(t, ev), conn)
 		require.NoError(t, err)
 		return stored
@@ -157,8 +155,7 @@ func TestStreamTimelineDeleteTweetHandler(t *testing.T) {
 					*untimelined = userId + "/" + tweetId
 					return nil
 				}},
-				stubFollowChecker{},
-				nil),
+				stubFollowChecker{}),
 			users)
 	}
 

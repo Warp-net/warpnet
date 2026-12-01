@@ -120,10 +120,10 @@ func TestStreamTimelineNewTweetHandler_AcceptsTeaser(t *testing.T) {
 			return tweet, nil
 		}},
 			stubTimelineRepo{},
-			stubFollowChecker{following: true},
-			&stubImageHashes{}),
+			stubFollowChecker{following: true}),
 		userRepo,
 		stubPeersRatings{},
+		&stubImageHashes{},
 	)
 	_, err := h(marshal(t, event.NewTweetEvent{Id: "t1", UserId: "author-1", Price: &domain.Price{Amount: "1.5", Units: big.NewInt(1500000)}}), s)
 	if err != nil {
@@ -140,10 +140,10 @@ func TestStreamTimelineNewTweetHandler_KeepsTheTeasersImageHashes(t *testing.T) 
 	h := StreamTimelineNewTweetHandler(
 		newTimeline(stubTweetRepo{createFn: func(_ string, tweet domain.Tweet) (domain.Tweet, error) { return tweet, nil }},
 			stubTimelineRepo{},
-			stubFollowChecker{following: true},
-			hashes),
+			stubFollowChecker{following: true}),
 		userRepo,
 		stubPeersRatings{},
+		hashes,
 	)
 	teaser := event.NewTweetEvent{Id: "t1", UserId: "author-1", ImageHashes: []string{"d854389628e79c33"}, Price: &domain.Price{Amount: "1.5", Units: big.NewInt(1500000)}}
 	if _, err := h(marshal(t, teaser), s); err != nil {

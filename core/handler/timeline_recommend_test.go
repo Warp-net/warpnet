@@ -38,7 +38,7 @@ func (s *stubTimelineStorer) Deliver(t domain.Tweet, _ bool) (domain.Tweet, bool
 }
 func (s *stubTimelineStorer) Remove(string, string) error { return nil }
 func (s *stubTimelineStorer) Block(string) error          { return nil }
-func (s *stubTimelineStorer) AcceptRecommendation(recommenderId string, ev event.TimelineRecommendEvent) error {
+func (s *stubTimelineStorer) AcceptRecommendation(recommenderId string, ev event.TimelineRecommendEvent, _ bool) error {
 	s.recommenders = append(s.recommenders, recommenderId)
 	s.accepted = append(s.accepted, ev)
 	return s.acceptErr
@@ -66,7 +66,7 @@ func TestStreamTimelineRecommendHandler(t *testing.T) {
 		timelineRepo := &stubTimelineStorer{}
 		users := stubNodeUsers{nodeId.String(): {Id: "friend-1"}}
 
-		resp, err := StreamTimelineRecommendHandler(timelineRepo, users)(marshal(t, ev), conn)
+		resp, err := StreamTimelineRecommendHandler(timelineRepo, users, stubPeersRatings{})(marshal(t, ev), conn)
 
 		require.NoError(t, err)
 		assert.Equal(t, event.Accepted, resp)
@@ -81,7 +81,7 @@ func TestStreamTimelineRecommendHandler(t *testing.T) {
 		users := stubNodeUsers{nodeId.String(): {Id: "friend-1"}}
 		body := []byte(`{"author_id":"stranger","tweet_id":"t1","reason":"like","recommender_id":"friend-2"}`)
 
-		_, err := StreamTimelineRecommendHandler(timelineRepo, users)(body, conn)
+		_, err := StreamTimelineRecommendHandler(timelineRepo, users, stubPeersRatings{})(body, conn)
 
 		require.NoError(t, err)
 		assert.Equal(t, []string{"friend-1"}, timelineRepo.recommenders)
@@ -92,7 +92,7 @@ func TestStreamTimelineRecommendHandler(t *testing.T) {
 		_, conn := nodeIdentity(t)
 		timelineRepo := &stubTimelineStorer{}
 
-		_, err := StreamTimelineRecommendHandler(timelineRepo, stubNodeUsers{})(marshal(t, ev), conn)
+		_, err := StreamTimelineRecommendHandler(timelineRepo, stubNodeUsers{}, stubPeersRatings{})(marshal(t, ev), conn)
 
 		require.ErrorIs(t, err, warpnet.ErrForeignAuthor)
 		assert.Empty(t, timelineRepo.accepted)
@@ -102,7 +102,7 @@ func TestStreamTimelineRecommendHandler(t *testing.T) {
 		t.Parallel()
 		timelineRepo := &stubTimelineStorer{}
 
-		_, err := StreamTimelineRecommendHandler(timelineRepo, stubNodeUsers{})(marshal(t, ev), nil)
+		_, err := StreamTimelineRecommendHandler(timelineRepo, stubNodeUsers{}, stubPeersRatings{})(marshal(t, ev), nil)
 
 		require.ErrorIs(t, err, warpnet.ErrForeignAuthor)
 	})
@@ -113,7 +113,7 @@ func TestStreamTimelineRecommendHandler(t *testing.T) {
 		malformed := errors.New("malformed")
 		users := stubNodeUsers{nodeId.String(): {Id: "friend-1"}}
 
-		_, err := StreamTimelineRecommendHandler(&stubTimelineStorer{acceptErr: malformed}, users)(marshal(t, ev), conn)
+		_, err := StreamTimelineRecommendHandler(&stubTimelineStorer{acceptErr: malformed}, users, stubPeersRatings{})(marshal(t, ev), conn)
 
 		require.ErrorIs(t, err, malformed)
 	})

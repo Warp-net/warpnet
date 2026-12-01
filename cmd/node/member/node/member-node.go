@@ -504,8 +504,10 @@ func (m *MemberNode) setupHandlers(
 		panic("member: setup handlers: nil node")
 	}
 
+	tweetRepo := database.NewTweetRepo(db, statsDB)
 	r := &memberRepos{
-		tweetRepo:        database.NewTweetRepo(db, statsDB),
+		timelineRepo:     timeline.NewTimeline(m.ownerId, database.NewTimelineRepo(db), tweetRepo, followRepo, userRepo, m, m.pubsubService),
+		tweetRepo:        tweetRepo,
 		reactionRepo:     database.NewReactionRepo(db, statsDB),
 		pollRepo:         database.NewPollRepo(db, statsDB),
 		chatRepo:         database.NewChatRepo(db),
@@ -521,10 +523,6 @@ func (m *MemberNode) setupHandlers(
 		filterRepo:       database.NewFilterRepo(db),
 		orderRepo:        database.NewOrderRepo(db),
 	}
-	r.timelineRepo = timeline.NewTimeline(
-		m.ownerId, database.NewTimelineRepo(db), r.tweetRepo, followRepo, userRepo,
-		r.blocksRepo, r.mutesRepo, r.copyRepo, m.ratings, m, m.pubsubService,
-	)
 
 	hs := make([]warpnet.WarpStreamHandler, 0, 80)
 	hs = append(hs, m.adminHandlers(authRepo, db, r)...)
@@ -631,7 +629,7 @@ func (m *MemberNode) tweetHandlers(
 		},
 		{
 			event.PUBLIC_POST_TIMELINE,
-			handler.StreamTimelineNewTweetHandler(r.timelineRepo, userRepo, m.ratings),
+			handler.StreamTimelineNewTweetHandler(r.timelineRepo, userRepo, m.ratings, r.copyRepo),
 		},
 		{
 			event.PUBLIC_DELETE_TIMELINE,
@@ -639,7 +637,7 @@ func (m *MemberNode) tweetHandlers(
 		},
 		{
 			event.PUBLIC_POST_TIMELINE_RECOMMEND,
-			handler.StreamTimelineRecommendHandler(r.timelineRepo, userRepo),
+			handler.StreamTimelineRecommendHandler(r.timelineRepo, userRepo, m.ratings),
 		},
 		{
 			event.PUBLIC_GET_TWEETS,
