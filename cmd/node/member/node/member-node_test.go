@@ -260,6 +260,7 @@ func TestHandlerListsAreComplete(t *testing.T) {
 
 	statsDB := database.NewStatsRepo(db)
 	r := &memberRepos{
+		timelineRepo:     database.NewTimelineRepo(db),
 		tweetRepo:        database.NewTweetRepo(db, nil),
 		reactionRepo:     database.NewReactionRepo(db, nil),
 		pollRepo:         database.NewPollRepo(db, nil),
@@ -273,7 +274,7 @@ func TestHandlerListsAreComplete(t *testing.T) {
 		subsRepo:         database.NewSubscriptionsRepo(db),
 		filterRepo:       database.NewFilterRepo(db),
 	}
-	r.timelineRepo = timeline.NewTimeline(m.ownerId, database.NewTimelineRepo(db), r.tweetRepo, m.followRepo, m.userRepo, m, m.pubsubService)
+	m.timeline = timeline.NewTimeline(m.ownerId, r.timelineRepo, r.tweetRepo, m.followRepo, m.userRepo, m, m.pubsubService)
 	_ = statsDB
 
 	followRepo := database.NewFollowRepo(db)

@@ -83,6 +83,7 @@ type MemberNode struct {
 	rating           PeerRater
 	ratings          PeersRatings
 	trustCircle      TrustCircle
+	timeline         Timeline
 	events           warpnet.PeerEmitter
 	privKey          ed25519.PrivateKey
 	walletClient     WalletProvider
@@ -504,10 +505,9 @@ func (m *MemberNode) setupHandlers(
 		panic("member: setup handlers: nil node")
 	}
 
-	tweetRepo := database.NewTweetRepo(db, statsDB)
 	r := &memberRepos{
-		timelineRepo:     timeline.NewTimeline(m.ownerId, database.NewTimelineRepo(db), tweetRepo, followRepo, userRepo, m, m.pubsubService),
-		tweetRepo:        tweetRepo,
+		timelineRepo:     database.NewTimelineRepo(db),
+		tweetRepo:        database.NewTweetRepo(db, statsDB),
 		reactionRepo:     database.NewReactionRepo(db, statsDB),
 		pollRepo:         database.NewPollRepo(db, statsDB),
 		chatRepo:         database.NewChatRepo(db),
@@ -523,6 +523,7 @@ func (m *MemberNode) setupHandlers(
 		filterRepo:       database.NewFilterRepo(db),
 		orderRepo:        database.NewOrderRepo(db),
 	}
+	m.timeline = timeline.NewTimeline(m.ownerId, r.timelineRepo, r.tweetRepo, followRepo, userRepo, m, m.pubsubService)
 
 	hs := make([]warpnet.WarpStreamHandler, 0, 80)
 	hs = append(hs, m.adminHandlers(authRepo, db, r)...)
@@ -605,7 +606,7 @@ func (m *MemberNode) tweetHandlers(
 		},
 		{
 			event.PRIVATE_POST_TWEET,
-			handler.StreamNewTweetHandler(m.pubsubService, authRepo, r.tweetRepo, r.timelineRepo, m.followRepo, userRepo, m.notifier, m, r.timelineRepo),
+			handler.StreamNewTweetHandler(m.pubsubService, authRepo, r.tweetRepo, r.timelineRepo, m.followRepo, userRepo, m.notifier, m, m.timeline),
 		},
 		{
 			event.PUBLIC_POST_REPLY,
@@ -629,15 +630,15 @@ func (m *MemberNode) tweetHandlers(
 		},
 		{
 			event.PUBLIC_POST_TIMELINE,
-			handler.StreamTimelineNewTweetHandler(r.timelineRepo, userRepo, m.ratings, r.copyRepo),
+			handler.StreamTimelineNewTweetHandler(m.timeline, userRepo, m.ratings, r.copyRepo),
 		},
 		{
 			event.PUBLIC_DELETE_TIMELINE,
-			handler.StreamTimelineDeleteTweetHandler(r.timelineRepo, userRepo),
+			handler.StreamTimelineDeleteTweetHandler(m.timeline, userRepo),
 		},
 		{
 			event.PUBLIC_POST_TIMELINE_RECOMMEND,
-			handler.StreamTimelineRecommendHandler(r.timelineRepo, userRepo, m.ratings),
+			handler.StreamTimelineRecommendHandler(m.timeline, userRepo, m.ratings),
 		},
 		{
 			event.PUBLIC_GET_TWEETS,
@@ -682,7 +683,7 @@ func (m *MemberNode) engagementHandlers(
 	return []warpnet.WarpStreamHandler{
 		{
 			event.PUBLIC_POST_REACT,
-			handler.StreamReactionHandler(r.reactionRepo, userRepo, m.notifier, m, r.timelineRepo),
+			handler.StreamReactionHandler(r.reactionRepo, userRepo, m.notifier, m, m.timeline),
 		},
 		{
 			event.PUBLIC_POST_UNREACT,

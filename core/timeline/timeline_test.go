@@ -52,10 +52,6 @@ func (f *fakeStore) DeleteTweetFromTimeline(_, id string) error {
 	return nil
 }
 
-func (f *fakeStore) GetTimeline(string, *uint64, *string) ([]domain.Tweet, string, error) {
-	return nil, "", nil
-}
-
 func (f *fakeStore) IsInTimeline(_, id string) (bool, error) {
 	f.mx.Lock()
 	defer f.mx.Unlock()

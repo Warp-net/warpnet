@@ -103,10 +103,6 @@ func (s stubTimelineRepo) AddTweetToTimeline(userId string, tweet domain.Tweet) 
 	return nil
 }
 
-func (s stubTimelineRepo) GetTimeline(string, *uint64, *string) ([]domain.Tweet, string, error) {
-	return nil, "", nil
-}
-
 func (s stubTimelineRepo) IsInTimeline(string, string) (bool, error) {
 	return false, nil
 }

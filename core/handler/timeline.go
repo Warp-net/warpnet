@@ -59,7 +59,7 @@ type TimelinePeersRatings interface {
 	IsMediaAllowed(peerID warpnet.WarpPeerID) bool
 }
 
-type TimelineStorer interface {
+type TimelineService interface {
 	Deliver(tweet domain.Tweet, isMediaAllowed bool) (domain.Tweet, bool, error)
 	Remove(authorId, tweetId string) error
 	Block(tweetId string) error
@@ -106,7 +106,7 @@ func StreamTimelineHandler(repo TimelineFetcher) warpnet.WarpHandlerFunc {
 }
 
 func StreamTimelineNewTweetHandler(
-	timelineRepo TimelineStorer,
+	timeline TimelineService,
 	userRepo TimelineUserFetcher,
 	ratings TimelinePeersRatings,
 	copyRepo TimelineImageHashStorer,
@@ -123,13 +123,13 @@ func StreamTimelineNewTweetHandler(
 		}
 
 		if ev.Moderation != nil && !ev.Moderation.IsOk {
-			return nil, timelineRepo.Block(ev.Id)
+			return nil, timeline.Block(ev.Id)
 		}
 		if err := validateTimelineTweet(ev); err != nil {
 			return nil, err
 		}
 
-		tweet, isDelivered, err := timelineRepo.Deliver(ev, ratings.IsMediaAllowed(s.Conn().RemotePeer()))
+		tweet, isDelivered, err := timeline.Deliver(ev, ratings.IsMediaAllowed(s.Conn().RemotePeer()))
 		if err != nil {
 			return nil, err
 		}
@@ -147,7 +147,7 @@ func StreamTimelineNewTweetHandler(
 }
 
 func StreamTimelineDeleteTweetHandler(
-	timelineRepo TimelineStorer,
+	timeline TimelineService,
 	userRepo TimelineUserFetcher,
 ) warpnet.WarpHandlerFunc {
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
@@ -161,7 +161,7 @@ func StreamTimelineDeleteTweetHandler(
 			return nil, err
 		}
 
-		if err := timelineRepo.Remove(ev.UserId, ev.TweetId); err != nil {
+		if err := timeline.Remove(ev.UserId, ev.TweetId); err != nil {
 			return nil, err
 		}
 		return event.Accepted, nil
@@ -171,7 +171,7 @@ func StreamTimelineDeleteTweetHandler(
 // StreamTimelineRecommendHandler takes the recommender from the gossip
 // publisher's node: the body never names it.
 func StreamTimelineRecommendHandler(
-	timelineRepo TimelineStorer,
+	timeline TimelineService,
 	userRepo TimelineRecommenderFetcher,
 	ratings TimelinePeersRatings,
 ) warpnet.WarpHandlerFunc {
@@ -188,7 +188,7 @@ func StreamTimelineRecommendHandler(
 			return nil, warpnet.ErrForeignAuthor
 		}
 
-		if err := timelineRepo.AcceptRecommendation(recommender.Id, ev, ratings.IsMediaAllowed(s.Conn().RemotePeer())); err != nil {
+		if err := timeline.AcceptRecommendation(recommender.Id, ev, ratings.IsMediaAllowed(s.Conn().RemotePeer())); err != nil {
 			return nil, err
 		}
 		return event.Accepted, nil

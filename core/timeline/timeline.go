@@ -39,7 +39,6 @@ import (
 type TimelineStorer interface {
 	AddTweetToTimeline(userId string, tweet domain.Tweet) error
 	DeleteTweetFromTimeline(userID, tweetID string) error
-	GetTimeline(userId string, limit *uint64, cursor *string) ([]domain.Tweet, string, error)
 	IsInTimeline(userID, tweetID string) (bool, error)
 }
 
@@ -96,18 +95,6 @@ func NewTimeline(
 		publisher: publisher,
 		limiter:   newLimiter(),
 	}
-}
-
-func (tl *Timeline) GetTimeline(userId string, limit *uint64, cursor *string) ([]domain.Tweet, string, error) {
-	return tl.repo.GetTimeline(userId, limit, cursor)
-}
-
-func (tl *Timeline) AddTweetToTimeline(userId string, tweet domain.Tweet) error {
-	return tl.repo.AddTweetToTimeline(userId, tweet)
-}
-
-func (tl *Timeline) DeleteTweetFromTimeline(userId, tweetId string) error {
-	return tl.repo.DeleteTweetFromTimeline(userId, tweetId)
 }
 
 // Deliver stores a followee's tweet. False means the tweet is not for this
