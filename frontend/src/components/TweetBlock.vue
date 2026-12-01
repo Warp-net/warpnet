@@ -76,7 +76,7 @@ resulting from the use or misuse of this software.
         <span
           v-if="isBridged"
           class="ml-2 text-xs px-1.5 py-0.5 rounded-full bg-[#5d1a98] text-white whitespace-nowrap flex-none inline-flex items-center gap-1"
-          :title="`Bridged from ${networkLabel} — ${instanceLabel}`"
+          :title="`From ${networkLabel}, server ${instanceLabel}`"
         >
           <NetworkIcon :network="network" size-class="w-3 h-3" color-class="text-white" />
           <span>{{ instanceLabel }}</span>
@@ -207,14 +207,14 @@ resulting from the use or misuse of this software.
                   <td class="py-0.5 text-right whitespace-nowrap">{{ decimal(quote.total) }} USDT</td>
                 </tr>
                 <tr class="font-semibold">
-                  <td class="py-0.5">Network fee</td>
+                  <td class="py-0.5">Transfer cost</td>
                   <td class="py-0.5 text-right whitespace-nowrap">≈ {{ decimal(quote.network_fee) }} TRX</td>
                 </tr>
               </tbody>
             </table>
-            <p class="mt-2 text-xs text-dark">The network burns TRX for what your staked energy and bandwidth and the free daily bandwidth don't cover. ≈ marks an estimate.</p>
+            <p class="mt-2 text-xs text-dark">You pay the total in USDT. On top of it, TRON, the network that carries the payment, takes a small transfer cost in its own coin, TRX. ≈ means it's an estimate.</p>
             <p v-if="isShortOfTokens" class="mt-2 text-sm text-red-700">You have {{ decimal(quote.balance) }} USDT, not enough to pay.</p>
-            <p v-if="isShortOfTrx" class="mt-2 text-sm text-red-700">You have {{ decimal(quote.trx) }} TRX, less than the network fee.</p>
+            <p v-if="isShortOfTrx" class="mt-2 text-sm text-red-700">You have {{ decimal(quote.trx) }} TRX, not enough for the transfer cost.</p>
           </template>
         </ConfirmDialog>
       </template>
@@ -655,7 +655,7 @@ export default {
         return "This tweet can't be bought from your wallet now, and nothing was paid.";
       }
       if (this.quoteError) {
-        return `You pay ${this.tweet.price.amount} USDT to ${author}, plus a service fee of up to 5% and a TRX network fee. The payment can't be undone.${marked}`;
+        return `You pay ${this.tweet.price.amount} USDT to ${author}, plus a service fee of up to 5% and a small transfer cost in TRX. The payment can't be undone.${marked}`;
       }
       return `The payment goes to ${author} and can't be undone.${marked}`;
     },
@@ -780,7 +780,7 @@ export default {
         this.quoteRefused = message.startsWith("order: ");
         this.quoteError = this.quoteRefused
           ? message.charAt(7).toUpperCase() + message.slice(8)
-          : `Couldn't work out the network fee: ${message}`;
+          : `Couldn't work out the transfer cost: ${message}`;
       } finally {
         this.quoting = false;
       }

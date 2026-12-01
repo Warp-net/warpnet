@@ -1203,5 +1203,5 @@ func checkPayerStake(backend SponsoredWallet, payer string, minStakeTRX uint64) 
 }
 
 func stakeRefusal(minStakeTRX uint64) error {
-	return warpnet.WarpError(fmt.Sprintf("order: the author sells only to wallets with at least %d TRX staked", minStakeTRX))
+	return warpnet.WarpError(fmt.Sprintf("order: the author sells only to buyers with at least %d TRX on deposit", minStakeTRX))
 }

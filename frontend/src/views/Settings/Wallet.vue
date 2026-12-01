@@ -17,42 +17,22 @@
       <Loader :loading="loading" />
 
       <form v-if="!loading" @submit.prevent="save" class="p-5 space-y-4 max-w-xl">
-        <label class="flex items-start space-x-3">
+        <label class="flex items-center space-x-3">
           <input
             type="checkbox" v-model="settings.enabled" :disabled="saving || settings.enabled"
             @change="enable"
-            class="mt-1" data-testid="wallet-enabled"
+            data-testid="wallet-enabled"
           />
-          <span>
-            <span class="font-bold">Use the wallet</span>
-            <span class="block text-sm text-dark">
-              Pay for sponsored tweets, sell your own and send TRX and USDT.
-              Until then the payment engine never starts and the node tells
-              others it takes no payments. Once on, the wallet stays on, since
-              others may already be paying into it; you can only hide its tab.
-            </span>
-          </span>
+          <span class="font-bold">Use the wallet</span>
         </label>
 
-        <label v-if="settings.enabled" class="flex items-start space-x-3">
+        <label v-if="settings.enabled" class="flex items-center space-x-3">
           <input
             type="checkbox" v-model="hidden" @change="hide"
-            class="mt-1" data-testid="wallet-hidden"
+            data-testid="wallet-hidden"
           />
-          <span>
-            <span class="font-bold">Hide the Wallet tab</span>
-            <span class="block text-sm text-dark">
-              Takes the Wallet tab out of the menu on this device. The wallet
-              stays on: others can still pay you and you can still buy
-              sponsored tweets.
-            </span>
-          </span>
+          <span class="font-bold">Hide the Wallet tab</span>
         </label>
-
-        <p class="text-sm text-dark">
-          Which blockchain API and payment engine the wallet uses. Changes take
-          effect after the node restarts.
-        </p>
 
         <label v-for="f in fields" :key="f.key" class="block">
           <span class="font-bold">{{ f.label }}</span>
@@ -93,7 +73,30 @@
         </p>
       </form>
     </div>
-    <DefaultRightBar :profile="ownerProfile" />
+    <DefaultRightBar :profile="ownerProfile">
+      <div role="note" class="bg-lightest rounded-lg px-4 py-3">
+        <p class="font-bold mb-1">Use the wallet</p>
+        <p>
+          With the wallet on you can buy sponsored tweets, sell your own and send TRX and USDT.
+          While it's off, Warpnet tells others you take no payments.
+          Once on, it stays on, because others may already be paying into it.
+        </p>
+      </div>
+      <div v-if="settings.enabled" role="note" class="bg-lightest rounded-lg px-4 py-3">
+        <p class="font-bold mb-1">Hide the Wallet tab</p>
+        <p>
+          Removes the Wallet tab from the menu on this device only. The wallet keeps working:
+          others can still pay you and you can still buy sponsored tweets.
+        </p>
+      </div>
+      <div role="note" class="bg-lightest rounded-lg px-4 py-3">
+        <p class="font-bold mb-1">For advanced users</p>
+        <p>
+          Which TRON service and payment program the wallet talks to. The defaults work for everyone,
+          so change them only if you know you need to. Changes apply after Warpnet restarts.
+        </p>
+      </div>
+    </DefaultRightBar>
   </div>
 </template>
 

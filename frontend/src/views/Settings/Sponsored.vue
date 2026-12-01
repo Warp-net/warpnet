@@ -17,14 +17,8 @@
       <Loader :loading="loading" />
 
       <form v-if="!loading" @submit.prevent="save" class="p-5 space-y-4 max-w-xl">
-        <p class="text-sm text-dark">
-          Sell your sponsored tweets only to wallets that keep staked TRX. Unstaking takes 14 days,
-          so a buyer you blocked for leaking can't come back with a new wallet right away.
-          A wallet that paid for one buyer can't pay for another. 0 asks nothing.
-        </p>
-
         <label class="block">
-          <span class="font-bold">Staked TRX a buyer must hold</span>
+          <span class="font-bold">Deposit a buyer must keep, in TRX</span>
           <input
             type="number"
             v-model.number="minStakeTrx"
@@ -47,7 +41,16 @@
         </p>
       </form>
     </div>
-    <DefaultRightBar :profile="ownerProfile" />
+    <DefaultRightBar :profile="ownerProfile">
+      <div role="note" class="bg-lightest rounded-lg px-4 py-3">
+        <p class="font-bold mb-1">Why ask for a deposit?</p>
+        <p>
+          Sell your sponsored tweets only to buyers who keep TRX on deposit. Getting a deposit back takes 14 days,
+          so a buyer you blocked for leaking your tweets can't just come back with a new account:
+          they have to wait two weeks for their money first. One wallet can pay for only one buyer. 0 means no deposit is needed.
+        </p>
+      </div>
+    </DefaultRightBar>
   </div>
 </template>
 

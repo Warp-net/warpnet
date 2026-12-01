@@ -217,11 +217,11 @@ describe('TweetBlock sponsored tweet', () => {
     expect(bill.getByText('Service fee, 5%')).toBeInTheDocument();
     expect(bill.getByText('0.075 USDT')).toBeInTheDocument();
     expect(bill.getByText('1.575 USDT')).toBeInTheDocument();
-    expect(bill.getByText('Network fee')).toBeInTheDocument();
+    expect(bill.getByText('Transfer cost')).toBeInTheDocument();
     expect(bill.getByText('≈ 6.7266 TRX')).toBeInTheDocument();
     expect(bill.queryByText(/Approving|Payment|energy|bytes/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Pay' })).toBeEnabled();
-    expect(screen.queryByText(/not enough|less than the network fee/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/not enough/)).not.toBeInTheDocument();
   });
 
   it('tells the buyer the copy is marked before they pay', async () => {
@@ -245,7 +245,7 @@ describe('TweetBlock sponsored tweet', () => {
     renderTweet(teaser());
     await openBill();
 
-    expect(screen.getByText('You have 2 TRX, less than the network fee.')).toBeInTheDocument();
+    expect(screen.getByText('You have 2 TRX, not enough for the transfer cost.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Pay' })).toBeEnabled();
   });
 
@@ -256,19 +256,19 @@ describe('TweetBlock sponsored tweet', () => {
     renderTweet(teaser());
     await fireEvent.click(await screen.findByRole('button', { name: 'Unlock for 1.5 USDT' }));
 
-    expect(await screen.findByText("Couldn't work out the network fee: wallet: payment engine unavailable")).toBeInTheDocument();
-    expect(screen.getByText(/plus a service fee of up to 5% and a TRX network fee/)).toBeInTheDocument();
+    expect(await screen.findByText("Couldn't work out the transfer cost: wallet: payment engine unavailable")).toBeInTheDocument();
+    expect(screen.getByText(/plus a service fee of up to 5% and a small transfer cost in TRX/)).toBeInTheDocument();
     await fireEvent.click(screen.getByRole('button', { name: 'Pay' }));
     expect(warpnetService.orderSponsoredTweet).toHaveBeenCalledTimes(1);
   });
 
   it('says why the author will not take the payment and does not offer to pay', async () => {
-    warpnetService.quoteSponsoredTweet.mockRejectedValue(new Error('order: the author sells only to wallets with at least 500 TRX staked'));
+    warpnetService.quoteSponsoredTweet.mockRejectedValue(new Error('order: the author sells only to buyers with at least 500 TRX on deposit'));
     renderTweet(teaser());
     await fireEvent.click(await screen.findByRole('button', { name: 'Unlock for 1.5 USDT' }));
 
-    expect(await screen.findByText('The author sells only to wallets with at least 500 TRX staked')).toBeInTheDocument();
-    expect(screen.queryByText(/Couldn't work out the network fee/)).not.toBeInTheDocument();
+    expect(await screen.findByText('The author sells only to buyers with at least 500 TRX on deposit')).toBeInTheDocument();
+    expect(screen.queryByText(/Couldn't work out the transfer cost/)).not.toBeInTheDocument();
     expect(screen.getByText(/nothing was paid/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Pay' })).toBeDisabled();
   });

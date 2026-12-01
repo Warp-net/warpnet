@@ -567,7 +567,7 @@ func TestGetWalletAddressHandler_AsksABuyerForTheAuthorsStake(t *testing.T) {
 	if len(asked) != 1 || asked[0] != testPayer {
 		t.Fatalf("asked the chain about %v, want the payer", asked)
 	}
-	if err := ask(backend, stubOrders{}, 501, testPayer); err == nil || err.Error() != "order: the author sells only to wallets with at least 501 TRX staked" {
+	if err := ask(backend, stubOrders{}, 501, testPayer); err == nil || err.Error() != "order: the author sells only to buyers with at least 501 TRX on deposit" {
 		t.Fatalf("too little stake: err = %v", err)
 	}
 	taken := stubOrders{"tweet-0/buyer-0": {TweetId: "tweet-0", BuyerId: "buyer-0", BuyerNodeId: "other-node", Payer: testPayer, Confirmed: true}}

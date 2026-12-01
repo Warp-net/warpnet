@@ -631,7 +631,7 @@ func verifyPeerPayer(
 		return err
 	}
 	if !account.IsStakeEnough(sponsored.MinStakeTRX) {
-		return warpnet.WarpError(fmt.Sprintf("order: the author sells only to wallets with at least %d TRX staked", sponsored.MinStakeTRX))
+		return warpnet.WarpError(fmt.Sprintf("order: the author sells only to buyers with at least %d TRX on deposit", sponsored.MinStakeTRX))
 	}
 	return nil
 }

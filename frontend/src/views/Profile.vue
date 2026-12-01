@@ -52,14 +52,13 @@ resulting from the use or misuse of this software.
         >
           <i class="fas fa-exclamation-triangle mt-1 mr-2" aria-hidden="true"></i>
           <span>
-            You are leaving the trusted Warpnet zone. This profile is bridged
-            from <b>{{ profile.network }}</b>. Anything you do here (post, reply,
-            like, follow) leaves the peer-to-peer network and is stored on
-            <b>{{ profile.network }}</b>'s servers — you no longer own or control
-            that data. It also passes through the Warpnet bridge gateway, which
-            decrypts and re-encrypts it — so it is briefly in plain text there.
-            Moderation there is performed by human administrators, not
-            by Warpnet's automated (LLM) moderation.
+            You are leaving the trusted Warpnet zone. This profile lives on
+            <b>{{ profile.network }}</b>, another social network connected to Warpnet.
+            Anything you do here (post, reply, like, follow) is stored on
+            <b>{{ profile.network }}</b>'s servers, and you no longer own or control it.
+            On the way it passes through Warpnet's bridge, which can briefly read it.
+            Moderation there is done by that network's admins, not by
+            Warpnet's automatic moderation.
           </span>
           <button
             type="button"
