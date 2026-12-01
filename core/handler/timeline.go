@@ -72,7 +72,7 @@ type TimelineImageHashStorer interface {
 }
 
 type TimelineRecommender interface {
-	ShareTweet(reason domain.RecommendationReason, authorId, tweetId string)
+	ShareTweet(reason domain.RecommendationReason, authorId, tweetId string) error
 }
 
 func StreamTimelineHandler(repo TimelineFetcher) warpnet.WarpHandlerFunc {

@@ -196,7 +196,9 @@ func recommendReplied(recommender TimelineRecommender, ownerId string, reply dom
 	if rootId != "" && rootId != parentId {
 		return
 	}
-	recommender.ShareTweet(domain.RecommendationReply, *reply.ParentUserId, parentId)
+	if err := recommender.ShareTweet(domain.RecommendationReply, *reply.ParentUserId, parentId); err != nil {
+		log.Errorf("new tweet handler: sharing replied tweet: %v", err)
+	}
 }
 
 type SellerWallet interface {

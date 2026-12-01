@@ -23,8 +23,9 @@ type recommended struct {
 
 type stubRecommender struct{ calls []recommended }
 
-func (s *stubRecommender) ShareTweet(reason domain.RecommendationReason, authorId, tweetId string) {
+func (s *stubRecommender) ShareTweet(reason domain.RecommendationReason, authorId, tweetId string) error {
 	s.calls = append(s.calls, recommended{reason, authorId, tweetId})
+	return nil
 }
 
 type stubTimelineService struct {

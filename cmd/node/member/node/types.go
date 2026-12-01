@@ -360,7 +360,7 @@ type Timeline interface {
 	BlockTweet(tweetId string) error
 	DeleteTweet(authorId string, tweetId string) error
 	IngestTweet(recommenderId string, ref domain.Tweet, isMediaAllowed bool) error
-	ShareTweet(reason domain.RecommendationReason, authorId string, tweetId string)
+	ShareTweet(reason domain.RecommendationReason, authorId string, tweetId string) error
 }
 
 type TimelineProvider interface {

@@ -156,14 +156,14 @@ func (tl *Timeline) BlockTweet(tweetId string) error {
 
 // ShareTweet points the owner's followers to someone else's tweet the owner
 // liked or replied to: only the ids go out, followers fetch the tweet from
-// its author. Best effort: a lost recommendation costs nothing.
-func (tl *Timeline) ShareTweet(reason domain.RecommendationReason, authorId, tweetId string) {
+// its author.
+func (tl *Timeline) ShareTweet(reason domain.RecommendationReason, authorId, tweetId string) error {
 	tweetId = strings.TrimPrefix(tweetId, domain.RetweetPrefix)
-	if !reason.IsValid() || authorId == "" || tweetId == "" || authorId == tl.ownerId {
-		return
+	if !reason.IsValid() || authorId == "" || tweetId == "" {
+		return ErrMalformedRecommendation
 	}
-	if !tl.limiter.allowOutgoing(tweetId) {
-		return
+	if authorId == tl.ownerId || !tl.limiter.allowOutgoing(tweetId) {
+		return nil
 	}
 
 	bt, err := json.Marshal(event.NewTweetEvent{
@@ -172,12 +172,9 @@ func (tl *Timeline) ShareTweet(reason domain.RecommendationReason, authorId, twe
 		Recommendation: &domain.TweetRecommendation{Reason: reason},
 	})
 	if err != nil {
-		log.Errorf("timeline: recommend: %v", err)
-		return
+		return err
 	}
-	if err := tl.publisher.PublishUpdateToFollowers(tl.ownerId, event.PUBLIC_POST_TIMELINE, bt); err != nil {
-		log.Warnf("timeline: recommend: publish: %v", err)
-	}
+	return tl.publisher.PublishUpdateToFollowers(tl.ownerId, event.PUBLIC_POST_TIMELINE, bt)
 }
 
 // IngestTweet takes a followee's recommendation, the ids of a tweet,

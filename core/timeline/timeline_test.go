@@ -129,9 +129,15 @@ type published struct {
 	ref           domain.Tweet
 }
 
-type fakePublisher struct{ sent []published }
+type fakePublisher struct {
+	sent []published
+	err  error
+}
 
 func (f *fakePublisher) PublishUpdateToFollowers(ownerId, dest string, bt []byte) error {
+	if f.err != nil {
+		return f.err
+	}
 	var ref domain.Tweet
 	if err := json.Unmarshal(bt, &ref); err != nil {
 		return err
@@ -256,7 +262,7 @@ func TestShareTweet(t *testing.T) {
 		t.Parallel()
 		e := newEnv(t)
 
-		e.tl.ShareTweet(domain.RecommendationLike, stranger, domain.RetweetPrefix+"t1")
+		require.NoError(t, e.tl.ShareTweet(domain.RecommendationLike, stranger, domain.RetweetPrefix+"t1"))
 
 		require.Len(t, e.pub.sent, 1)
 		assert.Equal(t, owner, e.pub.sent[0].ownerId)
@@ -269,8 +275,8 @@ func TestShareTweet(t *testing.T) {
 		t.Parallel()
 		e := newEnv(t)
 
-		e.tl.ShareTweet(domain.RecommendationLike, stranger, "t1")
-		e.tl.ShareTweet(domain.RecommendationReply, stranger, "t1")
+		require.NoError(t, e.tl.ShareTweet(domain.RecommendationLike, stranger, "t1"))
+		require.NoError(t, e.tl.ShareTweet(domain.RecommendationReply, stranger, "t1"))
 
 		assert.Len(t, e.pub.sent, 1)
 	})
@@ -279,7 +285,7 @@ func TestShareTweet(t *testing.T) {
 		t.Parallel()
 		e := newEnv(t)
 
-		e.tl.ShareTweet(domain.RecommendationLike, owner, "t1")
+		require.NoError(t, e.tl.ShareTweet(domain.RecommendationLike, owner, "t1"))
 
 		assert.Empty(t, e.pub.sent)
 	})
@@ -290,10 +296,28 @@ func TestShareTweet(t *testing.T) {
 		e.tl.limiter.quotas.outgoing = 2
 
 		for _, id := range []string{"t1", "t2", "t3"} {
-			e.tl.ShareTweet(domain.RecommendationLike, stranger, id)
+			require.NoError(t, e.tl.ShareTweet(domain.RecommendationLike, stranger, id))
 		}
 
 		assert.Len(t, e.pub.sent, 2)
+	})
+
+	t.Run("malformed", func(t *testing.T) {
+		t.Parallel()
+		e := newEnv(t)
+
+		require.ErrorIs(t, e.tl.ShareTweet("", stranger, "t1"), ErrMalformedRecommendation)
+		require.ErrorIs(t, e.tl.ShareTweet(domain.RecommendationLike, "", "t1"), ErrMalformedRecommendation)
+		require.ErrorIs(t, e.tl.ShareTweet(domain.RecommendationLike, stranger, ""), ErrMalformedRecommendation)
+		assert.Empty(t, e.pub.sent)
+	})
+
+	t.Run("publish error", func(t *testing.T) {
+		t.Parallel()
+		e := newEnv(t)
+		e.pub.err = errors.New("no topic")
+
+		require.ErrorIs(t, e.tl.ShareTweet(domain.RecommendationLike, stranger, "t1"), e.pub.err)
 	})
 }
 
