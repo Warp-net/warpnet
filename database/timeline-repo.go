@@ -131,6 +131,33 @@ func (repo *TimelineRepo) DeleteTweetFromTimeline(userID, tweetID string) error 
 	return txn.Commit()
 }
 
+func (repo *TimelineRepo) Exists(userID, tweetID string) (bool, error) {
+	if userID == "" {
+		return false, local_store.DBError("user ID cannot be blank")
+	}
+
+	fixedKey := local_store.NewPrefixBuilder(TimelineRepoName).
+		AddRootID(userID).
+		AddRange(local_store.FixedRangeKey).
+		AddParentId(tweetID).
+		Build()
+
+	txn, err := repo.db.NewTxn()
+	if err != nil {
+		return false, fmt.Errorf("creating transaction: %w", err)
+	}
+	defer txn.Rollback()
+
+	_, err = txn.Get(fixedKey)
+	if local_store.IsNotFoundError(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, txn.Commit()
+}
+
 // GetTimeline retrieves a user's timeline sorted from newest to oldest
 func (repo *TimelineRepo) GetTimeline(userId string, limit *uint64, cursor *string) ([]domain.Tweet, string, error) {
 	if userId == "" {

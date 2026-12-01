@@ -179,6 +179,24 @@ type Tweet struct {
 	QuotedUserId  *string          `json:"quoted_user_id,omitempty"`
 	Poll          *Poll            `json:"poll,omitempty"`
 	Price         *Price           `json:"price,omitempty"`
+
+	Recommendation *TweetRecommendation `json:"recommendation,omitempty"`
+}
+
+type RecommendationReason string
+
+const (
+	RecommendationLike  RecommendationReason = "like"
+	RecommendationReply RecommendationReason = "reply"
+)
+
+func (r RecommendationReason) IsValid() bool {
+	return r == RecommendationLike || r == RecommendationReply
+}
+
+type TweetRecommendation struct {
+	Reason RecommendationReason `json:"reason"`
+	At     time.Time            `json:"at"`
 }
 
 type TweetImageHashes struct {

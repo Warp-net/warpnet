@@ -46,6 +46,7 @@ import (
 	"github.com/Warp-net/warpnet/core/ratelimit"
 	"github.com/Warp-net/warpnet/core/rating"
 	"github.com/Warp-net/warpnet/core/stream"
+	"github.com/Warp-net/warpnet/core/timeline"
 	"github.com/Warp-net/warpnet/core/trust"
 	"github.com/Warp-net/warpnet/core/video"
 	"github.com/Warp-net/warpnet/core/wallet"
@@ -82,6 +83,7 @@ type MemberNode struct {
 	rating           PeerRater
 	ratings          PeersRatings
 	trustCircle      TrustCircle
+	timeline         Timeline
 	events           warpnet.PeerEmitter
 	privKey          ed25519.PrivateKey
 	walletClient     WalletProvider
@@ -521,6 +523,7 @@ func (m *MemberNode) setupHandlers(
 		filterRepo:       database.NewFilterRepo(db),
 		orderRepo:        database.NewOrderRepo(db),
 	}
+	m.timeline = timeline.NewTimeline(m.ownerId, r.timelineRepo, r.tweetRepo, followRepo, userRepo, m, m.pubsubService)
 
 	hs := make([]warpnet.WarpStreamHandler, 0, 80)
 	hs = append(hs, m.adminHandlers(authRepo, db, r)...)
@@ -603,7 +606,7 @@ func (m *MemberNode) tweetHandlers(
 		},
 		{
 			event.PRIVATE_POST_TWEET,
-			handler.StreamNewTweetHandler(m.pubsubService, authRepo, r.tweetRepo, r.timelineRepo, m.followRepo, userRepo, m.notifier, m),
+			handler.StreamNewTweetHandler(m.pubsubService, authRepo, r.tweetRepo, r.timelineRepo, m.followRepo, userRepo, m.notifier, m, m.timeline),
 		},
 		{
 			event.PUBLIC_POST_REPLY,
@@ -627,11 +630,11 @@ func (m *MemberNode) tweetHandlers(
 		},
 		{
 			event.PUBLIC_POST_TIMELINE,
-			handler.StreamTimelineNewTweetHandler(authRepo, r.tweetRepo, r.timelineRepo, m.followRepo, userRepo, m.ratings, r.copyRepo),
+			handler.StreamTimelineNewTweetHandler(m.timeline, userRepo, m.ratings, r.copyRepo),
 		},
 		{
 			event.PUBLIC_DELETE_TIMELINE,
-			handler.StreamTimelineDeleteTweetHandler(authRepo, r.tweetRepo, r.timelineRepo, userRepo),
+			handler.StreamTimelineDeleteTweetHandler(m.timeline, userRepo),
 		},
 		{
 			event.PUBLIC_GET_TWEETS,
@@ -676,7 +679,7 @@ func (m *MemberNode) engagementHandlers(
 	return []warpnet.WarpStreamHandler{
 		{
 			event.PUBLIC_POST_REACT,
-			handler.StreamReactionHandler(r.reactionRepo, userRepo, m.notifier, m),
+			handler.StreamReactionHandler(r.reactionRepo, userRepo, m.notifier, m, m.timeline),
 		},
 		{
 			event.PUBLIC_POST_UNREACT,

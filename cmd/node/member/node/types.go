@@ -355,9 +355,18 @@ type SubscriptionProvider interface {
 	Unsubscribe(selfId string, targetUserId string) error
 }
 
+type Timeline interface {
+	AddTweet(tweet domain.Tweet, isMediaAllowed bool) (domain.Tweet, bool, error)
+	BlockTweet(tweetId string) error
+	DeleteTweet(authorId string, tweetId string) error
+	IngestTweet(recommenderId string, ref domain.Tweet, isMediaAllowed bool) error
+	ShareTweet(reason domain.RecommendationReason, authorId string, tweetId string) error
+}
+
 type TimelineProvider interface {
 	AddTweetToTimeline(userId string, tweet domain.Tweet) error
 	DeleteTweetFromTimeline(userID string, tweetID string) error
+	Exists(userID string, tweetID string) (bool, error)
 	GetTimeline(string, *uint64, *string) ([]domain.Tweet, string, error)
 }
 

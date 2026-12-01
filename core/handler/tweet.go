@@ -137,6 +137,7 @@ func StreamNewTweetHandler(
 	userRepo TweetUserFetcher,
 	notifyRepo TweetNotifier,
 	streamer TweetStreamer,
+	recommender TimelineRecommender,
 ) warpnet.WarpHandlerFunc {
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
 		var ev event.NewTweetEvent
@@ -161,7 +162,11 @@ func StreamNewTweetHandler(
 		// A reply is a tweet with a parent: it lives inside its thread, not
 		// in the timeline, so it never reaches the follower-broadcast path.
 		if ev.IsReply() {
-			return handleNewReply(ev, tweetRepo, userRepo, notifyRepo, streamer)
+			reply, err := handleNewReply(ev, tweetRepo, userRepo, notifyRepo, streamer)
+			if err == nil {
+				recommendReplied(recommender, authRepo.GetOwner().UserId, ev)
+			}
+			return reply, err
 		}
 
 		owner := authRepo.GetOwner()
@@ -178,6 +183,21 @@ func StreamNewTweetHandler(
 		}
 
 		return addTweet(broadcaster, tweetRepo, timelineRepo, owner, ev)
+	}
+}
+
+// recommendReplied recommends only a thread root: a deeper parent is a reply.
+func recommendReplied(recommender TimelineRecommender, ownerId string, reply domain.Tweet) {
+	if recommender == nil || reply.UserId != ownerId || reply.ParentUserId == nil {
+		return
+	}
+	parentId := strings.TrimPrefix(*reply.ParentId, domain.RetweetPrefix)
+	rootId := strings.TrimPrefix(reply.RootId, domain.RetweetPrefix)
+	if rootId != "" && rootId != parentId {
+		return
+	}
+	if err := recommender.ShareTweet(domain.RecommendationReply, *reply.ParentUserId, parentId); err != nil {
+		log.Errorf("new tweet handler: sharing replied tweet: %v", err)
 	}
 }
 

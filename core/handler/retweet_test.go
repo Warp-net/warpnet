@@ -103,6 +103,10 @@ func (s stubTimelineRepo) AddTweetToTimeline(userId string, tweet domain.Tweet) 
 	return nil
 }
 
+func (s stubTimelineRepo) Exists(string, string) (bool, error) {
+	return false, nil
+}
+
 func TestStreamNewReTweetHandler(t *testing.T) {
 	owner := "owner-1"
 	tweetOwner := "tweet-owner"

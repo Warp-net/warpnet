@@ -35,6 +35,15 @@ resulting from the use or misuse of this software.
       <p class="text-sm text-dark min-w-0 break-words">{{ label }}</p>
     </div>
   </div>
+  <div v-if="!deleted && recommendationLabel && !tweet.retweeted_by">
+    <!-- The followee is never named: the node does not keep it. -->
+    <div class="pt-4 pl-4 flex flex-row" data-testid="recommendation-header">
+      <div class="w-12 mr-4 flex justify-end">
+        <i :class="['text-sm pt-1 text-dark', recommendationIcon]"></i>
+      </div>
+      <p class="text-sm text-dark min-w-0 break-words">{{ recommendationLabel }}</p>
+    </div>
+  </div>
   <div
       v-if="!deleted"
       ref="tweetRoot"
@@ -588,6 +597,16 @@ export default {
     };
   },
   computed: {
+    recommendationLabel() {
+      switch (this.tweet.recommendation?.reason) {
+        case 'like': return 'Liked by someone you follow';
+        case 'reply': return 'Someone you follow replied';
+        default: return '';
+      }
+    },
+    recommendationIcon() {
+      return this.tweet.recommendation?.reason === 'reply' ? 'fas fa-comment' : 'fas fa-heart';
+    },
     isBridged() {
       return isBridgedTweet(this.tweet);
     },

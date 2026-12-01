@@ -200,7 +200,7 @@ func TestOwnerSelfRequest_NoOutboundStream(t *testing.T) {
 			nodeInfo:        ownerInfo,
 			genericStreamFn: failOnStream(t),
 		}
-		h := StreamReactionHandler(stubReactionRepo{}, ownerReactionUserRepo, stubModerationNotifier{}, streamer)
+		h := StreamReactionHandler(stubReactionRepo{}, ownerReactionUserRepo, stubModerationNotifier{}, streamer, nil)
 		if _, err := h(marshal(t, event.ReactionEvent{TweetId: tweetID, OwnerId: owner, UserId: owner}), ownerConn); err != nil {
 			t.Fatalf("unexpected err: %v", err)
 		}
@@ -291,7 +291,7 @@ func TestOwnerSelfRequest_NoOutboundStream(t *testing.T) {
 			UserId:       "stranger",
 			Username:     "stranger",
 		}
-		h := StreamNewTweetHandler(stubTweetBroadcaster{}, auth, stubTweetRepo{}, stubTimelineRepo{}, stubFollowChecker{}, userRepo, stubModerationNotifier{}, streamer)
+		h := StreamNewTweetHandler(stubTweetBroadcaster{}, auth, stubTweetRepo{}, stubTimelineRepo{}, stubFollowChecker{}, userRepo, stubModerationNotifier{}, streamer, nil)
 		if _, err := h(marshal(t, ev), nil); err != nil {
 			t.Fatalf("unexpected err: %v", err)
 		}
@@ -412,7 +412,7 @@ func TestStreamNewReplyHandler_OwnTweet_NodeIdFormatDrift(t *testing.T) {
 		Username:     "stranger",
 	}
 
-	h := StreamNewTweetHandler(stubTweetBroadcaster{}, stubAuth{owner: domain.Owner{UserId: owner}}, stubTweetRepo{}, stubTimelineRepo{}, stubFollowChecker{}, userRepo, stubModerationNotifier{}, streamer)
+	h := StreamNewTweetHandler(stubTweetBroadcaster{}, stubAuth{owner: domain.Owner{UserId: owner}}, stubTweetRepo{}, stubTimelineRepo{}, stubFollowChecker{}, userRepo, stubModerationNotifier{}, streamer, nil)
 	if _, err := h(marshal(t, ev), nil); err != nil {
 		t.Fatalf("unexpected err: %v", err)
 	}
