@@ -41,7 +41,8 @@ import (
 const ErrMalformedRecommendation = warpnet.WarpError("timeline: malformed recommendation")
 
 // Recommend points the owner's followers to someone else's tweet the owner
-// liked or replied to. Best effort: a lost recommendation costs nothing.
+// liked or replied to: only the ids go out, followers fetch the tweet from
+// its author. Best effort: a lost recommendation costs nothing.
 func (tl *Timeline) Recommend(reason domain.RecommendationReason, authorId, tweetId string) {
 	tweetId = strings.TrimPrefix(tweetId, domain.RetweetPrefix)
 	if !reason.IsValid() || authorId == "" || tweetId == "" || authorId == tl.ownerId {
@@ -51,29 +52,34 @@ func (tl *Timeline) Recommend(reason domain.RecommendationReason, authorId, twee
 		return
 	}
 
-	bt, err := json.Marshal(event.TimelineRecommendEvent{AuthorId: authorId, TweetId: tweetId, Reason: reason})
+	bt, err := json.Marshal(event.NewTweetEvent{
+		Id:             tweetId,
+		UserId:         authorId,
+		Recommendation: &domain.TweetRecommendation{Reason: reason},
+	})
 	if err != nil {
 		log.Errorf("timeline: recommend: %v", err)
 		return
 	}
-	if err := tl.publisher.PublishUpdateToFollowers(tl.ownerId, event.PUBLIC_POST_TIMELINE_RECOMMEND, bt); err != nil {
+	if err := tl.publisher.PublishUpdateToFollowers(tl.ownerId, event.PUBLIC_POST_TIMELINE, bt); err != nil {
 		log.Warnf("timeline: recommend: publish: %v", err)
 	}
 }
 
-// AcceptRecommendation puts a followee's recommendation into the timeline,
-// fetched from the author's node. Who recommended only counts against its
-// quota and is not stored. An unwanted recommendation is dropped silently.
-func (tl *Timeline) AcceptRecommendation(recommenderId string, ev event.TimelineRecommendEvent, isMediaAllowed bool) error {
-	if recommenderId == "" || ev.AuthorId == "" || ev.TweetId == "" || !ev.Reason.IsValid() {
+// AcceptRecommendation takes a followee's recommendation, the ids of a tweet,
+// and puts the tweet, fetched from its author's node, into the timeline. Who
+// recommended only counts against its quota and is not stored. An unwanted
+// recommendation is dropped silently.
+func (tl *Timeline) AcceptRecommendation(recommenderId string, ref domain.Tweet, isMediaAllowed bool) error {
+	if recommenderId == "" || ref.Id == "" || ref.UserId == "" || ref.Recommendation == nil || !ref.Recommendation.Reason.IsValid() {
 		return ErrMalformedRecommendation
 	}
-	ev.TweetId = strings.TrimPrefix(ev.TweetId, domain.RetweetPrefix)
+	ref.Id = strings.TrimPrefix(ref.Id, domain.RetweetPrefix)
 
-	if !tl.isWanted(recommenderId, ev) || !tl.limiter.allowIncoming(recommenderId, ev.TweetId) {
+	if !tl.isWanted(recommenderId, ref) || !tl.limiter.allowIncoming(recommenderId, ref.Id) {
 		return nil
 	}
-	tweet, ok := tl.fetchRecommended(ev)
+	tweet, ok := tl.fetchRecommended(ref)
 	if !ok {
 		return nil
 	}
@@ -81,22 +87,22 @@ func (tl *Timeline) AcceptRecommendation(recommenderId string, ev event.Timeline
 		tweet.ImageKeys = nil
 		tweet.VideoKey = nil
 	}
-	tweet.Recommendation = &domain.TweetRecommendation{Reason: ev.Reason, At: time.Now()}
+	tweet.Recommendation = &domain.TweetRecommendation{Reason: ref.Recommendation.Reason, At: time.Now()}
 	return tl.repo.AddTweetToTimeline(tl.ownerId, tweet)
 }
 
-func (tl *Timeline) isWanted(recommenderId string, ev event.TimelineRecommendEvent) bool {
-	if ev.AuthorId == tl.ownerId || recommenderId == tl.ownerId {
+func (tl *Timeline) isWanted(recommenderId string, ref domain.Tweet) bool {
+	if ref.UserId == tl.ownerId || recommenderId == tl.ownerId {
 		return false
 	}
 	// Only a followee recommends; a followed author's tweets arrive directly.
-	if !tl.follows.IsFollowing(tl.ownerId, recommenderId) || tl.follows.IsFollowing(tl.ownerId, ev.AuthorId) {
+	if !tl.follows.IsFollowing(tl.ownerId, recommenderId) || tl.follows.IsFollowing(tl.ownerId, ref.UserId) {
 		return false
 	}
-	if tl.tweets.IsBlocklisted(ev.TweetId) {
+	if tl.tweets.IsBlocklisted(ref.Id) {
 		return false
 	}
-	isPresent, err := tl.repo.IsInTimeline(tl.ownerId, ev.TweetId)
+	isPresent, err := tl.repo.IsInTimeline(tl.ownerId, ref.Id)
 	if err != nil {
 		log.Warnf("timeline: recommendation: %v", err)
 		return false
@@ -107,18 +113,18 @@ func (tl *Timeline) isWanted(recommenderId string, ev event.TimelineRecommendEve
 // fetchRecommended asks the author's node for the tweet, so the content is
 // the author's and the author's node decides who may see it. A blocked
 // author's node is refused at the connection.
-func (tl *Timeline) fetchRecommended(ev event.TimelineRecommendEvent) (domain.Tweet, bool) {
-	author, err := tl.users.Get(ev.AuthorId)
+func (tl *Timeline) fetchRecommended(ref domain.Tweet) (domain.Tweet, bool) {
+	author, err := tl.users.Get(ref.UserId)
 	if err != nil || author.NodeId == "" {
 		return domain.Tweet{}, false
 	}
 	resp, err := tl.streamer.GenericStream(
 		author.NodeId,
 		event.PUBLIC_GET_TWEET,
-		event.GetTweetEvent{UserId: ev.AuthorId, TweetId: ev.TweetId},
+		event.GetTweetEvent{UserId: ref.UserId, TweetId: ref.Id},
 	)
 	if err != nil {
-		log.Debugf("timeline: recommendation: fetching %s: %v", ev.TweetId, err)
+		log.Debugf("timeline: recommendation: fetching %s: %v", ref.Id, err)
 		return domain.Tweet{}, false
 	}
 	var possibleError event.ResponseError
@@ -129,7 +135,7 @@ func (tl *Timeline) fetchRecommended(ev event.TimelineRecommendEvent) (domain.Tw
 	if err := json.Unmarshal(resp, &tweet); err != nil {
 		return domain.Tweet{}, false
 	}
-	if tweet.Id != ev.TweetId || tweet.UserId != ev.AuthorId || !tl.isRecommendable(tweet) {
+	if tweet.Id != ref.Id || tweet.UserId != ref.UserId || !tl.isRecommendable(tweet) {
 		return domain.Tweet{}, false
 	}
 	return tweet, true

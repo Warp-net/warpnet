@@ -126,17 +126,17 @@ func (f *fakeNetwork) fetchCount() int {
 
 type published struct {
 	ownerId, dest string
-	ev            event.TimelineRecommendEvent
+	ref           domain.Tweet
 }
 
 type fakePublisher struct{ sent []published }
 
 func (f *fakePublisher) PublishUpdateToFollowers(ownerId, dest string, bt []byte) error {
-	var ev event.TimelineRecommendEvent
-	if err := json.Unmarshal(bt, &ev); err != nil {
+	var ref domain.Tweet
+	if err := json.Unmarshal(bt, &ref); err != nil {
 		return err
 	}
-	f.sent = append(f.sent, published{ownerId: ownerId, dest: dest, ev: ev})
+	f.sent = append(f.sent, published{ownerId: ownerId, dest: dest, ref: ref})
 	return nil
 }
 
@@ -166,8 +166,8 @@ func (e *env) publish(id string) {
 	e.net.tweets[id] = domain.Tweet{Id: id, UserId: stranger, Text: "worth a look", CreatedAt: time.Now()}
 }
 
-func recommendation(id string) event.TimelineRecommendEvent {
-	return event.TimelineRecommendEvent{AuthorId: stranger, TweetId: id, Reason: domain.RecommendationLike}
+func recommendation(id string) domain.Tweet {
+	return domain.Tweet{Id: id, UserId: stranger, Recommendation: &domain.TweetRecommendation{Reason: domain.RecommendationLike}}
 }
 
 func TestDeliver(t *testing.T) {
@@ -260,8 +260,9 @@ func TestRecommend(t *testing.T) {
 
 		require.Len(t, e.pub.sent, 1)
 		assert.Equal(t, owner, e.pub.sent[0].ownerId)
-		assert.Equal(t, event.PUBLIC_POST_TIMELINE_RECOMMEND, e.pub.sent[0].dest)
-		assert.Equal(t, recommendation("t1"), e.pub.sent[0].ev)
+		assert.Equal(t, event.PUBLIC_POST_TIMELINE, e.pub.sent[0].dest)
+		assert.Equal(t, recommendation("t1"), e.pub.sent[0].ref)
+		assert.Empty(t, e.pub.sent[0].ref.Text, "only the ids go out")
 	})
 
 	t.Run("a tweet is recommended once", func(t *testing.T) {
@@ -350,30 +351,30 @@ func TestAcceptRecommendation(t *testing.T) {
 		t.Parallel()
 		e := newEnv(t)
 		bad := recommendation("t1")
-		bad.Reason = "retweet"
+		bad.Recommendation.Reason = "retweet"
 
 		require.ErrorIs(t, e.tl.AcceptRecommendation(friend, bad, true), ErrMalformedRecommendation)
 	})
 
-	unwanted := map[string]func(e *env) (string, event.TimelineRecommendEvent){
-		"from someone the owner does not follow": func(*env) (string, event.TimelineRecommendEvent) {
+	unwanted := map[string]func(e *env) (string, domain.Tweet){
+		"from someone the owner does not follow": func(*env) (string, domain.Tweet) {
 			return stranger, recommendation("t1")
 		},
-		"of an author the owner follows": func(e *env) (string, event.TimelineRecommendEvent) {
+		"of an author the owner follows": func(e *env) (string, domain.Tweet) {
 			e.follows[stranger] = true
 			return friend, recommendation("t1")
 		},
-		"of a tweet moderation blocked": func(e *env) (string, event.TimelineRecommendEvent) {
+		"of a tweet moderation blocked": func(e *env) (string, domain.Tweet) {
 			_ = e.tweets.Blocklist("t1")
 			return friend, recommendation("t1")
 		},
-		"of a tweet already in the feed": func(e *env) (string, event.TimelineRecommendEvent) {
+		"of a tweet already in the feed": func(e *env) (string, domain.Tweet) {
 			_ = e.store.AddTweetToTimeline(owner, domain.Tweet{Id: "t1", UserId: stranger, Text: "earlier"})
 			return friend, recommendation("t1")
 		},
-		"of the owner's own tweet": func(*env) (string, event.TimelineRecommendEvent) {
+		"of the owner's own tweet": func(*env) (string, domain.Tweet) {
 			ev := recommendation("t1")
-			ev.AuthorId = owner
+			ev.UserId = owner
 			return friend, ev
 		},
 	}

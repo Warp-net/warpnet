@@ -53,6 +53,7 @@ type TimelineFetcher interface {
 
 type TimelineUserFetcher interface {
 	Get(userId string) (user domain.User, err error)
+	GetByNodeID(nodeID string) (user domain.User, err error)
 }
 
 type TimelinePeersRatings interface {
@@ -63,15 +64,11 @@ type TimelineService interface {
 	Deliver(tweet domain.Tweet, isMediaAllowed bool) (domain.Tweet, bool, error)
 	Remove(authorId, tweetId string) error
 	Block(tweetId string) error
-	AcceptRecommendation(recommenderId string, ev event.TimelineRecommendEvent, isMediaAllowed bool) error
+	AcceptRecommendation(recommenderId string, ref domain.Tweet, isMediaAllowed bool) error
 }
 
 type TimelineImageHashStorer interface {
 	SetImageHashes(h domain.TweetImageHashes) error
-}
-
-type TimelineRecommenderFetcher interface {
-	GetByNodeID(nodeID string) (user domain.User, err error)
 }
 
 type TimelineRecommender interface {
@@ -115,6 +112,10 @@ func StreamTimelineNewTweetHandler(
 		var ev event.NewTweetEvent
 		if err := json.Unmarshal(buf, &ev); err != nil {
 			return nil, err
+		}
+
+		if ev.Recommendation != nil {
+			return acceptRecommendation(timeline, userRepo, ratings, s, ev)
 		}
 
 		author, _ := userRepo.Get(ev.UserId)
@@ -168,31 +169,22 @@ func StreamTimelineDeleteTweetHandler(
 	}
 }
 
-// StreamTimelineRecommendHandler takes the recommender from the gossip
-// publisher's node: the body never names it.
-func StreamTimelineRecommendHandler(
-	timeline TimelineService,
-	userRepo TimelineRecommenderFetcher,
-	ratings TimelinePeersRatings,
-) warpnet.WarpHandlerFunc {
-	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.TimelineRecommendEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
-			return nil, err
-		}
-		if s == nil || s.Conn() == nil {
-			return nil, warpnet.ErrForeignAuthor
-		}
-		recommender, err := userRepo.GetByNodeID(s.Conn().RemotePeer().String())
-		if err != nil || recommender.Id == "" {
-			return nil, warpnet.ErrForeignAuthor
-		}
-
-		if err := timeline.AcceptRecommendation(recommender.Id, ev, ratings.IsMediaAllowed(s.Conn().RemotePeer())); err != nil {
-			return nil, err
-		}
-		return event.Accepted, nil
+// acceptRecommendation takes the ids of a tweet a followee liked or replied
+// to. The followee is the gossip publisher's user: the body never names it.
+func acceptRecommendation(
+	timeline TimelineService, userRepo TimelineUserFetcher, ratings TimelinePeersRatings, s warpnet.WarpStream, ref domain.Tweet,
+) (any, error) {
+	if s == nil || s.Conn() == nil {
+		return nil, warpnet.ErrForeignAuthor
 	}
+	recommender, err := userRepo.GetByNodeID(s.Conn().RemotePeer().String())
+	if err != nil || recommender.Id == "" {
+		return nil, warpnet.ErrForeignAuthor
+	}
+	if err := timeline.AcceptRecommendation(recommender.Id, ref, ratings.IsMediaAllowed(s.Conn().RemotePeer())); err != nil {
+		return nil, err
+	}
+	return event.Accepted, nil
 }
 
 func validateTimelineTweet(ev event.NewTweetEvent) error {

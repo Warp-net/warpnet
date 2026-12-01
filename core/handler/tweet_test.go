@@ -203,6 +203,9 @@ func (s stubTweetUserRepo) Get(userId string) (domain.User, error) {
 	}
 	return domain.User{Id: userId, NodeId: "node-2"}, nil
 }
+func (s stubTweetUserRepo) GetByNodeID(string) (domain.User, error) {
+	return domain.User{}, database.ErrUserNotFound
+}
 func (s stubTweetUserRepo) Create(user domain.User) (domain.User, error) {
 	if s.createFn != nil {
 		return s.createFn(user)

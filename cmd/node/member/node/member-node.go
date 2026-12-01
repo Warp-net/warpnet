@@ -637,10 +637,6 @@ func (m *MemberNode) tweetHandlers(
 			handler.StreamTimelineDeleteTweetHandler(m.timeline, userRepo),
 		},
 		{
-			event.PUBLIC_POST_TIMELINE_RECOMMEND,
-			handler.StreamTimelineRecommendHandler(m.timeline, userRepo, m.ratings),
-		},
-		{
 			event.PUBLIC_GET_TWEETS,
 			handler.StreamGetTweetsHandler(r.tweetRepo, userRepo, m, r.copyRepo),
 		},

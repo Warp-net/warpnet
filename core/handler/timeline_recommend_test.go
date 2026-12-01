@@ -28,7 +28,7 @@ func (s *stubRecommender) Recommend(reason domain.RecommendationReason, authorId
 }
 
 type stubTimelineService struct {
-	accepted     []event.TimelineRecommendEvent
+	accepted     []domain.Tweet
 	recommenders []string
 	acceptErr    error
 }
@@ -38,14 +38,18 @@ func (s *stubTimelineService) Deliver(t domain.Tweet, _ bool) (domain.Tweet, boo
 }
 func (s *stubTimelineService) Remove(string, string) error { return nil }
 func (s *stubTimelineService) Block(string) error          { return nil }
-func (s *stubTimelineService) AcceptRecommendation(recommenderId string, ev event.TimelineRecommendEvent, _ bool) error {
+func (s *stubTimelineService) AcceptRecommendation(recommenderId string, ref domain.Tweet, _ bool) error {
 	s.recommenders = append(s.recommenders, recommenderId)
-	s.accepted = append(s.accepted, ev)
+	s.accepted = append(s.accepted, ref)
 	return s.acceptErr
 }
 
 // stubNodeUsers binds users to their nodes.
 type stubNodeUsers map[string]domain.User
+
+func (s stubNodeUsers) Get(string) (domain.User, error) {
+	return domain.User{}, database.ErrUserNotFound
+}
 
 func (s stubNodeUsers) GetByNodeID(nodeId string) (domain.User, error) {
 	u, ok := s[nodeId]
@@ -55,10 +59,13 @@ func (s stubNodeUsers) GetByNodeID(nodeId string) (domain.User, error) {
 	return u, nil
 }
 
-func TestStreamTimelineRecommendHandler(t *testing.T) {
+func TestStreamTimelineNewTweetHandler_Recommendation(t *testing.T) {
 	t.Parallel()
 
-	ev := event.TimelineRecommendEvent{AuthorId: "stranger", TweetId: "t1", Reason: domain.RecommendationLike}
+	ref := event.NewTweetEvent{Id: "t1", UserId: "stranger", Recommendation: &domain.TweetRecommendation{Reason: domain.RecommendationLike}}
+	handle := func(timeline TimelineService, users TimelineUserFetcher) warpnet.WarpHandlerFunc {
+		return StreamTimelineNewTweetHandler(timeline, users, stubPeersRatings{}, &stubImageHashes{})
+	}
 
 	t.Run("the recommender is the publisher's user", func(t *testing.T) {
 		t.Parallel()
@@ -66,24 +73,13 @@ func TestStreamTimelineRecommendHandler(t *testing.T) {
 		timeline := &stubTimelineService{}
 		users := stubNodeUsers{nodeId.String(): {Id: "friend-1"}}
 
-		resp, err := StreamTimelineRecommendHandler(timeline, users, stubPeersRatings{})(marshal(t, ev), conn)
+		resp, err := handle(timeline, users)(marshal(t, ref), conn)
 
 		require.NoError(t, err)
 		assert.Equal(t, event.Accepted, resp)
-		assert.Equal(t, []event.TimelineRecommendEvent{ev}, timeline.accepted)
-		assert.Equal(t, []string{"friend-1"}, timeline.recommenders)
-	})
-
-	t.Run("the body cannot name another recommender", func(t *testing.T) {
-		t.Parallel()
-		nodeId, conn := nodeIdentity(t)
-		timeline := &stubTimelineService{}
-		users := stubNodeUsers{nodeId.String(): {Id: "friend-1"}}
-		body := []byte(`{"author_id":"stranger","tweet_id":"t1","reason":"like","recommender_id":"friend-2"}`)
-
-		_, err := StreamTimelineRecommendHandler(timeline, users, stubPeersRatings{})(body, conn)
-
-		require.NoError(t, err)
+		require.Len(t, timeline.accepted, 1)
+		assert.Equal(t, "t1", timeline.accepted[0].Id)
+		assert.Equal(t, "stranger", timeline.accepted[0].UserId)
 		assert.Equal(t, []string{"friend-1"}, timeline.recommenders)
 	})
 
@@ -92,7 +88,7 @@ func TestStreamTimelineRecommendHandler(t *testing.T) {
 		_, conn := nodeIdentity(t)
 		timeline := &stubTimelineService{}
 
-		_, err := StreamTimelineRecommendHandler(timeline, stubNodeUsers{}, stubPeersRatings{})(marshal(t, ev), conn)
+		_, err := handle(timeline, stubNodeUsers{})(marshal(t, ref), conn)
 
 		require.ErrorIs(t, err, warpnet.ErrForeignAuthor)
 		assert.Empty(t, timeline.accepted)
@@ -102,7 +98,7 @@ func TestStreamTimelineRecommendHandler(t *testing.T) {
 		t.Parallel()
 		timeline := &stubTimelineService{}
 
-		_, err := StreamTimelineRecommendHandler(timeline, stubNodeUsers{}, stubPeersRatings{})(marshal(t, ev), nil)
+		_, err := handle(timeline, stubNodeUsers{})(marshal(t, ref), nil)
 
 		require.ErrorIs(t, err, warpnet.ErrForeignAuthor)
 	})
@@ -113,7 +109,7 @@ func TestStreamTimelineRecommendHandler(t *testing.T) {
 		malformed := errors.New("malformed")
 		users := stubNodeUsers{nodeId.String(): {Id: "friend-1"}}
 
-		_, err := StreamTimelineRecommendHandler(&stubTimelineService{acceptErr: malformed}, users, stubPeersRatings{})(marshal(t, ev), conn)
+		_, err := handle(&stubTimelineService{acceptErr: malformed}, users)(marshal(t, ref), conn)
 
 		require.ErrorIs(t, err, malformed)
 	})
