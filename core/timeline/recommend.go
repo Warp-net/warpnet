@@ -40,18 +40,14 @@ import (
 
 const ErrMalformedRecommendation = warpnet.WarpError("timeline: malformed recommendation")
 
-// Recommend points the owner's followers to a tweet of someone else the owner
+// Recommend points the owner's followers to someone else's tweet the owner
 // liked or replied to. Best effort: a lost recommendation costs nothing.
-func (s *Service) Recommend(reason domain.RecommendationReason, authorId, tweetId string) {
-	if s == nil || s.d.Publisher == nil || !reason.IsValid() {
-		return
-	}
+func (tl *Timeline) Recommend(reason domain.RecommendationReason, authorId, tweetId string) {
 	tweetId = strings.TrimPrefix(tweetId, domain.RetweetPrefix)
-	ownerId := s.d.Owner.GetOwner().UserId
-	if ownerId == "" || authorId == "" || tweetId == "" || authorId == ownerId {
+	if !reason.IsValid() || authorId == "" || tweetId == "" || authorId == tl.ownerId {
 		return
 	}
-	if !s.limiter.allowOutgoing(tweetId) {
+	if !tl.limiter.allowOutgoing(tweetId) {
 		return
 	}
 
@@ -60,86 +56,67 @@ func (s *Service) Recommend(reason domain.RecommendationReason, authorId, tweetI
 		log.Errorf("timeline: recommend: %v", err)
 		return
 	}
-	if err := s.d.Publisher.PublishUpdateToFollowers(ownerId, event.PUBLIC_POST_TIMELINE_RECOMMEND, bt); err != nil {
+	if err := tl.publisher.PublishUpdateToFollowers(tl.ownerId, event.PUBLIC_POST_TIMELINE_RECOMMEND, bt); err != nil {
 		log.Warnf("timeline: recommend: publish: %v", err)
 	}
 }
 
-// AcceptRecommendation puts a tweet a followee recommended into the feed,
-// unless the feed has it already, the owner wants nothing from its author,
-// or the quotas are spent. The recommender only counts against its quota: the
-// feed does not keep who it was. A recommendation that does not make it is
-// dropped silently: it is a hint, not a delivery.
-func (s *Service) AcceptRecommendation(recommenderId string, ev event.TimelineRecommendEvent) error {
+// AcceptRecommendation puts a followee's recommendation into the timeline,
+// fetched from the author's node. Who recommended only counts against its
+// quota and is not stored. An unwanted recommendation is dropped silently.
+func (tl *Timeline) AcceptRecommendation(recommenderId string, ev event.TimelineRecommendEvent) error {
 	if recommenderId == "" || ev.AuthorId == "" || ev.TweetId == "" || !ev.Reason.IsValid() {
 		return ErrMalformedRecommendation
 	}
 	ev.TweetId = strings.TrimPrefix(ev.TweetId, domain.RetweetPrefix)
 
-	ownerId := s.d.Owner.GetOwner().UserId
-	if !s.isWanted(ownerId, recommenderId, ev) {
+	if !tl.isWanted(recommenderId, ev) || !tl.limiter.allowIncoming(recommenderId, ev.TweetId) {
 		return nil
 	}
-	if !s.limiter.allowIncoming(recommenderId, ev.TweetId) {
-		return nil
-	}
-
-	tweet, ok := s.fetchRecommended(ev)
+	tweet, ok := tl.fetchRecommended(ev)
 	if !ok {
 		return nil
 	}
 	tweet.Recommendation = &domain.TweetRecommendation{Reason: ev.Reason, At: time.Now()}
-	return s.d.Store.AddTweetToTimeline(ownerId, tweet)
+	return tl.repo.AddTweetToTimeline(tl.ownerId, tweet)
 }
 
-func (s *Service) isWanted(ownerId, recommenderId string, ev event.TimelineRecommendEvent) bool {
-	if ownerId == "" || s.d.Streamer == nil || s.d.Follows == nil {
+func (tl *Timeline) isWanted(recommenderId string, ev event.TimelineRecommendEvent) bool {
+	if ev.AuthorId == tl.ownerId || recommenderId == tl.ownerId {
 		return false
 	}
-	if ev.AuthorId == ownerId || recommenderId == ownerId {
+	// Only a followee recommends; a followed author's tweets arrive directly.
+	if !tl.follows.IsFollowing(tl.ownerId, recommenderId) || tl.follows.IsFollowing(tl.ownerId, ev.AuthorId) {
 		return false
 	}
-	// Only a followee recommends; its author's own tweets arrive directly.
-	if !s.d.Follows.IsFollowing(ownerId, recommenderId) || s.d.Follows.IsFollowing(ownerId, ev.AuthorId) {
+	if tl.tweets.IsBlocklisted(ev.TweetId) || tl.isShunned(ev.AuthorId) {
 		return false
 	}
-	if s.d.Tweets.IsBlocklisted(ev.TweetId) {
-		return false
-	}
-	if s.isShunned(ownerId, ev.AuthorId) {
-		return false
-	}
-	present, err := s.d.Store.IsInTimeline(ownerId, ev.TweetId)
+	isPresent, err := tl.repo.IsInTimeline(tl.ownerId, ev.TweetId)
 	if err != nil {
 		log.Warnf("timeline: recommendation: %v", err)
 		return false
 	}
-	return !present
+	return !isPresent
 }
 
-func (s *Service) isShunned(ownerId, userId string) bool {
-	if s.d.Blocks != nil {
-		if blocked, err := s.d.Blocks.IsBlocked(ownerId, userId); err != nil || blocked {
-			return true
-		}
+func (tl *Timeline) isShunned(userId string) bool {
+	isBlocked, err := tl.blocks.IsBlocked(tl.ownerId, userId)
+	if err != nil || isBlocked {
+		return true
 	}
-	if s.d.Mutes != nil {
-		if muted, err := s.d.Mutes.IsMuted(ownerId, userId); err != nil || muted {
-			return true
-		}
-	}
-	return false
+	isMuted, err := tl.mutes.IsMuted(tl.ownerId, userId)
+	return err != nil || isMuted
 }
 
-// fetchRecommended asks the author's node, not the recommender, for the
-// tweet: the content is then the author's, and the author's node decides
-// whether this owner may see it.
-func (s *Service) fetchRecommended(ev event.TimelineRecommendEvent) (domain.Tweet, bool) {
-	author, err := s.d.Users.Get(ev.AuthorId)
+// fetchRecommended asks the author's node for the tweet, so the content is
+// the author's and the author's node decides who may see it.
+func (tl *Timeline) fetchRecommended(ev event.TimelineRecommendEvent) (domain.Tweet, bool) {
+	author, err := tl.users.Get(ev.AuthorId)
 	if err != nil || author.NodeId == "" {
 		return domain.Tweet{}, false
 	}
-	resp, err := s.d.Streamer.GenericStream(
+	resp, err := tl.streamer.GenericStream(
 		author.NodeId,
 		event.PUBLIC_GET_TWEET,
 		event.GetTweetEvent{UserId: ev.AuthorId, TweetId: ev.TweetId},
@@ -156,17 +133,17 @@ func (s *Service) fetchRecommended(ev event.TimelineRecommendEvent) (domain.Twee
 	if err := json.Unmarshal(resp, &tweet); err != nil {
 		return domain.Tweet{}, false
 	}
-	if tweet.Id != ev.TweetId || tweet.UserId != ev.AuthorId || !s.isRecommendable(tweet) {
+	if tweet.Id != ev.TweetId || tweet.UserId != ev.AuthorId || !tl.isRecommendable(tweet) {
 		return domain.Tweet{}, false
 	}
-	if s.d.Ratings != nil && !s.d.Ratings.IsMediaAllowed(warpnet.FromStringToPeerID(author.NodeId)) {
+	if !tl.ratings.IsMediaAllowed(warpnet.FromStringToPeerID(author.NodeId)) {
 		tweet.ImageKeys = nil
 		tweet.VideoKey = nil
 	}
 	return tweet, true
 }
 
-func (s *Service) isRecommendable(tweet domain.Tweet) bool {
+func (tl *Timeline) isRecommendable(tweet domain.Tweet) bool {
 	if tweet.IsReply() || tweet.IsSponsored() || tweet.RetweetedBy != nil {
 		return false
 	}
@@ -174,5 +151,5 @@ func (s *Service) isRecommendable(tweet domain.Tweet) bool {
 		return false
 	}
 	age := time.Since(tweet.CreatedAt)
-	return age >= -time.Minute && age <= s.limiter.limits.MaxTweetAge
+	return age >= -time.Minute && age <= tl.limiter.quotas.maxAge
 }

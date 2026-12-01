@@ -58,9 +58,8 @@ type TimelinePeersRatings interface {
 	IsMediaAllowed(peerID warpnet.WarpPeerID) bool
 }
 
-// TimelineService decides what enters and leaves the owner's feed.
-type TimelineService interface {
-	Deliver(tweet domain.Tweet, mediaAllowed bool) (domain.Tweet, bool, error)
+type TimelineStorer interface {
+	Deliver(tweet domain.Tweet, isMediaAllowed bool) (domain.Tweet, bool, error)
 	Remove(authorId, tweetId string) error
 	Block(tweetId string) error
 	AcceptRecommendation(recommenderId string, ev event.TimelineRecommendEvent) error
@@ -70,8 +69,6 @@ type TimelineRecommenderFetcher interface {
 	GetByNodeID(nodeID string) (user domain.User, err error)
 }
 
-// TimelineRecommender announces to the owner's followers a tweet the owner
-// liked or replied to.
 type TimelineRecommender interface {
 	Recommend(reason domain.RecommendationReason, authorId, tweetId string)
 }
@@ -104,7 +101,7 @@ func StreamTimelineHandler(repo TimelineFetcher) warpnet.WarpHandlerFunc {
 }
 
 func StreamTimelineNewTweetHandler(
-	svc TimelineService,
+	timelineRepo TimelineStorer,
 	userRepo TimelineUserFetcher,
 	ratings TimelinePeersRatings,
 ) warpnet.WarpHandlerFunc {
@@ -120,17 +117,17 @@ func StreamTimelineNewTweetHandler(
 		}
 
 		if ev.Moderation != nil && !ev.Moderation.IsOk {
-			return nil, svc.Block(ev.Id)
+			return nil, timelineRepo.Block(ev.Id)
 		}
 		if err := validateTimelineTweet(ev); err != nil {
 			return nil, err
 		}
 
-		tweet, ok, err := svc.Deliver(ev, ratings.IsMediaAllowed(s.Conn().RemotePeer()))
+		tweet, isDelivered, err := timelineRepo.Deliver(ev, ratings.IsMediaAllowed(s.Conn().RemotePeer()))
 		if err != nil {
-			return tweet, err
+			return nil, err
 		}
-		if !ok {
+		if !isDelivered {
 			return event.Accepted, nil
 		}
 		return tweet, nil
@@ -138,7 +135,7 @@ func StreamTimelineNewTweetHandler(
 }
 
 func StreamTimelineDeleteTweetHandler(
-	svc TimelineService,
+	timelineRepo TimelineStorer,
 	userRepo TimelineUserFetcher,
 ) warpnet.WarpHandlerFunc {
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
@@ -152,19 +149,17 @@ func StreamTimelineDeleteTweetHandler(
 			return nil, err
 		}
 
-		if err := svc.Remove(ev.UserId, ev.TweetId); err != nil {
+		if err := timelineRepo.Remove(ev.UserId, ev.TweetId); err != nil {
 			return nil, err
 		}
 		return event.Accepted, nil
 	}
 }
 
-// StreamTimelineRecommendHandler takes a followee's recommendation: a tweet
-// it liked or replied to, which may enter the owner's feed. The recommender is
-// the user bound to the gossip publisher's node, whose signature the auth
-// middleware has checked.
+// StreamTimelineRecommendHandler takes the recommender from the gossip
+// publisher's node: the body never names it.
 func StreamTimelineRecommendHandler(
-	svc TimelineService,
+	timelineRepo TimelineStorer,
 	userRepo TimelineRecommenderFetcher,
 ) warpnet.WarpHandlerFunc {
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
@@ -180,7 +175,7 @@ func StreamTimelineRecommendHandler(
 			return nil, warpnet.ErrForeignAuthor
 		}
 
-		if err := svc.AcceptRecommendation(recommender.Id, ev); err != nil {
+		if err := timelineRepo.AcceptRecommendation(recommender.Id, ev); err != nil {
 			return nil, err
 		}
 		return event.Accepted, nil

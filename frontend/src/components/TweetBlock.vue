@@ -36,8 +36,7 @@ resulting from the use or misuse of this software.
     </div>
   </div>
   <div v-if="!deleted && recommendationLabel && !tweet.retweeted_by">
-    <!-- A followee surfaced this tweet. Which followee is never said:
-         the node does not know it either. -->
+    <!-- The followee is never named: the node does not keep it. -->
     <div class="pt-4 pl-4 flex flex-row" data-testid="recommendation-header">
       <div class="w-12 mr-4 flex justify-end">
         <i :class="['text-sm pt-1 text-dark', recommendationIcon]"></i>

@@ -273,8 +273,10 @@ func TestHandlerListsAreComplete(t *testing.T) {
 		subsRepo:         database.NewSubscriptionsRepo(db),
 		filterRepo:       database.NewFilterRepo(db),
 	}
-	r.timelineRepo = timeline.New(timeline.Deps{Store: database.NewTimelineRepo(db), Tweets: r.tweetRepo, Owner: authRepo})
-	t.Cleanup(r.timelineRepo.Close)
+	r.timelineRepo = timeline.NewTimeline(
+		m.ownerId, database.NewTimelineRepo(db), r.tweetRepo, m.followRepo, m.userRepo,
+		r.blocksRepo, r.mutesRepo, r.copyRepo, m.ratings, m, m.pubsubService,
+	)
 	_ = statsDB
 
 	followRepo := database.NewFollowRepo(db)

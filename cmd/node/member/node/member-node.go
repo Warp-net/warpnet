@@ -83,7 +83,6 @@ type MemberNode struct {
 	rating           PeerRater
 	ratings          PeersRatings
 	trustCircle      TrustCircle
-	timeline         *timeline.Service
 	events           warpnet.PeerEmitter
 	privKey          ed25519.PrivateKey
 	walletClient     WalletProvider
@@ -476,7 +475,7 @@ func (m *MemberNode) setUserOffline(nodeIdStr streamNodeID) {
 // handler-list builders below so the registration func itself stays
 // small (golangci-lint maintidx).
 type memberRepos struct {
-	timelineRepo     *timeline.Service
+	timelineRepo     TimelineProvider
 	tweetRepo        TweetsProvider
 	reactionRepo     ReactionsProvider
 	pollRepo         PollProvider
@@ -522,20 +521,10 @@ func (m *MemberNode) setupHandlers(
 		filterRepo:       database.NewFilterRepo(db),
 		orderRepo:        database.NewOrderRepo(db),
 	}
-	r.timelineRepo = timeline.New(timeline.Deps{
-		Store:     database.NewTimelineRepo(db),
-		Tweets:    r.tweetRepo,
-		Owner:     authRepo,
-		Follows:   followRepo,
-		Users:     userRepo,
-		Blocks:    r.blocksRepo,
-		Mutes:     r.mutesRepo,
-		Hashes:    r.copyRepo,
-		Ratings:   m.ratings,
-		Streamer:  m,
-		Publisher: m.pubsubService,
-	})
-	m.timeline = r.timelineRepo
+	r.timelineRepo = timeline.NewTimeline(
+		m.ownerId, database.NewTimelineRepo(db), r.tweetRepo, followRepo, userRepo,
+		r.blocksRepo, r.mutesRepo, r.copyRepo, m.ratings, m, m.pubsubService,
+	)
 
 	hs := make([]warpnet.WarpStreamHandler, 0, 80)
 	hs = append(hs, m.adminHandlers(authRepo, db, r)...)
@@ -1234,7 +1223,6 @@ func (m *MemberNode) Stop() {
 	if m.trustCircle != nil {
 		m.trustCircle.Close()
 	}
-	m.timeline.Close()
 	if m.walletClient != nil {
 		m.walletClient.Close()
 	}

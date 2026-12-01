@@ -357,6 +357,17 @@ type SubscriptionProvider interface {
 	Unsubscribe(selfId string, targetUserId string) error
 }
 
+type TimelineProvider interface {
+	AcceptRecommendation(recommenderId string, ev event.TimelineRecommendEvent) error
+	AddTweetToTimeline(userId string, tweet domain.Tweet) error
+	Block(tweetId string) error
+	DeleteTweetFromTimeline(userID string, tweetID string) error
+	Deliver(tweet domain.Tweet, isMediaAllowed bool) (domain.Tweet, bool, error)
+	GetTimeline(string, *uint64, *string) ([]domain.Tweet, string, error)
+	Recommend(reason domain.RecommendationReason, authorId string, tweetId string)
+	Remove(authorId string, tweetId string) error
+}
+
 type TweetsProvider interface {
 	AddReply(reply domain.Tweet, isTransitive bool) (domain.Tweet, error)
 	AppendEdit(edit domain.TweetEdit) (domain.TweetEdit, error)

@@ -35,109 +35,84 @@ import (
 	lru "github.com/hashicorp/golang-lru/v2"
 )
 
+// Quotas keep followees from flooding the timeline. Each is a leaky bucket:
+// up to N at once, then one more every day/N.
 const (
-	day = 24 * time.Hour
+	day                  = 24 * time.Hour
+	outgoingPerDay       = 30
+	perRecommenderPerDay = 5
+	incomingPerDay       = 30
+	// maxRecommendedAge drops tweets that would land past where anyone scrolls.
+	maxRecommendedAge = 3 * day
 
-	DefaultOutgoingPerDay       = 30
-	DefaultPerRecommenderPerDay = 5
-	DefaultIncomingPerDay       = 30
-	DefaultMaxTweetAge          = 3 * day
-
-	seenTweetsSize = 10_000
-	bucketsSize    = 4096
-	outgoingKey    = "out"
-	incomingKey    = "in"
+	cacheSize   = 10_000
+	outgoingKey = "out"
+	incomingKey = "in"
 )
 
-// Limits keep followees from flooding the feed with what they like. Each
-// quota is a leaky bucket: up to N at once, then one more every day/N.
-type Limits struct {
-	// OutgoingPerDay caps what this node announces to its own followers.
-	OutgoingPerDay int
-	// PerRecommenderPerDay caps what one followee may put in the feed.
-	PerRecommenderPerDay int
-	// IncomingPerDay caps recommendations in the feed from all followees.
-	IncomingPerDay int
-	// MaxTweetAge drops old tweets: they would land deep in the feed, past
-	// where anyone scrolls, and still spend the quota.
-	MaxTweetAge time.Duration
-}
-
-func (l Limits) withDefaults() Limits {
-	if l.OutgoingPerDay <= 0 {
-		l.OutgoingPerDay = DefaultOutgoingPerDay
-	}
-	if l.PerRecommenderPerDay <= 0 {
-		l.PerRecommenderPerDay = DefaultPerRecommenderPerDay
-	}
-	if l.IncomingPerDay <= 0 {
-		l.IncomingPerDay = DefaultIncomingPerDay
-	}
-	if l.MaxTweetAge <= 0 {
-		l.MaxTweetAge = DefaultMaxTweetAge
-	}
-	return l
-}
-
-func perDay(n int) ratelimit.Limit {
-	return ratelimit.Limit{Burst: int64(n), Interval: day / time.Duration(n)}
+type quotas struct {
+	outgoing, perRecommender, incoming int
+	maxAge                             time.Duration
 }
 
 type limiter struct {
-	mx      sync.Mutex
-	limits  Limits
-	buckets *ratelimit.Buckets
+	mu      sync.Mutex
+	quotas  quotas
+	buckets *lru.Cache[string, *ratelimit.Bucket]
 	sent    *lru.Cache[string, struct{}]
 	seen    *lru.Cache[string, struct{}]
 }
 
-func newLimiter(l Limits) *limiter {
-	sent, _ := lru.New[string, struct{}](seenTweetsSize)
-	seen, _ := lru.New[string, struct{}](seenTweetsSize)
+func newLimiter() *limiter {
+	buckets, _ := lru.New[string, *ratelimit.Bucket](cacheSize)
+	sent, _ := lru.New[string, struct{}](cacheSize)
+	seen, _ := lru.New[string, struct{}](cacheSize)
 	return &limiter{
-		limits:  l,
-		buckets: ratelimit.NewBuckets(bucketsSize, day),
+		quotas: quotas{
+			outgoing:       outgoingPerDay,
+			perRecommender: perRecommenderPerDay,
+			incoming:       incomingPerDay,
+			maxAge:         maxRecommendedAge,
+		},
+		buckets: buckets,
 		sent:    sent,
 		seen:    seen,
 	}
 }
 
-// allowOutgoing announces a tweet once, however often the owner likes,
-// unlikes and likes it again.
-func (l *limiter) allowOutgoing(tweetId string) bool {
-	l.mx.Lock()
-	defer l.mx.Unlock()
-
-	if l.sent.Contains(tweetId) {
-		return false
+func (l *limiter) allow(key string, perDay int) bool {
+	b, ok := l.buckets.Get(key)
+	if !ok {
+		b = ratelimit.NewBucket(ratelimit.Limit{Burst: int64(perDay), Interval: day / time.Duration(perDay)})
+		l.buckets.Add(key, b)
 	}
-	if !l.buckets.Allow(outgoingKey, perDay(l.limits.OutgoingPerDay)) {
+	return b.Allow()
+}
+
+// allowOutgoing recommends a tweet once, however often it is liked again.
+func (l *limiter) allowOutgoing(tweetId string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	if l.sent.Contains(tweetId) || !l.allow(outgoingKey, l.quotas.outgoing) {
 		return false
 	}
 	l.sent.Add(tweetId, struct{}{})
 	return true
 }
 
-// allowIncoming spends the quota before the tweet is fetched, so a followee
-// cannot make this node fetch more than the quota either. A tweet several
-// followees recommend is taken once.
+// allowIncoming is spent before the fetch, so it bounds the load on the
+// author's node too. A tweet several followees recommend is taken once.
 func (l *limiter) allowIncoming(recommenderId, tweetId string) bool {
-	l.mx.Lock()
-	defer l.mx.Unlock()
+	l.mu.Lock()
+	defer l.mu.Unlock()
 
 	if l.seen.Contains(tweetId) {
 		return false
 	}
-	if !l.buckets.Allow(incomingKey+"|"+recommenderId, perDay(l.limits.PerRecommenderPerDay)) {
-		return false
-	}
-	if !l.buckets.Allow(incomingKey, perDay(l.limits.IncomingPerDay)) {
+	if !l.allow(incomingKey+"|"+recommenderId, l.quotas.perRecommender) || !l.allow(incomingKey, l.quotas.incoming) {
 		return false
 	}
 	l.seen.Add(tweetId, struct{}{})
 	return true
-}
-
-func (l *limiter) close() {
-	l.buckets.Close()
 }

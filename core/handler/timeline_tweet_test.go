@@ -15,20 +15,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// newTimelineService is the feed of "owner-1", the owner every timeline test uses.
-func newTimelineService(
-	t *testing.T, tweets timeline.TweetStore, store stubTimelineRepo, follows stubFollowChecker, hashes timeline.ImageHashStorer,
-) *timeline.Service {
-	t.Helper()
-	svc := timeline.New(timeline.Deps{
-		Store:   store,
-		Tweets:  tweets,
-		Owner:   stubAuth{owner: domain.Owner{UserId: "owner-1"}},
-		Follows: follows,
-		Hashes:  hashes,
-	})
-	t.Cleanup(svc.Close)
-	return svc
+func newTimeline(
+	tweets timeline.TweetsStorer, store stubTimelineRepo, follows stubFollowChecker, hashes timeline.ImageHashesStorer,
+) *timeline.Timeline {
+	return timeline.NewTimeline("owner-1", store, tweets, follows, nil, nil, nil, hashes, nil, nil, nil)
 }
 
 func TestStreamTimelineTweetHandler(t *testing.T) {
@@ -39,11 +29,10 @@ func TestStreamTimelineTweetHandler(t *testing.T) {
 
 	newHandler := func(users TimelineUserFetcher, following bool, created, timelined *bool) warpnet.WarpHandlerFunc {
 		return StreamTimelineNewTweetHandler(
-			newTimelineService(t,
-				stubTweetRepo{createFn: func(_ string, tweet domain.Tweet) (domain.Tweet, error) {
-					*created = true
-					return tweet, nil
-				}},
+			newTimeline(stubTweetRepo{createFn: func(_ string, tweet domain.Tweet) (domain.Tweet, error) {
+				*created = true
+				return tweet, nil
+			}},
 				stubTimelineRepo{addFn: func(string, domain.Tweet) error {
 					*timelined = true
 					return nil
@@ -119,11 +108,10 @@ func TestStreamTimelineTweetHandler_FlooredPeerMedia(t *testing.T) {
 
 		var stored domain.Tweet
 		_, err := StreamTimelineNewTweetHandler(
-			newTimelineService(t,
-				stubTweetRepo{createFn: func(_ string, tweet domain.Tweet) (domain.Tweet, error) {
-					stored = tweet
-					return tweet, nil
-				}},
+			newTimeline(stubTweetRepo{createFn: func(_ string, tweet domain.Tweet) (domain.Tweet, error) {
+				stored = tweet
+				return tweet, nil
+			}},
 				stubTimelineRepo{},
 				stubFollowChecker{following: true},
 				&stubImageHashes{}),
@@ -161,11 +149,10 @@ func TestStreamTimelineDeleteTweetHandler(t *testing.T) {
 
 	newHandler := func(users TimelineUserFetcher, deleteErr error, deleted, untimelined *string) warpnet.WarpHandlerFunc {
 		return StreamTimelineDeleteTweetHandler(
-			newTimelineService(t,
-				stubTweetRepo{deleteFn: func(userId, tweetId string) error {
-					*deleted = userId + "/" + tweetId
-					return deleteErr
-				}},
+			newTimeline(stubTweetRepo{deleteFn: func(userId, tweetId string) error {
+				*deleted = userId + "/" + tweetId
+				return deleteErr
+			}},
 				stubTimelineRepo{deleteFn: func(userId, tweetId string) error {
 					*untimelined = userId + "/" + tweetId
 					return nil

@@ -186,9 +186,7 @@ func StreamNewTweetHandler(
 	}
 }
 
-// recommendReplied announces the thread root the owner replied to. A reply
-// deeper in a thread recommends nothing: its parent is a reply, out of
-// context in a feed.
+// recommendReplied recommends only a thread root: a deeper parent is a reply.
 func recommendReplied(recommender TimelineRecommender, ownerId string, reply domain.Tweet) {
 	if recommender == nil || reply.UserId != ownerId || reply.ParentUserId == nil {
 		return

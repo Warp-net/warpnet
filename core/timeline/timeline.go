@@ -25,9 +25,8 @@ resulting from the use or misuse of this software.
 // Copyright 2025 Vadim Filin
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Package timeline decides which tweets enter or leave the owner's Home feed:
-// the owner's own, those of followees, and those followees recommend by
-// liking or replying.
+// Package timeline decides which tweets enter or leave the owner's Home
+// timeline: the owner's own, followees' and those followees recommend.
 package timeline
 
 import (
@@ -37,41 +36,37 @@ import (
 	log "github.com/sirupsen/logrus"
 )
 
-type Store interface {
+type TimelineStorer interface {
 	AddTweetToTimeline(userId string, tweet domain.Tweet) error
 	DeleteTweetFromTimeline(userID, tweetID string) error
 	GetTimeline(userId string, limit *uint64, cursor *string) ([]domain.Tweet, string, error)
 	IsInTimeline(userID, tweetID string) (bool, error)
 }
 
-type TweetStore interface {
+type TweetsStorer interface {
 	Create(userId string, tweet domain.Tweet) (domain.Tweet, error)
 	Delete(userID, tweetID string) error
 	Blocklist(tweetId string) error
 	IsBlocklisted(tweetId string) bool
 }
 
-type OwnerProvider interface {
-	GetOwner() domain.Owner
+type FollowsReader interface {
+	IsFollowing(ownerId, otherUserId string) bool
 }
 
-type FollowChecker interface {
-	IsFollowing(ownerId, userId string) bool
-}
-
-type UserFetcher interface {
+type UsersReader interface {
 	Get(userId string) (domain.User, error)
 }
 
-type BlockChecker interface {
+type BlocksReader interface {
 	IsBlocked(blockerId, blockeeId string) (bool, error)
 }
 
-type MuteChecker interface {
+type MutesReader interface {
 	IsMuted(muterId, muteeId string) (bool, error)
 }
 
-type ImageHashStorer interface {
+type ImageHashesStorer interface {
 	SetImageHashes(h domain.TweetImageHashes) error
 }
 
@@ -79,123 +74,122 @@ type PeersRatings interface {
 	IsMediaAllowed(peerID warpnet.WarpPeerID) bool
 }
 
-type Streamer interface {
+type NodeStreamer interface {
 	GenericStream(nodeId string, path stream.WarpRoute, data any) ([]byte, error)
 }
 
-type Publisher interface {
+type FollowersPublisher interface {
 	PublishUpdateToFollowers(ownerId, dest string, bt []byte) error
 }
 
-// Deps are what the service reads and writes. Blocks, Mutes, Ratings,
-// Streamer and Publisher may be nil: without a Publisher the owner recommends
-// nothing, without a Streamer the owner takes no recommendation.
-type Deps struct {
-	Store     Store
-	Tweets    TweetStore
-	Owner     OwnerProvider
-	Follows   FollowChecker
-	Users     UserFetcher
-	Blocks    BlockChecker
-	Mutes     MuteChecker
-	Hashes    ImageHashStorer
-	Ratings   PeersRatings
-	Streamer  Streamer
-	Publisher Publisher
-	Limits    Limits
+type Timeline struct {
+	ownerId   string
+	repo      TimelineStorer
+	tweets    TweetsStorer
+	follows   FollowsReader
+	users     UsersReader
+	blocks    BlocksReader
+	mutes     MutesReader
+	hashes    ImageHashesStorer
+	ratings   PeersRatings
+	streamer  NodeStreamer
+	publisher FollowersPublisher
+	limiter   *limiter
 }
 
-type Service struct {
-	d       Deps
-	limiter *limiter
-}
-
-func New(d Deps) *Service {
-	return &Service{d: d, limiter: newLimiter(d.Limits.withDefaults())}
-}
-
-func (s *Service) Close() {
-	if s == nil {
-		return
+func NewTimeline(
+	ownerId string,
+	repo TimelineStorer,
+	tweets TweetsStorer,
+	follows FollowsReader,
+	users UsersReader,
+	blocks BlocksReader,
+	mutes MutesReader,
+	hashes ImageHashesStorer,
+	ratings PeersRatings,
+	streamer NodeStreamer,
+	publisher FollowersPublisher,
+) *Timeline {
+	return &Timeline{
+		ownerId:   ownerId,
+		repo:      repo,
+		tweets:    tweets,
+		follows:   follows,
+		users:     users,
+		blocks:    blocks,
+		mutes:     mutes,
+		hashes:    hashes,
+		ratings:   ratings,
+		streamer:  streamer,
+		publisher: publisher,
+		limiter:   newLimiter(),
 	}
-	s.limiter.close()
 }
 
-func (s *Service) GetTimeline(userId string, limit *uint64, cursor *string) ([]domain.Tweet, string, error) {
-	return s.d.Store.GetTimeline(userId, limit, cursor)
+func (tl *Timeline) GetTimeline(userId string, limit *uint64, cursor *string) ([]domain.Tweet, string, error) {
+	return tl.repo.GetTimeline(userId, limit, cursor)
 }
 
-// AddTweetToTimeline puts a tweet the owner acted on (wrote, retweeted,
-// edited) into the feed as is.
-func (s *Service) AddTweetToTimeline(userId string, tweet domain.Tweet) error {
-	return s.d.Store.AddTweetToTimeline(userId, tweet)
+func (tl *Timeline) AddTweetToTimeline(userId string, tweet domain.Tweet) error {
+	return tl.repo.AddTweetToTimeline(userId, tweet)
 }
 
-func (s *Service) DeleteTweetFromTimeline(userId, tweetId string) error {
-	return s.d.Store.DeleteTweetFromTimeline(userId, tweetId)
+func (tl *Timeline) DeleteTweetFromTimeline(userId, tweetId string) error {
+	return tl.repo.DeleteTweetFromTimeline(userId, tweetId)
 }
 
-// Deliver stores a tweet a followee published. It reports false when the
-// tweet is not for this feed: the owner's own echo or an author the owner
-// does not follow (an unsolicited push).
-func (s *Service) Deliver(tweet domain.Tweet, mediaAllowed bool) (domain.Tweet, bool, error) {
-	owner := s.d.Owner.GetOwner()
-	if owner.UserId == tweet.UserId {
+// Deliver stores a followee's tweet. False means the tweet is not for this
+// timeline: the owner's own echo or an author the owner does not follow.
+func (tl *Timeline) Deliver(tweet domain.Tweet, isMediaAllowed bool) (domain.Tweet, bool, error) {
+	if tweet.UserId == tl.ownerId || !tl.follows.IsFollowing(tl.ownerId, tweet.UserId) {
 		return domain.Tweet{}, false, nil
 	}
-	if s.d.Follows == nil || !s.d.Follows.IsFollowing(owner.UserId, tweet.UserId) {
-		return domain.Tweet{}, false, nil
-	}
-	if !mediaAllowed {
+	if !isMediaAllowed {
 		tweet.ImageKeys = nil
 		tweet.VideoKey = nil
 	}
 	tweet.Recommendation = nil
 
-	stored, err := s.d.Tweets.Create(tweet.UserId, tweet)
+	stored, err := tl.tweets.Create(tweet.UserId, tweet)
 	if err != nil {
 		return stored, false, err
 	}
 	if stored.Id == "" {
 		return stored, false, warpnet.WarpError("timeline: empty tweet id")
 	}
-	if err := s.d.Store.AddTweetToTimeline(owner.UserId, stored); err != nil {
+	if err := tl.repo.AddTweetToTimeline(tl.ownerId, stored); err != nil {
 		log.Infof("timeline: adding tweet: %v", err)
 	}
-	if stored.IsSponsored() && len(stored.ImageHashes) > 0 && s.d.Hashes != nil {
+	if stored.IsSponsored() && len(stored.ImageHashes) > 0 {
 		hashes := domain.TweetImageHashes{UserId: stored.UserId, TweetId: stored.Id, Hashes: stored.ImageHashes}
-		if err := s.d.Hashes.SetImageHashes(hashes); err != nil {
+		if err := tl.hashes.SetImageHashes(hashes); err != nil {
 			log.Errorf("timeline: storing image hashes of %s: %v", stored.Id, err)
 		}
 	}
 	return stored, true, nil
 }
 
-// Remove takes a tweet its author deleted out of the feed.
-func (s *Service) Remove(authorId, tweetId string) error {
-	owner := s.d.Owner.GetOwner()
-	if owner.UserId == authorId {
+// Remove takes a tweet its author deleted out of the timeline.
+func (tl *Timeline) Remove(authorId, tweetId string) error {
+	if authorId == tl.ownerId {
 		return nil
 	}
-	if err := s.d.Tweets.Delete(authorId, tweetId); err != nil {
+	if err := tl.tweets.Delete(authorId, tweetId); err != nil {
 		return err
 	}
-	if err := s.d.Store.DeleteTweetFromTimeline(owner.UserId, tweetId); err != nil {
+	if err := tl.repo.DeleteTweetFromTimeline(tl.ownerId, tweetId); err != nil {
 		log.Errorf("timeline: delete tweet: %v", err)
 	}
 	return nil
 }
 
-// Block bars a tweet moderation failed from ever entering the feed and takes
-// out a copy already there.
-func (s *Service) Block(tweetId string) error {
-	if err := s.d.Tweets.Blocklist(tweetId); err != nil {
+// Block blocklists a tweet moderation failed and takes it out of the timeline.
+func (tl *Timeline) Block(tweetId string) error {
+	if err := tl.tweets.Blocklist(tweetId); err != nil {
 		return err
 	}
-	if ownerId := s.d.Owner.GetOwner().UserId; ownerId != "" {
-		if err := s.d.Store.DeleteTweetFromTimeline(ownerId, tweetId); err != nil {
-			log.Errorf("timeline: delete blocked tweet: %v", err)
-		}
+	if err := tl.repo.DeleteTweetFromTimeline(tl.ownerId, tweetId); err != nil {
+		log.Errorf("timeline: delete blocked tweet: %v", err)
 	}
 	return nil
 }
