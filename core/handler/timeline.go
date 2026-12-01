@@ -64,7 +64,7 @@ type TimelineService interface {
 	AddTweet(tweet domain.Tweet, isMediaAllowed bool) (domain.Tweet, bool, error)
 	DeleteTweet(authorId, tweetId string) error
 	BlockTweet(tweetId string) error
-	AddRecommendedTweet(recommenderId string, ref domain.Tweet, isMediaAllowed bool) error
+	IngestTweet(recommenderId string, ref domain.Tweet, isMediaAllowed bool) error
 }
 
 type TimelineImageHashStorer interface {
@@ -72,7 +72,7 @@ type TimelineImageHashStorer interface {
 }
 
 type TimelineRecommender interface {
-	RecommendToFollowers(reason domain.RecommendationReason, authorId, tweetId string)
+	ShareTweet(reason domain.RecommendationReason, authorId, tweetId string)
 }
 
 func StreamTimelineHandler(repo TimelineFetcher) warpnet.WarpHandlerFunc {
@@ -115,7 +115,7 @@ func StreamTimelineNewTweetHandler(
 		}
 
 		if ev.Recommendation != nil {
-			return addRecommendedTweet(timeline, userRepo, ratings, s, ev)
+			return ingestTweet(timeline, userRepo, ratings, s, ev)
 		}
 
 		author, _ := userRepo.Get(ev.UserId)
@@ -169,9 +169,9 @@ func StreamTimelineDeleteTweetHandler(
 	}
 }
 
-// addRecommendedTweet takes the ids of a tweet a followee liked or replied
+// ingestTweet takes the ids of a tweet a followee liked or replied
 // to. The followee is the gossip publisher's user: the body never names it.
-func addRecommendedTweet(
+func ingestTweet(
 	timeline TimelineService, userRepo TimelineUserFetcher, ratings TimelinePeersRatings, s warpnet.WarpStream, ref domain.Tweet,
 ) (any, error) {
 	if s == nil || s.Conn() == nil {
@@ -181,7 +181,7 @@ func addRecommendedTweet(
 	if err != nil || recommender.Id == "" {
 		return nil, warpnet.ErrForeignAuthor
 	}
-	if err := timeline.AddRecommendedTweet(recommender.Id, ref, ratings.IsMediaAllowed(s.Conn().RemotePeer())); err != nil {
+	if err := timeline.IngestTweet(recommender.Id, ref, ratings.IsMediaAllowed(s.Conn().RemotePeer())); err != nil {
 		return nil, err
 	}
 	return event.Accepted, nil

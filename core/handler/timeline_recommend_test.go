@@ -23,7 +23,7 @@ type recommended struct {
 
 type stubRecommender struct{ calls []recommended }
 
-func (s *stubRecommender) RecommendToFollowers(reason domain.RecommendationReason, authorId, tweetId string) {
+func (s *stubRecommender) ShareTweet(reason domain.RecommendationReason, authorId, tweetId string) {
 	s.calls = append(s.calls, recommended{reason, authorId, tweetId})
 }
 
@@ -38,7 +38,7 @@ func (s *stubTimelineService) AddTweet(t domain.Tweet, _ bool) (domain.Tweet, bo
 }
 func (s *stubTimelineService) DeleteTweet(string, string) error { return nil }
 func (s *stubTimelineService) BlockTweet(string) error          { return nil }
-func (s *stubTimelineService) AddRecommendedTweet(recommenderId string, ref domain.Tweet, _ bool) error {
+func (s *stubTimelineService) IngestTweet(recommenderId string, ref domain.Tweet, _ bool) error {
 	s.recommenders = append(s.recommenders, recommenderId)
 	s.added = append(s.added, ref)
 	return s.addErr

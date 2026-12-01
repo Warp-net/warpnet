@@ -40,10 +40,10 @@ import (
 
 const ErrMalformedRecommendation = warpnet.WarpError("timeline: malformed recommendation")
 
-// RecommendToFollowers points the owner's followers to someone else's tweet the owner
+// ShareTweet points the owner's followers to someone else's tweet the owner
 // liked or replied to: only the ids go out, followers fetch the tweet from
 // its author. Best effort: a lost recommendation costs nothing.
-func (tl *Timeline) RecommendToFollowers(reason domain.RecommendationReason, authorId, tweetId string) {
+func (tl *Timeline) ShareTweet(reason domain.RecommendationReason, authorId, tweetId string) {
 	tweetId = strings.TrimPrefix(tweetId, domain.RetweetPrefix)
 	if !reason.IsValid() || authorId == "" || tweetId == "" || authorId == tl.ownerId {
 		return
@@ -66,11 +66,11 @@ func (tl *Timeline) RecommendToFollowers(reason domain.RecommendationReason, aut
 	}
 }
 
-// AddRecommendedTweet takes a followee's recommendation, the ids of a tweet,
+// IngestTweet takes a followee's recommendation, the ids of a tweet,
 // and puts the tweet, fetched from its author's node, into the timeline. Who
 // recommended only counts against its quota and is not stored. An unwanted
 // recommendation is dropped silently.
-func (tl *Timeline) AddRecommendedTweet(recommenderId string, ref domain.Tweet, isMediaAllowed bool) error {
+func (tl *Timeline) IngestTweet(recommenderId string, ref domain.Tweet, isMediaAllowed bool) error {
 	if recommenderId == "" || ref.Id == "" || ref.UserId == "" || ref.Recommendation == nil || !ref.Recommendation.Reason.IsValid() {
 		return ErrMalformedRecommendation
 	}

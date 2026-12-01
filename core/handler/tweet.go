@@ -196,7 +196,7 @@ func recommendReplied(recommender TimelineRecommender, ownerId string, reply dom
 	if rootId != "" && rootId != parentId {
 		return
 	}
-	recommender.RecommendToFollowers(domain.RecommendationReply, *reply.ParentUserId, parentId)
+	recommender.ShareTweet(domain.RecommendationReply, *reply.ParentUserId, parentId)
 }
 
 type SellerWallet interface {
