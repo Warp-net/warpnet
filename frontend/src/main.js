@@ -30,6 +30,7 @@ import "./assets/tailwind.css";
 import router from "./router";
 import directives from "./directives";
 import filters from "./filters";
+import i18n from "./i18n";
 import { warpnetService } from "./service/service";
 import { blockStrayDrops } from "./lib/drop-guard";
 
@@ -55,5 +56,6 @@ warpnetService.restoreSession();
 app.use(router);
 app.use(directives);
 app.use(filters);
+app.use(i18n);
 
 app.mount("#app");

@@ -41,7 +41,7 @@ resulting from the use or misuse of this software.
             <i class="fas fa-search absolute mt-3 ml-5 text-m text-light"></i>
             <input
               class="pl-12 rounded-full w-full p-2 bg-lighter text-m focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue"
-              placeholder="Search Warpnet"
+              :placeholder="$t('Search Warpnet')"
               type="search"
               v-model="query"
               v-on:keyup.enter="submit()"
@@ -56,7 +56,7 @@ resulting from the use or misuse of this software.
               class="w-full text-dark font-bold border-b-2 p-1 md:px-5 md:py-4 hover:bg-lightblue"
               :class="`${this.mode === 'People' ? 'border-blue' : ''}`"
             >
-              People
+              {{ $t('People') }}
             </button>
           </div>
         </div>
@@ -68,9 +68,9 @@ resulting from the use or misuse of this software.
           class="flex flex-col items-center justify-center w-full pt-10"
         >
           <div class="w-3/5 text-center">
-            <p class="font-bold text-lg">Search failed</p>
-            <p class="text-sm text-dark mb-3">Couldn't reach your node. Check your connection and try again.</p>
-            <button @click="submit()" class="text-white bg-blue rounded-full font-semibold px-4 py-2 hover:bg-darkblue">Retry</button>
+            <p class="font-bold text-lg">{{ $t('Search failed') }}</p>
+            <p class="text-sm text-dark mb-3">{{ $t('Couldn\'t reach your node. Check your connection and try again.') }}</p>
+            <button @click="submit()" class="text-white bg-blue rounded-full font-semibold px-4 py-2 hover:bg-darkblue">{{ $t('Retry') }}</button>
           </div>
         </div>
 
@@ -79,9 +79,9 @@ resulting from the use or misuse of this software.
           class="flex flex-col items-center justify-center w-full pt-10"
         >
           <div class="w-3/5">
-            <p class="font-bold text-lg">No results for "{{ noResults }}"</p>
+            <p class="font-bold text-lg">{{ $t('No results for "{query}"', { query: noResults }) }}</p>
             <p class="text-sm text-dark">
-              Try a different search term.
+              {{ $t('Try a different search term.') }}
             </p>
           </div>
         </div>

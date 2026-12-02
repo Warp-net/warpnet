@@ -27,6 +27,7 @@ resulting from the use or misuse of this software.
 // order from the author, and the first answer carrying the tweet ends the wait.
 import { warpnetService } from "@/service/service";
 import { toast } from "@/lib/toast";
+import { t } from "@/i18n";
 
 const firstCheckMs = 5000;
 const maxCheckMs = 60000;
@@ -54,7 +55,7 @@ async function check(tweetId, order) {
   if (tweet && !tweet.pending) {
     waiting.delete(tweetId);
     if (order.listeners.size === 0) {
-      toast.success("Payment confirmed. The sponsored tweet is unlocked.");
+      toast.success(t("Payment confirmed. The sponsored tweet is unlocked."));
     }
     order.listeners.forEach((onUnlocked) => onUnlocked(tweet));
     return;

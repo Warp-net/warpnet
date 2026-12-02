@@ -25,8 +25,8 @@ resulting from the use or misuse of this software.
   <div class="fixed inset-0 z-[10000] flex items-center justify-center bg-white dark:bg-darktheme-card p-5">
     <form class="w-full max-w-xs flex flex-col items-center" @submit.prevent="unlock">
       <i class="fas fa-lock text-blue text-4xl mb-4" aria-hidden="true"></i>
-      <h1 class="text-xl font-bold mb-1">Warpnet is locked</h1>
-      <p class="text-sm text-dark mb-5 text-center">Your node keeps running. Enter your PIN to continue.</p>
+      <h1 class="text-xl font-bold mb-1">{{ $t('Warpnet is locked') }}</h1>
+      <p class="text-sm text-dark mb-5 text-center">{{ $t('Your node keeps running. Enter your PIN to continue.') }}</p>
       <input
         ref="pin"
         v-model="pin"
@@ -34,8 +34,8 @@ resulting from the use or misuse of this software.
         inputmode="numeric"
         autocomplete="off"
         maxlength="8"
-        aria-label="PIN"
-        placeholder="PIN"
+        :aria-label="$t('PIN')"
+        :placeholder="$t('PIN')"
         class="w-full rounded border border-lighter bg-white p-2 text-center text-lg tracking-widest"
         :disabled="isBusy"
       />
@@ -45,10 +45,10 @@ resulting from the use or misuse of this software.
         :disabled="isBusy || !pin"
         class="w-full mt-4 text-white bg-blue rounded-full font-semibold px-5 py-2 hover:bg-darkblue disabled:opacity-50"
       >
-        {{ isChecking ? "Checking…" : "Unlock" }}
+        {{ isChecking ? $t('Checking…') : $t('Unlock') }}
       </button>
       <button type="button" class="mt-4 text-sm text-dark underline flat-btn" :disabled="isBusy" @click="signOut">
-        {{ isSigningOut ? "Signing out…" : "Forgot PIN? Sign out" }}
+        {{ isSigningOut ? $t('Signing out…') : $t('Forgot PIN? Sign out') }}
       </button>
     </form>
   </div>
@@ -57,6 +57,7 @@ resulting from the use or misuse of this software.
 <script>
 import {screenLock, unlockScreen} from "@/lib/screen-lock";
 import {warpnetService} from "@/service/service";
+import {tn} from "@/i18n";
 
 export default {
   name: "LockScreen",
@@ -86,7 +87,7 @@ export default {
         await this.signOut();
         return;
       }
-      this.error = `Wrong PIN. ${screenLock.attemptsLeft} attempt${screenLock.attemptsLeft === 1 ? "" : "s"} left before sign-out.`;
+      this.error = tn(screenLock.attemptsLeft, "Wrong PIN. {n} attempt left before sign-out.", "Wrong PIN. {n} attempts left before sign-out.");
       this.$nextTick(() => this.$refs.pin?.focus());
     },
     async signOut() {

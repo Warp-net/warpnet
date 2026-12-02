@@ -26,15 +26,15 @@ resulting from the use or misuse of this software.
     class="absolute z-50 w-72 rounded-lg border border-lighter bg-white shadow-lg"
     :class="dropUp ? 'bottom-full mb-2' : 'top-full mt-2'"
     role="dialog"
-    aria-label="Choose an emoji"
+    :aria-label="$t('Choose an emoji')"
   >
     <div class="flex items-center gap-2 p-2 border-b border-lighter">
       <input
         ref="search"
         v-model="query"
         type="text"
-        placeholder="Search emoji"
-        aria-label="Search emoji"
+        :placeholder="$t('Search emoji')"
+        :aria-label="$t('Search emoji')"
         class="flex-1 min-w-0 rounded-full border border-lighter px-3 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-blue"
       />
       <div class="relative flex-none">
@@ -42,8 +42,8 @@ resulting from the use or misuse of this software.
           type="button"
           @click="toneOpen = !toneOpen"
           class="w-8 h-8 rounded-full text-lg leading-none flex items-center justify-center hover:bg-lighter"
-          :aria-label="'Skin tone: ' + activeTone.label"
-          :title="'Skin tone: ' + activeTone.label"
+          :aria-label="$t('Skin tone: {tone}', { tone: $t(activeTone.label) })"
+          :title="$t('Skin tone: {tone}', { tone: $t(activeTone.label) })"
           aria-haspopup="true"
         >{{ activeTone.swatch }}</button>
         <div
@@ -57,8 +57,8 @@ resulting from the use or misuse of this software.
             @click="pickTone(t.id)"
             class="w-7 h-7 rounded-full text-lg leading-none flex items-center justify-center hover:bg-lighter"
             :class="t.id === tone ? 'ring-2 ring-blue' : ''"
-            :aria-label="t.label"
-            :title="t.label"
+            :aria-label="$t(t.label)"
+            :title="$t(t.label)"
           >{{ t.swatch }}</button>
         </div>
       </div>
@@ -72,15 +72,15 @@ resulting from the use or misuse of this software.
         @click="active = tab.id"
         class="flex-1 py-1 text-lg leading-none rounded"
         :class="active === tab.id ? 'bg-lighter' : 'hover:bg-lighter'"
-        :aria-label="tab.name"
-        :title="tab.name"
+        :aria-label="$t(tab.name)"
+        :title="$t(tab.name)"
         :aria-pressed="active === tab.id"
       >{{ tab.icon }}</button>
     </div>
 
     <div class="h-56 overflow-y-auto p-2">
       <p v-if="visible.length === 0" class="text-sm text-dark text-center py-8">
-        {{ query ? 'No emoji found' : 'Nothing here yet' }}
+        {{ query ? $t('No emoji found') : $t('Nothing here yet') }}
       </p>
       <div v-else class="grid grid-cols-8 gap-1">
         <button

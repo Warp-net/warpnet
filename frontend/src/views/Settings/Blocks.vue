@@ -10,11 +10,11 @@
         <button
           @click="$router.push({ name: 'Settings' })"
           class="rounded-full md:pr-2 focus:outline-none hover:bg-lightblue"
-          aria-label="Back"
+          :aria-label="$t('Back')"
         >
           <i class="fas fa-arrow-left text-blue"></i>
         </button>
-        <h1 class="text-xl font-bold ml-4">Blocked users</h1>
+        <h1 class="text-xl font-bold ml-4">{{ $t('Blocked users') }}</h1>
       </div>
 
       <Loader :loading="loading" />
@@ -23,8 +23,8 @@
         v-if="!loading && blockedUsers.length === 0"
         class="flex flex-col items-center justify-center pt-10 px-5"
       >
-        <p class="font-bold text-lg">You haven't blocked anyone yet</p>
-        <p class="text-sm text-dark">When you block someone they cannot see your tweets and you won't see theirs.</p>
+        <p class="font-bold text-lg">{{ $t('You haven\'t blocked anyone yet') }}</p>
+        <p class="text-sm text-dark">{{ $t('When you block someone they cannot see your tweets and you won\'t see theirs.') }}</p>
       </div>
 
       <div v-for="user in blockedUsers" :key="user.id" class="px-5 py-3 border-b border-lighter flex items-center">
@@ -44,7 +44,7 @@
           @click="unblock(user.id)"
           class="ml-auto text-blue border border-blue font-bold px-3 py-1 rounded-full hover:bg-lightblue"
         >
-          Unblock
+          {{ $t('Unblock') }}
         </button>
       </div>
     </div>
@@ -57,6 +57,7 @@ import {defineAsyncComponent} from "vue";
 import {warpnetService} from "@/service/service";
 import {shortHandle} from "@/lib/network";
 import {toast} from "@/lib/toast";
+import {t} from "@/i18n";
 
 export default {
   name: "SettingsBlocks",
@@ -104,7 +105,7 @@ export default {
         this.blockedUsers = this.blockedUsers.filter(u => u.id !== id);
       } catch (err) {
         console.error('Failed to unblock', id, err);
-        toast.error(err?.message || "Couldn't unblock this user. Please try again.");
+        toast.error(err?.message || t("Couldn't unblock this user. Please try again."));
       }
     },
   },

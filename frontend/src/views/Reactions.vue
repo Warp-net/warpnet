@@ -10,11 +10,11 @@
         <button
           @click="goBack()"
           class="rounded-full md:pr-2 focus:outline-none hover:bg-lightblue"
-          aria-label="Back"
+          :aria-label="$t('Back')"
         >
           <i class="fas fa-arrow-left text-blue"></i>
         </button>
-        <h1 class="text-xl font-bold ml-4">Likes</h1>
+        <h1 class="text-xl font-bold ml-4">{{ $t('Likes') }}</h1>
       </div>
 
       <Loader :loading="loading" />
@@ -23,9 +23,9 @@
         v-if="!loading && reactions.length === 0"
         class="flex flex-col items-center justify-center pt-10 px-5"
       >
-        <p class="font-bold text-lg">Nothing reacted yet</p>
+        <p class="font-bold text-lg">{{ $t('Nothing reacted yet') }}</p>
         <p class="text-sm text-dark text-center">
-          Tweets you like will show up here so you can always find your way back to them.
+          {{ $t('Tweets you like will show up here so you can always find your way back to them.') }}
         </p>
       </div>
 

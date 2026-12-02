@@ -8,11 +8,11 @@
   >
     <div class="bg-white rounded-lg w-full max-w-lg flex flex-col" @click.stop>
       <div class="px-5 py-3 border-b border-lighter flex items-center">
-        <h2 class="font-bold text-lg">Retweet with comment</h2>
+        <h2 class="font-bold text-lg">{{ $t('Retweet with comment') }}</h2>
         <button
           @click="$emit('close')"
           class="ml-auto text-dark hover:text-black"
-          aria-label="Close"
+          :aria-label="$t('Close')"
         >
           <i class="fas fa-times"></i>
         </button>
@@ -22,7 +22,7 @@
           ref="composer"
           v-model="text"
           rows="4"
-          placeholder="Add a comment"
+          :placeholder="$t('Add a comment')"
           class="w-full rounded border border-lighter bg-white p-2 focus:outline-none focus:ring-2 focus:ring-blue"
         ></textarea>
         <div class="flex items-center justify-between">
@@ -31,8 +31,8 @@
               type="button"
               @click="showEmojiPicker = !showEmojiPicker"
               class="text-lg text-blue rounded-full w-9 h-9 flex items-center justify-center hover:bg-lightblue"
-              aria-label="Add emoji"
-              title="Add emoji"
+              :aria-label="$t('Add emoji')"
+              :title="$t('Add emoji')"
               :aria-expanded="showEmojiPicker"
             >
               <i class="far fa-smile" aria-hidden="true"></i>
@@ -47,7 +47,7 @@
         </div>
 
         <div class="mt-3 border border-lighter rounded p-3 bg-lightest text-sm">
-          <p class="font-bold">{{ tweet.username || 'Anonymous' }}
+          <p class="font-bold">{{ tweet.username || $t('Anonymous') }}
             <span class="text-dark font-normal ml-1">@{{ shortHandle(tweet.user_id) }}</span>
           </p>
           <p class="mt-1 line-clamp-3">{{ tweet.text }}</p>
@@ -57,12 +57,12 @@
           <button
             @click="$emit('close')"
             class="px-3 py-1 rounded-full border border-lighter hover:bg-lighter"
-          >Cancel</button>
+          >{{ $t('Cancel') }}</button>
           <button
             @click="submit"
             :disabled="saving || !text.trim()"
             class="text-white bg-blue rounded-full font-semibold px-4 py-1 hover:bg-darkblue disabled:opacity-50"
-          >{{ saving ? 'Posting…' : 'Retweet' }}</button>
+          >{{ saving ? $t('Posting…') : $t('Retweet') }}</button>
         </div>
       </div>
     </div>
@@ -73,6 +73,7 @@
 import {shortHandle} from "@/lib/network";
 import {warpnetService} from "@/service/service";
 import {toast} from "@/lib/toast";
+import {t} from "@/i18n";
 import {defineAsyncComponent} from "vue";
 import {dismissable} from "@/lib/modal.mixin";
 import {byteLength, clampBytes, focusCaret, insertEmoji} from "@/lib/emoji";
@@ -142,11 +143,11 @@ export default {
           comment: body,
         });
         this.$emit('posted', result);
-        toast.success('Quote posted.');
+        toast.success(t('Quote posted.'));
         this.$emit('close');
       } catch (err) {
         console.error('Failed to retweet with comment:', err);
-        toast.error(err?.message || "Couldn't post your quote. Please try again.");
+        toast.error(err?.message || t("Couldn't post your quote. Please try again."));
       } finally {
         this.saving = false;
       }

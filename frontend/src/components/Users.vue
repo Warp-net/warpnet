@@ -24,7 +24,7 @@ resulting from the use or misuse of this software.
 <template>
   <div>
     <div v-if="!loading && users.length === 0" class="flex justify-center py-6">
-      <span v-if="users.length === 0">No results</span>
+      <span v-if="users.length === 0">{{ $t('No results') }}</span>
     </div>
 
     <div :key="user.id" v-for="user in users">

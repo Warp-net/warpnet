@@ -7,18 +7,18 @@
         <button
           @click="$router.push({ name: 'Settings' })"
           class="rounded-full md:pr-2 focus:outline-none hover:bg-lightblue"
-          aria-label="Back"
+          :aria-label="$t('Back')"
         >
           <i class="fas fa-arrow-left text-blue"></i>
         </button>
-        <h1 class="text-xl font-bold ml-4">Sponsored tweets</h1>
+        <h1 class="text-xl font-bold ml-4">{{ $t('Sponsored tweets') }}</h1>
       </div>
 
       <Loader :loading="loading" />
 
       <form v-if="!loading" @submit.prevent="save" class="p-5 space-y-4 max-w-xl">
         <label class="block">
-          <span class="font-bold">Deposit a buyer must keep, in TRX</span>
+          <span class="font-bold">{{ $t('Deposit a buyer must keep, in TRX') }}</span>
           <input
             type="number"
             v-model.number="minStakeTrx"
@@ -33,7 +33,7 @@
           :disabled="saving"
           class="text-white bg-blue rounded-full font-semibold px-5 py-2 hover:bg-darkblue disabled:opacity-50"
         >
-          {{ saving ? 'Saving…' : 'Save' }}
+          {{ saving ? $t('Saving…') : $t('Save') }}
         </button>
         <p v-if="savedMessage" class="text-sm font-medium" :class="saveError ? 'text-red-600' : 'text-green-700'">
           <i :class="saveError ? 'fas fa-exclamation-circle' : 'fas fa-check-circle'" aria-hidden="true"></i>
@@ -43,11 +43,9 @@
     </div>
     <DefaultRightBar :profile="ownerProfile">
       <div role="note" class="bg-lightest rounded-lg px-4 py-3">
-        <p class="font-bold mb-1">Why ask for a deposit?</p>
+        <p class="font-bold mb-1">{{ $t('Why ask for a deposit?') }}</p>
         <p>
-          Sell your sponsored tweets only to buyers who keep TRX on deposit. Getting a deposit back takes 14 days,
-          so a buyer you blocked for leaking your tweets can't just come back with a new account:
-          they have to wait two weeks for their money first. One wallet can pay for only one buyer. 0 means no deposit is needed.
+          {{ $t('Sell your sponsored tweets only to buyers who keep TRX on deposit. Getting a deposit back takes 14 days, so a buyer you blocked for leaking your tweets can\'t just come back with a new account: they have to wait two weeks for their money first. One wallet can pay for only one buyer. 0 means no deposit is needed.') }}
         </p>
       </div>
     </DefaultRightBar>
@@ -58,6 +56,7 @@
 import {defineAsyncComponent} from "vue";
 import {warpnetService} from "@/service/service";
 import {toast} from "@/lib/toast";
+import {t} from "@/i18n";
 
 export default {
   name: "SettingsSponsored",
@@ -84,12 +83,12 @@ export default {
       try {
         const resp = await warpnetService.updateSponsoredSettings(this.minStakeTrx);
         this.minStakeTrx = resp.min_stake_trx;
-        this.savedMessage = 'Settings saved';
+        this.savedMessage = t('Settings saved');
       } catch (err) {
         console.error('Failed to save sponsored settings:', err);
-        this.savedMessage = 'Failed to save';
+        this.savedMessage = t('Failed to save');
         this.saveError = true;
-        toast.error(err?.message || 'Failed to save sponsored settings.');
+        toast.error(err?.message || t('Failed to save sponsored settings.'));
       } finally {
         this.saving = false;
         if (this._savedTimer) clearTimeout(this._savedTimer);

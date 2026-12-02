@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import {t} from "@/i18n";
+
 export const MAX_VIDEO_BYTES = 36 * 1024 * 1024;
 export const MAX_VIDEO_SECONDS = 60.5;
 export const TOO_LONG_VIDEO = "Video is too long: 1 minute is the maximum.";
@@ -150,14 +152,14 @@ function drawPoster(video, maxWidth, createElement) {
 
 export function validateVideoFile(file) {
     if (!file) {
-        return "No video file selected.";
+        return t("No video file selected.");
     }
     if (!isAcceptedVideo(file)) {
-        return "Unsupported video format. Only MP4 and MOV videos can be attached.";
+        return t("Unsupported video format. Only MP4 and MOV videos can be attached.");
     }
     if (file.size > MAX_VIDEO_BYTES) {
         const mb = Math.round(file.size / (1024 * 1024));
-        return `Video is too large (${mb} MB). The maximum size is 36 MB.`;
+        return t("Video is too large ({mb} MB). The maximum size is 36 MB.", {mb});
     }
     return null;
 }
@@ -193,7 +195,7 @@ export function checkVideoLength(file, opts = {}) {
         video.onerror = () => finish(null);
         video.onloadedmetadata = () => {
             const duration = Number(video.duration);
-            finish(Number.isFinite(duration) && duration > MAX_VIDEO_SECONDS ? TOO_LONG_VIDEO : null);
+            finish(Number.isFinite(duration) && duration > MAX_VIDEO_SECONDS ? t(TOO_LONG_VIDEO) : null);
         };
         video.muted = true;
         video.preload = "metadata";
@@ -205,8 +207,8 @@ export function checkVideoMarks(bytes) {
     const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
     for (let i = 4; i + 5 < b.length; i++) {
         if (b[i] === 0x61 && b[i + 1] === 0x76 && b[i + 2] === 0x63 && b[i + 3] === 0x43) {
-            return MARKED_PROFILES.includes(b[i + 5]) ? null : UNMARKED_VIDEO;
+            return MARKED_PROFILES.includes(b[i + 5]) ? null : t(UNMARKED_VIDEO);
         }
     }
-    return UNMARKED_VIDEO;
+    return t(UNMARKED_VIDEO);
 }

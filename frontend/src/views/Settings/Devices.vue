@@ -7,32 +7,27 @@
         <button
           @click="$router.push({ name: 'Settings' })"
           class="rounded-full md:pr-2 focus:outline-none hover:bg-lightblue"
-          aria-label="Back"
+          :aria-label="$t('Back')"
         >
           <i class="fas fa-arrow-left text-blue"></i>
         </button>
-        <h1 class="text-xl font-bold ml-4">Devices</h1>
+        <h1 class="text-xl font-bold ml-4">{{ $t('Devices') }}</h1>
       </div>
 
       <div class="px-5 py-4 border-b border-lighter">
         <p class="text-sm text-dark">
-          Phones paired with this node by scanning its QR code. A device may read and
-          post as you until you remove it here, or until it stops checking in for
-          three days. Up to {{ MAX_DEVICES }} devices can stay paired at once.
+          {{ $t('Phones paired with this node by scanning its QR code. A device may read and post as you until you remove it here, or until it stops checking in for three days. Up to {max} devices can stay paired at once.', { max: MAX_DEVICES }) }}
         </p>
         <p class="text-sm text-dark mt-2">
-          A removed device loses access at once and cannot pair itself back on its
-          own, whatever it still holds. To pair it back, restart Warpnet on this
-          computer and scan the new QR code on the device.
+          {{ $t('A removed device loses access at once and cannot pair itself back on its own, whatever it still holds. To pair it back, restart Warpnet on this computer and scan the new QR code on the device.') }}
         </p>
         <!-- The mobile apps tint their toolbar monitor with these exact colours. -->
         <p class="text-sm text-dark mt-2">
-          A paired phone shows a monitor icon in its top bar:
-          <i class="fas fa-desktop mx-1" style="color: #19a341" aria-hidden="true"></i><strong>green</strong>
-          while it is connected to this node, directly or through a relay;
-          <i class="fas fa-desktop mx-1" style="color: #df1553" aria-hidden="true"></i><strong>red</strong>
-          while this node is unreachable — the app is closed, the computer is offline, or the
-          network is down. The phone keeps trying to reconnect.
+          {{ $t('A paired phone shows a monitor icon in its top bar:') }}
+          <i class="fas fa-desktop mx-1" style="color: #19a341" aria-hidden="true"></i><strong>{{ $t('green') }}</strong>
+          {{ $t('while it is connected to this node, directly or through a relay;') }}
+          <i class="fas fa-desktop mx-1" style="color: #df1553" aria-hidden="true"></i><strong>{{ $t('red') }}</strong>
+          {{ $t('while this node is unreachable — the app is closed, the computer is offline, or the network is down. The phone keeps trying to reconnect.') }}
         </p>
       </div>
 
@@ -42,17 +37,17 @@
         v-if="!loading && failed"
         class="px-5 py-6"
       >
-        <p class="font-bold text-lg">Devices are not available</p>
-        <p class="text-sm text-dark">This node could not read its paired devices.</p>
+        <p class="font-bold text-lg">{{ $t('Devices are not available') }}</p>
+        <p class="text-sm text-dark">{{ $t('This node could not read its paired devices.') }}</p>
       </div>
 
       <div
         v-if="!loading && !failed && devices.length === 0"
         class="flex flex-col items-center justify-center pt-10 px-5"
       >
-        <p class="font-bold text-lg">No paired devices</p>
+        <p class="font-bold text-lg">{{ $t('No paired devices') }}</p>
         <p class="text-sm text-dark text-center">
-          Pair a phone from the mobile app by scanning this node's QR code.
+          {{ $t('Pair a phone from the mobile app by scanning this node\'s QR code.') }}
         </p>
       </div>
 
@@ -66,8 +61,7 @@
           <p class="font-bold">{{ platformLabel(device.platform) }}</p>
           <p class="text-sm text-dark font-mono truncate">{{ device.node_id }}</p>
           <p class="text-sm text-dark">
-            Paired {{ formatTime(device.created_at) }} &middot;
-            last seen {{ formatTime(device.last_active) }}
+            {{ $t('Paired {paired} · last seen {seen}', { paired: formatTime(device.created_at), seen: formatTime(device.last_active) }) }}
           </p>
         </div>
         <button
@@ -75,7 +69,7 @@
           :disabled="removing === device.node_id"
           class="ml-auto shrink-0 text-red-600 hover:bg-red-50 rounded-full px-4 py-1 disabled:opacity-50"
         >
-          {{ removing === device.node_id ? 'Removing…' : 'Remove' }}
+          {{ removing === device.node_id ? $t('Removing…') : $t('Remove') }}
         </button>
       </div>
     </div>
@@ -83,9 +77,9 @@
 
     <ConfirmDialog
       :show="!!pendingDevice"
-      title="Remove device"
+      :title="$t('Remove device')"
       :message="confirmMessage"
-      confirm-label="Remove"
+      :confirm-label="$t('Remove')"
       destructive
       @confirm="removeDevice"
       @cancel="pendingDevice = null"
@@ -97,6 +91,7 @@
 import {defineAsyncComponent} from "vue";
 import {warpnetService} from "@/service/service";
 import {toast} from "@/lib/toast";
+import {dateLocale, t} from "@/i18n";
 
 // Mirror of database.MaxAliases — shown so the user knows why pairing a
 // further device is refused.
@@ -124,21 +119,21 @@ export default {
   computed: {
     confirmMessage() {
       if (!this.pendingDevice) return '';
-      return 'This device loses access to your node immediately. To pair it again, ' +
-        `restart Warpnet and scan the new QR code on it.\n\n${this.pendingDevice.node_id}`;
+      return t('This device loses access to your node immediately. To pair it again, restart Warpnet and scan the new QR code on it.') +
+        `\n\n${this.pendingDevice.node_id}`;
     },
   },
   methods: {
     platformLabel(platform) {
-      return platform || 'Mobile device';
+      return platform || t('Mobile device');
     },
     // A device paired by an older node carries no timestamps, and Go
     // sends those as year one rather than omitting them.
     formatTime(value) {
-      if (!value) return 'never';
+      if (!value) return t('never');
       const date = new Date(value);
-      if (isNaN(date.getTime()) || date.getFullYear() < 2000) return 'never';
-      return date.toLocaleString();
+      if (isNaN(date.getTime()) || date.getFullYear() < 2000) return t('never');
+      return date.toLocaleString(dateLocale());
     },
     askRemove(device) {
       this.pendingDevice = device;
@@ -153,7 +148,7 @@ export default {
         this.devices = await warpnetService.deleteDevice(device.node_id);
       } catch (err) {
         console.error('Failed to remove device:', err);
-        toast.error(err?.message || "Couldn't remove the device. Please try again.");
+        toast.error(err?.message || t("Couldn't remove the device. Please try again."));
       } finally {
         this.removing = '';
       }

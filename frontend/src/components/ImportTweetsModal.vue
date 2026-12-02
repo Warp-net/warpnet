@@ -8,11 +8,11 @@
   >
     <div class="bg-white rounded-lg w-full max-w-lg flex flex-col">
       <div class="px-5 py-3 border-b border-lighter flex items-center">
-        <h2 class="font-bold text-lg">Import tweets from X</h2>
+        <h2 class="font-bold text-lg">{{ $t('Import tweets from X') }}</h2>
         <button
           @click="onClose"
           class="ml-auto text-dark hover:text-black"
-          aria-label="Close"
+          :aria-label="$t('Close')"
         >
           <i class="fas fa-times"></i>
         </button>
@@ -28,27 +28,25 @@
         <!-- instructions -->
         <template v-if="phase === 'idle'">
           <p class="text-sm text-dark mb-3">
-            Import your original tweets (with attached photos) from your X
-            (Twitter) data archive. Replies, retweets, likes, direct messages,
-            GIFs, videos and profile data are skipped.
+            {{ $t('Import your original tweets (with attached photos) from your X (Twitter) data archive. Replies, retweets, likes, direct messages, GIFs, videos and profile data are skipped.') }}
           </p>
-          <p class="text-sm font-bold mb-1">How to get your archive from x.com:</p>
+          <p class="text-sm font-bold mb-1">{{ $t('How to get your archive from x.com:') }}</p>
           <ol class="list-decimal list-inside text-sm text-dark space-y-1 mb-4">
-            <li>On x.com open <span class="font-semibold">Settings → Your account → Download an archive of your data</span>.</li>
-            <li>Confirm your password and request the archive.</li>
-            <li>X prepares a <span class="font-semibold">.zip</span> file and emails you when it's ready (this can take a day or more).</li>
-            <li>Download the <span class="font-semibold">.zip</span> archive to this computer.</li>
-            <li>Click the button below and select that <span class="font-semibold">.zip</span> file.</li>
+            <li>{{ $t('On x.com open') }} <span class="font-semibold">{{ $t('Settings → Your account → Download an archive of your data') }}</span>.</li>
+            <li>{{ $t('Confirm your password and request the archive.') }}</li>
+            <li>{{ $t('X prepares a') }} <span class="font-semibold">.zip</span> {{ $t('file and emails you when it\'s ready (this can take a day or more).') }}</li>
+            <li>{{ $t('Download the') }} <span class="font-semibold">.zip</span> {{ $t('archive to this computer.') }}</li>
+            <li>{{ $t('Click the button below and select that') }} <span class="font-semibold">.zip</span> {{ $t('file.') }}</li>
           </ol>
           <div class="flex justify-end gap-2">
             <button
               @click="onClose"
               class="px-3 py-1 rounded-full border border-lighter hover:bg-lighter"
-            >Cancel</button>
+            >{{ $t('Cancel') }}</button>
             <button
               @click="chooseAndImport"
               class="text-white bg-blue rounded-full font-semibold px-4 py-1 hover:bg-darkblue"
-            >Choose archive…</button>
+            >{{ $t('Choose archive…') }}</button>
           </div>
         </template>
 
@@ -56,10 +54,9 @@
         <template v-else-if="phase === 'importing'">
           <div class="flex flex-col items-center justify-center py-8">
             <i class="fas fa-spinner fa-spin text-3xl text-blue mb-3"></i>
-            <p class="font-semibold">Importing your tweets…</p>
+            <p class="font-semibold">{{ $t('Importing your tweets…') }}</p>
             <p class="text-sm text-dark text-center mt-1">
-              This can take a few minutes for a large archive. Please keep this
-              window open.
+              {{ $t('This can take a few minutes for a large archive. Please keep this window open.') }}
             </p>
             <p v-if="progressText" class="text-sm font-semibold text-blue mt-2">{{ progressText }}</p>
           </div>
@@ -69,21 +66,21 @@
         <template v-else-if="phase === 'done'">
           <div class="flex flex-col items-center py-6">
             <i class="fas fa-check-circle text-3xl text-blue mb-3"></i>
-            <p class="font-semibold mb-2">Import complete</p>
+            <p class="font-semibold mb-2">{{ $t('Import complete') }}</p>
             <ul class="text-sm text-dark space-y-1">
-              <li><span class="font-semibold">{{ result.imported_tweets }}</span> tweets imported</li>
-              <li><span class="font-semibold">{{ result.imported_images }}</span> images imported</li>
-              <li><span class="font-semibold">{{ result.skipped_tweets }}</span> skipped (replies, retweets, already imported)</li>
+              <li><span class="font-semibold">{{ result.imported_tweets }}</span> {{ $tn(result.imported_tweets, 'tweet imported', 'tweets imported') }}</li>
+              <li><span class="font-semibold">{{ result.imported_images }}</span> {{ $tn(result.imported_images, 'image imported', 'images imported') }}</li>
+              <li><span class="font-semibold">{{ result.skipped_tweets }}</span> {{ $t('skipped (replies, retweets, already imported)') }}</li>
             </ul>
             <p class="text-sm text-dark mt-3 text-center">
-              Your imported tweets are now on your profile.
+              {{ $t('Your imported tweets are now on your profile.') }}
             </p>
           </div>
           <div class="flex justify-end">
             <button
               @click="onClose"
               class="text-white bg-blue rounded-full font-semibold px-4 py-1 hover:bg-darkblue"
-            >Done</button>
+            >{{ $t('Done') }}</button>
           </div>
         </template>
 
@@ -91,18 +88,18 @@
         <template v-else>
           <div class="flex flex-col items-center py-6">
             <i class="fas fa-exclamation-circle text-3xl text-red-600 mb-3"></i>
-            <p class="font-semibold mb-2">Import failed</p>
+            <p class="font-semibold mb-2">{{ $t('Import failed') }}</p>
             <p class="text-sm text-dark text-center break-words">{{ errorMessage }}</p>
           </div>
           <div class="flex justify-end gap-2">
             <button
               @click="onClose"
               class="px-3 py-1 rounded-full border border-lighter hover:bg-lighter"
-            >Close</button>
+            >{{ $t('Close') }}</button>
             <button
               @click="phase = 'idle'"
               class="text-white bg-blue rounded-full font-semibold px-4 py-1 hover:bg-darkblue"
-            >Try again</button>
+            >{{ $t('Try again') }}</button>
           </div>
         </template>
       </div>
@@ -162,7 +159,7 @@ export default {
       this.phase = 'importing';
       this.errorMessage = '';
       this.result = { imported_tweets: 0, imported_images: 0, skipped_tweets: 0 };
-      this.progressText = 'Reading archive…';
+      this.progressText = this.$t('Reading archive…');
       try {
         const buf = new Uint8Array(await file.arrayBuffer());
 
@@ -190,7 +187,7 @@ export default {
         // to match the per-tweet media filenames (`<id>-<basename>`).
         const mediaByName = {};
         if (neededMedia.size > 0) {
-          this.progressText = 'Extracting photos…';
+          this.progressText = this.$t('Extracting photos…');
           const entries = unzipSync(buf, { filter: (f) => neededMedia.has(this.basename(f.name)) });
           for (const name of Object.keys(entries)) {
             mediaByName[this.basename(name)] = entries[name];
@@ -200,7 +197,7 @@ export default {
         // Stream each kept tweet to the node, one at a time.
         for (let i = 0; i < kept.length; i++) {
           const t = kept[i];
-          this.progressText = `Importing ${i + 1} / ${kept.length}…`;
+          this.progressText = this.$t('Importing {current} / {total}…', { current: i + 1, total: kept.length });
           const images = [];
           for (const fn of t.mediaFilenames) {
             const bytes = mediaByName[fn];
@@ -209,7 +206,7 @@ export default {
           const resp = await warpnetService.importTweet({
             id: t.id, text: t.text, createdAt: t.createdAt, images,
           });
-          if (resp && resp.code) throw new Error(resp.message || 'Import failed');
+          if (resp && resp.code) throw new Error(resp.message || this.$t('Import failed'));
           this.result.imported_tweets += resp?.imported_tweets || 0;
           this.result.imported_images += resp?.imported_images || 0;
           this.result.skipped_tweets += resp?.skipped_tweets || 0;
@@ -220,7 +217,7 @@ export default {
         this.$emit('imported', this.result);
       } catch (err) {
         console.error('Tweet import failed:', err);
-        this.errorMessage = (err && err.message) ? err.message : 'Import failed. Please try again.';
+        this.errorMessage = (err && err.message) ? err.message : this.$t('Import failed. Please try again.');
         this.phase = 'error';
       }
     },

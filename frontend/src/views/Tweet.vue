@@ -7,18 +7,18 @@
         <button
           @click="$router.back()"
           class="rounded-full md:pr-2 focus:outline-none hover:bg-lightblue"
-          aria-label="Back"
+          :aria-label="$t('Back')"
         >
           <i class="fas fa-arrow-left text-blue"></i>
         </button>
-        <h1 class="text-xl font-bold ml-4">Tweet</h1>
+        <h1 class="text-xl font-bold ml-4">{{ $t('Tweet#noun') }}</h1>
       </div>
 
       <Loader :loading="loading" />
 
       <div v-if="!loading && notFound" class="flex flex-col items-center justify-center pt-10">
-        <p class="font-bold text-lg">Tweet not found</p>
-        <p class="text-sm text-dark">It may have been deleted or you don't have access.</p>
+        <p class="font-bold text-lg">{{ $t('Tweet not found') }}</p>
+        <p class="text-sm text-dark">{{ $t('It may have been deleted or you don\'t have access.') }}</p>
       </div>
 
       <div v-if="!loading && tweet && !notFound">
@@ -27,14 +27,14 @@
         <!-- Replies are not offered for a post the target network will not take
              one for; see acceptsReplies in lib/network.js. -->
         <div v-if="!canReply" class="border-t border-lighter p-3 text-sm text-dark text-left">
-          {{ networkLabel }} posts cannot be replied to from Warpnet.
+          {{ $t('{network} posts cannot be replied to from Warpnet.', { network: networkLabel }) }}
         </div>
         <div v-else class="border-t border-lighter p-3 flex flex-col gap-2">
           <textarea
             ref="replyBox"
             v-model="replyText"
             rows="2"
-            placeholder="Tweet your reply"
+            :placeholder="$t('Tweet your reply')"
             class="w-full rounded border border-lighter bg-white p-2 focus:outline-none focus:ring-2 focus:ring-blue text-sm"
           ></textarea>
           <div class="flex items-center justify-between">
@@ -43,8 +43,8 @@
                 type="button"
                 @click="showEmojiPicker = !showEmojiPicker"
                 class="text-lg text-blue rounded-full w-9 h-9 flex items-center justify-center hover:bg-lightblue"
-                aria-label="Add emoji"
-                title="Add emoji"
+                :aria-label="$t('Add emoji')"
+                :title="$t('Add emoji')"
                 :aria-expanded="showEmojiPicker"
               >
                 <i class="far fa-smile" aria-hidden="true"></i>
@@ -59,19 +59,19 @@
               @click="postReply"
               :disabled="posting || !replyText.trim()"
               class="text-white bg-blue rounded-full font-semibold px-4 py-1 hover:bg-darkblue disabled:opacity-50"
-            >{{ posting ? 'Posting…' : 'Reply' }}</button>
+            >{{ posting ? $t('Posting…') : $t('Reply') }}</button>
           </div>
         </div>
 
         <div v-if="replies.length > 0" class="border-t border-lighter">
-          <div class="px-5 py-3 text-sm text-dark">Replies</div>
+          <div class="px-5 py-3 text-sm text-dark">{{ $t('Replies') }}</div>
           <TweetBlock v-for="r in familiarReplies" :key="r.id" :tweet="r" :ownRootId="ownRootId" />
           <button
             v-if="unfamiliarReplies.length > 0 && !showUnfamiliarReplies"
             type="button"
             class="flat-btn w-full px-5 py-3 text-sm text-blue text-left border-t border-lighter hover:bg-lightest"
             @click="showUnfamiliarReplies = true"
-          >Show {{ unfamiliarReplies.length }} {{ unfamiliarReplies.length === 1 ? 'reply' : 'replies' }} from unfamiliar people</button>
+          >{{ $tn(unfamiliarReplies.length, 'Show {n} reply from unfamiliar people', 'Show {n} replies from unfamiliar people') }}</button>
           <template v-if="showUnfamiliarReplies">
             <TweetBlock v-for="r in unfamiliarReplies" :key="r.id" :tweet="r" :ownRootId="ownRootId" />
           </template>

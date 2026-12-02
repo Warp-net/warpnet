@@ -7,23 +7,22 @@
         <button
           @click="$router.push({ name: 'Settings' })"
           class="rounded-full md:pr-2 focus:outline-none hover:bg-lightblue"
-          aria-label="Back"
+          :aria-label="$t('Back')"
         >
           <i class="fas fa-arrow-left text-blue"></i>
         </button>
-        <h1 class="text-xl font-bold ml-4">Network</h1>
+        <h1 class="text-xl font-bold ml-4">{{ $t('Network') }}</h1>
       </div>
 
       <Loader :loading="loading" />
 
       <form v-if="!loading" @submit.prevent="save" class="p-5 space-y-4 max-w-xl">
         <p class="text-sm text-dark">
-          Where this node listens and which peers it joins the network through.
-          Changes take effect after the node restarts.
+          {{ $t('Where this node listens and which peers it joins the network through. Changes take effect after the node restarts.') }}
         </p>
 
         <fieldset class="border border-lighter rounded p-4 space-y-3">
-          <legend class="font-bold px-1">Listen address</legend>
+          <legend class="font-bold px-1">{{ $t('Listen address') }}</legend>
           <label v-for="f in listenFields" :key="f.key" class="block">
             <span class="font-bold">{{ f.label }}</span>
             <input
@@ -35,31 +34,30 @@
         </fieldset>
 
         <fieldset class="border border-lighter rounded p-4 space-y-3">
-          <legend class="font-bold px-1">Bootstrap peers</legend>
+          <legend class="font-bold px-1">{{ $t('Bootstrap peers') }}</legend>
           <p class="text-sm text-dark">
-            The first peers this node connects to. The peer ID proves the node at
-            that address is the one you meant. Paired phones get the same list.
+            {{ $t('The first peers this node connects to. The peer ID proves the node at that address is the one you meant. Paired phones get the same list.') }}
           </p>
           <div
             v-for="(peer, i) in bootstrap" :key="peer.key"
             class="flex flex-wrap items-end gap-2 border-b border-lighter pb-3"
           >
             <label class="block flex-1 min-w-[8rem]">
-              <span class="text-sm font-bold">Host</span>
+              <span class="text-sm font-bold">{{ $t('Host') }}</span>
               <input
                 type="text" v-model.trim="peer.host" placeholder="1.2.3.4"
                 class="mt-1 w-full rounded border border-lighter bg-white p-2"
               />
             </label>
             <label class="block w-24">
-              <span class="text-sm font-bold">Port</span>
+              <span class="text-sm font-bold">{{ $t('Port') }}</span>
               <input
                 type="text" inputmode="numeric" v-model.trim="peer.port" placeholder="4001"
                 class="mt-1 w-full rounded border border-lighter bg-white p-2"
               />
             </label>
             <label class="block w-full">
-              <span class="text-sm font-bold">Peer ID</span>
+              <span class="text-sm font-bold">{{ $t('Peer ID') }}</span>
               <input
                 type="text" v-model.trim="peer.peerId" placeholder="12D3KooW…" spellcheck="false"
                 class="mt-1 w-full rounded border border-lighter bg-white p-2 font-mono text-sm"
@@ -69,14 +67,14 @@
               type="button" @click="bootstrap.splice(i, 1)"
               class="text-red-600 text-sm font-semibold hover:underline"
             >
-              <i class="fas fa-trash-alt" aria-hidden="true"></i> Remove
+              <i class="fas fa-trash-alt" aria-hidden="true"></i> {{ $t('Remove') }}
             </button>
           </div>
           <button
             type="button" @click="addPeer"
             class="text-blue font-semibold hover:underline"
           >
-            <i class="fas fa-plus" aria-hidden="true"></i> Add bootstrap peer
+            <i class="fas fa-plus" aria-hidden="true"></i> {{ $t('Add bootstrap peer') }}
           </button>
         </fieldset>
 
@@ -86,14 +84,14 @@
             :disabled="saving"
             class="text-white bg-blue rounded-full font-semibold px-5 py-2 hover:bg-darkblue disabled:opacity-50"
           >
-            {{ saving ? 'Saving…' : 'Save' }}
+            {{ saving ? $t('Saving…') : $t('Save') }}
           </button>
           <button
             type="button"
             :disabled="saving"
             @click="reset"
             class="text-blue font-semibold hover:underline disabled:opacity-50"
-          >Reset to defaults</button>
+          >{{ $t('Reset to defaults') }}</button>
         </div>
         <p v-if="savedMessage" class="text-sm font-medium" :class="saveError ? 'text-red-600' : 'text-green-700'">
           <i :class="saveError ? 'fas fa-exclamation-circle' : 'fas fa-check-circle'" aria-hidden="true"></i>
@@ -109,6 +107,7 @@
 import {defineAsyncComponent} from "vue";
 import {warpnetService} from "@/service/service";
 import {toast} from "@/lib/toast";
+import {t} from "@/i18n";
 
 const PEER_ADDR = /^\/(ip4|ip6|dns|dns4|dns6)\/([^/]+)\/tcp\/(\d+)\/p2p\/([^/]+)$/;
 const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
@@ -147,14 +146,18 @@ export default {
       savedMessage: '',
       saveError: false,
       ownerProfile: {},
-      listenFields: [
-        { key: 'host_v4', label: 'IPv4 host', hint: '0.0.0.0 listens on every IPv4 interface', inputmode: 'decimal' },
-        { key: 'host_v6', label: 'IPv6 host', hint: ':: listens on every IPv6 interface', inputmode: 'text' },
-        { key: 'port', label: 'Port', hint: 'TCP port for peer connections', inputmode: 'numeric' },
-      ],
       settings: {},
       bootstrap: [],
     };
+  },
+  computed: {
+    listenFields() {
+      return [
+        { key: 'host_v4', label: t('IPv4 host'), hint: t('0.0.0.0 listens on every IPv4 interface'), inputmode: 'decimal' },
+        { key: 'host_v6', label: t('IPv6 host'), hint: t(':: listens on every IPv6 interface'), inputmode: 'text' },
+        { key: 'port', label: t('Port'), hint: t('TCP port for peer connections'), inputmode: 'numeric' },
+      ];
+    },
   },
   methods: {
     apply(saved) {
@@ -178,8 +181,8 @@ export default {
         this.savedMessage = message;
       } catch (err) {
         console.error('Failed to save network settings:', err);
-        this.fail('Failed to save');
-        toast.error(err?.message || 'Failed to save network settings.');
+        this.fail(t('Failed to save'));
+        toast.error(err?.message || t('Failed to save network settings.'));
       } finally {
         this.saving = false;
         if (this._savedTimer) clearTimeout(this._savedTimer);
@@ -188,17 +191,17 @@ export default {
     },
     save() {
       if (!isValidPort(this.settings.port)) {
-        return this.fail('Port must be between 1 and 65535');
+        return this.fail(t('Port must be between 1 and 65535'));
       }
       const peers = this.bootstrap.filter((p) => p.host || p.peerId);
       const incomplete = peers.find((p) => !p.host || !p.peerId || !isValidPort(p.port));
       if (incomplete) {
-        return this.fail('Every bootstrap peer needs a host, a port and a peer ID');
+        return this.fail(t('Every bootstrap peer needs a host, a port and a peer ID'));
       }
-      return this.send({ ...this.settings, bootstrap: peers.map(buildPeerAddr) }, 'Settings saved');
+      return this.send({ ...this.settings, bootstrap: peers.map(buildPeerAddr) }, t('Settings saved'));
     },
     reset() {
-      return this.send({}, 'Defaults restored');
+      return this.send({}, t('Defaults restored'));
     },
   },
   beforeUnmount() {

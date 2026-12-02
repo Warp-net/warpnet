@@ -16,11 +16,11 @@
       class="fixed w-[20rem] max-w-[calc(100vw-2rem)] rounded-lg shadow-md border border-lighter bg-white dark:bg-darktheme-card p-4"
       :style="cardStyle"
     >
-      <h2 id="onboarding-title" class="font-bold text-lg leading-tight">{{ step.title }}</h2>
-      <p class="text-sm mt-2">{{ step.text }}</p>
+      <h2 id="onboarding-title" class="font-bold text-lg leading-tight">{{ $t(step.title) }}</h2>
+      <p class="text-sm mt-2">{{ $t(step.text) }}</p>
       <div class="flex items-center justify-between mt-4">
         <button v-if="!isLast" type="button" class="text-sm text-dark hover:underline flat-btn" @click="finish">
-          Skip tour
+          {{ $t('Skip tour') }}
         </button>
         <span v-else></span>
         <div class="flex items-center gap-2">
@@ -30,7 +30,7 @@
             class="px-3 py-1.5 rounded-full text-sm border border-lighter hover:bg-lighter"
             @click="move(-1)"
           >
-            Back
+            {{ $t('Back') }}
           </button>
           <button
             ref="next"
@@ -38,7 +38,7 @@
             class="px-4 py-1.5 rounded-full text-sm font-semibold text-white bg-blue hover:bg-darkblue"
             @click="move(1)"
           >
-            {{ isLast ? "Done" : "Next" }}
+            {{ isLast ? $t('Done') : $t('Next') }}
           </button>
         </div>
       </div>

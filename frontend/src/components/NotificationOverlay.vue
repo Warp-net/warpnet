@@ -8,18 +8,18 @@
   >
     <div class="bg-white dark:bg-darktheme-card rounded-lg w-full max-w-lg max-h-[80vh] flex flex-col">
       <div class="px-5 py-3 border-b border-lighter flex items-center">
-        <h2 class="font-bold text-lg">Notification</h2>
+        <h2 class="font-bold text-lg">{{ $t('Notification') }}</h2>
         <button
           @click="$emit('close')"
           class="ml-auto text-dark hover:text-black"
-          aria-label="Close"
+          :aria-label="$t('Close')"
         >
           <i class="fas fa-times"></i>
         </button>
       </div>
       <div class="overflow-y-auto flex-1 p-5">
         <Loader :loading="loading" />
-        <div v-if="!loading && !notification" class="text-center text-dark">Not found</div>
+        <div v-if="!loading && !notification" class="text-center text-dark">{{ $t('Not found') }}</div>
         <div v-if="!loading && notification">
           <div class="flex items-start mb-3">
             <i :class="['mr-3 mt-1', icon]" aria-hidden="true"></i>
@@ -33,7 +33,7 @@
               @click="openTweet"
               class="text-blue hover:underline"
             >
-              View tweet
+              {{ $t('View tweet') }}
             </button>
           </div>
         </div>

@@ -23,7 +23,7 @@ resulting from the use or misuse of this software.
 -->
 <template>
     <div class="w-full bg-lightblue border-b-2 border-dark mt-10 mb-6 p-2 input_field">
-      <label for="login-username" class="text-dark text-center block">Login</label>
+      <label for="login-username" class="text-dark text-center block">{{ $t('Login') }}</label>
       <input
           id="login-username"
           v-model="username"
@@ -35,7 +35,7 @@ resulting from the use or misuse of this software.
       />
     </div>
     <div class="w-full bg-lightblue border-b-2 border-dark mt-6 mb-2 p-2 input_field">
-      <label for="login-password" class="text-dark text-center block">Password</label>
+      <label for="login-password" class="text-dark text-center block">{{ $t('Password') }}</label>
       <input
           id="login-password"
           v-model="password"
@@ -54,7 +54,7 @@ resulting from the use or misuse of this software.
         :aria-pressed="revealPassword"
       >
         <i :class="revealPassword ? 'fas fa-eye-slash' : 'fas fa-eye'" aria-hidden="true"></i>
-        {{ revealPassword ? "Hide password" : "Reveal password" }}
+        {{ revealPassword ? $t('Hide password') : $t('Reveal password') }}
       </button>
     </div>
     <div class="flex justify-center mt-6">
@@ -63,7 +63,7 @@ resulting from the use or misuse of this software.
         @click.prevent="signIn"
         class="w-full md:w-1/3 font-bold rounded-full bg-blue text-white p-3 hover:bg-darkblue"
       >
-        Log in
+        {{ $t('Log in') }}
       </button>
       <div v-else class="w-full rounded-full mt-4 py-3">
         <ProgressBar/>
@@ -72,7 +72,7 @@ resulting from the use or misuse of this software.
     <div v-if="showErrorModal" class="mt-4 p-3 rounded-lg bg-red-50 border border-red-200 text-center" role="alert">
       <p class="text-red-700 text-sm font-medium">{{ errorMessage }}</p>
       <button type="button" @click="showErrorModal = false" class="mt-2 text-xs text-red-500 hover:text-red-700 underline flat-btn">
-        Dismiss
+        {{ $t('Dismiss') }}
       </button>
     </div>
   </template>
@@ -80,6 +80,7 @@ resulting from the use or misuse of this software.
 <script>
 import {defineAsyncComponent} from "vue";
 import {warpnetService} from "@/service/service";
+import {t} from "@/i18n";
 export default {
   name: "LogInComponent",
   components: {
@@ -107,7 +108,7 @@ export default {
         this.$router.push({ name: "Home" });
       } catch (error) {
         console.log("error signing in", error);
-        this.errorMessage = error?.message || "Unknown error during sign-in.";
+        this.errorMessage = error?.message || t("Unknown error during sign-in.");
         this.showErrorModal = true;
       } finally {
         this.isLoading = false;

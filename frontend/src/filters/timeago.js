@@ -23,6 +23,7 @@ resulting from the use or misuse of this software.
 */
 
 import moment from "moment";
+import { locale, t } from "@/i18n";
 
 moment.updateLocale("en", {
   monthsShort: [
@@ -50,10 +51,21 @@ moment.updateLocale("en", {
   },
 });
 
+moment.updateLocale("ru", {
+  relativeTime: {
+    s: "Сейчас",
+    ss: "%dс",
+    m: "%dм",
+    mm: "%dм",
+    h: "%dч",
+    hh: "%dч",
+  },
+});
+
 export default function timeago(date) {
   if (moment().diff(date, "days") === 0) {
-    return moment(date).fromNow(true); // Now, 15s, 5m, 3h
+    return moment(date).locale(locale.value).fromNow(true); // Now, 15s, 5m, 3h
   } else {
-    return moment(date).format("MMM D"); // Jan 31
+    return moment(date).locale(locale.value).format(t("MMM D")); // Jan 31
   }
 }

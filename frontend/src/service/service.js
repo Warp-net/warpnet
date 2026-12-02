@@ -30,6 +30,7 @@ import {DEFAULT_REACTION} from "@/lib/emoji";
 import {isOwnTweetEcho} from "@/lib/network";
 import {resetScreenLock} from "@/lib/screen-lock";
 import {isWalletHidden, storeWalletHidden} from "@/lib/wallet";
+import {t} from "@/i18n";
 
 export const PUBLIC_GET_TWEET = "/public/get/tweet/0.0.0"
 export const PUBLIC_GET_TWEET_STATS   = "/public/get/tweetstats/0.0.0"
@@ -414,7 +415,7 @@ export const warpnetService = {
         }
         const resp = await this.sendToNode(request);
         if (!resp) {
-            throw new Error("Login failed: no response")
+            throw new Error(t("Login failed: no response"))
         }
         if (resp.code) {
             throw new Error(resp.message)
@@ -616,7 +617,7 @@ export const warpnetService = {
 
         const result = await this.sendToNode(request);
         if (result?.code) {
-            throw new Error(result.message || "Couldn't upload the image.");
+            throw new Error(result.message || t("Couldn't upload the image."));
         }
         const keys = [result.key1, result.key2, result.key3, result.key4]
             .filter(key => key && key.length > 0);
@@ -1280,7 +1281,7 @@ export const warpnetService = {
             body: this.notificationSettingsBody(settings),
         });
         if (!resp || resp.code || !('email_enabled' in resp)) {
-            throw new Error(resp?.message || 'Failed to save notification settings');
+            throw new Error(resp?.message || t('Failed to save notification settings'));
         }
         return resp;
     },
@@ -1303,7 +1304,7 @@ export const warpnetService = {
             body: { node_id: (nodeId || '').trim() },
         });
         if (!resp || resp.code || !('node_id' in resp)) {
-            throw new Error(resp?.message || 'Failed to save gateway settings');
+            throw new Error(resp?.message || t('Failed to save gateway settings'));
         }
         return resp;
     },
@@ -1331,7 +1332,7 @@ export const warpnetService = {
             },
         });
         if (!resp || resp.code || !('network_low_water' in resp)) {
-            throw new Error(resp?.message || 'Failed to save rate limit settings');
+            throw new Error(resp?.message || t('Failed to save rate limit settings'));
         }
         return resp;
     },
@@ -1355,7 +1356,7 @@ export const warpnetService = {
             },
         });
         if (!resp || resp.code || !('port' in resp)) {
-            throw new Error(resp?.message || 'Failed to save network settings');
+            throw new Error(resp?.message || t('Failed to save network settings'));
         }
         return resp;
     },
@@ -1395,7 +1396,7 @@ export const warpnetService = {
     async turnWalletOn() {
         const current = await this.getWalletSettings();
         if (!current || current.code || !('endpoint' in current)) {
-            throw new Error(current?.message || 'Failed to read the wallet settings');
+            throw new Error(current?.message || t('Failed to read the wallet settings'));
         }
         return this.updateWalletSettings({...current, enabled: true});
     },
@@ -1411,7 +1412,7 @@ export const warpnetService = {
             },
         });
         if (!resp || resp.code || !('endpoint' in resp)) {
-            throw new Error(resp?.message || 'Failed to save wallet settings');
+            throw new Error(resp?.message || t('Failed to save wallet settings'));
         }
         this.setWalletSwitch(resp.enabled);
         return resp;
@@ -1431,7 +1432,7 @@ export const warpnetService = {
             body: { min_stake_trx: Math.max(0, Math.floor(Number(minStakeTrx) || 0)) },
         });
         if (!resp || resp.code || !('min_stake_trx' in resp)) {
-            throw new Error(resp?.message || 'Failed to save sponsored settings');
+            throw new Error(resp?.message || t('Failed to save sponsored settings'));
         }
         return resp;
     },
@@ -1669,22 +1670,22 @@ export const warpnetService = {
     async sendFunds(to, amount, asset) {
         const request = { path: PRIVATE_POST_WALLET_SEND, body: { to, amount, asset: asset || "" } }
         const resp = await this.sendToNode(request)
-        if (!resp || resp.code || !resp.tx) throw new Error(resp?.message || "Couldn't send.")
+        if (!resp || resp.code || !resp.tx) throw new Error(resp?.message || t("Couldn't send."))
         return resp
     },
     async stakeTrx(amount) {
         const resp = await this.sendToNode({ path: PRIVATE_POST_WALLET_STAKE, body: { amount } })
-        if (!resp || resp.code || !resp.tx) throw new Error(resp?.message || "Couldn't stake TRX.")
+        if (!resp || resp.code || !resp.tx) throw new Error(resp?.message || t("Couldn't stake TRX."))
         return resp
     },
     async unstakeTrx(amount) {
         const resp = await this.sendToNode({ path: PRIVATE_POST_WALLET_UNSTAKE, body: { amount } })
-        if (!resp || resp.code || !resp.tx) throw new Error(resp?.message || "Couldn't unstake TRX.")
+        if (!resp || resp.code || !resp.tx) throw new Error(resp?.message || t("Couldn't unstake TRX."))
         return resp
     },
     async withdrawTrx() {
         const resp = await this.sendToNode({ path: PRIVATE_POST_WALLET_WITHDRAW, body: {} })
-        if (!resp || resp.code || !resp.tx) throw new Error(resp?.message || "Couldn't take the TRX back.")
+        if (!resp || resp.code || !resp.tx) throw new Error(resp?.message || t("Couldn't take the TRX back."))
         return resp
     },
     async getWalletHistory(limit, asset, force) {
@@ -1964,7 +1965,7 @@ export const warpnetService = {
         // sendToNode resolves on a node error too, and the composer would
         // then drop a draft that was never posted.
         if (price && (!resp || resp.code || !resp.id)) {
-            throw new Error("Your node can't publish sponsored tweets yet.");
+            throw new Error(t("Your node can't publish sponsored tweets yet."));
         }
         return resp;
     },
@@ -1977,7 +1978,7 @@ export const warpnetService = {
             body: {tweet_id: tweetId, user_id: userId, amount},
         });
         if (!resp || resp.code || !resp.tx_id) {
-            throw new Error(resp?.message || "Couldn't pay for the tweet.");
+            throw new Error(resp?.message || t("Couldn't pay for the tweet."));
         }
         return resp;
     },
@@ -1988,7 +1989,7 @@ export const warpnetService = {
             body: {tweet_id: tweetId, user_id: userId},
         });
         if (!resp || resp.code || !resp.total) {
-            throw new Error(resp?.message || "Couldn't work out what the tweet costs.");
+            throw new Error(resp?.message || t("Couldn't work out what the tweet costs."));
         }
         return resp;
     },
@@ -2009,7 +2010,7 @@ export const warpnetService = {
             body: {file: file, tweet_id: tweetId},
         });
         if (!resp || resp.code) {
-            throw new Error(resp?.message || "Couldn't read the file.");
+            throw new Error(resp?.message || t("Couldn't read the file."));
         }
         return resp.buyer_id ? resp : null;
     },
@@ -2889,7 +2890,7 @@ export const warpnetService = {
             },
         });
         if (!resp || resp.devices === undefined) {
-            throw new Error("Unable to unpair the device");
+            throw new Error(t("Unable to unpair the device"));
         }
         return resp.devices || [];
     },
@@ -2911,7 +2912,7 @@ export const warpnetService = {
         const promise = (async () => {
             const result = await Call(request);
             if (!result) {
-                throw new Error(`Unable to send ${request.message_id}`);
+                throw new Error(t("Unable to send {id}", {id: request.message_id}));
             }
             if (!result.body) {
                 console.error(`${result.code}: ${result.message}`);

@@ -34,7 +34,7 @@ resulting from the use or misuse of this software.
       style="height:80%"
       role="dialog"
       aria-modal="true"
-      aria-label="Set up profile picture"
+      :aria-label="$t('Set up profile picture')"
     >
       <div class="pl-1 pr-4 py-1 h-12">
         <button
@@ -42,7 +42,7 @@ resulting from the use or misuse of this software.
           @click="this.$emit('close')"
           class="rounded-full bg-white font-bold text-blue mt-2 p-1 px-3 relative right-0 float-right focus:outline-none hover:bg-lightblue"
         >
-          Skip for now
+          {{ $t('Skip for now') }}
         </button>
         <button
           v-if="newImage !== null && newImage !== '/default_profile.png'"
@@ -51,8 +51,8 @@ resulting from the use or misuse of this software.
           class="rounded-full bg-blue font-bold text-white mt-2 p-1 px-4 relative right-0 float-right focus:outline-none hover:bg-darkblue"
           :class="saving ? 'opacity-60 cursor-default' : ''"
         >
-          <span v-if="!saving">Save</span>
-          <span v-else><i class="fas fa-circle-notch fa-spin mr-1" aria-hidden="true"></i>Saving…</span>
+          <span v-if="!saving">{{ $t('Save') }}</span>
+          <span v-else><i class="fas fa-circle-notch fa-spin mr-1" aria-hidden="true"></i>{{ $t('Saving…') }}</span>
         </button>
         <i
           class="relative fab text-blue text-2xl mt-2 mb-8"
@@ -62,9 +62,9 @@ resulting from the use or misuse of this software.
 
       <div class="pt-5 px-8">
         <div class="flex justify-between items-center mb-5">
-          <p class="text-2xl font-bold">Pick a profile picture</p>
+          <p class="text-2xl font-bold">{{ $t('Pick a profile picture') }}</p>
         </div>
-        <p class="text-dark">Have a favorite selfie? Upload it now.</p>
+        <p class="text-dark">{{ $t('Have a favorite selfie? Upload it now.') }}</p>
 
         <div class="mt-16 w-full flex items-center justify-center">
           <div class="relative">
@@ -76,7 +76,7 @@ resulting from the use or misuse of this software.
               class="absolute hover:bg-gray-800 p-3 rounded-full"
               style="left: 50%; top: 50%; transform: translate(-50%, -50%)"
               type="button"
-              aria-label="Upload profile picture"
+              :aria-label="$t('Upload profile picture')"
             >
               <i class="text-2xl fas fa-camera text-white" aria-hidden="true"></i>
               <input
@@ -90,7 +90,7 @@ resulting from the use or misuse of this software.
             <img 
               class="w-32 h-32 rounded-full" 
               :src="newImage"
-              alt="Profile picture"
+              :alt="$t('Profile picture')"
             />
           </div>
         </div>
@@ -102,6 +102,7 @@ resulting from the use or misuse of this software.
 <script>
 import {warpnetService} from "@/service/service";
 import {toast} from "@/lib/toast";
+import {t} from "@/i18n";
 
 export default {
   name: "SetUpProfileOverlay",
@@ -130,7 +131,7 @@ export default {
       reader.onload = () => this.newImage = reader.result;
       reader.onerror = (error) => {
         console.error("Error reading file:", error);
-        toast.error("Couldn't read the selected image. Please try another file.");
+        toast.error(t("Couldn't read the selected image. Please try another file."));
       };
     },
     async finishSetUpProfile() {
@@ -157,11 +158,11 @@ export default {
             avatar_key: p.avatar_key || "",
           });
         }
-        toast.success("Profile picture saved.");
+        toast.success(t("Profile picture saved."));
         this.$emit("close");
       } catch (err) {
         console.error("Failed to save profile picture:", err);
-        toast.error(err?.message || "Couldn't save your picture. Please try again.");
+        toast.error(err?.message || t("Couldn't save your picture. Please try again."));
       } finally {
         this.saving = false;
       }

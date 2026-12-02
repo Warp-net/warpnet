@@ -7,11 +7,11 @@
         <button
           @click="$router.push({ name: 'Home' })"
           class="rounded-full md:pr-2 focus:outline-none hover:bg-lightblue"
-          aria-label="Back"
+          :aria-label="$t('Back')"
         >
           <i class="fas fa-arrow-left text-blue"></i>
         </button>
-        <h1 class="text-xl font-bold ml-4">Settings</h1>
+        <h1 class="text-xl font-bold ml-4">{{ $t('Settings') }}</h1>
       </div>
       <nav class="flex flex-col">
         <button
@@ -33,8 +33,8 @@
         >
           <i class="fa-fw mr-4 text-dark fas fa-file-import" aria-hidden="true"></i>
           <div>
-            <p class="font-bold">Import tweets from X</p>
-            <p class="text-sm text-dark">Import your original tweets and photos from an X archive</p>
+            <p class="font-bold">{{ $t('Import tweets from X') }}</p>
+            <p class="text-sm text-dark">{{ $t('Import your original tweets and photos from an X archive') }}</p>
           </div>
           <i class="fas fa-chevron-right ml-auto text-dark text-sm"></i>
         </button>
@@ -52,6 +52,7 @@
 <script>
 import {defineAsyncComponent} from "vue";
 import {warpnetService} from "@/service/service";
+import {t} from "@/i18n";
 
 export default {
   name: "Settings",
@@ -64,24 +65,28 @@ export default {
     return {
       ownerProfile: {},
       showImportModal: false,
-      items: [
-        { name: 'SettingsPreferences', label: 'Preferences', hint: 'Default visibility, language', icon: 'fas fa-sliders-h' },
-        { name: 'SettingsRating', label: 'Node rating', hint: 'How the network rates your node', icon: 'fas fa-heartbeat' },
-        { name: 'SettingsDevices', label: 'Devices', hint: 'Phones paired with this node', icon: 'fas fa-mobile-alt' },
-        ...(warpnetService.isDesktopNode()
-          ? [{ name: 'SettingsScreenLock', label: 'Screen lock', hint: 'PIN and auto-lock when you are away', icon: 'fas fa-lock' }]
-          : []),
-        { name: 'SettingsBlocks', label: 'Blocked users', hint: 'Users you have blocked', icon: 'fas fa-ban' },
-        { name: 'SettingsMutes', label: 'Muted users', hint: 'Users you have muted', icon: 'fas fa-volume-mute' },
-        { name: 'SettingsFilters', label: 'Filters', hint: 'Hide tweets matching keywords', icon: 'fas fa-filter' },
-        { name: 'SettingsNotifications', label: 'Email notifications', hint: 'Send notifications to your email', icon: 'fas fa-envelope' },
-        { name: 'SettingsGateway', label: 'Bridge gateway', hint: 'Link to other social networks (advanced)', icon: 'fas fa-network-wired' },
-        { name: 'SettingsSponsored', label: 'Sponsored tweets', hint: 'Deposit your buyers must keep', icon: 'fas fa-pepper-hot' },
-        { name: 'SettingsRateLimiting', label: 'Rate limiting', hint: 'Connection limits (advanced)', icon: 'fas fa-tachometer-alt' },
-        { name: 'SettingsNetwork', label: 'Network', hint: 'Connection address and entry points (advanced)', icon: 'fas fa-server' },
-        { name: 'SettingsWallet', label: 'Wallet', hint: 'Turn the wallet on, payment settings', icon: 'fas fa-wallet' },
-      ],
     };
+  },
+  computed: {
+    items() {
+      return [
+        { name: 'SettingsPreferences', label: t('Preferences'), hint: t('Default visibility, language'), icon: 'fas fa-sliders-h' },
+        { name: 'SettingsRating', label: t('Node rating'), hint: t('How the network rates your node'), icon: 'fas fa-heartbeat' },
+        { name: 'SettingsDevices', label: t('Devices'), hint: t('Phones paired with this node'), icon: 'fas fa-mobile-alt' },
+        ...(warpnetService.isDesktopNode()
+          ? [{ name: 'SettingsScreenLock', label: t('Screen lock'), hint: t('PIN and auto-lock when you are away'), icon: 'fas fa-lock' }]
+          : []),
+        { name: 'SettingsBlocks', label: t('Blocked users'), hint: t('Users you have blocked'), icon: 'fas fa-ban' },
+        { name: 'SettingsMutes', label: t('Muted users'), hint: t('Users you have muted'), icon: 'fas fa-volume-mute' },
+        { name: 'SettingsFilters', label: t('Filters'), hint: t('Hide tweets matching keywords'), icon: 'fas fa-filter' },
+        { name: 'SettingsNotifications', label: t('Email notifications'), hint: t('Send notifications to your email'), icon: 'fas fa-envelope' },
+        { name: 'SettingsGateway', label: t('Bridge gateway'), hint: t('Link to other social networks (advanced)'), icon: 'fas fa-network-wired' },
+        { name: 'SettingsSponsored', label: t('Sponsored tweets'), hint: t('Deposit your buyers must keep'), icon: 'fas fa-pepper-hot' },
+        { name: 'SettingsRateLimiting', label: t('Rate limiting'), hint: t('Connection limits (advanced)'), icon: 'fas fa-tachometer-alt' },
+        { name: 'SettingsNetwork', label: t('Network'), hint: t('Connection address and entry points (advanced)'), icon: 'fas fa-server' },
+        { name: 'SettingsWallet', label: t('Wallet'), hint: t('Turn the wallet on, payment settings'), icon: 'fas fa-wallet' },
+      ];
+    },
   },
   async created() {
     this.ownerProfile = warpnetService.getOwnerProfile();

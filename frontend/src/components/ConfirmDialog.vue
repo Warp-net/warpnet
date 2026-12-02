@@ -16,7 +16,7 @@
         <button
           @click.stop="$emit('cancel')"
           class="px-4 py-1 rounded-full border border-lighter hover:bg-lighter"
-        >{{ cancelLabel }}</button>
+        >{{ cancelLabel || $t('Cancel') }}</button>
         <button
           @click.stop="$emit('confirm')"
           :disabled="confirmDisabled"
@@ -24,7 +24,7 @@
           :class="[destructive
             ? 'bg-red-600 hover:bg-red-700'
             : 'bg-blue hover:bg-darkblue', {'opacity-50 cursor-not-allowed': confirmDisabled}]"
-        >{{ confirmLabel }}</button>
+        >{{ confirmLabel || $t('OK') }}</button>
       </div>
     </div>
   </div>
@@ -40,8 +40,8 @@ export default {
     show: { type: Boolean, default: false },
     title: { type: String, default: "" },
     message: { type: String, required: true },
-    confirmLabel: { type: String, default: "OK" },
-    cancelLabel: { type: String, default: "Cancel" },
+    confirmLabel: { type: String, default: "" },
+    cancelLabel: { type: String, default: "" },
     destructive: { type: Boolean, default: false },
     confirmDisabled: { type: Boolean, default: false },
   },

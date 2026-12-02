@@ -40,7 +40,7 @@ resulting from the use or misuse of this software.
             <p class="font-bold">{{ user.username }}</p>
           </p>
           <p v-else>
-            <p class="font-bold">Moderated</p>
+            <p class="font-bold">{{ $t('Moderated') }}</p>
           </p>
           <p class="text-dark text-sm">@{{ shortHandle(user.id) }}</p>
         </div>
@@ -50,34 +50,34 @@ resulting from the use or misuse of this software.
             @click="follow"
             class="ml-auto text-blue font-bold px-4 py-1 rounded-full border border-blue mb-2 hover:bg-lightblue"
           >
-            Follow
+            {{ $t('Follow') }}
           </button>
           <button
             v-if="isFollowing()"
             @mouseover="followingLabel = 'Unfollow'"
-            @mouseleave="followingLabel = 'Following'"
+            @mouseleave="followingLabel = 'Following#button'"
             @click="unfollow"
             class="ml-auto text-white bg-blue font-bold px-4 py-1 rounded-full border mb-2 hover:bg-red-700"
           >
-            {{ followingLabel }}
+            {{ $t(followingLabel) }}
           </button>
           <button
             type="button"
             @click="showMenu = !showMenu"
             class="ml-2 mb-2 rounded-full w-8 h-8 flex items-center justify-center hover:bg-lighter flat-btn"
             :aria-expanded="showMenu"
-            aria-label="More options"
+            :aria-label="$t('More options')"
           >
             <i class="fas fa-ellipsis-h text-dark text-sm" aria-hidden="true"></i>
           </button>
           <div v-if="showMenu" class="absolute right-0 top-10 mt-1 w-44 bg-white rounded-md shadow-lg py-1 z-10">
-            <button type="button" @click="toggleMute" class="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100 flat-btn">{{ isMuted ? `Unmute @${user.id}` : `Mute @${user.id}` }}</button>
+            <button type="button" @click="toggleMute" class="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100 flat-btn">{{ isMuted ? $t('Unmute @{id}', { id: user.id }) : $t('Mute @{id}', { id: user.id }) }}</button>
             <button
               type="button"
               @click="askBlockToggle"
               class="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100 flat-btn"
               :class="isBlocked ? 'text-blue' : 'text-red-600'"
-            >{{ isBlocked ? `Unblock @${user.id}` : `Block @${user.id}` }}</button>
+            >{{ isBlocked ? $t('Unblock @{id}', { id: user.id }) : $t('Block @{id}', { id: user.id }) }}</button>
           </div>
         </div>
       </div>
@@ -86,17 +86,17 @@ resulting from the use or misuse of this software.
           {{ bio }}
         </p>
         <p v-else class="pb-2 bg-red-300">
-          Moderated: {{ user.moderation.reason }}
+          {{ $t('Moderated: {reason}', { reason: user.moderation.reason }) }}
         </p>
       </div>
     </div>
     <ConfirmDialog
       :show="showBlockConfirm"
-      :title="isBlocked ? 'Unblock user' : 'Block user'"
+      :title="isBlocked ? $t('Unblock user') : $t('Block user')"
       :message="isBlocked
-        ? `Unblock @${user.id}? They'll be able to follow you and see your tweets again.`
-        : `Block @${user.id}? They'll no longer be able to follow you or see your tweets.`"
-      :confirm-label="isBlocked ? 'Unblock' : 'Block'"
+        ? $t('Unblock @{id}? They\'ll be able to follow you and see your tweets again.', { id: user.id })
+        : $t('Block @{id}? They\'ll no longer be able to follow you or see your tweets.', { id: user.id })"
+      :confirm-label="isBlocked ? $t('Unblock') : $t('Block')"
       :destructive="!isBlocked"
       @cancel="showBlockConfirm = false"
       @confirm="onBlockConfirmed"
@@ -128,7 +128,7 @@ export default {
   },
   data() {
     return {
-      followingLabel: "Following",
+      followingLabel: "Following#button",
       profile: {},
       followingStatus: new Map(),
       showMenu: false,

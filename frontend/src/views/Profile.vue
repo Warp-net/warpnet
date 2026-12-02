@@ -37,10 +37,10 @@ resulting from the use or misuse of this software.
             <i class="fas fa-arrow-left text-blue"></i>
           </button>
           <div class="lg:block ml-4">
-            <h1 class="text-xl font-bold">{{ profile.username || "Anonymous" }}</h1>
+            <h1 class="text-xl font-bold">{{ profile.username || $t('Anonymous') }}</h1>
             <p v-if="!noUser" class="text-left text-sm leading-tight text-dark">
-              <i v-if="(tweetsLoading || profileRefreshing) && !profile.tweets_count" class="fas fa-circle-notch fa-spin" role="status" aria-label="Loading"></i>
-              <template v-else>{{ profile.tweets_count || tweets.length}}</template> Tweets
+              <i v-if="(tweetsLoading || profileRefreshing) && !profile.tweets_count" class="fas fa-circle-notch fa-spin" role="status" :aria-label="$t('Loading')"></i>
+              <template v-else>{{ profile.tweets_count || tweets.length}}</template> {{ $tn(profile.tweets_count || tweets.length, '{n} Tweet', '{n} Tweets', { n: '' }) }}
             </p>
           </div>
         </div>
@@ -52,18 +52,14 @@ resulting from the use or misuse of this software.
         >
           <i class="fas fa-exclamation-triangle mt-1 mr-2" aria-hidden="true"></i>
           <span>
-            You are leaving the trusted Warpnet zone. This profile lives on
-            <b>{{ profile.network }}</b>, another social network connected to Warpnet.
-            Anything you do here (post, reply, like, follow) is stored on
-            <b>{{ profile.network }}</b>'s servers, and you no longer own or control it.
-            On the way it passes through Warpnet's bridge, which can briefly read it.
-            Moderation there is done by that network's admins, not by
-            Warpnet's automatic moderation.
+            {{ $t('You are leaving the trusted Warpnet zone. This profile lives on') }}
+            <b>{{ profile.network }}</b>{{ $t(', another social network connected to Warpnet. Anything you do here (post, reply, like, follow) is stored on') }}
+            <b>{{ profile.network }}</b>{{ $t("'s servers, and you no longer own or control it. On the way it passes through Warpnet's bridge, which can briefly read it. Moderation there is done by that network's admins, not by Warpnet's automatic moderation.") }}
           </span>
           <button
             type="button"
             @click="showNetworkWarning = false"
-            aria-label="Dismiss warning"
+            :aria-label="$t('Dismiss warning')"
             class="ml-auto pl-3 flex-shrink-0 text-yellow-800 hover:text-yellow-900 focus:outline-none"
           >
             <i class="fas fa-times" aria-hidden="true"></i>
@@ -79,7 +75,7 @@ resulting from the use or misuse of this software.
             <img
               :src="profile.background_image"
               class="h-full w-full object-cover"
-              alt="Background image"
+              :alt="$t('Background image')"
             />
           </div>
           <div
@@ -109,7 +105,7 @@ resulting from the use or misuse of this software.
                 @click="setUpProfile()"
                 class="text-xs md:text-base md:ml-auto text-blue font-bold px-4 py-2 rounded-full border border-blue mb-2 hover:bg-lightblue"
               >
-                Set up profile
+                {{ $t('Set up profile') }}
               </button>
               <button
                 v-if="
@@ -119,7 +115,7 @@ resulting from the use or misuse of this software.
                 @click="editProfile()"
                 class="text-xs md:text-base md:ml-auto text-blue font-bold px-4 py-2 rounded-full border border-blue mb-2 hover:bg-lightblue"
               >
-                Edit profile
+                {{ $t('Edit profile') }}
               </button>
             </div>
 
@@ -128,27 +124,27 @@ resulting from the use or misuse of this software.
                 @click.stop="profileMenuOpen = !profileMenuOpen"
                 class="text-xs md:text-base md:ml-auto mr-1 md:mr-3 text-blue font-bold px-3 py-1 md:px-3 md:py-2 rounded-full border border-blue mb-2 hover:bg-lightblue"
                 :aria-expanded="profileMenuOpen"
-                aria-label="More options"
+                :aria-label="$t('More options')"
               >
                 <i class="fas fa-ellipsis-h"></i>
               </button>
               <div v-if="profileMenuOpen" class="absolute right-0 top-10 mt-1 w-48 bg-white dark:bg-darktheme-card rounded-md shadow-lg py-1 z-10">
-                <button type="button" @click="toggleMuteFromProfile" class="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100 flat-btn">{{ isMuted ? `Unmute @${profile.id}` : `Mute @${profile.id}` }}</button>
+                <button type="button" @click="toggleMuteFromProfile" class="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100 flat-btn">{{ isMuted ? $t('Unmute @{id}', { id: profile.id }) : $t('Mute @{id}', { id: profile.id }) }}</button>
                 <button
                   type="button"
                   @click="askBlockToggle"
                   class="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100 flat-btn"
                   :class="isBlocked ? 'text-blue' : 'text-red-600'"
-                >{{ isBlocked ? `Unblock @${profile.id}` : `Block @${profile.id}` }}</button>
+                >{{ isBlocked ? $t('Unblock @{id}', { id: profile.id }) : $t('Block @{id}', { id: profile.id }) }}</button>
                 <button
                   type="button"
                   @click="openReport"
                   class="block w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-gray-100 flat-btn"
-                >Report @{{ profile.id }}</button>
+                >{{ $t('Report @{id}', { id: profile.id }) }}</button>
               </div>
               <ReportDialog
                 :show="showReportDialog"
-                :title="`Report @${profile.id}`"
+                :title="$t('Report @{id}', { id: profile.id })"
                 @submit="submitReport"
                 @cancel="showReportDialog = false"
               />
@@ -156,7 +152,7 @@ resulting from the use or misuse of this software.
                 v-if="isFollower() && !isBridgedProfile"
                 @click="sendMessage()"
                 class="text-xs md:text-base md:ml-auto mr-1 md:mr-3 text-blue font-bold px-3 py-1 md:px-3 md:py-2 rounded-full border border-blue mb-2 hover:bg-lightblue"
-                aria-label="Send message"
+                :aria-label="$t('Send message')"
               >
                 <i class="fas fa-envelope" aria-hidden="true"></i>
               </button>
@@ -165,16 +161,16 @@ resulting from the use or misuse of this software.
                 @click="follow()"
                 class="text-xs md:text-base md:ml-auto text-blue font-bold px-2 py-1 md:px-4 md:py-2 rounded-full border border-blue mb-2 hover:bg-lightblue w-24 md:w-28"
               >
-                Follow
+                {{ $t('Follow') }}
               </button>
               <button
                 v-if="isFollowing()"
                 @mouseover="followingLabel = 'Unfollow'"
-                @mouseleave="followingLabel = 'Following'"
+                @mouseleave="followingLabel = 'Following#button'"
                 @click="unfollow()"
                 class="text-xs md:text-base md:ml-auto mr-1 md:mr-3 text-white bg-blue font-bold px-3 py-1 md:px-3 md:py-2 rounded-full border mb-2 hover:bg-red-700 w-22 md:w-28"
               >
-                {{ followingLabel }}
+                {{ $t(followingLabel) }}
               </button>
             </div>
           </div>
@@ -185,16 +181,16 @@ resulting from the use or misuse of this software.
               <i
                 v-if="isInCircle"
                 class="fas fa-medal ml-1 text-[#7a5f22] dark:text-darktheme-gold"
-                title="In your circle"
-                aria-label="In your circle"
+                :title="$t('In your circle')"
+                :aria-label="$t('In your circle')"
                 role="img"
               ></i>
               <span
                 v-if="isFollower() && !isSelf"
                 class="text-sm font-medium bg-gray-100 py-1 px-1 mx-2 rounded text-gray-500 align-middle"
-              >Follows you</span>
+              >{{ $t('Follows you') }}</span>
             </p>
-            <p v-if="profileRefreshing && !bio" class="my-2"><i class="fas fa-circle-notch fa-spin text-dark" role="status" aria-label="Loading"></i></p>
+            <p v-if="profileRefreshing && !bio" class="my-2"><i class="fas fa-circle-notch fa-spin text-dark" role="status" :aria-label="$t('Loading')"></i></p>
             <p v-else :key="bio" class="my-2" v-linkify>{{ bio }}</p>
             <div class="flex flex-col md:flex-row mt-1 mb-2">
               <div v-if="profile.website" class="flex flex-row mr-4">
@@ -213,7 +209,7 @@ resulting from the use or misuse of this software.
                 <i
                   class="far fa-calendar-alt text-dark align-text-bottom pt-1 mr-2"
                 ></i>
-                <p class="text-dark">Joined {{ joinedDate(profile) }}</p>
+                <p class="text-dark">{{ $t('Joined {date}', { date: joinedDate(profile) }) }}</p>
               </div>
             </div>
             <div v-if="!noUser && !loading" class="flex flex-row mt-1">
@@ -222,20 +218,20 @@ resulting from the use or misuse of this software.
                 class="mr-4 flex flex-row hover:underline"
               >
                 <span class="font-bold">
-                  <i v-if="(followingsLoading || profileRefreshing) && !profile.followings_count" class="fas fa-circle-notch fa-spin" role="status" aria-label="Loading"></i>
+                  <i v-if="(followingsLoading || profileRefreshing) && !profile.followings_count" class="fas fa-circle-notch fa-spin" role="status" :aria-label="$t('Loading')"></i>
                   <template v-else>{{ profile.followings_count || followings.length }}</template>
                 </span>
-                <span class="text-dark whitespace-pre"> Following</span>
+                <span class="text-dark whitespace-pre">{{ $tn(profile.followings_count || followings.length, '{n} Following', '{n} Following', { n: '' }) }}</span>
               </button>
               <button
                 @click="goToFollowers()"
                 class="flex flex-row hover:underline"
               >
                 <span class="font-bold">
-                  <i v-if="(followersLoading || profileRefreshing) && !profile.followers_count" class="fas fa-circle-notch fa-spin" role="status" aria-label="Loading"></i>
+                  <i v-if="(followersLoading || profileRefreshing) && !profile.followers_count" class="fas fa-circle-notch fa-spin" role="status" :aria-label="$t('Loading')"></i>
                   <template v-else>{{ profile.followers_count || followers.length }}</template>
                 </span>
-                <span class="text-dark whitespace-pre"> Followers</span>
+                <span class="text-dark whitespace-pre">{{ $tn(profile.followers_count || followers.length, '{n} Follower', '{n} Followers', { n: '' }) }}</span>
               </button>
             </div>
           </div>
@@ -254,7 +250,7 @@ resulting from the use or misuse of this software.
               class="flex-grow text-dark font-bold border-b-2 p-1 md:px-2 md:py-4 hover:bg-lightblue"
               :class="activeTab === 'tweets' ? 'border-blue' : ''"
             >
-              Tweets
+              {{ $t('Tweets') }}
             </button>
             <button
               type="button"
@@ -262,7 +258,7 @@ resulting from the use or misuse of this software.
               class="flex-grow text-dark font-bold border-b-2 p-1 md:px-2 md:py-4 hover:bg-lightblue"
               :class="activeTab === 'replies' ? 'border-blue' : ''"
             >
-              Tweets and threads
+              {{ $t('Tweets and threads') }}
             </button>
             <button
               type="button"
@@ -270,7 +266,7 @@ resulting from the use or misuse of this software.
               class="flex-grow text-dark font-bold border-b-2 p-1 md:px-2 md:py-4 hover:bg-lightblue"
               :class="activeTab === 'media' ? 'border-blue' : ''"
             >
-              Media
+              {{ $t('Media') }}
             </button>
             <button
               v-if="isSelf"
@@ -279,17 +275,17 @@ resulting from the use or misuse of this software.
               class="flex-grow text-dark font-bold border-b-2 p-1 md:px-2 md:py-4 hover:bg-lightblue"
               :class="activeTab === 'reactions' ? 'border-blue' : ''"
             >
-              Reactions
+              {{ $t('Reactions') }}
             </button>
             <button
               v-else
               type="button"
               disabled
-              title="Only your own reactions are visible"
-              aria-label="Reactions (own profile only)"
+              :title="$t('Only your own reactions are visible')"
+              :aria-label="$t('Reactions (own profile only)')"
               class="cursor-not-allowed opacity-50 flex-grow text-dark font-bold border-b-2 p-1 md:px-2 md:py-4"
             >
-              Reactions
+              {{ $t('Reactions') }}
             </button>
           </div>
         </div>
@@ -302,20 +298,21 @@ resulting from the use or misuse of this software.
             class="flex flex-col items-center justify-center w-full pt-10"
           >
             <p class="font-bold text-lg">
-              <span>{{ isSelf ? "You haven't" : `${profile.username || "User"} hasn't` }}</span>
-              tweeted yet
+              {{ isSelf ? $t("You haven't tweeted yet")
+                : profile.username ? $t("{name} hasn't tweeted yet", { name: profile.username })
+                : $t("User hasn't tweeted yet") }}
             </p>
             <p class="text-sm text-dark">
-              When
-              <span>{{ isSelf ? "you post" : `${profile.username || "user"} posts` }}</span>
-              a tweet, it'll show up here.
+              {{ isSelf ? $t("When you post a tweet, it'll show up here.")
+                : profile.username ? $t("When {name} posts a tweet, it'll show up here.", { name: profile.username })
+                : $t("When user posts a tweet, it'll show up here.") }}
             </p>
             <button
               v-if="isSelf"
               @click="tweetNow()"
               class="text-white bg-blue rounded-full font-semibold mt-4 px-4 py-2 hover:bg-darkblue"
             >
-              <p class="hidden lg:block">Tweet now</p>
+              <p class="hidden lg:block">{{ $t('Tweet now') }}</p>
               <i class="fas fa-plus lg:hidden"></i>
             </button>
           </div>
@@ -323,8 +320,8 @@ resulting from the use or misuse of this software.
             v-if="isBlocked"
             class="mx-5 my-4 p-4 border border-lighter rounded bg-lightest text-sm text-dark"
           >
-            <p class="font-bold">You blocked @{{ profile.id }}.</p>
-            <p class="mt-1">Their tweets are hidden. Use the menu above to unblock if you change your mind.</p>
+            <p class="font-bold">{{ $t('You blocked @{id}.', { id: profile.id }) }}</p>
+            <p class="mt-1">{{ $t('Their tweets are hidden. Use the menu above to unblock if you change your mind.') }}</p>
           </div>
           <Tweets v-if="!noUser && !isBlocked" :tweets="sortedTweets" />
         </template>
@@ -336,9 +333,9 @@ resulting from the use or misuse of this software.
             v-if="!repliesLoading && tweetsAndReplies.length === 0"
             class="flex flex-col items-center justify-center w-full pt-10 px-5"
           >
-            <p class="font-bold text-lg">Nothing here yet</p>
+            <p class="font-bold text-lg">{{ $t('Nothing here yet') }}</p>
             <p class="text-sm text-dark text-center">
-              Tweets and the replies continuing their threads will show up here.
+              {{ $t('Tweets and the replies continuing their threads will show up here.') }}
             </p>
           </div>
           <Tweets v-if="!noUser && !isBlocked" :tweets="tweetsAndReplies" />
@@ -351,10 +348,11 @@ resulting from the use or misuse of this software.
             v-if="!mediaLoading && mediaTweets.length === 0"
             class="flex flex-col items-center justify-center w-full pt-10 px-5"
           >
-            <p class="font-bold text-lg">No photos or videos yet</p>
+            <p class="font-bold text-lg">{{ $t('No photos or videos yet') }}</p>
             <p class="text-sm text-dark text-center">
-              <span>{{ isSelf ? "Tweets you post" : `Tweets ${profile.username || "this user"} posts` }}</span>
-              with a photo or a video will show up here.
+              {{ isSelf ? $t('Tweets you post with a photo or a video will show up here.')
+                : profile.username ? $t('Tweets {name} posts with a photo or a video will show up here.', { name: profile.username })
+                : $t('Tweets this user posts with a photo or a video will show up here.') }}
             </p>
           </div>
           <Tweets v-if="!noUser && !isBlocked" :tweets="mediaTweets" />
@@ -367,9 +365,9 @@ resulting from the use or misuse of this software.
             v-if="!reactionsLoading && reactions.length === 0"
             class="flex flex-col items-center justify-center w-full pt-10 px-5"
           >
-            <p class="font-bold text-lg">Nothing reacted yet</p>
+            <p class="font-bold text-lg">{{ $t('Nothing reacted yet') }}</p>
             <p class="text-sm text-dark text-center">
-              Tweets you react to will show up here so you can always find your way back to them.
+              {{ $t('Tweets you react to will show up here so you can always find your way back to them.') }}
             </p>
           </div>
           <Tweets :tweets="reactedTweets" />
@@ -393,11 +391,11 @@ resulting from the use or misuse of this software.
 
       <ConfirmDialog
         :show="showBlockConfirm"
-        :title="isBlocked ? 'Unblock user' : 'Block user'"
+        :title="isBlocked ? $t('Unblock user') : $t('Block user')"
         :message="isBlocked
-          ? `Unblock @${profile?.id || ''}? They'll be able to follow you and see your tweets again.`
-          : `Block @${profile?.id || ''}? They'll no longer be able to follow you or see your tweets.`"
-        :confirm-label="isBlocked ? 'Unblock' : 'Block'"
+          ? $t('Unblock @{id}? They\'ll be able to follow you and see your tweets again.', { id: profile?.id || '' })
+          : $t('Block @{id}? They\'ll no longer be able to follow you or see your tweets.', { id: profile?.id || '' })"
+        :confirm-label="isBlocked ? $t('Unblock') : $t('Block')"
         :destructive="!isBlocked"
         @cancel="showBlockConfirm = false"
         @confirm="onBlockConfirmed"
@@ -410,6 +408,7 @@ import moment from "moment";
 import {defineAsyncComponent} from "vue";
 import {warpnetService} from "@/service/service";
 import {toast} from "@/lib/toast";
+import {locale, t} from "@/i18n";
 import {bridgedNetwork, decodeHtmlEntities, isBridgedUser, NETWORK_NOSTR, shortHandle} from "@/lib/network";
 import UserStatusDot from "@/components/UserStatusDot.vue";
 
@@ -433,7 +432,7 @@ export default {
       showEditProfileModal: false,
       isSelf: false,
       isInCircle: false,
-      followingLabel: "Following",
+      followingLabel: "Following#button",
       followPending: false,
       loading: true,
       // The lists and the profile refresh fill in after the header; until
@@ -512,7 +511,7 @@ export default {
       // Guard against a missing/invalid timestamp — moment(undefined) would
       // otherwise return "now" and every profile would read "Joined <today>".
       if (!profile?.created_at) return "";
-      const m = moment(profile.created_at);
+      const m = moment(profile.created_at).locale(locale.value);
       return m.isValid() ? m.format("MMMM YYYY") : "";
     },
     tweetNow() {
@@ -545,7 +544,7 @@ export default {
         });
       } catch (err) {
         console.error(`sendMessage failed for ${this.profile.id}:`, err);
-        toast.error(err?.message || "Couldn't open a chat with this user.");
+        toast.error(err?.message || t("Couldn't open a chat with this user."));
       }
     },
     isFollower() {
@@ -603,7 +602,7 @@ export default {
       } catch (err) {
         console.error(`failed to follow [${this.profile.id}]`, err);
         this.followingStatus.set(this.profile.id, false); // rollback
-        toast.error(err?.message || "Couldn't follow this user. Please try again.");
+        toast.error(err?.message || t("Couldn't follow this user. Please try again."));
       } finally {
         this.followPending = false;
       }
@@ -617,7 +616,7 @@ export default {
       } catch (err) {
         console.error(`failed to unfollow [${this.profile.id}]`, err);
         this.followingStatus.set(this.profile.id, true); // rollback
-        toast.error(err?.message || "Couldn't unfollow this user. Please try again.");
+        toast.error(err?.message || t("Couldn't unfollow this user. Please try again."));
       } finally {
         this.followPending = false;
       }
@@ -636,7 +635,7 @@ export default {
         }
       } catch (err) {
         console.error(`failed to toggle mute on [${target}]`, err);
-        toast.error(err?.message || "Couldn't update mute. Please try again.");
+        toast.error(err?.message || t("Couldn't update mute. Please try again."));
       }
     },
     openReport() {
@@ -656,10 +655,10 @@ export default {
           targetNodeId: this.profile.node_id || '',
           reason,
         });
-        toast.success("Report sent to moderators.");
+        toast.success(t("Report sent to moderators."));
       } catch (err) {
         console.error(`failed to report [${this.profile.id}]`, err);
-        toast.error(err?.message || "Couldn't send the report. Please try again.");
+        toast.error(err?.message || t("Couldn't send the report. Please try again."));
       } finally {
         this.showReportDialog = false;
       }
@@ -691,7 +690,7 @@ export default {
         }
       } catch (err) {
         console.error(`failed to toggle block on [${target}]`, err);
-        toast.error(err?.message || "Couldn't update block. Please try again.");
+        toast.error(err?.message || t("Couldn't update block. Please try again."));
       }
     },
     async loadProfileBlockState() {

@@ -23,6 +23,7 @@ resulting from the use or misuse of this software.
 */
 
 import moment from "moment";
+import { locale, t } from "@/i18n";
 
 moment.updateLocale("en", {
   monthsShort: [
@@ -42,7 +43,7 @@ moment.updateLocale("en", {
 });
 
 export default function time(_date) {
-  const date = moment(_date);
+  const date = moment(_date).locale(locale.value);
   const today = moment().startOf("day");
   const yesterday = moment()
     .subtract(1, "day")
@@ -50,10 +51,10 @@ export default function time(_date) {
 
   if (date <= yesterday) {
     // Jan 31, 18:30
-    return date.format("MMM D, HH:mm");
+    return date.format(t("MMM D, HH:mm"));
   } else if (date <= today) {
     // Yesterday, 18:30
-    return `Yesterday, ${date.format("HH:mm")}`;
+    return t("Yesterday, {time}", { time: date.format("HH:mm") });
   } else {
     // 18:30
     return date.format("HH:mm");

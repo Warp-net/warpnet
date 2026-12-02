@@ -31,12 +31,12 @@ resulting from the use or misuse of this software.
       class="bg-white rounded-lg shadow-lg p-6 w-[64rem] max-w-[95vw] max-h-[95vh] overflow-y-auto relative"
       role="dialog"
       aria-modal="true"
-      aria-label="Pair your phone"
+      :aria-label="$t('Pair your phone')"
     >
       <button
         class="absolute top-2 right-2 text-gray-500 hover:text-gray-700 w-8 h-8 rounded-full flex items-center justify-center hover:bg-gray-100"
         @click="close"
-        aria-label="Close"
+        :aria-label="$t('Close')"
         type="button"
       >
         <i class="fas fa-times" aria-hidden="true"></i>
@@ -45,16 +45,16 @@ resulting from the use or misuse of this software.
       <div class="flex flex-col md:flex-row md:items-center gap-6">
         <!-- The QR itself -->
         <div v-if="qrData" class="flex justify-center shrink-0">
-          <img :src="qrData" alt="Warpnet pairing QR code" class="w-[min(36rem,calc(95vh_-_3rem))] max-w-full h-auto" />
+          <img :src="qrData" :alt="$t('Warpnet pairing QR code')" class="w-[min(36rem,calc(95vh_-_3rem))] max-w-full h-auto" />
         </div>
         <div v-else class="text-center text-gray-500 md:w-72">
-          <p>No QR code is currently available. Please try again later.</p>
+          <p>{{ $t('No QR code is currently available. Please try again later.') }}</p>
         </div>
 
         <div class="flex-1 min-w-0">
-          <h3 class="text-xl font-semibold text-center mb-1">Pair your phone</h3>
+          <h3 class="text-xl font-semibold text-center mb-1">{{ $t('Pair your phone') }}</h3>
           <p class="text-sm text-gray-600 text-center mb-4">
-            Connect the Warpnet mobile app to this node by scanning the QR code.
+            {{ $t('Connect the Warpnet mobile app to this node by scanning the QR code.') }}
           </p>
 
           <!-- Visual: laptop on the left shows this QR, phone on the right
@@ -64,7 +64,7 @@ resulting from the use or misuse of this software.
             class="w-full h-32 mb-4"
             viewBox="0 0 480 140"
             role="img"
-            aria-label="Diagram: a laptop displays a QR code, an arrow points right to a phone that scans it"
+            :aria-label="$t('Diagram: a laptop displays a QR code, an arrow points right to a phone that scans it')"
           >
             <!-- Laptop -->
             <rect x="20" y="20" width="160" height="92" rx="6" fill="#1f2937" />
@@ -93,7 +93,7 @@ resulting from the use or misuse of this software.
               <line x1="205" y1="66" x2="290" y2="66" />
               <polyline points="280,58 290,66 280,74" />
             </g>
-            <text x="247" y="55" text-anchor="middle" font-size="11" fill="#3b82f6" font-family="sans-serif">scan</text>
+            <text x="247" y="55" text-anchor="middle" font-size="11" fill="#3b82f6" font-family="sans-serif">{{ $t('scan') }}</text>
 
             <!-- Phone -->
             <rect x="310" y="10" width="80" height="120" rx="12" fill="#1f2937" />
@@ -115,41 +115,40 @@ resulting from the use or misuse of this software.
               type="button"
               @click="copyPayload"
               class="inline-flex items-center gap-2 rounded-full border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100"
-              :aria-label="copied ? 'Connection data copied to clipboard' : 'Copy connection data to clipboard'"
+              :aria-label="copied ? $t('Connection data copied to clipboard') : $t('Copy connection data to clipboard')"
             >
               <i :class="copied ? 'fas fa-check text-green-600' : 'far fa-copy'" aria-hidden="true"></i>
-              {{ copied ? "Copied!" : "Copy connection data" }}
+              {{ copied ? $t('Copied!') : $t('Copy connection data') }}
             </button>
           </div>
 
           <!-- Step-by-step. Kept terse so the modal stays glanceable; the
                SVG above carries most of the "what is happening" message. -->
           <ol class="text-sm text-gray-700 space-y-2 list-decimal list-inside">
-            <li>Install the <strong>Warpnet</strong> mobile app on the phone you want to pair.</li>
-            <li>Open the app — it starts on the QR scanner screen on first launch.</li>
-            <li>Point the phone at this QR code until it focuses; pairing is automatic.</li>
-            <li>The phone keeps a reference to <em>this</em> node — keep this app running for it to connect.</li>
+            <li>{{ $t('Install the') }} <strong>Warpnet</strong> {{ $t('mobile app on the phone you want to pair.') }}</li>
+            <li>{{ $t('Open the app — it starts on the QR scanner screen on first launch.') }}</li>
+            <li>{{ $t('Point the phone at this QR code until it focuses; pairing is automatic.') }}</li>
+            <li>{{ $t('The phone keeps a reference to') }} <em>{{ $t('this') }}</em> {{ $t('node — keep this app running for it to connect.') }}</li>
           </ol>
 
           <!-- The mobile apps tint their toolbar monitor with these exact colours. -->
           <div class="mt-4 rounded-lg border border-gray-200 p-3 text-sm text-gray-700">
-            <p class="font-semibold mb-1">After pairing</p>
+            <p class="font-semibold mb-1">{{ $t('After pairing') }}</p>
             <p class="mb-2">
-              The phone reads and posts as you through this node, and shows up in
-              Settings → Devices. A monitor icon in the phone app's top bar shows the link:
+              {{ $t('The phone reads and posts as you through this node, and shows up in Settings → Devices. A monitor icon in the phone app\'s top bar shows the link:') }}
             </p>
             <p class="flex items-start gap-2">
               <i class="fas fa-desktop mt-0.5" style="color: #19a341" aria-hidden="true"></i>
-              <span><strong>Green</strong> — connected to this node, directly or through a relay.</span>
+              <span><strong>{{ $t('Green') }}</strong> {{ $t('— connected to this node, directly or through a relay.') }}</span>
             </p>
             <p class="flex items-start gap-2 mt-1">
               <i class="fas fa-desktop mt-0.5" style="color: #df1553" aria-hidden="true"></i>
-              <span><strong>Red</strong> — this node is unreachable: the app is closed, the computer is offline, or the network is down. The phone keeps trying to reconnect.</span>
+              <span><strong>{{ $t('Red') }}</strong> {{ $t('— this node is unreachable: the app is closed, the computer is offline, or the network is down. The phone keeps trying to reconnect.') }}</span>
             </p>
           </div>
 
           <p class="text-xs text-gray-500 text-center mt-4">
-            You can reopen this dialog any time from the side-nav menu.
+            {{ $t('You can reopen this dialog any time from the side-nav menu.') }}
           </p>
         </div>
       </div>

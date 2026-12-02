@@ -7,11 +7,11 @@
         <button
           @click="$router.push({ name: 'Settings' })"
           class="rounded-full md:pr-2 focus:outline-none hover:bg-lightblue"
-          aria-label="Back"
+          :aria-label="$t('Back')"
         >
           <i class="fas fa-arrow-left text-blue"></i>
         </button>
-        <h1 class="text-xl font-bold ml-4">Email notifications</h1>
+        <h1 class="text-xl font-bold ml-4">{{ $t('Email notifications') }}</h1>
       </div>
 
       <Loader :loading="loading" />
@@ -19,11 +19,11 @@
       <form v-if="!loading" @submit.prevent="save" class="p-5 space-y-4 max-w-xl">
         <label class="flex items-center">
           <input type="checkbox" v-model="settings.email_enabled" class="mr-2" />
-          <span class="font-bold">Enable email notifications</span>
+          <span class="font-bold">{{ $t('Enable email notifications') }}</span>
         </label>
 
         <label class="block">
-          <span class="font-bold">Recipient email</span>
+          <span class="font-bold">{{ $t('Recipient email') }}</span>
           <input
             type="email"
             v-model="settings.recipient"
@@ -34,43 +34,42 @@
         </label>
 
         <fieldset class="border border-lighter rounded p-4 space-y-3">
-          <legend class="font-bold px-1">SMTP server</legend>
+          <legend class="font-bold px-1">{{ $t('SMTP server') }}</legend>
           <p class="text-sm text-dark">
-            Warpnet sends email through your own SMTP account. Credentials are stored
-            only on this device, inside the encrypted local database.
+            {{ $t('Warpnet sends email through your own SMTP account. Credentials are stored only on this device, inside the encrypted local database.') }}
           </p>
           <label class="block">
-            <span class="font-bold">Host</span>
+            <span class="font-bold">{{ $t('Host') }}</span>
             <input type="text" v-model="settings.smtp_host" placeholder="smtp.example.com"
                    class="mt-1 w-full rounded border border-lighter bg-white p-2" />
           </label>
           <label class="block">
-            <span class="font-bold">Port</span>
+            <span class="font-bold">{{ $t('Port') }}</span>
             <input type="number" v-model.number="settings.smtp_port" placeholder="587"
                    class="mt-1 w-full rounded border border-lighter bg-white p-2" />
           </label>
           <label class="block">
-            <span class="font-bold">Username</span>
+            <span class="font-bold">{{ $t('Username') }}</span>
             <input type="text" v-model="settings.smtp_username" autocomplete="off"
                    class="mt-1 w-full rounded border border-lighter bg-white p-2" />
           </label>
           <label class="block">
-            <span class="font-bold">Password</span>
+            <span class="font-bold">{{ $t('Password') }}</span>
             <input type="password" v-model="settings.smtp_password" autocomplete="new-password"
                    class="mt-1 w-full rounded border border-lighter bg-white p-2" />
           </label>
           <label class="flex items-center">
             <input type="checkbox" v-model="settings.smtp_use_tls" class="mr-2" />
-            <span class="font-bold">Use implicit TLS (port 465)</span>
+            <span class="font-bold">{{ $t('Use implicit TLS (port 465)') }}</span>
           </label>
-          <p class="text-sm text-dark">Emails are sent from noreply@warpnet.site.</p>
+          <p class="text-sm text-dark">{{ $t('Emails are sent from noreply@warpnet.site.') }}</p>
         </fieldset>
 
         <fieldset class="border border-lighter rounded p-4 space-y-2">
-          <legend class="font-bold px-1">Email me about</legend>
+          <legend class="font-bold px-1">{{ $t('Email me about') }}</legend>
           <label v-for="t in types" :key="t.key" class="flex items-center">
             <input type="checkbox" v-model="settings.types[t.key]" class="mr-2" />
-            <span>{{ t.label }}</span>
+            <span>{{ $t(t.label) }}</span>
           </label>
         </fieldset>
 
@@ -79,7 +78,7 @@
           :disabled="saving"
           class="text-white bg-blue rounded-full font-semibold px-5 py-2 hover:bg-darkblue disabled:opacity-50"
         >
-          {{ saving ? 'Saving…' : 'Save' }}
+          {{ saving ? $t('Saving…') : $t('Save') }}
         </button>
         <p v-if="savedMessage" class="text-sm font-medium" :class="saveError ? 'text-red-600' : 'text-green-700'">
           <i :class="saveError ? 'fas fa-exclamation-circle' : 'fas fa-check-circle'" aria-hidden="true"></i>
@@ -95,6 +94,7 @@
 import {defineAsyncComponent} from "vue";
 import {warpnetService} from "@/service/service";
 import {toast} from "@/lib/toast";
+import {t} from "@/i18n";
 
 export default {
   name: "SettingsNotifications",
@@ -139,12 +139,12 @@ export default {
       this.saveError = false;
       try {
         await warpnetService.updateNotificationSettings(this.settings);
-        this.savedMessage = 'Settings saved';
+        this.savedMessage = t('Settings saved');
       } catch (err) {
         console.error('Failed to save notification settings:', err);
-        this.savedMessage = 'Failed to save';
+        this.savedMessage = t('Failed to save');
         this.saveError = true;
-        toast.error(err?.message || 'Failed to save notification settings.');
+        toast.error(err?.message || t('Failed to save notification settings.'));
       } finally {
         this.saving = false;
         if (this._savedTimer) clearTimeout(this._savedTimer);

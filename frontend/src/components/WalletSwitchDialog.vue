@@ -2,9 +2,9 @@
 <template>
   <ConfirmDialog
     :show="show"
-    title="Turn on the wallet?"
+    :title="$t('Turn on the wallet?')"
     :message="message"
-    :confirm-label="busy ? 'Turning on…' : 'Turn on'"
+    :confirm-label="busy ? $t('Turning on…') : $t('Turn on')"
     :confirm-disabled="busy"
     @confirm="turnOn"
     @cancel="$emit('cancel')"
@@ -15,6 +15,7 @@
 import {defineAsyncComponent} from "vue";
 import {warpnetService} from "@/service/service";
 import {toast} from "@/lib/toast";
+import {t} from "@/i18n";
 
 export default {
   name: "WalletSwitchDialog",
@@ -31,7 +32,7 @@ export default {
   },
   computed: {
     message() {
-      return `${this.reason}\n\nThe wallet comes from your account and lives on your node. Turning it on starts the payment engine. Once on, it stays on; you can only hide its tab in Settings.`;
+      return `${this.reason}\n\n${t('The wallet comes from your account and lives on your node. Turning it on starts the payment engine. Once on, it stays on; you can only hide its tab in Settings.')}`;
     },
   },
   methods: {
@@ -43,7 +44,7 @@ export default {
         this.$emit("on");
       } catch (err) {
         console.error("Failed to turn the wallet on:", err);
-        toast.error(err?.message || "Failed to turn the wallet on.");
+        toast.error(err?.message || t('Failed to turn the wallet on.'));
       } finally {
         this.busy = false;
       }

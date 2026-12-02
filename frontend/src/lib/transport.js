@@ -32,6 +32,7 @@ import * as WailsRuntime from "../../wailsjs/runtime/runtime";
 import {generateUUID} from "@/lib/uuid";
 import { NoiseInitiator, fingerprint, loadOrCreateClientKey } from "@/lib/noise";
 import { setConnectionStatus } from "@/lib/connection";
+import { t } from "@/i18n";
 
 // nodeError builds an Error whose message is safe to show a user verbatim
 // (every component surfaces error.message) while carrying a machine-readable
@@ -153,7 +154,7 @@ function connect() {
     sock.onerror = () => {
       fail(nodeError(
         "ERR_NODE_UNREACHABLE",
-        "Can't reach your Warpnet node. Make sure it's running, then try again."
+        t("Can't reach your Warpnet node. Make sure it's running, then try again.")
       ));
     };
     sock.onclose = () => {
@@ -163,11 +164,11 @@ function connect() {
       setConnectionStatus("offline");
       fail(nodeError(
         "ERR_NODE_UNREACHABLE",
-        "Connection to your Warpnet node was lost."
+        t("Connection to your Warpnet node was lost.")
       ));
       failPending(nodeError(
         "ERR_NODE_UNREACHABLE",
-        "Connection to your Warpnet node was lost."
+        t("Connection to your Warpnet node was lost.")
       ));
     };
     sock.onmessage = (ev) => {
@@ -185,7 +186,7 @@ function connect() {
         console.error("ws handshake failed:", e);
         fail(nodeError(
           "ERR_NODE_HANDSHAKE",
-          "Could not establish a secure channel to your Warpnet node."
+          t("Could not establish a secure channel to your Warpnet node.")
         ));
         return;
       }
@@ -194,9 +195,8 @@ function connect() {
       if (pinned && pinned !== fp) {
         fail(nodeError(
           "ERR_NODE_KEY_CHANGED",
-          `This node's identity key changed (expected ${pinned.slice(0, 16)}…, ` +
-          `got ${fp.slice(0, 16)}…). If you reinstalled the node, clear this ` +
-          `site's data and reconnect; otherwise someone may be impersonating it.`
+          t("This node's identity key changed (expected {expected}…, got {got}…). If you reinstalled the node, clear this site's data and reconnect; otherwise someone may be impersonating it.",
+            { expected: pinned.slice(0, 16), got: fp.slice(0, 16) })
         ));
         return;
       }
@@ -271,7 +271,7 @@ async function send(request) {
       console.debug("request timed out:", id);
       reject(nodeError(
         "ERR_TIMEOUT",
-        "The request took too long. Your node may be busy or unreachable."
+        t("The request took too long. Your node may be busy or unreachable.")
       ));
     }, timeoutMs);
     pending.set(id, { resolve, reject, timer });

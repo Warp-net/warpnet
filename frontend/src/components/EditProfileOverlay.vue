@@ -35,7 +35,7 @@ resulting from the use or misuse of this software.
       style="height:85%"
       role="dialog"
       aria-modal="true"
-      aria-label="Edit profile"
+      :aria-label="$t('Edit profile')"
     >
       <div class="pl-1 pr-4 py-1 h-16 border-b-2 border-lightblue">
         <button
@@ -44,19 +44,19 @@ resulting from the use or misuse of this software.
           class="rounded-full bg-blue font-bold text-white mt-2 p-1 px-4 relative right-0 float-right focus:outline-none hover:bg-darkblue"
           :class="saving ? 'opacity-60 cursor-default' : ''"
         >
-          <span v-if="!saving">Save</span>
-          <span v-else><i class="fas fa-circle-notch fa-spin mr-1" aria-hidden="true"></i>Saving…</span>
+          <span v-if="!saving">{{ $t('Save') }}</span>
+          <span v-else><i class="fas fa-circle-notch fa-spin mr-1" aria-hidden="true"></i>{{ $t('Saving…') }}</span>
         </button>
         <div class="flex flex-row mt-1 ml-4 items-center">
           <button
             type="button"
             @click="requestClose"
             class="rounded-full bg-white p-2 px-3 hover:bg-lightblue mr-6 flex items-center justify-center"
-            aria-label="Close"
+            :aria-label="$t('Close')"
           >
             <i class="fas fa-times text-blue text-2xl" aria-hidden="true"></i>
           </button>
-          <p class="text-xl pt-1 font-bold">Edit profile</p>
+          <p class="text-xl pt-1 font-bold">{{ $t('Edit profile') }}</p>
         </div>
       </div>
 
@@ -72,7 +72,7 @@ resulting from the use or misuse of this software.
             class="absolute hover:bg-gray-800 p-3 rounded-full"
             style="margin-left: 45%; margin-top: 80px"
             type="button"
-            aria-label="Change background image"
+            :aria-label="$t('Change background image')"
           >
             <i class="text-2xl fas fa-camera text-white" aria-hidden="true"></i>
             <input
@@ -85,7 +85,7 @@ resulting from the use or misuse of this software.
           </button>
 
           <div v-if="background_image" class="h-full max-h-full">
-            <img :src="background_image" class="h-full w-full object-cover" alt="Background" />
+            <img :src="background_image" class="h-full w-full object-cover" :alt="$t('Background')" />
           </div>
           <div
             v-if="!background_image"
@@ -106,7 +106,7 @@ resulting from the use or misuse of this software.
               @click="openFileInput('imageUrlFileInput')"
               class="absolute hover:bg-gray-800 p-3 rounded-full ml-10 mt-10"
               type="button"
-              aria-label="Change profile picture"
+              :aria-label="$t('Change profile picture')"
             >
               <i class="text-2xl fas fa-camera text-white" aria-hidden="true"></i>
               <input
@@ -121,12 +121,12 @@ resulting from the use or misuse of this software.
             <img
               :src="avatar"
               class="w-32 h-32 rounded-full border-4 border-white"
-              alt="Avatar"
+              :alt="$t('Avatar')"
             />
           </div>
 
           <div class="w-full bg-lightest border-b-2 border-dark mb-6 py-1 px-3">
-            <label class="text-dark" for="username">Name</label>
+            <label class="text-dark" for="username">{{ $t('Name') }}</label>
             <input
               id="username"
               v-model.trim="username"
@@ -136,34 +136,34 @@ resulting from the use or misuse of this software.
             />
           </div>
           <div class="w-full bg-lightest border-b-2 border-dark mb-6 py-1 px-3">
-            <label class="text-dark" for="bio">Bio</label>
+            <label class="text-dark" for="bio">{{ $t('Bio') }}</label>
             <textarea
               id="bio"
               v-model.trim="bio"
               class="w-full bg-lightest text-lg focus:outline-none"
-              placeholder="Add your bio"
+              :placeholder="$t('Add your bio')"
             />
           </div>
           <div class="w-full bg-lightest border-b-2 border-dark mb-6 py-1 px-3">
-            <label class="text-dark" for="website">Website</label>
+            <label class="text-dark" for="website">{{ $t('Website') }}</label>
             <input
               id="website"
               v-model.trim="website"
               class="w-full bg-lightest text-lg focus:outline-none"
               type="url"
-              placeholder="Add your website"
+              :placeholder="$t('Add your website')"
             />
           </div>
           <div
             class="w-full bg-lightest border-b-2 border-dark mb-24 py-1 px-3"
           >
-            <label class="text-dark" for="birthdate">Birth date</label>
+            <label class="text-dark" for="birthdate">{{ $t('Birth date') }}</label>
             <input
               id="birthdate"
               v-model="birthdate"
               class="w-full bg-lightest text-lg focus:outline-none"
               type="date"
-              placeholder="Add your birth date"
+              :placeholder="$t('Add your birth date')"
             />
           </div>
         </div>
@@ -172,10 +172,10 @@ resulting from the use or misuse of this software.
 
     <ConfirmDialog
       :show="showDiscardConfirm"
-      title="Discard changes?"
-      message="You have unsaved changes. If you leave now they'll be lost."
-      confirm-label="Discard"
-      cancel-label="Keep editing"
+      :title="$t('Discard changes?')"
+      :message="$t('You have unsaved changes. If you leave now they\'ll be lost.')"
+      :confirm-label="$t('Discard')"
+      :cancel-label="$t('Keep editing')"
       :destructive="true"
       @confirm="showDiscardConfirm = false; $emit('close')"
       @cancel="showDiscardConfirm = false"
@@ -202,6 +202,7 @@ import moment from "moment";
 import {defineAsyncComponent} from "vue";
 import {warpnetService} from "@/service/service";
 import {toast} from "@/lib/toast";
+import {t} from "@/i18n";
 
 export default {
   name: "EditProfileOverlay",
@@ -265,7 +266,7 @@ export default {
       reader.onload = () => this[prop] = reader.result;
       reader.onerror = (error) => {
         console.error("Error reading file:", error);
-        toast.error("Couldn't read the selected image. Please try another file.");
+        toast.error(t("Couldn't read the selected image. Please try another file."));
       };
     },
     async saveProfile() {
@@ -299,11 +300,11 @@ export default {
         this.background_image = await warpnetService.getImage({userId:this.profile.user_id, key:this.profile.background_image_key});
         this.avatar = await warpnetService.getImage({userId:this.profile.user_id, key:this.profile.avatar_key})
 
-        toast.success("Profile updated.");
+        toast.success(t("Profile updated."));
         this.$emit("close");
       } catch (err) {
         console.error("Failed to save profile:", err);
-        toast.error(err?.message || "Couldn't save your profile. Please try again.");
+        toast.error(err?.message || t("Couldn't save your profile. Please try again."));
       } finally {
         this.saving = false;
       }

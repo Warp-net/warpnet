@@ -29,11 +29,11 @@ resulting from the use or misuse of this software.
     <!-- Chats list (center column) -->
     <div class="hidden md:flex flex-col w-1/3 h-full overflow-y-scroll border-r border-lighter">
       <div class="px-5 py-3 border-b border-lighter flex items-center">
-        <h1 class="text-xl font-bold flex-1">Chats</h1>
-        <button type="button" disabled class="rounded-full w-9 h-9 flex items-center justify-center opacity-50 cursor-not-allowed flat-btn" aria-label="Chat settings (coming soon)" title="Coming soon">
+        <h1 class="text-xl font-bold flex-1">{{ $t('Chats') }}</h1>
+        <button type="button" disabled class="rounded-full w-9 h-9 flex items-center justify-center opacity-50 cursor-not-allowed flat-btn" :aria-label="$t('Chat settings (coming soon)')" :title="$t('Coming soon')">
           <i class="fas fa-cog text-xl text-blue" aria-hidden="true"></i>
         </button>
-        <button type="button" @click="newMessage()" class="rounded-full w-9 h-9 flex items-center justify-center hover:bg-lightblue ml-1" aria-label="New message">
+        <button type="button" @click="newMessage()" class="rounded-full w-9 h-9 flex items-center justify-center hover:bg-lightblue ml-1" :aria-label="$t('New message')">
           <i class="fas fa-plus-circle text-xl text-blue" aria-hidden="true"></i>
         </button>
       </div>
@@ -48,15 +48,15 @@ resulting from the use or misuse of this software.
           @click="showRequests = !isShowingRequests"
         >
           <i class="fas mr-3 text-blue" :class="isShowingRequests ? 'fa-arrow-left' : 'fa-inbox'" aria-hidden="true"></i>
-          <span class="font-semibold">{{ isShowingRequests ? 'Back to chats' : 'Message requests' }}</span>
+          <span class="font-semibold">{{ isShowingRequests ? $t('Back to chats') : $t('Message requests') }}</span>
           <span v-if="!isShowingRequests" class="ml-auto text-sm text-dark">{{ requestChats.length }}</span>
         </button>
         <p v-if="isShowingRequests" class="px-4 py-2 text-xs text-dark border-b border-lighter">
-          From people outside your circle. Replying moves a chat to your chats.
+          {{ $t('From people outside your circle. Replying moves a chat to your chats.') }}
         </p>
         <div v-if="visibleChats.length === 0" class="flex flex-col items-center justify-center pt-10">
-          <p class="font-bold text-lg">No chats yet</p>
-          <p class="text-sm text-dark">Wait until someone starts a chat here.</p>
+          <p class="font-bold text-lg">{{ $t('No chats yet') }}</p>
+          <p class="text-sm text-dark">{{ $t('Wait until someone starts a chat here.') }}</p>
         </div>
 
         <div v-for="chat in visibleChats" :key="chat.id"
@@ -73,8 +73,8 @@ resulting from the use or misuse of this software.
             </div>
             <div class="w-full truncate">
               <div class="flex items-center">
-                <p class="font-semibold truncate">{{ getUser(chat.other_user_id)?.username || 'Anonymous' }}</p>
-                <span v-if="chat.unread" class="flex-none w-3 h-3 rounded-full bg-blue ml-2" aria-label="Unread messages"></span>
+                <p class="font-semibold truncate">{{ getUser(chat.other_user_id)?.username || $t('Anonymous') }}</p>
+                <span v-if="chat.unread" class="flex-none w-3 h-3 rounded-full bg-blue ml-2" :aria-label="$t('Unread messages')"></span>
                 <p class="text-sm text-dark ml-2 truncate hidden md:block">
                   @{{ chat.other_user_id }}
                 </p>
@@ -95,15 +95,15 @@ resulting from the use or misuse of this software.
     <!-- Placeholder (right column, if no active chat selected) -->
     <div v-if="loading || !active" class="flex flex-col w-full md:w-2/3 h-full items-center justify-center">
       <div class="w-3/5 text-center">
-        <p class="font-bold text-lg">You don’t have a message selected</p>
+        <p class="font-bold text-lg">{{ $t('You don’t have a message selected') }}</p>
         <p class="text-sm text-dark mt-2">
-          This is where you’ll see messages from people you don’t follow.
+          {{ $t('This is where you’ll see messages from people you don’t follow.') }}
         </p>
         <button
             @click="newMessage()"
             class="mt-5 h-10 px-4 text-white font-semibold bg-blue hover:bg-darkblue rounded-full"
         >
-          New Message
+          {{ $t('New Message') }}
         </button>
       </div>
     </div>
@@ -115,7 +115,7 @@ resulting from the use or misuse of this software.
         <button @click="gotoHome()" class="block md:hidden mr-2 focus:outline-none">
           <i class="fas fa-arrow-left text-blue"></i>
         </button>
-        <button type="button" @click="gotoProfile(active.other_user_id)" class="flex items-center text-left flat-btn" aria-label="View profile">
+        <button type="button" @click="gotoProfile(active.other_user_id)" class="flex items-center text-left flat-btn" :aria-label="$t('View profile')">
           <div class="mr-4 grid flex-none">
             <img
                 :src="getUser(active.other_user_id)?.avatar || '/default_profile.png'"
@@ -128,7 +128,7 @@ resulting from the use or misuse of this software.
             <p class="text-xs text-dark">@{{ active.other_user_id }}</p>
           </div>
         </button>
-        <button type="button" @click="askDeleteChat" class="ml-auto rounded-full w-9 h-9 flex items-center justify-center hover:bg-red-100 flat-btn" aria-label="Delete chat">
+        <button type="button" @click="askDeleteChat" class="ml-auto rounded-full w-9 h-9 flex items-center justify-center hover:bg-red-100 flat-btn" :aria-label="$t('Delete chat')">
           <i class="fas fa-trash text-xl text-red-500" aria-hidden="true"></i>
         </button>
       </div>
@@ -137,7 +137,7 @@ resulting from the use or misuse of this software.
       <div class="px-5 py-2 border-b border-lighter bg-white flex items-center justify-center">
         <i class="fas fa-lock text-xs text-dark mr-2" aria-hidden="true"></i>
         <p class="text-xs text-dark text-center">
-          Message sending is end-to-end encrypted and stored only on your device and theirs.
+          {{ $t('Message sending is end-to-end encrypted and stored only on your device and theirs.') }}
         </p>
       </div>
 
@@ -152,8 +152,8 @@ resulting from the use or misuse of this software.
                   type="button"
                   @click="askDeleteMessage(message)"
                   class="mr-2 w-7 h-7 rounded-full items-center justify-center hover:bg-red-100 hidden group-hover:flex flat-btn"
-                  aria-label="Delete message"
-                  title="Delete message"
+                  :aria-label="$t('Delete message')"
+                  :title="$t('Delete message')"
               >
                 <i class="fas fa-trash text-sm text-red-500" aria-hidden="true"></i>
               </button>
@@ -168,7 +168,7 @@ resulting from the use or misuse of this software.
                 <img
                     v-else-if="message.images && message.images.length === 1"
                     :src="message.images[0]"
-                    alt="Attachment"
+                    :alt="$t('Attachment')"
                     class="max-w-xs rounded-lg mt-1"
                 />
                 <div
@@ -179,13 +179,13 @@ resulting from the use or misuse of this software.
                       v-for="(img, i) in message.images"
                       :key="i"
                       :src="img"
-                      alt="Attachment"
+                      :alt="$t('Attachment')"
                       class="w-full h-24 object-cover"
                   />
                 </div>
               </div>
               <p class="text-xs text-dark ml-2 flex-none whitespace-nowrap">
-                <span v-if="message.pending"><i class="fas fa-clock" aria-hidden="true"></i> Sending…</span>
+                <span v-if="message.pending"><i class="fas fa-clock" aria-hidden="true"></i> {{ $t('Sending…') }}</span>
                 <span v-else>{{ $filters.time(message.created_at) }}</span>
               </p>
             </div>
@@ -207,7 +207,7 @@ resulting from the use or misuse of this software.
                 <img
                     v-else-if="message.images && message.images.length === 1"
                     :src="message.images[0]"
-                    alt="Attachment"
+                    :alt="$t('Attachment')"
                     class="max-w-xs rounded-lg mt-1"
                 />
                 <div
@@ -218,7 +218,7 @@ resulting from the use or misuse of this software.
                       v-for="(img, i) in message.images"
                       :key="i"
                       :src="img"
-                      alt="Attachment"
+                      :alt="$t('Attachment')"
                       class="w-full h-24 object-cover"
                   />
                 </div>
@@ -234,8 +234,8 @@ resulting from the use or misuse of this software.
       <div class="px-5 py-3 border-t border-lighter bg-white">
         <div v-if="imageAttachments.length > 0" class="flex flex-wrap gap-2 mb-2">
           <div v-for="(img, index) in imageAttachments" :key="index" class="relative inline-block">
-            <img :src="img" alt="Image preview" class="w-24 h-24 object-cover rounded border border-lighter" />
-            <button @click="removeImageAttachment(index)" type="button" class="absolute top-0 right-0 mt-1 mr-1 bg-white bg-opacity-75 rounded-full p-1 hover:bg-red-500 group" title="Remove image" aria-label="Remove image">
+            <img :src="img" :alt="$t('Image preview')" class="w-24 h-24 object-cover rounded border border-lighter" />
+            <button @click="removeImageAttachment(index)" type="button" class="absolute top-0 right-0 mt-1 mr-1 bg-white bg-opacity-75 rounded-full p-1 hover:bg-red-500 group" :title="$t('Remove image')" :aria-label="$t('Remove image')">
               <i class="fas fa-times text-red-600 group-hover:text-white text-xs" aria-hidden="true"></i>
             </button>
             <span v-if="!imageKeys[index]" class="absolute bottom-1 left-1 bg-white bg-opacity-90 rounded px-1 text-xs text-dark">…</span>
@@ -244,11 +244,11 @@ resulting from the use or misuse of this software.
         <div v-if="videoAttachment" class="relative inline-block mb-2">
           <!-- h-24, not max-h-*: this build generates no max-h utilities. -->
           <video :src="videoAttachment.url" preload="metadata" class="h-24 rounded border border-lighter"></video>
-          <button @click="removeVideoAttachment" type="button" class="absolute top-0 right-0 mt-1 mr-1 bg-white bg-opacity-75 rounded-full p-1 hover:bg-red-500 group" title="Remove video" aria-label="Remove video">
+          <button @click="removeVideoAttachment" type="button" class="absolute top-0 right-0 mt-1 mr-1 bg-white bg-opacity-75 rounded-full p-1 hover:bg-red-500 group" :title="$t('Remove video')" :aria-label="$t('Remove video')">
             <i class="fas fa-times text-red-600 group-hover:text-white text-xs" aria-hidden="true"></i>
           </button>
-          <p v-if="videoUploading" class="text-xs text-dark mt-1">Uploading video…</p>
-          <p v-if="isVideoUndecodable" class="text-xs text-red-600 mt-1">This browser can't play this video, so the recipient may not either. Try an H.264 MP4.</p>
+          <p v-if="videoUploading" class="text-xs text-dark mt-1">{{ $t('Uploading video…') }}</p>
+          <p v-if="isVideoUndecodable" class="text-xs text-red-600 mt-1">{{ $t('This browser can\'t play this video, so the recipient may not either. Try an H.264 MP4.') }}</p>
         </div>
         <div class="flex items-center">
           <button
@@ -257,7 +257,7 @@ resulting from the use or misuse of this software.
               class="mr-2 rounded-full w-9 h-9 flex items-center justify-center hover:bg-lightblue"
               :class="{'opacity-50 cursor-not-allowed': imageAttachDisabled}"
               :disabled="imageAttachDisabled"
-              aria-label="Attach image"
+              :aria-label="$t('Attach image')"
               :title="imageAttachTitle"
           >
             <i class="far fa-image text-blue text-lg" aria-hidden="true"></i>
@@ -269,7 +269,7 @@ resulting from the use or misuse of this software.
               class="mr-2 rounded-full w-9 h-9 flex items-center justify-center hover:bg-lightblue"
               :class="{'opacity-50 cursor-not-allowed': videoAttachDisabled}"
               :disabled="videoAttachDisabled"
-              aria-label="Attach video"
+              :aria-label="$t('Attach video')"
               :title="videoAttachTitle"
           >
             <i class="fas fa-film text-blue text-lg" aria-hidden="true"></i>
@@ -280,8 +280,8 @@ resulting from the use or misuse of this software.
                 type="button"
                 @click="showEmojiPicker = !showEmojiPicker"
                 class="rounded-full w-9 h-9 flex items-center justify-center hover:bg-lightblue"
-                aria-label="Add emoji"
-                title="Add emoji"
+                :aria-label="$t('Add emoji')"
+                :title="$t('Add emoji')"
                 :aria-expanded="showEmojiPicker"
             >
               <i class="far fa-smile text-blue text-lg" aria-hidden="true"></i>
@@ -298,7 +298,7 @@ resulting from the use or misuse of this software.
               v-model="text"
               type="search"
               class="flex-1 px-4 py-2 rounded-full bg-lighter focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue text-sm"
-              placeholder="Start a new message"
+              :placeholder="$t('Start a new message')"
               @keyup.enter="sendMessage"
               @paste="onMessagePaste"
           />
@@ -307,8 +307,8 @@ resulting from the use or misuse of this software.
               :disabled="sendDisabled"
               class="ml-4 w-9 h-9 rounded-full flex items-center justify-center"
               :class="sendDisabled ? 'opacity-50 cursor-default' : 'hover:bg-lightblue'"
-              aria-label="Send message"
-              :title="videoUploading ? 'Uploading video…' : ''"
+              :aria-label="$t('Send message')"
+              :title="videoUploading ? $t('Uploading video…') : ''"
           >
             <i class="text-blue text-xl" :class="sending ? 'fas fa-circle-notch fa-spin' : 'fas fa-arrow-right'" aria-hidden="true"></i>
           </button>
@@ -326,9 +326,9 @@ resulting from the use or misuse of this software.
 
     <ConfirmDialog
       :show="showDeleteChatConfirm"
-      title="Delete chat"
-      message="Delete this conversation? This removes it from your device and can't be undone."
-      confirm-label="Delete"
+      :title="$t('Delete chat')"
+      :message="$t('Delete this conversation? This removes it from your device and can\'t be undone.')"
+      :confirm-label="$t('Delete')"
       :destructive="true"
       @cancel="showDeleteChatConfirm = false"
       @confirm="deleteCurrentChat"
@@ -336,9 +336,9 @@ resulting from the use or misuse of this software.
 
     <ConfirmDialog
       :show="showDeleteMessageConfirm"
-      title="Delete message"
-      message="Delete this message? This can't be undone."
-      confirm-label="Delete"
+      :title="$t('Delete message')"
+      :message="$t('Delete this message? This can\'t be undone.')"
+      :confirm-label="$t('Delete')"
       :destructive="true"
       @cancel="showDeleteMessageConfirm = false; messagePendingDelete = null"
       @confirm="deleteMessage"
@@ -351,6 +351,7 @@ resulting from the use or misuse of this software.
 import {defineAsyncComponent} from "vue";
 import {warpnetService} from "@/service/service";
 import {toast} from "@/lib/toast";
+import {t, tn} from "@/i18n";
 import {isBridgedUser} from "@/lib/network";
 import UserStatusDot from "@/components/UserStatusDot.vue";
 import chatRequests from "@/lib/chat-requests.mixin";
@@ -437,18 +438,18 @@ export default {
       return !!this.videoAttachment || this.imageAttachments.length >= maxMessageImages;
     },
     imageAttachTitle() {
-      if (this.videoAttachment) return 'Remove the video to attach images';
+      if (this.videoAttachment) return t('Remove the video to attach images');
       return this.imageAttachments.length >= maxMessageImages
-          ? `Maximum ${maxMessageImages} images`
-          : 'Attach image';
+          ? tn(maxMessageImages, 'Maximum {n} image', 'Maximum {n} images')
+          : t('Attach image');
     },
     videoAttachDisabled() {
       return !!this.videoAttachment || this.imageAttachments.length > 0;
     },
     videoAttachTitle() {
-      if (this.videoAttachment) return 'Only one video per message';
-      if (this.imageAttachments.length > 0) return 'Remove images to attach a video';
-      return 'Attach video (MP4 or MOV)';
+      if (this.videoAttachment) return t('Only one video per message');
+      if (this.imageAttachments.length > 0) return t('Remove images to attach a video');
+      return t('Attach video (MP4 or MOV)');
     },
     sendDisabled() {
       if (this.sending || this.videoUploading) return true;
@@ -505,7 +506,7 @@ export default {
             if (key) this.imageKeys[slot] = key;
           } catch (err) {
             console.error('Failed to upload image:', err);
-            toast.error('Failed to upload image. Please try again.');
+            toast.error(t('Failed to upload image. Please try again.'));
           }
         };
         reader.onerror = (error) => console.error("Error reading file", error);
@@ -583,7 +584,7 @@ export default {
         const dataUrl = normalizeVideoDataUrl(await this.readFileAsDataURL(file), file);
         const videoKey = await warpnetService.uploadChatVideo(dataUrl);
         if (!videoKey) {
-          throw new Error('node returned an empty video key');
+          throw new Error(t('node returned an empty video key'));
         }
         return {videoKey, posterKey};
       } finally {
@@ -594,7 +595,7 @@ export default {
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result);
-        reader.onerror = () => reject(reader.error || new Error('file read failed'));
+        reader.onerror = () => reject(reader.error || new Error(t('file read failed')));
         reader.readAsDataURL(file);
       });
     },
@@ -675,7 +676,7 @@ export default {
         this.videoKey = sentVideoKey;
         this.videoPosterKey = sentVideoPosterKey;
         this.videoPoster = sentVideoPoster;
-        toast.error(err?.message || "Couldn't send the message. Please try again.");
+        toast.error(err?.message || t("Couldn't send the message. Please try again."));
       } finally {
         this.sending = false;
       }
@@ -725,7 +726,7 @@ export default {
 
         const chatIndex = this.chats.findIndex((c) => c.id === this.active.id);
         if (chatIndex !== -1) {
-          const attachmentPreview = sentVideoKey ? '[video]' : (imageKeys.length > 0 ? '[image]' : '');
+          const attachmentPreview = sentVideoKey ? t('[video]') : (imageKeys.length > 0 ? t('[image]') : '');
           const preview = sentText || attachmentPreview || this.chats[chatIndex].last_message;
           this.chats.splice(chatIndex, 1, {
             ...this.chats[chatIndex],
@@ -830,7 +831,7 @@ export default {
         this.active = undefined;
       } catch (err) {
         console.error('Failed to delete chat:', err);
-        toast.error(err?.message || "Couldn't delete the chat. Please try again.");
+        toast.error(err?.message || t("Couldn't delete the chat. Please try again."));
       }
     },
     askDeleteMessage(message) {
@@ -848,7 +849,7 @@ export default {
         this.messages = this.messages.filter((m) => m.id !== message.id);
       } catch (err) {
         console.error('Failed to delete message:', err);
-        toast.error(err?.message || "Couldn't delete the message. Please try again.");
+        toast.error(err?.message || t("Couldn't delete the message. Please try again."));
       }
     },
     deselectAll() {

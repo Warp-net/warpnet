@@ -7,11 +7,11 @@
         <button
           @click="$router.push({ name: 'Settings' })"
           class="rounded-full md:pr-2 focus:outline-none hover:bg-lightblue"
-          aria-label="Back"
+          :aria-label="$t('Back')"
         >
           <i class="fas fa-arrow-left text-blue"></i>
         </button>
-        <h1 class="text-xl font-bold ml-4">Wallet</h1>
+        <h1 class="text-xl font-bold ml-4">{{ $t('Wallet') }}</h1>
       </div>
 
       <Loader :loading="loading" />
@@ -23,7 +23,7 @@
             @change="enable"
             data-testid="wallet-enabled"
           />
-          <span class="font-bold">Use the wallet</span>
+          <span class="font-bold">{{ $t('Use the wallet') }}</span>
         </label>
 
         <label v-if="settings.enabled" class="flex items-center space-x-3">
@@ -31,7 +31,7 @@
             type="checkbox" v-model="hidden" @change="hide"
             data-testid="wallet-hidden"
           />
-          <span class="font-bold">Hide the Wallet tab</span>
+          <span class="font-bold">{{ $t('Hide the Wallet tab') }}</span>
         </label>
 
         <label v-for="f in fields" :key="f.key" class="block">
@@ -44,12 +44,12 @@
         </label>
 
         <label class="block">
-          <span class="font-bold">Request headers</span>
+          <span class="font-bold">{{ $t('Request headers') }}</span>
           <textarea
-            v-model="headers" rows="3" spellcheck="false" placeholder="TRON-PRO-API-KEY: your-key"
+            v-model="headers" rows="3" spellcheck="false" :placeholder="$t('TRON-PRO-API-KEY: your-key')"
             class="mt-1 w-full rounded border border-lighter bg-white p-2 font-mono text-sm"
           ></textarea>
-          <span class="text-sm text-dark">One "Name: value" per line, such as your provider's API key</span>
+          <span class="text-sm text-dark">{{ $t('One "Name: value" per line, such as your provider\'s API key') }}</span>
         </label>
 
         <div class="flex items-center space-x-4">
@@ -58,14 +58,14 @@
             :disabled="saving"
             class="text-white bg-blue rounded-full font-semibold px-5 py-2 hover:bg-darkblue disabled:opacity-50"
           >
-            {{ saving ? 'Saving…' : 'Save' }}
+            {{ saving ? $t('Saving…') : $t('Save') }}
           </button>
           <button
             type="button"
             :disabled="saving"
             @click="reset"
             class="text-blue font-semibold hover:underline disabled:opacity-50"
-          >Reset to defaults</button>
+          >{{ $t('Reset to defaults') }}</button>
         </div>
         <p v-if="savedMessage" class="text-sm font-medium" :class="saveError ? 'text-red-600' : 'text-green-700'">
           <i :class="saveError ? 'fas fa-exclamation-circle' : 'fas fa-check-circle'" aria-hidden="true"></i>
@@ -75,25 +75,21 @@
     </div>
     <DefaultRightBar :profile="ownerProfile">
       <div role="note" class="bg-lightest rounded-lg px-4 py-3">
-        <p class="font-bold mb-1">Use the wallet</p>
+        <p class="font-bold mb-1">{{ $t('Use the wallet') }}</p>
         <p>
-          With the wallet on you can buy sponsored tweets, sell your own and send TRX and USDT.
-          While it's off, Warpnet tells others you take no payments.
-          Once on, it stays on, because others may already be paying into it.
+          {{ $t('With the wallet on you can buy sponsored tweets, sell your own and send TRX and USDT. While it\'s off, Warpnet tells others you take no payments. Once on, it stays on, because others may already be paying into it.') }}
         </p>
       </div>
       <div v-if="settings.enabled" role="note" class="bg-lightest rounded-lg px-4 py-3">
-        <p class="font-bold mb-1">Hide the Wallet tab</p>
+        <p class="font-bold mb-1">{{ $t('Hide the Wallet tab') }}</p>
         <p>
-          Removes the Wallet tab from the menu on this device only. The wallet keeps working:
-          others can still pay you and you can still buy sponsored tweets.
+          {{ $t('Removes the Wallet tab from the menu on this device only. The wallet keeps working: others can still pay you and you can still buy sponsored tweets.') }}
         </p>
       </div>
       <div role="note" class="bg-lightest rounded-lg px-4 py-3">
-        <p class="font-bold mb-1">For advanced users</p>
+        <p class="font-bold mb-1">{{ $t('For advanced users') }}</p>
         <p>
-          Which TRON service and payment program the wallet talks to. The defaults work for everyone,
-          so change them only if you know you need to. Changes apply after Warpnet restarts.
+          {{ $t('Which TRON service and payment program the wallet talks to. The defaults work for everyone, so change them only if you know you need to. Changes apply after Warpnet restarts.') }}
         </p>
       </div>
     </DefaultRightBar>
@@ -104,6 +100,7 @@
 import {defineAsyncComponent} from "vue";
 import {warpnetService} from "@/service/service";
 import {toast} from "@/lib/toast";
+import {t} from "@/i18n";
 import {isWalletHidden} from "@/lib/wallet";
 
 export default {
@@ -120,14 +117,18 @@ export default {
       savedMessage: '',
       saveError: false,
       ownerProfile: {},
-      fields: [
-        { key: 'endpoint', label: 'Blockchain API endpoint', hint: 'TronGrid-compatible http(s) URL' },
-        { key: 'binary_path', label: 'Payment engine binary', hint: 'Leave empty to use the bundled one' },
-      ],
       settings: {},
       headers: '',
       hidden: false,
     };
+  },
+  computed: {
+    fields() {
+      return [
+        { key: 'endpoint', label: t('Blockchain API endpoint'), hint: t('TronGrid-compatible http(s) URL') },
+        { key: 'binary_path', label: t('Payment engine binary'), hint: t('Leave empty to use the bundled one') },
+      ];
+    },
   },
   methods: {
     async send(settings, message) {
@@ -142,9 +143,9 @@ export default {
         saved = true;
       } catch (err) {
         console.error('Failed to save wallet settings:', err);
-        this.savedMessage = 'Failed to save';
+        this.savedMessage = t('Failed to save');
         this.saveError = true;
-        toast.error(err?.message || 'Failed to save wallet settings.');
+        toast.error(err?.message || t('Failed to save wallet settings.'));
       } finally {
         this.saving = false;
         if (this._savedTimer) clearTimeout(this._savedTimer);
@@ -164,10 +165,10 @@ export default {
       return { ...this.settings, headers };
     },
     save() {
-      return this.send(this.formSettings(), 'Settings saved');
+      return this.send(this.formSettings(), t('Settings saved'));
     },
     async enable() {
-      if (!await this.send(this.formSettings(), 'Wallet turned on')) {
+      if (!await this.send(this.formSettings(), t('Wallet turned on'))) {
         this.settings.enabled = false;
       }
     },
@@ -175,7 +176,7 @@ export default {
       warpnetService.hideWallet(this.hidden);
     },
     reset() {
-      return this.send({}, 'Defaults restored');
+      return this.send({}, t('Defaults restored'));
     },
   },
   beforeUnmount() {

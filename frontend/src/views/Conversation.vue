@@ -74,8 +74,8 @@ resulting from the use or misuse of this software.
                 type="button"
                 @click="showEmojiPicker = !showEmojiPicker"
                 class="rounded-full w-9 h-9 flex items-center justify-center hover:bg-lightblue"
-                aria-label="Add emoji"
-                title="Add emoji"
+                :aria-label="$t('Add emoji')"
+                :title="$t('Add emoji')"
                 :aria-expanded="showEmojiPicker"
             >
               <i class="far fa-smile text-blue text-lg" aria-hidden="true"></i>
@@ -90,11 +90,11 @@ resulting from the use or misuse of this software.
           <input ref="messageInput"
                  v-model="newMessage"
                  type="text"
-                 placeholder="Type a message..."
+                 :placeholder="$t('Type a message...')"
                  class="flex-1 rounded-full border border-lighter px-4 py-2 mr-2" />
           <button type="submit" 
                   class="bg-blue text-white rounded-full px-6 py-2">
-            Send
+            {{ $t('Send') }}
           </button>
         </form>
       </div>
@@ -106,6 +106,7 @@ resulting from the use or misuse of this software.
 import {defineAsyncComponent} from "vue";
 import {warpnetService} from "@/service/service";
 import {toast} from "@/lib/toast";
+import {t} from "@/i18n";
 import {clampRunes, focusCaret, insertEmoji} from "@/lib/emoji";
 import UserStatusDot from "@/components/UserStatusDot.vue";
 
@@ -212,7 +213,7 @@ export default {
         this.scrollToBottom();
       } catch (error) {
         console.error('Error sending message:', error);
-        toast.error(error?.message || "Couldn't send the message. Please try again.");
+        toast.error(error?.message || t("Couldn't send the message. Please try again."));
       }
     },
 
