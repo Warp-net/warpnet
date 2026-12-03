@@ -325,6 +325,9 @@ import {walletShown} from "@/lib/wallet";
 
 const walletPollEvery = 60000;
 const walletAssets = ["USDT", "TRX"];
+// Only what a person does to the owner can come from a stranger; system
+// notifications such as a new user joining always light the badge.
+const socialTypes = new Set(['follow', 'reaction', 'retweet', 'reply', 'mention', 'message']);
 
 export default {
   name: "SideNav",
@@ -560,7 +563,7 @@ export default {
       const seq = ++badgeSeq;
       const unread = ((resp && resp.notifications) || []).filter((n) => n && !n.is_read);
       const isUnfamiliar = await Promise.all(unread.map((n) =>
-        n.actor_id && n.type !== 'moderation' && n.type !== 'order_limit'
+        n.actor_id && socialTypes.has(n.type)
           ? warpnetService.isUnfamiliar(n.actor_id)
           : false));
       if (seq !== badgeSeq) return;
