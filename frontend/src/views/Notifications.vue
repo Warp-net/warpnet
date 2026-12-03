@@ -427,8 +427,30 @@ export default {
       this.overlayNotificationId = n.id || '';
       this.overlayOpen = true;
     },
-    openTweet(notification) {
+    async openTweet(notification) {
       this.markRead(notification);
+      // A reply notice names the viewer's tweet the actor replied to, which
+      // may itself be a reply: those live in the thread index and can't be
+      // fetched by id alone, so open the actor's reply under it instead.
+      if (notification.type === 'reply' && notification.actor_id) {
+        try {
+          const replies = await warpnetService.getReplies({ parentId: notification.tweet_id, cursorReset: true });
+          const notice = new Date(notification.created_at).getTime();
+          const reply = replies
+            .filter(r => r.user_id === notification.actor_id)
+            .sort((a, b) => Math.abs(new Date(a.created_at) - notice) - Math.abs(new Date(b.created_at) - notice))[0];
+          if (reply && reply.id && reply.root_id) {
+            this.$router.push({
+              name: 'Tweet',
+              params: { id: reply.id },
+              query: { u: notification.user_id || '', parent: notification.tweet_id, root: reply.root_id },
+            });
+            return;
+          }
+        } catch (err) {
+          console.error('Failed to find the reply:', err);
+        }
+      }
       this.$router.push({
         name: 'Tweet',
         params: { id: notification.tweet_id },
