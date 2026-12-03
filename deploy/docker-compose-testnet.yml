@@ -70,8 +70,8 @@ services:
     volumes:
       - /root/.warpdata-demo:/root/.warpdata:rw
 
-  # HTTPS front for the demo dashboard: https://demo.warpnet.site -> 127.0.0.1:4999.
-  # Caddy keeps the Host header, so the node's same-origin WebSocket check passes.
+  # HTTPS front for every public host on the droplet (it owns 80 and 443),
+  # listed in the caddyfile config at the end of this file.
   demo-proxy:
     container_name: demo-proxy-testnet
     image: caddy:2-alpine
@@ -79,9 +79,12 @@ services:
     restart: unless-stopped
     mem_limit: 128m
     mem_reservation: 32m
-    command: caddy reverse-proxy --from demo.warpnet.site --to 127.0.0.1:4999
+    command: caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
     volumes:
       - /root/caddy-data:/data:rw # Let's Encrypt certificates survive redeploys
+    configs:
+      - source: caddyfile
+        target: /etc/caddy/Caddyfile
     depends_on:
       - demo
 
@@ -120,3 +123,18 @@ services:
       - GOMEMLIMIT=384MiB
     volumes:
       - /root/.warpdata-vadim:/root/.warpdata:rw
+
+configs:
+  # Caddy keeps the Host header and sets X-Forwarded-For: the demo node's
+  # same-origin WebSocket check and the bridge's HTTP signatures and rate
+  # limiter rely on them.
+  caddyfile:
+    content: |
+      demo.warpnet.site {
+        reverse_proxy 127.0.0.1:4999
+      }
+
+      # The ActivityPub bridge gateway, deployed from Warp-net/activity-pub-gw.
+      bridge.warpnet.site {
+        reverse_proxy 127.0.0.1:4090
+      }
