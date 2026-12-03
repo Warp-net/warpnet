@@ -101,6 +101,7 @@ type TweetsStorer interface {
 	GetReply(parentID, replyID string) (domain.Tweet, error)
 	DeleteReply(parentID, replyID string, isTransitive bool) (domain.Tweet, error)
 	GetReplies(parentID string, limit *uint64, cursor *string) ([]domain.Tweet, string, error)
+	RepliesCount(tweetId string) (uint64, error)
 }
 
 type TimelineUpdater interface {
@@ -752,16 +753,26 @@ func getThreadReplies(
 	// as ParentId, or as RootId when the parent is the thread root itself.
 	parentId := strings.TrimPrefix(replyParent(ev.ParentId, ev.RootId), domain.RetweetPrefix)
 
-	// The parent author's node holds the whole thread (every reply is
-	// forwarded there on creation); the local index only has this node's own
-	// replies, so it serves as the fallback when that node is unreachable.
-	if resp, ok := forwardThreadReplies(userRepo, streamer, ev); ok {
-		return resp, nil
-	}
-
 	replies, cursor, err := repo.GetReplies(parentId, ev.Limit, ev.Cursor)
 	if err != nil {
 		return nil, err
+	}
+
+	// The parent author's node holds the whole thread (every reply is
+	// forwarded there on creation). Serve the cached replies at once and
+	// refresh them from that node in the background; wait for it while
+	// nothing is cached or the network counts more replies than the cache.
+	cachedCount, _ := repo.TweetsCount(parentId)
+	networkCount, _ := repo.RepliesCount(parentId)
+	if len(replies) != 0 && cachedCount >= networkCount {
+		go refreshThreadReplies(repo, userRepo, streamer, ev, parentId, replies)
+	} else {
+		refreshThreadReplies(repo, userRepo, streamer, ev, parentId, replies)
+
+		replies, cursor, err = repo.GetReplies(parentId, ev.Limit, ev.Cursor)
+		if err != nil {
+			return nil, err
+		}
 	}
 	return event.TweetsResponse{
 		Cursor: cursor,
@@ -770,26 +781,85 @@ func getThreadReplies(
 	}, nil
 }
 
-// forwardThreadReplies asks the root tweet author's home node for the thread's
-// replies when that node is not this one. ok=false means handle locally.
-func forwardThreadReplies(userRepo TweetUserFetcher, streamer TweetStreamer, ev event.GetAllTweetsEvent) (event.TweetsResponse, bool) {
+const threadEndCursor = "end"
+
+// refreshThreadReplies caches the thread's replies from the root tweet
+// author's home node when that node is not this one, and drops the cached
+// ones it no longer serves.
+func refreshThreadReplies(
+	repo TweetsStorer,
+	userRepo TweetUserFetcher,
+	streamer TweetStreamer,
+	ev event.GetAllTweetsEvent,
+	parentId string,
+	cached []domain.Tweet,
+) {
 	if ev.RootUserId == "" {
-		return event.TweetsResponse{}, false
+		return
 	}
+	ownNodeInfo := streamer.NodeInfo()
 	author, err := userRepo.Get(ev.RootUserId)
-	if err != nil || author.NodeId == "" || author.NodeId == streamer.NodeInfo().ID.String() {
-		return event.TweetsResponse{}, false
+	if err != nil || author.NodeId == "" || author.NodeId == ownNodeInfo.ID.String() {
+		return
 	}
 	data, err := streamer.GenericStream(author.NodeId, event.PUBLIC_GET_TWEETS, ev)
+	if errors.Is(err, warpnet.ErrNodeIsOffline) {
+		log.Debugf("get replies: forward to %s: %v", author.NodeId, err)
+		return
+	}
 	if err != nil {
 		log.Errorf("get replies: forward to %s: %v", author.NodeId, err)
-		return event.TweetsResponse{}, false
+		return
+	}
+	var possibleError event.ResponseError
+	if _ = json.Unmarshal(data, &possibleError); possibleError.Message != "" {
+		log.Errorf("get replies: forward to %s: %s", author.NodeId, possibleError.Message)
+		return
 	}
 	var resp event.TweetsResponse
 	if err := json.Unmarshal(data, &resp); err != nil {
-		return event.TweetsResponse{}, false
+		log.Errorf("get replies: unmarshal response from %s: %v", author.NodeId, err)
+		return
 	}
-	return resp, true
+
+	served := make(map[string]struct{}, len(resp.Tweets))
+	for _, reply := range resp.Tweets {
+		served[reply.Id] = struct{}{}
+		if reply.ParentId == nil || repo.IsBlocklisted(reply.Id) {
+			continue
+		}
+		if _, err := repo.AddReply(reply, false); err != nil {
+			log.Errorf("get replies: caching reply %s: %v", reply.Id, err)
+		}
+	}
+
+	// A cached reply missing from the span the home node answered for was
+	// deleted by its author or moderated by the thread owner. Own replies
+	// stay: the home node may have been offline when they were forwarded.
+	isFirstPage := ev.Cursor == nil || *ev.Cursor == ""
+	isLastPage := resp.Cursor == threadEndCursor
+	var newest, oldest time.Time
+	if n := len(resp.Tweets); n != 0 {
+		if !isFirstPage {
+			newest = resp.Tweets[0].CreatedAt
+		}
+		if !isLastPage {
+			oldest = resp.Tweets[n-1].CreatedAt
+		}
+	} else if !isFirstPage || !isLastPage {
+		return
+	}
+	for _, reply := range cached {
+		if _, ok := served[reply.Id]; ok || reply.UserId == ownNodeInfo.OwnerId {
+			continue
+		}
+		if (!newest.IsZero() && reply.CreatedAt.After(newest)) || (!oldest.IsZero() && reply.CreatedAt.Before(oldest)) {
+			continue
+		}
+		if _, err := repo.DeleteReply(parentId, reply.Id, false); err != nil && !errors.Is(err, database.ErrTweetNotFound) {
+			log.Errorf("get replies: dropping reply %s: %v", reply.Id, err)
+		}
+	}
 }
 
 type ReactionTweetStorer interface {

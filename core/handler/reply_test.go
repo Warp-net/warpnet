@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math/big"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -15,6 +16,54 @@ import (
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
 )
+
+// threadCache is an in-memory thread partition behind stubTweetRepo.
+type threadCache struct {
+	mu      sync.Mutex
+	replies []domain.Tweet
+	network uint64
+}
+
+func (c *threadCache) ids() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := make([]string, 0, len(c.replies))
+	for _, r := range c.replies {
+		out = append(out, r.Id)
+	}
+	return out
+}
+
+func (c *threadCache) repo() stubTweetRepo {
+	return stubTweetRepo{
+		repliesFn: func(string, *uint64, *string) ([]domain.Tweet, string, error) {
+			c.mu.Lock()
+			defer c.mu.Unlock()
+			return append([]domain.Tweet(nil), c.replies...), "end", nil
+		},
+		tweetsCountFn: func(string) (uint64, error) {
+			c.mu.Lock()
+			defer c.mu.Unlock()
+			return uint64(len(c.replies)), nil
+		},
+		repliesCountFn: func(string) (uint64, error) {
+			c.mu.Lock()
+			defer c.mu.Unlock()
+			return max(uint64(len(c.replies)), c.network), nil
+		},
+		addReplyFn: func(r domain.Tweet) (domain.Tweet, error) {
+			c.mu.Lock()
+			defer c.mu.Unlock()
+			for _, have := range c.replies {
+				if have.Id == r.Id {
+					return r, nil
+				}
+			}
+			c.replies = append(c.replies, r)
+			return r, nil
+		},
+	}
+}
 
 type stubReplyUserRepo struct {
 	getFn    func(userId string) (domain.User, error)
@@ -298,51 +347,84 @@ func TestStreamGetRepliesHandler(t *testing.T) {
 		}
 	})
 
-	t.Run("forwards to root author's home node when no local replies", func(t *testing.T) {
-		// With an empty local store the handler resolves the root author's home
-		// node (foreign, e.g. a bridged post) and returns that node's replies.
-		forwarded := event.TweetsResponse{Tweets: []domain.Tweet{{Id: "m1"}}}
-		userRepo := stubTweetUserRepo{getFn: func(userId string) (domain.User, error) {
-			return domain.User{Id: userId, NodeId: "remote-node"}, nil
-		}}
-		streamer := stubStreamer{genericStreamFn: func(nodeId string, _ stream.WarpRoute, _ any) ([]byte, error) {
+	remoteAuthor := stubTweetUserRepo{getFn: func(userId string) (domain.User, error) {
+		return domain.User{Id: userId, NodeId: "remote-node"}, nil
+	}}
+	answering := func(resp event.TweetsResponse) stubStreamer {
+		return stubStreamer{genericStreamFn: func(nodeId string, _ stream.WarpRoute, _ any) ([]byte, error) {
 			if nodeId != "remote-node" {
-				t.Fatalf("expected forward to remote-node, got %q", nodeId)
+				t.Errorf("expected forward to remote-node, got %q", nodeId)
 			}
-			return marshal(t, forwarded), nil
+			return marshal(t, resp), nil
 		}}
-		h := StreamGetTweetsHandler(stubTweetRepo{}, userRepo, streamer, &stubImageHashes{})
+	}
+	ids := func(tweets []domain.Tweet) []string {
+		out := make([]string, 0, len(tweets))
+		for _, tw := range tweets {
+			out = append(out, tw.Id)
+		}
+		return out
+	}
+	parent := rootId
+
+	t.Run("waits for the root author's home node when nothing is cached", func(t *testing.T) {
+		cache := &threadCache{}
+		h := StreamGetTweetsHandler(cache.repo(), remoteAuthor,
+			answering(event.TweetsResponse{Cursor: "end", Tweets: []domain.Tweet{{Id: "m1", ParentId: &parent}}}), &stubImageHashes{})
 		resp, err := h(marshal(t, event.GetAllTweetsEvent{RootId: rootId, RootUserId: "author-1"}), nil)
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)
 		}
-		r := resp.(event.TweetsResponse)
-		if len(r.Tweets) != 1 || r.Tweets[0].Id != "m1" {
-			t.Fatalf("expected forwarded reply m1, got %+v", r.Tweets)
+		if got := ids(resp.(event.TweetsResponse).Tweets); len(got) != 1 || got[0] != "m1" {
+			t.Fatalf("expected the home node's reply m1, got %v", got)
+		}
+		if got := cache.ids(); len(got) != 1 || got[0] != "m1" {
+			t.Fatalf("expected m1 cached, got %v", got)
 		}
 	})
 
-	t.Run("root author's node view wins over the local index", func(t *testing.T) {
-		// The parent author's node holds the whole thread; one local reply of
-		// the owner must not shadow it.
-		local := []domain.Tweet{{Id: "01LOCAL"}}
-		forwarded := event.TweetsResponse{Tweets: []domain.Tweet{{Id: "01LOCAL"}, {Id: "r2"}, {Id: "r3"}}}
-		userRepo := stubTweetUserRepo{getFn: func(userId string) (domain.User, error) {
-			return domain.User{Id: userId, NodeId: "remote-node"}, nil
+	t.Run("waits for the home node while the network counts more replies than the cache", func(t *testing.T) {
+		// One own reply cached must not shadow the rest of the thread.
+		cache := &threadCache{replies: []domain.Tweet{{Id: "01LOCAL", ParentId: &parent}}, network: 3}
+		forwarded := event.TweetsResponse{Cursor: "end", Tweets: []domain.Tweet{
+			{Id: "01LOCAL", ParentId: &parent}, {Id: "r2", ParentId: &parent}, {Id: "r3", ParentId: &parent},
 		}}
-		streamer := stubStreamer{genericStreamFn: func(nodeId string, _ stream.WarpRoute, _ any) ([]byte, error) {
-			return marshal(t, forwarded), nil
-		}}
-		h := StreamGetTweetsHandler(stubTweetRepo{repliesFn: func(string, *uint64, *string) ([]domain.Tweet, string, error) {
-			return local, "", nil
-		}}, userRepo, streamer, &stubImageHashes{})
+		h := StreamGetTweetsHandler(cache.repo(), remoteAuthor, answering(forwarded), &stubImageHashes{})
 		resp, err := h(marshal(t, event.GetAllTweetsEvent{RootId: rootId, RootUserId: "author-1"}), nil)
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)
 		}
-		r := resp.(event.TweetsResponse)
-		if len(r.Tweets) != 3 {
-			t.Fatalf("expected the home node's thread, got %+v", r.Tweets)
+		if got := resp.(event.TweetsResponse).Tweets; len(got) != 3 {
+			t.Fatalf("expected the home node's thread, got %v", ids(got))
+		}
+	})
+
+	t.Run("serves the cache at once and refreshes it in the background", func(t *testing.T) {
+		cache := &threadCache{replies: []domain.Tweet{{Id: "r1", ParentId: &parent}}, network: 1}
+		release, done := make(chan struct{}), make(chan struct{})
+		streamer := stubStreamer{genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
+			defer close(done)
+			<-release
+			return marshal(t, event.TweetsResponse{Cursor: "end", Tweets: []domain.Tweet{
+				{Id: "r2", ParentId: &parent}, {Id: "r1", ParentId: &parent},
+			}}), nil
+		}}
+		h := StreamGetTweetsHandler(cache.repo(), remoteAuthor, streamer, &stubImageHashes{})
+		resp, err := h(marshal(t, event.GetAllTweetsEvent{RootId: rootId, RootUserId: "author-1"}), nil)
+		close(release)
+		if err != nil {
+			t.Fatalf("unexpected err: %v", err)
+		}
+		if got := ids(resp.(event.TweetsResponse).Tweets); len(got) != 1 || got[0] != "r1" {
+			t.Fatalf("expected the cached reply r1 without waiting, got %v", got)
+		}
+		<-done
+		deadline := time.Now().Add(time.Second)
+		for len(cache.ids()) != 2 && time.Now().Before(deadline) {
+			time.Sleep(5 * time.Millisecond)
+		}
+		if got := cache.ids(); len(got) != 2 {
+			t.Fatalf("expected r2 cached by the refresh, got %v", got)
 		}
 	})
 

@@ -38,6 +38,14 @@ type stubTweetRepo struct {
 	deleteReplyFn   func(rootID, replyID string) (domain.Tweet, error)
 	repliesFn       func(parentID string, limit *uint64, cursor *string) ([]domain.Tweet, string, error)
 	retweetersFn    func(tweetId string, limit *uint64, cursor *string) ([]string, string, error)
+	repliesCountFn  func(tweetId string) (uint64, error)
+}
+
+func (s stubTweetRepo) RepliesCount(tweetId string) (uint64, error) {
+	if s.repliesCountFn != nil {
+		return s.repliesCountFn(tweetId)
+	}
+	return 0, nil
 }
 
 func (s stubTweetRepo) TweetsCount(userId string) (uint64, error) {
@@ -1089,6 +1097,8 @@ type mockTweetsStorer struct {
 	TweetsCountFunc   func(string) (uint64, error)
 }
 
+func (m *mockTweetsStorer) RepliesCount(string) (uint64, error) { return 0, nil }
+
 func (m *mockTweetsStorer) Create(u string, t domain.Tweet) (domain.Tweet, error) {
 	if m.CreateFunc != nil {
 		return m.CreateFunc(u, t)
@@ -1720,7 +1730,7 @@ func TestStreamDeleteTweetHandler_ReplyPath(t *testing.T) {
 
 // Дополнительно можно добавить тесты на:
 // - StreamGetTweetStatsHandler (параллельный сбор + обработка not found)
-// - getThreadReplies + forwardThreadReplies
+// - getThreadReplies + refreshThreadReplies
 // - cancelRetweetsForEditedTweet
 
 func TestSetPinnedFromEvent(t *testing.T) {
