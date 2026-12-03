@@ -71,14 +71,15 @@ beforeEach(() => {
 });
 
 describe('Notifications.vue', () => {
-  it('moves notifications from unfamiliar people to their own tab', async () => {
+  it('moves only messages from unfamiliar people to their own tab', async () => {
     warpnetService.isUnfamiliar.mockImplementation((id) => Promise.resolve(id === 'sam'));
     warpnetService.getNotifications.mockResolvedValue({
-      unread_count: 3,
+      unread_count: 4,
       notifications: [
         { id: 'n1', type: 'follow', actor_id: 'bob', text: 'bob started following you', is_read: false },
         { id: 'n2', type: 'reply', actor_id: 'sam', text: 'sam replied to your tweet', is_read: false },
         { id: 'n3', type: 'moderation', actor_id: 'sam', text: 'Your tweet was reviewed', is_read: false },
+        { id: 'n4', type: 'message', actor_id: 'sam', text: 'sam sent you a message', is_read: false },
       ],
     });
     renderNotifications();
@@ -86,11 +87,12 @@ describe('Notifications.vue', () => {
     expect(await screen.findByText(/bob started following you/)).toBeInTheDocument();
     const tab = await screen.findByRole('button', { name: /Unfamiliar/ });
     expect(tab).toHaveTextContent('1');
-    expect(screen.queryByText(/sam replied to your tweet/)).not.toBeInTheDocument();
+    expect(screen.getByText(/sam replied to your tweet/)).toBeInTheDocument();
     expect(screen.getByText(/Your tweet was reviewed/)).toBeInTheDocument();
+    expect(screen.queryByText(/sam sent you a message/)).not.toBeInTheDocument();
 
     await fireEvent.click(tab);
-    expect(await screen.findByText(/sam replied to your tweet/)).toBeInTheDocument();
+    expect(await screen.findByText(/sam sent you a message/)).toBeInTheDocument();
     expect(screen.queryByText(/bob started following you/)).not.toBeInTheDocument();
   });
 

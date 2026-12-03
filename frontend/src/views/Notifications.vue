@@ -129,7 +129,7 @@ resulting from the use or misuse of this software.
           >
             <div class="w-1/2 flex flex-col items-center justify-center">
               <p class="font-bold text-lg">{{ emptyTitle }}</p>
-              <p class="text-sm text-dark">{{ mode === 'Unfamiliar' ? $t('Notifications from people outside your circle land here.') : $t('Wait until some get shown here.') }}</p>
+              <p class="text-sm text-dark">{{ mode === 'Unfamiliar' ? $t('Messages from people outside your circle land here.') : $t('Wait until some get shown here.') }}</p>
             </div>
           </div>
 
@@ -270,9 +270,8 @@ const TYPE_FILTERS = [
   ['order_limit', 'Order limits'],
 ];
 
-// Notifications someone outside the circle can cause go to the Unfamiliar
-// tab; system ones (moderation, sales) always stay in the main list.
-const SOCIAL_TYPES = new Set(['follow', 'reaction', 'retweet', 'reply', 'mention', 'message']);
+// Only messages from people outside the circle go to the Unfamiliar tab;
+// every other notification stays in the main list, whoever caused it.
 
 // The node writes "<username> <action>" with the name as it knew it then.
 // A known action shows in the viewer's language; a grouped row has its own
@@ -498,7 +497,7 @@ export default {
       await this.markAllRead();
     },
     isFromUnfamiliar(n) {
-      return Boolean(n && SOCIAL_TYPES.has(n.type) && this.unfamiliarActors[n.actor_id] === true);
+      return Boolean(n && n.type === 'message' && this.unfamiliarActors[n.actor_id] === true);
     },
     // Until its answer arrives a notification stays in the main list.
     hydrateFamiliarity(list) {
