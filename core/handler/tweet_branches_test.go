@@ -269,63 +269,82 @@ func TestOwnReaction(t *testing.T) {
 	})
 }
 
-func TestForwardThreadReplies(t *testing.T) {
+func TestRepliesRefreshBackground(t *testing.T) {
 	nodeId, _ := nodeIdentity(t)
-	selfInfo := warpnet.NodeInfo{ID: nodeId}
-
-	t.Run("no root user means handle locally", func(t *testing.T) {
-		_, ok := forwardThreadReplies(stubTweetUserRepo{}, stubStreamer{nodeInfo: selfInfo}, event.GetAllTweetsEvent{})
-		require.False(t, ok)
-	})
-
-	t.Run("unknown author means handle locally", func(t *testing.T) {
-		repo := stubTweetUserRepo{getFn: func(string) (domain.User, error) {
-			return domain.User{}, database.ErrUserNotFound
+	selfInfo := warpnet.NodeInfo{ID: nodeId, OwnerId: "owner-1"}
+	ev := event.GetAllTweetsEvent{RootUserId: "u"}
+	remoteAuthor := stubTweetUserRepo{getFn: func(id string) (domain.User, error) {
+		return domain.User{Id: id, NodeId: "other-node"}, nil
+	}}
+	streamerOf := func(data []byte, err error) stubStreamer {
+		return stubStreamer{nodeInfo: selfInfo, genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
+			return data, err
 		}}
-		_, ok := forwardThreadReplies(repo, stubStreamer{nodeInfo: selfInfo}, event.GetAllTweetsEvent{RootUserId: "u"})
-		require.False(t, ok)
-	})
+	}
+	answering := func(resp any) stubStreamer {
+		data, err := json.Marshal(resp)
+		require.NoError(t, err)
+		return streamerOf(data, nil)
+	}
+	recording := func(added, deleted *[]string) stubTweetRepo {
+		return stubTweetRepo{
+			addReplyFn: func(r domain.Tweet) (domain.Tweet, error) {
+				*added = append(*added, r.Id)
+				return r, nil
+			},
+			deleteReplyFn: func(_, id string) (domain.Tweet, error) {
+				*deleted = append(*deleted, id)
+				return domain.Tweet{}, nil
+			},
+			isBlocklistedFn: func(id string) bool { return id == "banned" },
+		}
+	}
+	cached := []domain.Tweet{{Id: "kept", UserId: "a"}, {Id: "gone", UserId: "b"}, {Id: "mine", UserId: "owner-1"}}
 
-	t.Run("author on this node means handle locally", func(t *testing.T) {
-		repo := stubTweetUserRepo{getFn: func(id string) (domain.User, error) {
+	t.Run("stays local", func(t *testing.T) {
+		local := stubTweetUserRepo{getFn: func(id string) (domain.User, error) {
 			return domain.User{Id: id, NodeId: nodeId.String()}, nil
 		}}
-		_, ok := forwardThreadReplies(repo, stubStreamer{nodeInfo: selfInfo}, event.GetAllTweetsEvent{RootUserId: "u"})
-		require.False(t, ok)
+		unknown := stubTweetUserRepo{getFn: func(string) (domain.User, error) {
+			return domain.User{}, database.ErrUserNotFound
+		}}
+		noStream := stubStreamer{nodeInfo: selfInfo, genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
+			t.Fatal("must not reach the network")
+			return nil, nil
+		}}
+		repliesRefreshBackground(stubTweetRepo{}, remoteAuthor, noStream, event.GetAllTweetsEvent{}, "p", nil)
+		repliesRefreshBackground(stubTweetRepo{}, unknown, noStream, ev, "p", nil)
+		repliesRefreshBackground(stubTweetRepo{}, local, noStream, ev, "p", nil)
 	})
 
-	t.Run("stream failure means handle locally", func(t *testing.T) {
-		repo := stubTweetUserRepo{getFn: func(id string) (domain.User, error) {
-			return domain.User{Id: id, NodeId: "other-node"}, nil
-		}}
-		streamer := stubStreamer{nodeInfo: selfInfo, genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
-			return nil, errors.New("offline")
-		}}
-		_, ok := forwardThreadReplies(repo, streamer, event.GetAllTweetsEvent{RootUserId: "u"})
-		require.False(t, ok)
+	for name, streamer := range map[string]stubStreamer{
+		"stream failure":   streamerOf(nil, warpnet.ErrNodeIsOffline),
+		"garbage response": streamerOf([]byte("{"), nil),
+		"error response":   answering(event.ResponseError{Code: 500, Message: "boom"}),
+	} {
+		t.Run(name+" leaves the cache as is", func(t *testing.T) {
+			var added, deleted []string
+			repliesRefreshBackground(recording(&added, &deleted), remoteAuthor, streamer, ev, "p", cached)
+			require.Empty(t, added)
+			require.Empty(t, deleted)
+		})
+	}
+
+	t.Run("whole thread is cached and drops the replies it no longer serves", func(t *testing.T) {
+		var added, deleted []string
+		resp := event.TweetsResponse{Cursor: "end", Tweets: []domain.Tweet{{Id: "kept"}, {Id: "banned"}}}
+		repliesRefreshBackground(recording(&added, &deleted), remoteAuthor, answering(resp), ev, "p", cached)
+		require.Equal(t, []string{"kept"}, added)
+		require.Equal(t, []string{"gone"}, deleted)
 	})
 
-	t.Run("garbage response means handle locally", func(t *testing.T) {
-		repo := stubTweetUserRepo{getFn: func(id string) (domain.User, error) {
-			return domain.User{Id: id, NodeId: "other-node"}, nil
-		}}
-		streamer := stubStreamer{nodeInfo: selfInfo, genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
-			return []byte("{"), nil
-		}}
-		_, ok := forwardThreadReplies(repo, streamer, event.GetAllTweetsEvent{RootUserId: "u"})
-		require.False(t, ok)
-	})
-
-	t.Run("forwards", func(t *testing.T) {
-		repo := stubTweetUserRepo{getFn: func(id string) (domain.User, error) {
-			return domain.User{Id: id, NodeId: "other-node"}, nil
-		}}
-		streamer := stubStreamer{nodeInfo: selfInfo, genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
-			return json.Marshal(event.TweetsResponse{UserId: "u", Tweets: []domain.Tweet{{Id: "t1"}}})
-		}}
-		resp, ok := forwardThreadReplies(repo, streamer, event.GetAllTweetsEvent{RootUserId: "u"})
-		require.True(t, ok)
-		require.Len(t, resp.Tweets, 1)
+	t.Run("a page drops nothing", func(t *testing.T) {
+		var added, deleted []string
+		cursor := "k"
+		pageEv := event.GetAllTweetsEvent{RootUserId: "u", Cursor: &cursor}
+		repliesRefreshBackground(recording(&added, &deleted), remoteAuthor, answering(event.TweetsResponse{Cursor: "end"}), pageEv, "p", cached)
+		repliesRefreshBackground(recording(&added, &deleted), remoteAuthor, answering(event.TweetsResponse{Cursor: "next"}), ev, "p", cached)
+		require.Empty(t, deleted)
 	})
 }
 
