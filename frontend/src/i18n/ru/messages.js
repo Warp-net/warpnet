@@ -70,7 +70,7 @@ export default {
   "Unfamiliar": "Незнакомые",
   "Requests": "Запросы",
   "From people outside your circle": "От людей вне вашего круга",
-  "Notifications from people outside your circle land here.": "Сюда попадают уведомления от людей вне вашего круга.",
+  "Messages from people outside your circle land here.": "Сюда попадают сообщения от людей вне вашего круга.",
   "Wait until some get shown here.": "Подождите, пока они здесь появятся.",
   "No mentions yet": "Упоминаний пока нет",
   "Nothing from unfamiliar people": "Ничего от незнакомых людей",
