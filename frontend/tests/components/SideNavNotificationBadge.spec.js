@@ -62,7 +62,7 @@ beforeEach(() => {
 });
 
 describe('SideNav notification badges', () => {
-  it('leaves unread items from unfamiliar people out of both badges', async () => {
+  it('counts unfamiliar people in the notifications badge but not their messages', async () => {
     let push;
     warpnetService.subscribeNotifications.mockImplementation((cb) => {
       push = cb;
@@ -84,7 +84,7 @@ describe('SideNav notification badges', () => {
 
     const [notifications] = screen.getAllByRole('button', { name: 'Notifications' });
     const [messages] = screen.getAllByRole('button', { name: 'Messages' });
-    await waitFor(() => expect(notifications).toHaveTextContent('2'));
+    await waitFor(() => expect(notifications).toHaveTextContent('3'));
     expect(messages).toHaveTextContent('1');
   });
 });
