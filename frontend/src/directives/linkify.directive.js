@@ -25,14 +25,45 @@ resulting from the use or misuse of this software.
 import linkifyHtml from "linkify-html";
 import "linkify-plugin-hashtag";
 import "linkify-plugin-mention";
+import {warpnetService} from "@/service/service";
+
+const ULID_RE = /^[0-9A-HJKMNP-TV-Z]{26}$/i;
+const PROFILE_HREF_RE = /^\/([0-9A-HJKMNP-TV-Z]{26})$/i;
+const usernames = new Map();
+
+function usernameOf(userId) {
+  if (!usernames.has(userId)) {
+    usernames.set(userId, warpnetService.getProfile(userId)
+      .then((user) => (user && !user.code && user.username) || null)
+      .catch(() => null)
+      .then((username) => {
+        if (!username) usernames.delete(userId);
+        return username;
+      }));
+  }
+  return usernames.get(userId);
+}
+
+// Clients mention a Warpnet account by its user_id: show its username instead.
+function resolveUserMentions(el) {
+  el.querySelectorAll("a[href]").forEach((link) => {
+    const match = PROFILE_HREF_RE.exec(link.getAttribute("href"));
+    if (!match) return;
+    usernameOf(match[1]).then((username) => {
+      if (username) link.textContent = `@${username}`;
+    });
+  });
+}
 
 const options = {
   formatHref: {
     hashtag: (href) =>
       `/hashtag?m=Latest&hash=${Date.now()}&q=${encodeURIComponent("#" + href.slice(1))}`,
-    // Profiles are addressed by user_id while mentions carry a username,
-    // so resolve them through people search.
-    mention: (href) => `/search?q=${encodeURIComponent(href.slice(1))}&m=People`,
+    // A user_id mention opens the profile; a username one goes
+    // through people search.
+    mention: (href) => ULID_RE.test(href.slice(1))
+      ? `/${href.slice(1)}`
+      : `/search?q=${encodeURIComponent(href.slice(1))}&m=People`,
   },
   target: (href, type) =>
     type === "mention" || type === "hashtag" ? undefined : "_blank",
@@ -44,6 +75,7 @@ export default {
   mounted: function(el, binding) {
     let text = el.innerHTML;
     el.innerHTML = linkifyHtml(text, options);
+    resolveUserMentions(el);
     // Route internal (mention/hashtag) links through the SPA router
     // instead of a full page load, and keep the click from bubbling
     // into parent handlers (e.g. the tweet body opening the tweet page).
