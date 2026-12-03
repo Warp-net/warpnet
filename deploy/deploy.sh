@@ -12,7 +12,8 @@ ensure() {
 }
 
 ensure filter INPUT -p tcp -m multiport --dports 4001:4099 -j ACCEPT
-# Caddy in front of the demo dashboard: 80 for the ACME challenge, 443 for HTTPS.
+# Caddy in front of the demo dashboard and the bridge gateway: 80 for the ACME
+# challenge, 443 for HTTPS.
 ensure filter INPUT -p tcp -m multiport --dports 80,443 -j ACCEPT
 ensure filter INPUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
 
