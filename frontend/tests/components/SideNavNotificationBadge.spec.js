@@ -62,7 +62,7 @@ beforeEach(() => {
 });
 
 describe('SideNav notification badges', () => {
-  it('counts unfamiliar people in the notifications badge but not their messages', async () => {
+  it('leaves unread items from unfamiliar people out of both badges but counts new users', async () => {
     let push;
     warpnetService.subscribeNotifications.mockImplementation((cb) => {
       push = cb;
@@ -72,13 +72,14 @@ describe('SideNav notification badges', () => {
     await waitFor(() => expect(push).toBeTypeOf('function'));
 
     await push({
-      unread_count: 5,
+      unread_count: 6,
       notifications: [
         { id: 'n1', type: 'follow', actor_id: 'bob', is_read: false },
         { id: 'n2', type: 'reply', actor_id: 'sam', is_read: false },
         { id: 'n3', type: 'message', actor_id: 'bob', is_read: false },
         { id: 'n4', type: 'message', actor_id: 'sam', is_read: false },
         { id: 'n5', type: 'order_limit', actor_id: 'sam', is_read: false },
+        { id: 'n6', type: 'new_user', actor_id: 'sam', is_read: false },
       ],
     });
 
