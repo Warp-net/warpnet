@@ -1730,7 +1730,7 @@ func TestStreamDeleteTweetHandler_ReplyPath(t *testing.T) {
 
 // Дополнительно можно добавить тесты на:
 // - StreamGetTweetStatsHandler (параллельный сбор + обработка not found)
-// - getThreadReplies + refreshThreadReplies
+// - getThreadReplies + repliesRefreshBackground
 // - cancelRetweetsForEditedTweet
 
 func TestSetPinnedFromEvent(t *testing.T) {

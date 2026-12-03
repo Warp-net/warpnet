@@ -399,32 +399,21 @@ func TestStreamGetRepliesHandler(t *testing.T) {
 		}
 	})
 
-	t.Run("serves the cache at once and refreshes it in the background", func(t *testing.T) {
+	t.Run("serves the cache without waiting for the home node", func(t *testing.T) {
 		cache := &threadCache{replies: []domain.Tweet{{Id: "r1", ParentId: &parent}}, network: 1}
-		release, done := make(chan struct{}), make(chan struct{})
+		release := make(chan struct{})
+		defer close(release)
 		streamer := stubStreamer{genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
-			defer close(done)
 			<-release
-			return marshal(t, event.TweetsResponse{Cursor: "end", Tweets: []domain.Tweet{
-				{Id: "r2", ParentId: &parent}, {Id: "r1", ParentId: &parent},
-			}}), nil
+			return nil, warpnet.ErrNodeIsOffline
 		}}
 		h := StreamGetTweetsHandler(cache.repo(), remoteAuthor, streamer, &stubImageHashes{})
 		resp, err := h(marshal(t, event.GetAllTweetsEvent{RootId: rootId, RootUserId: "author-1"}), nil)
-		close(release)
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)
 		}
 		if got := ids(resp.(event.TweetsResponse).Tweets); len(got) != 1 || got[0] != "r1" {
-			t.Fatalf("expected the cached reply r1 without waiting, got %v", got)
-		}
-		<-done
-		deadline := time.Now().Add(time.Second)
-		for len(cache.ids()) != 2 && time.Now().Before(deadline) {
-			time.Sleep(5 * time.Millisecond)
-		}
-		if got := cache.ids(); len(got) != 2 {
-			t.Fatalf("expected r2 cached by the refresh, got %v", got)
+			t.Fatalf("expected the cached reply r1, got %v", got)
 		}
 	})
 

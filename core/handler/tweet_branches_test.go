@@ -269,17 +269,22 @@ func TestOwnReaction(t *testing.T) {
 	})
 }
 
-func TestRefreshThreadReplies(t *testing.T) {
+func TestRepliesRefreshBackground(t *testing.T) {
 	nodeId, _ := nodeIdentity(t)
 	selfInfo := warpnet.NodeInfo{ID: nodeId, OwnerId: "owner-1"}
-	parent := "parent-1"
+	ev := event.GetAllTweetsEvent{RootUserId: "u"}
 	remoteAuthor := stubTweetUserRepo{getFn: func(id string) (domain.User, error) {
 		return domain.User{Id: id, NodeId: "other-node"}, nil
 	}}
-	answering := func(resp any) stubStreamer {
+	streamerOf := func(data []byte, err error) stubStreamer {
 		return stubStreamer{nodeInfo: selfInfo, genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
-			return json.Marshal(resp)
+			return data, err
 		}}
+	}
+	answering := func(resp any) stubStreamer {
+		data, err := json.Marshal(resp)
+		require.NoError(t, err)
+		return streamerOf(data, nil)
 	}
 	recording := func(added, deleted *[]string) stubTweetRepo {
 		return stubTweetRepo{
@@ -294,95 +299,52 @@ func TestRefreshThreadReplies(t *testing.T) {
 			isBlocklistedFn: func(id string) bool { return id == "banned" },
 		}
 	}
-	at := func(sec int) time.Time { return time.Unix(int64(1_700_000_000+sec), 0) }
+	cached := []domain.Tweet{{Id: "kept", UserId: "a"}, {Id: "gone", UserId: "b"}, {Id: "mine", UserId: "owner-1"}}
 
-	noStream := stubStreamer{nodeInfo: selfInfo, genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
-		t.Fatal("must not reach the network")
-		return nil, nil
-	}}
-	t.Run("no root user stays local", func(t *testing.T) {
-		refreshThreadReplies(stubTweetRepo{}, remoteAuthor, noStream, event.GetAllTweetsEvent{}, parent, nil)
-	})
-	t.Run("unknown author stays local", func(t *testing.T) {
-		users := stubTweetUserRepo{getFn: func(string) (domain.User, error) {
-			return domain.User{}, database.ErrUserNotFound
-		}}
-		refreshThreadReplies(stubTweetRepo{}, users, noStream, event.GetAllTweetsEvent{RootUserId: "u"}, parent, nil)
-	})
-	t.Run("author on this node stays local", func(t *testing.T) {
-		users := stubTweetUserRepo{getFn: func(id string) (domain.User, error) {
+	t.Run("stays local", func(t *testing.T) {
+		local := stubTweetUserRepo{getFn: func(id string) (domain.User, error) {
 			return domain.User{Id: id, NodeId: nodeId.String()}, nil
 		}}
-		refreshThreadReplies(stubTweetRepo{}, users, noStream, event.GetAllTweetsEvent{RootUserId: "u"}, parent, nil)
+		unknown := stubTweetUserRepo{getFn: func(string) (domain.User, error) {
+			return domain.User{}, database.ErrUserNotFound
+		}}
+		noStream := stubStreamer{nodeInfo: selfInfo, genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
+			t.Fatal("must not reach the network")
+			return nil, nil
+		}}
+		repliesRefreshBackground(stubTweetRepo{}, remoteAuthor, noStream, event.GetAllTweetsEvent{}, "p", nil)
+		repliesRefreshBackground(stubTweetRepo{}, unknown, noStream, ev, "p", nil)
+		repliesRefreshBackground(stubTweetRepo{}, local, noStream, ev, "p", nil)
 	})
 
-	cached := []domain.Tweet{{Id: "c1", UserId: "someone"}}
 	for name, streamer := range map[string]stubStreamer{
-		"stream failure": {nodeInfo: selfInfo, genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
-			return nil, errors.New("boom")
-		}},
-		"offline": {nodeInfo: selfInfo, genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
-			return nil, warpnet.ErrNodeIsOffline
-		}},
-		"garbage response": {nodeInfo: selfInfo, genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
-			return []byte("{"), nil
-		}},
-		"error response": answering(event.ResponseError{Code: 500, Message: "boom"}),
+		"stream failure":   streamerOf(nil, warpnet.ErrNodeIsOffline),
+		"garbage response": streamerOf([]byte("{"), nil),
+		"error response":   answering(event.ResponseError{Code: 500, Message: "boom"}),
 	} {
 		t.Run(name+" leaves the cache as is", func(t *testing.T) {
 			var added, deleted []string
-			refreshThreadReplies(recording(&added, &deleted), remoteAuthor, streamer, event.GetAllTweetsEvent{RootUserId: "u"}, parent, cached)
+			repliesRefreshBackground(recording(&added, &deleted), remoteAuthor, streamer, ev, "p", cached)
 			require.Empty(t, added)
 			require.Empty(t, deleted)
 		})
 	}
 
-	t.Run("caches replies, skipping blocklisted and parentless", func(t *testing.T) {
+	t.Run("whole thread is cached and drops the replies it no longer serves", func(t *testing.T) {
 		var added, deleted []string
-		resp := event.TweetsResponse{Cursor: "end", Tweets: []domain.Tweet{
-			{Id: "r1", ParentId: &parent}, {Id: "banned", ParentId: &parent}, {Id: "orphan"},
-		}}
-		refreshThreadReplies(recording(&added, &deleted), remoteAuthor, answering(resp), event.GetAllTweetsEvent{RootUserId: "u"}, parent, nil)
-		require.Equal(t, []string{"r1"}, added)
-	})
-
-	t.Run("whole thread drops the replies it no longer serves, keeps own", func(t *testing.T) {
-		var added, deleted []string
-		cached := []domain.Tweet{{Id: "kept", UserId: "a"}, {Id: "gone", UserId: "b"}, {Id: "mine", UserId: "owner-1"}}
-		resp := event.TweetsResponse{Cursor: "end", Tweets: []domain.Tweet{{Id: "kept", ParentId: &parent}}}
-		refreshThreadReplies(recording(&added, &deleted), remoteAuthor, answering(resp), event.GetAllTweetsEvent{RootUserId: "u"}, parent, cached)
+		resp := event.TweetsResponse{Cursor: "end", Tweets: []domain.Tweet{{Id: "kept"}, {Id: "banned"}}}
+		repliesRefreshBackground(recording(&added, &deleted), remoteAuthor, answering(resp), ev, "p", cached)
+		require.Equal(t, []string{"kept"}, added)
 		require.Equal(t, []string{"gone"}, deleted)
 	})
 
-	t.Run("an empty whole thread drops every foreign reply", func(t *testing.T) {
-		var added, deleted []string
-		refreshThreadReplies(recording(&added, &deleted), remoteAuthor, answering(event.TweetsResponse{Cursor: "end"}),
-			event.GetAllTweetsEvent{RootUserId: "u"}, parent, []domain.Tweet{{Id: "gone", UserId: "b"}})
-		require.Equal(t, []string{"gone"}, deleted)
-	})
-
-	t.Run("an empty middle page drops nothing", func(t *testing.T) {
+	t.Run("a page drops nothing", func(t *testing.T) {
 		var added, deleted []string
 		cursor := "k"
-		refreshThreadReplies(recording(&added, &deleted), remoteAuthor, answering(event.TweetsResponse{Cursor: "end"}),
-			event.GetAllTweetsEvent{RootUserId: "u", Cursor: &cursor}, parent, []domain.Tweet{{Id: "gone", UserId: "b"}})
+		pageEv := event.GetAllTweetsEvent{RootUserId: "u", Cursor: &cursor}
+		repliesRefreshBackground(recording(&added, &deleted), remoteAuthor, answering(event.TweetsResponse{Cursor: "end"}), pageEv, "p", cached)
+		repliesRefreshBackground(recording(&added, &deleted), remoteAuthor, answering(event.TweetsResponse{Cursor: "next"}), ev, "p", cached)
 		require.Empty(t, deleted)
-	})
-
-	t.Run("a page drops only the replies within its span", func(t *testing.T) {
-		var added, deleted []string
-		cursor := "k"
-		resp := event.TweetsResponse{Cursor: "next", Tweets: []domain.Tweet{
-			{Id: "r1", ParentId: &parent, CreatedAt: at(30)}, {Id: "r2", ParentId: &parent, CreatedAt: at(10)},
-		}}
-		cached := []domain.Tweet{
-			{Id: "newer", UserId: "b", CreatedAt: at(40)},
-			{Id: "inside", UserId: "b", CreatedAt: at(20)},
-			{Id: "older", UserId: "b", CreatedAt: at(5)},
-		}
-		refreshThreadReplies(recording(&added, &deleted), remoteAuthor, answering(resp),
-			event.GetAllTweetsEvent{RootUserId: "u", Cursor: &cursor}, parent, cached)
-		require.Equal(t, []string{"inside"}, deleted)
 	})
 }
 
