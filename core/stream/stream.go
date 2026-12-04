@@ -125,7 +125,11 @@ func (p *streamPool) Send(peerAddr warpnet.WarpAddrInfo, r WarpRoute, data []byt
 	})
 	switch {
 	case errors.Is(err, warpnet.ErrNodeIsOffline):
-		p.SetUnstreamable(peerAddr.ID)
+		// A connection that came up while the dial hung has already cleared
+		// the mark; marking it again would refuse a reachable peer.
+		if c := p.n.Network().Connectedness(peerAddr.ID); c != warpnet.Connected && c != warpnet.Limited {
+			p.SetUnstreamable(peerAddr.ID)
+		}
 	case err == nil, errors.Is(err, ErrResponseRead):
 		// ErrResponseRead means the request reached the peer, so it is streamable.
 		p.SetStreamable(peerAddr.ID)

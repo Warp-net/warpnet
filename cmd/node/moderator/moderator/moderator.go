@@ -30,6 +30,7 @@ package moderator
 import (
 	"context"
 	"crypto/ed25519"
+	"errors"
 	"fmt"
 	"math/rand"
 	"sort"
@@ -54,6 +55,7 @@ import (
 const (
 	ErrModeratorInitFailed warpnet.WarpError = "moderator: failed to init engine"
 	ErrFetchFailed         warpnet.WarpError = "moderator: fetch failed"
+	ErrTargetUnreachable   warpnet.WarpError = "moderator: target node unreachable"
 
 	fetchAttempts   = 3
 	fetchRetryDelay = 3 * time.Second
@@ -362,12 +364,16 @@ func unavailableVote(objectID *domain.ID, userID domain.ID) assessment {
 // attempts, and the envelope must never reach the caller's json.Unmarshal
 // as if it were the object itself.
 func (m *Moderator) fetch(nodeID string, route stream.WarpRoute, payload any) ([]byte, error) {
-	var data []byte
+	var (
+		data       []byte
+		isAnswered bool
+	)
 	err := m.retrier.Try(m.ctx, func() error {
 		resp, err := m.node.GenericStream(nodeID, route, payload)
 		if err != nil {
 			return err
 		}
+		isAnswered = true
 		var respErr event.ResponseError
 		if json.Unmarshal(resp, &respErr) == nil && respErr.Message != "" {
 			return fmt.Errorf("%w: %s", ErrFetchFailed, respErr.Message)
@@ -375,6 +381,9 @@ func (m *Moderator) fetch(nodeID string, route stream.WarpRoute, payload any) ([
 		data = resp
 		return nil
 	})
+	if err != nil && !isAnswered {
+		return nil, fmt.Errorf("%w: %w", ErrTargetUnreachable, err)
+	}
 	return data, err
 }
 
@@ -391,6 +400,11 @@ func (m *Moderator) assessTweetReport(ev event.ReportEvent) (assessment, bool, e
 	)
 	if err != nil {
 		log.Warnf("moderator: fetch tweet %s from node %s failed: %v", *ev.ObjectID, ev.TargetNodeID, err)
+		// A node that never answered may well answer another moderator; an
+		// OK vote from one that saw nothing would outvote those that did.
+		if errors.Is(err, ErrTargetUnreachable) {
+			return assessment{}, false, nil
+		}
 		return unavailableVote(ev.ObjectID, ev.TargetUserID), true, nil
 	}
 
@@ -445,6 +459,9 @@ func (m *Moderator) assessUserReport(ev event.ReportEvent) (assessment, bool, er
 	)
 	if err != nil {
 		log.Warnf("moderator: fetch user %s from node %s failed: %v", ev.TargetUserID, ev.TargetNodeID, err)
+		if errors.Is(err, ErrTargetUnreachable) {
+			return assessment{}, false, nil
+		}
 		return unavailableVote(nil, ev.TargetUserID), true, nil
 	}
 

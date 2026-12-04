@@ -125,15 +125,15 @@ func (a Artifact) isSupported() bool {
 }
 
 // RelayArtifact returns the relay asset for the running platform. Releases
-// publish the relay for linux/amd64 only.
+// publish the relay for linux/amd64 and linux/arm64.
 func RelayArtifact() Artifact {
-	if runtime.GOOS != osLinux || runtime.GOARCH != archAMD64 {
+	if runtime.GOOS != osLinux || (runtime.GOARCH != archAMD64 && runtime.GOARCH != archARM64) {
 		return Artifact{}
 	}
 	return Artifact{
-		AssetName:     "relay_linux_amd64.tar.gz",
-		ChecksumName:  "relay_linux_amd64_checksums.txt",
-		SignatureName: "relay_linux_amd64_checksums.txt.sig",
+		AssetName:     "relay_linux_" + runtime.GOARCH + ".tar.gz",
+		ChecksumName:  "relay_linux_" + runtime.GOARCH + "_checksums.txt",
+		SignatureName: "relay_linux_" + runtime.GOARCH + "_checksums.txt.sig",
 		BinaryName:    "relay",
 	}
 }

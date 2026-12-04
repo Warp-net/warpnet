@@ -18,12 +18,13 @@ import (
 
 func TestRelayArtifact(t *testing.T) {
 	a := RelayArtifact()
-	if runtime.GOOS == "linux" && runtime.GOARCH == "amd64" {
+	if runtime.GOOS == "linux" && (runtime.GOARCH == "amd64" || runtime.GOARCH == "arm64") {
 		require.True(t, a.isSupported())
+		require.Equal(t, "relay_linux_"+runtime.GOARCH+".tar.gz", a.AssetName)
 		require.Equal(t, "relay", a.BinaryName)
 		return
 	}
-	require.False(t, a.isSupported(), "only linux/amd64 publishes a relay asset")
+	require.False(t, a.isSupported(), "only linux/amd64 and linux/arm64 publish a relay asset")
 }
 
 func TestArtifactIsSupported(t *testing.T) {

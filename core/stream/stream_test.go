@@ -17,6 +17,7 @@ import (
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
 	"github.com/Warp-net/warpnet/security"
+	"github.com/hashicorp/golang-lru/v2/expirable"
 	"github.com/libp2p/go-libp2p"
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/network"
@@ -62,6 +63,33 @@ func TestSend_UnreachablePeerReportedOffline(t *testing.T) {
 			assert.Equal(t, tc.offline, errors.Is(err, warpnet.ErrNodeIsOffline))
 		})
 	}
+}
+
+// connectedNetwork reports every peer connected; nothing else is called.
+type connectedNetwork struct{ network.Network }
+
+func (connectedNetwork) Connectedness(warpnet.WarpPeerID) network.Connectedness {
+	return network.Connected
+}
+
+type connectedFailingNode struct{ *fakeNewStreamNode }
+
+func (connectedFailingNode) Network() network.Network { return connectedNetwork{} }
+
+// A dial that hangs while the peer connects by another way fails after the
+// reconnect has cleared the offline mark. Marking the peer again would refuse
+// it until the mark expires although it is connected.
+func TestStreamPool_ConnectedPeerIsNotMarkedOffline(t *testing.T) {
+	pid := warpnet.FromStringToPeerID("12D3KooWQ7w6h96db3hG9s6S9xjCRz2xS9QPiQc5sKXc5teLoV6b")
+	p := &streamPool{
+		ctx:               context.Background(),
+		n:                 connectedFailingNode{&fakeNewStreamNode{err: warpnet.ErrAllDialsFailed}},
+		unstreamablePeers: expirable.NewLRU[string, struct{}](offlineCacheSize, nil, offlineCacheTTL),
+	}
+
+	_, err := p.Send(warpnet.WarpAddrInfo{ID: pid}, testRoute, []byte(`{}`))
+	assert.ErrorIs(t, err, warpnet.ErrNodeIsOffline)
+	assert.False(t, p.isUnstreamable(pid))
 }
 
 const testRoute = WarpRoute("/public/get/user/0.0.0")
