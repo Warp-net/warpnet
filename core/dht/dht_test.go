@@ -42,12 +42,18 @@ import (
 	"github.com/libp2p/go-libp2p"
 	"github.com/libp2p/go-libp2p/core/peer"
 	drouting "github.com/libp2p/go-libp2p/p2p/discovery/routing"
+	"github.com/libp2p/go-libp2p/p2p/transport/tcp"
 	"github.com/stretchr/testify/require"
 )
 
+// With reuseport two hosts dialing each other at once meet in a TCP
+// simultaneous open and both start TLS as clients, so test hosts dial from
+// ephemeral ports.
+var ephemeralDialPorts = libp2p.Transport(tcp.NewTCPTransport, tcp.DisableReuseport())
+
 func newHost(t *testing.T) warpnet.P2PNode {
 	t.Helper()
-	h, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	h, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"), ephemeralDialPorts)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = h.Close() })
 	return h

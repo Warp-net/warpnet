@@ -139,15 +139,15 @@ func RelayArtifact() Artifact {
 }
 
 // ModeratorArtifact returns the moderator asset for the running platform.
-// Releases publish the moderator for linux/amd64 only.
+// Releases publish the moderator for linux/amd64 and linux/arm64.
 func ModeratorArtifact() Artifact {
-	if runtime.GOOS != osLinux || runtime.GOARCH != archAMD64 {
+	if runtime.GOOS != osLinux || (runtime.GOARCH != archAMD64 && runtime.GOARCH != archARM64) {
 		return Artifact{}
 	}
 	return Artifact{
-		AssetName:     "moderator_linux_amd64.tar.gz",
-		ChecksumName:  "moderator_linux_amd64_checksums.txt",
-		SignatureName: "moderator_linux_amd64_checksums.txt.sig",
+		AssetName:     "moderator_linux_" + runtime.GOARCH + ".tar.gz",
+		ChecksumName:  "moderator_linux_" + runtime.GOARCH + "_checksums.txt",
+		SignatureName: "moderator_linux_" + runtime.GOARCH + "_checksums.txt.sig",
 		BinaryName:    "moderator",
 	}
 }

@@ -627,14 +627,14 @@ func TestMemberArtifact(t *testing.T) {
 
 func TestModeratorArtifact(t *testing.T) {
 	a := ModeratorArtifact()
-	if runtime.GOOS != "linux" || runtime.GOARCH != archAMD64 {
+	if runtime.GOOS != "linux" || (runtime.GOARCH != archAMD64 && runtime.GOARCH != archARM64) {
 		assert.False(t, a.isSupported(), "no release publishes a moderator asset for %s/%s", runtime.GOOS, runtime.GOARCH)
 		return
 	}
 	require.True(t, a.isSupported())
-	assert.Equal(t, "moderator_linux_amd64.tar.gz", a.AssetName)
-	assert.Equal(t, "moderator_linux_amd64_checksums.txt", a.ChecksumName)
-	assert.Equal(t, "moderator_linux_amd64_checksums.txt.sig", a.SignatureName)
+	assert.Equal(t, "moderator_linux_"+runtime.GOARCH+".tar.gz", a.AssetName)
+	assert.Equal(t, "moderator_linux_"+runtime.GOARCH+"_checksums.txt", a.ChecksumName)
+	assert.Equal(t, "moderator_linux_"+runtime.GOARCH+"_checksums.txt.sig", a.SignatureName)
 	assert.Equal(t, "moderator", a.BinaryName)
 }
 
