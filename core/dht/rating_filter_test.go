@@ -98,6 +98,7 @@ func newRatedTable(t *testing.T) *ratedTable {
 	// servers get into each other's routing tables.
 	h, err := libp2p.New(
 		libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"),
+		ephemeralDialPorts,
 		libp2p.ForceReachabilityPublic(),
 		libp2p.Routing(d.StartRouting),
 	)
