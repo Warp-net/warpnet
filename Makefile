@@ -17,8 +17,16 @@ run-second:
 relay-main:
 	go run cmd/node/relay/main.go --node.network testnet --node.print-psk
 
+LLAMA_TAGS = llama
+LLAMA_CXXFLAGS = -w -Wno-format -Wno-delete-incomplete
+# Apple ld and clang need these with the pinned llama-go: core/moderation/cgo_darwin.go
+ifeq ($(shell uname -s),Darwin)
+LLAMA_TAGS = llama,shared_lib
+LLAMA_CXXFLAGS += -std=c++17
+endif
+
 run-moderator:
-	CGO_CXXFLAGS="-w -Wno-format -Wno-delete-incomplete" go run -tags=llama cmd/node/moderator/main.go --node.network testnet --node.port 4002 --node.seed moderatorlocalhost 2>/dev/null
+	CGO_CXXFLAGS="$(LLAMA_CXXFLAGS)" go run -mod=mod -tags=$(LLAMA_TAGS) cmd/node/moderator/main.go --node.network testnet --node.port 4002 --node.seed moderatorlocalhost 2>/dev/null
 
 tests:
 	CGO_ENABLED=0 go test -short -p 8 -v ./...
