@@ -283,7 +283,7 @@ func TestAssessTweetReport_MissingObjectIDIsNoVote(t *testing.T) {
 	}
 }
 
-func TestAssessTweetReport_TransportErrorYieldsUnavailable(t *testing.T) {
+func TestAssessTweetReport_UnreachableNodeAbstains(t *testing.T) {
 	rec := &recordingEngine{}
 	withEngine(t, rec)
 
@@ -299,7 +299,7 @@ func TestAssessTweetReport_TransportErrorYieldsUnavailable(t *testing.T) {
 	}
 	m := &Moderator{ctx: context.Background(), node: node, retrier: fastRetrier(), isClosed: new(atomic.Bool)}
 
-	v, ok, err := m.assessTweetReport(tweetReport("tweet-1"))
+	_, ok, err := m.assessTweetReport(tweetReport("tweet-1"))
 	if err != nil {
 		t.Fatalf("assessTweetReport: %v", err)
 	}
@@ -309,10 +309,9 @@ func TestAssessTweetReport_TransportErrorYieldsUnavailable(t *testing.T) {
 	if rec.called {
 		t.Fatal("engine must not run when the dial never succeeded")
 	}
-	if !ok {
-		t.Fatal("an unreviewable report still yields a vote")
+	if ok {
+		t.Fatal("a moderator that never reached the node must abstain, not vote OK")
 	}
-	assertUnavailable(t, v)
 }
 
 func TestAssessTweetReport_ZeroValueTweetYieldsUnavailable(t *testing.T) {
