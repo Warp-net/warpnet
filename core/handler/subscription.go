@@ -43,9 +43,11 @@ type SubscriptionStorer interface {
 }
 
 func StreamSubscribeUserHandler(repo SubscriptionStorer) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.SubscribeUserEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.SubscribeUserEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.SelfId == "" {
@@ -65,9 +67,11 @@ func StreamSubscribeUserHandler(repo SubscriptionStorer) warpnet.WarpHandlerFunc
 }
 
 func StreamUnsubscribeUserHandler(repo SubscriptionStorer) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.UnsubscribeUserEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.UnsubscribeUserEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.SelfId == "" {

@@ -80,9 +80,11 @@ func StreamNewReTweetHandler(
 	notifyRepo RetweetNotifier,
 	streamer RetweetStreamer,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.NewRetweetEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var retweetEvent event.NewRetweetEvent
-		err := json.Unmarshal(buf, &retweetEvent)
+		retweetEvent := pool.Get()
+		defer pool.Release(retweetEvent)
+		err := json.Unmarshal(buf, retweetEvent)
 		if err != nil {
 			return nil, err
 		}
@@ -130,12 +132,12 @@ func StreamNewReTweetHandler(
 		if err == nil && source.IsSponsored() {
 			retweetEvent.Price = source.Price
 		}
-		retweetEvent = retweetEvent.Teaser()
+		*retweetEvent = retweetEvent.Teaser()
 
 		// The network-wide (CRDT) retweet counter is bumped only on the
 		// retweeter's own node, so a retweet stored on both the retweeter's and
 		// the source author's node is counted once.
-		retweet, err := tweetRepo.NewRetweet(retweetEvent, isOwnerRetweeter)
+		retweet, err := tweetRepo.NewRetweet(*retweetEvent, isOwnerRetweeter)
 		if err != nil {
 			log.Errorf("retweet handler failed: %v", err)
 			return nil, err
@@ -229,9 +231,11 @@ func StreamUnretweetHandler(
 	timelineRepo RetweetTimelineUpdater,
 	streamer RetweetStreamer,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.UnretweetEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.UnretweetEvent
-		err := json.Unmarshal(buf, &ev)
+		ev := pool.Get()
+		defer pool.Release(ev)
+		err := json.Unmarshal(buf, ev)
 		if err != nil {
 			return nil, err
 		}

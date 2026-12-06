@@ -72,9 +72,11 @@ type PeerBlocklister interface {
 }
 
 func StreamBlockHandler(repo BlocksStorer, userRepo BlockUserFetcher, nodeRepo PeerBlocklister) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.BlockEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.BlockEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.BlockerId == "" {
@@ -96,9 +98,11 @@ func StreamBlockHandler(repo BlocksStorer, userRepo BlockUserFetcher, nodeRepo P
 }
 
 func StreamUnblockHandler(repo BlocksStorer, userRepo BlockUserFetcher, nodeRepo PeerBlocklister) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.UnblockEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.UnblockEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.BlockerId == "" {
@@ -117,9 +121,11 @@ func StreamUnblockHandler(repo BlocksStorer, userRepo BlockUserFetcher, nodeRepo
 }
 
 func StreamGetBlocksHandler(repo BlocksStorer) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.GetBlocksEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.GetBlocksEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.UserId == "" {
@@ -138,9 +144,11 @@ func StreamGetBlocksHandler(repo BlocksStorer) warpnet.WarpHandlerFunc {
 }
 
 func StreamMuteHandler(repo MutesStorer) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.MuteEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.MuteEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.MuterId == "" {
@@ -160,9 +168,11 @@ func StreamMuteHandler(repo MutesStorer) warpnet.WarpHandlerFunc {
 }
 
 func StreamUnmuteHandler(repo MutesStorer) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.UnmuteEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.UnmuteEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.MuterId == "" {
@@ -179,9 +189,11 @@ func StreamUnmuteHandler(repo MutesStorer) warpnet.WarpHandlerFunc {
 }
 
 func StreamGetMutesHandler(repo MutesStorer) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.GetMutesEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.GetMutesEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.UserId == "" {

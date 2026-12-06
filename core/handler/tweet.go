@@ -140,9 +140,11 @@ func StreamNewTweetHandler(
 	streamer TweetStreamer,
 	recommender TimelineRecommender,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.NewTweetEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.NewTweetEvent
-		err := json.Unmarshal(buf, &ev)
+		ev := pool.Get()
+		defer pool.Release(ev)
+		err := json.Unmarshal(buf, ev)
 		if err != nil {
 			return nil, err
 		}
@@ -156,16 +158,16 @@ func StreamNewTweetHandler(
 			return nil, warpnet.WarpError("tweet: a priced tweet goes through the sponsored route")
 		}
 
-		if err := validateTweetEvent(ev); err != nil {
+		if err := validateTweetEvent(*ev); err != nil {
 			return nil, err
 		}
 
 		// A reply is a tweet with a parent: it lives inside its thread, not
 		// in the timeline, so it never reaches the follower-broadcast path.
 		if ev.IsReply() {
-			reply, err := handleNewReply(ev, tweetRepo, userRepo, notifyRepo, streamer)
+			reply, err := handleNewReply(*ev, tweetRepo, userRepo, notifyRepo, streamer)
 			if err == nil {
-				recommendReplied(recommender, authRepo.GetOwner().UserId, ev)
+				recommendReplied(recommender, authRepo.GetOwner().UserId, *ev)
 			}
 			return reply, err
 		}
@@ -183,7 +185,7 @@ func StreamNewTweetHandler(
 			return event.Accepted, nil
 		}
 
-		return addTweet(broadcaster, tweetRepo, timelineRepo, owner, ev)
+		return addTweet(broadcaster, tweetRepo, timelineRepo, owner, *ev)
 	}
 }
 
@@ -215,15 +217,17 @@ func StreamNewSponsoredTweetHandler(
 	copyRepo TweetImageHashStorer,
 	seller SellerWallet,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.NewTweetEvent]()
 	return func(buf []byte, _ warpnet.WarpStream) (any, error) {
 		if !seller.IsEnabled() {
 			return nil, wallet.ErrTurnedOff
 		}
-		var ev event.NewTweetEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
-		if err := validateTweetEvent(ev); err != nil {
+		if err := validateTweetEvent(*ev); err != nil {
 			return nil, err
 		}
 		if !ev.IsSponsored() {
@@ -245,7 +249,7 @@ func StreamNewSponsoredTweetHandler(
 			return nil, fmt.Errorf("sponsored tweet: hashing images: %w", err)
 		}
 		ev.ImageHashes = hashes
-		tweet, err := addTweet(broadcaster, tweetRepo, timelineRepo, owner, ev)
+		tweet, err := addTweet(broadcaster, tweetRepo, timelineRepo, owner, *ev)
 		if err != nil || len(hashes) == 0 {
 			return tweet, err
 		}
@@ -368,9 +372,11 @@ func StreamNewReplyHandler(
 	streamer TweetStreamer,
 	ratings TweetPeersRatings,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.NewTweetEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.NewTweetEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 
@@ -381,7 +387,7 @@ func StreamNewReplyHandler(
 		if ev.Moderation != nil && !ev.Moderation.IsOk {
 			return nil, tweetRepo.Blocklist(ev.Id)
 		}
-		if err := validateTweetEvent(ev); err != nil {
+		if err := validateTweetEvent(*ev); err != nil {
 			return nil, err
 		}
 		if !ev.IsReply() {
@@ -409,7 +415,7 @@ func StreamNewReplyHandler(
 			ev.VideoKey = nil
 		}
 
-		return handleNewReply(ev, tweetRepo, userRepo, notifyRepo, streamer)
+		return handleNewReply(*ev, tweetRepo, userRepo, notifyRepo, streamer)
 	}
 }
 
@@ -529,9 +535,11 @@ func StreamGetTweetHandler(
 	userRepo TweetUserFetcher,
 	streamer TweetStreamer,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.GetTweetEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.GetTweetEvent
-		err := json.Unmarshal(buf, &ev)
+		ev := pool.Get()
+		defer pool.Release(ev)
+		err := json.Unmarshal(buf, ev)
 		if err != nil {
 			return nil, err
 		}
@@ -550,7 +558,7 @@ func StreamGetTweetHandler(
 
 		isMyOwnTweet := ev.UserId == owner.UserId
 		if isMyOwnTweet {
-			tweet, err := localTweet(repo, ev)
+			tweet, err := localTweet(repo, *ev)
 			if err != nil {
 				return nil, err
 			}
@@ -562,7 +570,7 @@ func StreamGetTweetHandler(
 
 		otherUser, err := userRepo.Get(ev.UserId)
 		if errors.Is(err, database.ErrUserNotFound) {
-			return localTweet(repo, ev)
+			return localTweet(repo, *ev)
 		}
 		if err != nil {
 			return nil, err
@@ -574,7 +582,7 @@ func StreamGetTweetHandler(
 			ev,
 		)
 		if errors.Is(err, warpnet.ErrNodeIsOffline) {
-			return localTweet(repo, ev)
+			return localTweet(repo, *ev)
 		}
 		if err != nil {
 			return nil, err
@@ -583,12 +591,12 @@ func StreamGetTweetHandler(
 		var possibleError event.ResponseError
 		if _ = json.Unmarshal(getTweetResp, &possibleError); possibleError.Message != "" {
 			log.Errorf("unmarshal other get tweet error response: %s", possibleError.Message)
-			return localTweet(repo, ev)
+			return localTweet(repo, *ev)
 		}
 
 		var tweet domain.Tweet
 		if err = json.Unmarshal(getTweetResp, &tweet); err != nil {
-			return localTweet(repo, ev)
+			return localTweet(repo, *ev)
 		}
 
 		return tweet, nil
@@ -625,9 +633,11 @@ func StreamGetTweetsHandler(
 	streamer TweetStreamer,
 	copyRepo TweetImageHashStorer,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.GetAllTweetsEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.GetAllTweetsEvent
-		err := json.Unmarshal(buf, &ev)
+		ev := pool.Get()
+		defer pool.Release(ev)
+		err := json.Unmarshal(buf, ev)
 		if err != nil {
 			return nil, err
 		}
@@ -636,7 +646,7 @@ func StreamGetTweetsHandler(
 		// tweet": replies are tweets with a parent, served from the thread
 		// index. A plain timeline/profile request carries only UserId.
 		if ev.RootId != "" || ev.ParentId != "" {
-			return getThreadReplies(repo, userRepo, streamer, ev)
+			return getThreadReplies(repo, userRepo, streamer, *ev)
 		}
 
 		if ev.UserId == "" {
@@ -651,9 +661,9 @@ func StreamGetTweetsHandler(
 		}
 
 		if len(tweets) != 0 {
-			go tweetsRefreshBackground(repo, userRepo, ev, streamer, copyRepo)
+			go tweetsRefreshBackground(repo, userRepo, *ev, streamer, copyRepo)
 		} else {
-			tweetsRefreshBackground(repo, userRepo, ev, streamer, copyRepo)
+			tweetsRefreshBackground(repo, userRepo, *ev, streamer, copyRepo)
 
 			tweets, cursor, _ = repo.List(
 				ev.UserId, ev.Limit, ev.Cursor,
@@ -845,9 +855,11 @@ func StreamDeleteTweetHandler(
 	streamer TweetStreamer,
 	userRepo TweetUserFetcher,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.DeleteTweetEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.DeleteTweetEvent
-		err := json.Unmarshal(buf, &ev)
+		ev := pool.Get()
+		defer pool.Release(ev)
+		err := json.Unmarshal(buf, ev)
 		if err != nil {
 			return nil, err
 		}
@@ -862,7 +874,7 @@ func StreamDeleteTweetHandler(
 		// delete it from the thread index under its parent and forward the
 		// deletion to the parent author's node.
 		if parent := replyParent(ev.ParentId, ev.RootId); parent != "" && parent != ev.TweetId {
-			return deleteReply(ev, repo, streamer, userRepo)
+			return deleteReply(*ev, repo, streamer, userRepo)
 		}
 
 		// Deleting an own tweet only cleans up local state here; the shared
@@ -996,9 +1008,11 @@ func forwardToParentAuthor(
 // StreamEditReplyHandler applies a reply author's edit to the copy of the
 // reply this node keeps as the parent tweet's author.
 func StreamEditReplyHandler(repo TweetsStorer, userRepo TweetUserFetcher, streamer TweetStreamer) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.EditTweetEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.EditTweetEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.UserId == "" {
@@ -1039,9 +1053,11 @@ func StreamEditReplyHandler(repo TweetsStorer, userRepo TweetUserFetcher, stream
 // StreamDeleteReplyHandler removes a reply its author deleted from the copy
 // this node keeps as the parent tweet's author.
 func StreamDeleteReplyHandler(repo TweetsStorer, userRepo TweetUserFetcher, streamer TweetStreamer) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.DeleteTweetEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.DeleteTweetEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.UserId == "" {
@@ -1113,9 +1129,11 @@ func StreamGetTweetStatsHandler(
 	userRepo TweetUserFetcher,
 	streamer TweetStreamer,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.GetTweetStatsEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.GetTweetStatsEvent
-		err := json.Unmarshal(buf, &ev)
+		ev := pool.Get()
+		defer pool.Release(ev)
+		err := json.Unmarshal(buf, ev)
 		if err != nil {
 			return nil, err
 		}
@@ -1237,23 +1255,27 @@ func StreamGetTweetStatsHandler(
 }
 
 func StreamPinTweetHandler(repo TweetsStorer, userRepo TweetUserFetcher) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.PinTweetEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		return setPinnedFromEvent(buf, repo, userRepo, s, true)
+		return setPinnedFromEvent(buf, pool, repo, userRepo, s, true)
 	}
 }
 
 func StreamUnpinTweetHandler(repo TweetsStorer, userRepo TweetUserFetcher) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.PinTweetEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		return setPinnedFromEvent(buf, repo, userRepo, s, false)
+		return setPinnedFromEvent(buf, pool, repo, userRepo, s, false)
 	}
 }
 
 func StreamEditTweetHandler(
 	repo TweetsStorer, timelineRepo TimelineUpdater, userRepo TweetUserFetcher, streamer TweetStreamer,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.EditTweetEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.EditTweetEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.UserId == "" {
@@ -1397,13 +1419,21 @@ func cancelRetweetsForEditedTweet(repo TweetsStorer, timelineRepo TimelineUpdate
 
 // setPinnedFromEvent decodes the pin/unpin payload, enforces author-only
 // pinning, and delegates the write.
-func setPinnedFromEvent(buf []byte, repo TweetsStorer, userRepo TweetUserFetcher, s warpnet.WarpStream, pin bool) (any, error) {
+func setPinnedFromEvent(
+	buf []byte,
+	pool *warpnet.ObjectPool[event.PinTweetEvent],
+	repo TweetsStorer,
+	userRepo TweetUserFetcher,
+	s warpnet.WarpStream,
+	pin bool,
+) (any, error) {
 	op := "unpin"
 	if pin {
 		op = "pin"
 	}
-	var ev event.PinTweetEvent
-	if err := json.Unmarshal(buf, &ev); err != nil {
+	ev := pool.Get()
+	defer pool.Release(ev)
+	if err := json.Unmarshal(buf, ev); err != nil {
 		return nil, err
 	}
 	if ev.UserId == "" {

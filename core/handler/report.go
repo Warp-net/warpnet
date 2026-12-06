@@ -60,9 +60,11 @@ type ReportOwnerStorer interface {
 }
 
 func StreamReportHandler(publisher ReportPublisher, authRepo ReportOwnerStorer) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.ReportEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.ReportEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 
@@ -73,13 +75,13 @@ func StreamReportHandler(publisher ReportPublisher, authRepo ReportOwnerStorer) 
 			return nil, err
 		}
 
-		sanitizeReport(&ev)
+		sanitizeReport(ev)
 
-		if err := validateReport(ev); err != nil {
+		if err := validateReport(*ev); err != nil {
 			return nil, err
 		}
 
-		if err := publisher.PublishReport(ev); err != nil {
+		if err := publisher.PublishReport(*ev); err != nil {
 			log.Errorf("report: publish: %v", err)
 			return nil, err
 		}

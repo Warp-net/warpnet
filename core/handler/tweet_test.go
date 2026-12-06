@@ -1746,7 +1746,7 @@ func TestSetPinnedFromEvent(t *testing.T) {
 			return domain.Tweet{UserId: "other"}, nil
 		}
 		users, conn := authorStream(t)
-		_, err := setPinnedFromEvent([]byte(`{"user_id":"u1","tweet_id":"t1"}`), repo, users, conn, true)
+		_, err := setPinnedFromEvent([]byte(`{"user_id":"u1","tweet_id":"t1"}`), warpnet.NewObjectPool[event.PinTweetEvent](), repo, users, conn, true)
 		assert.ErrorIs(t, err, warpnet.ErrForeignAuthor,
 			"pinning someone else's tweet is an authorship offence, not a plain refusal")
 	})
@@ -1754,7 +1754,7 @@ func TestSetPinnedFromEvent(t *testing.T) {
 	t.Run("sent by another node", func(t *testing.T) {
 		users, _ := authorStream(t)
 		_, attacker := authorStream(t)
-		_, err := setPinnedFromEvent([]byte(`{"user_id":"u1","tweet_id":"t1"}`), repo, users, attacker, true)
+		_, err := setPinnedFromEvent([]byte(`{"user_id":"u1","tweet_id":"t1"}`), warpnet.NewObjectPool[event.PinTweetEvent](), repo, users, attacker, true)
 		assert.ErrorIs(t, err, warpnet.ErrForeignAuthor)
 	})
 }

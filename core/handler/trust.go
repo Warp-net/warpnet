@@ -47,9 +47,11 @@ type TrustCircle interface {
 // StreamGetTrustHandler answers from memory only: it never dials anyone on
 // the request path.
 func StreamGetTrustHandler(circle TrustCircle) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.GetTrustEvent]()
 	return func(buf []byte, _ warpnet.WarpStream) (any, error) {
-		var ev event.GetTrustEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if len(ev.UserIds) > maxTrustBatch {

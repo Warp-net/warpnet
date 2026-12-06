@@ -76,9 +76,11 @@ type TimelineRecommender interface {
 }
 
 func StreamTimelineHandler(repo TimelineFetcher) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.GetTimelineEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.GetTimelineEvent
-		err := json.Unmarshal(buf, &ev)
+		ev := pool.Get()
+		defer pool.Release(ev)
+		err := json.Unmarshal(buf, ev)
 		if err != nil {
 			return nil, err
 		}
@@ -108,14 +110,16 @@ func StreamTimelineNewTweetHandler(
 	ratings TimelinePeersRatings,
 	copyRepo TimelineImageHashStorer,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.NewTweetEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.NewTweetEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 
 		if ev.Recommendation != nil {
-			return ingestTweet(timeline, userRepo, ratings, s, ev)
+			return ingestTweet(timeline, userRepo, ratings, s, *ev)
 		}
 
 		author, _ := userRepo.Get(ev.UserId)
@@ -126,11 +130,11 @@ func StreamTimelineNewTweetHandler(
 		if ev.Moderation != nil && !ev.Moderation.IsOk {
 			return nil, timeline.BlockTweet(ev.Id)
 		}
-		if err := validateTimelineTweet(ev); err != nil {
+		if err := validateTimelineTweet(*ev); err != nil {
 			return nil, err
 		}
 
-		tweet, isAdded, err := timeline.AddTweet(ev, ratings.IsMediaAllowed(s.Conn().RemotePeer()))
+		tweet, isAdded, err := timeline.AddTweet(*ev, ratings.IsMediaAllowed(s.Conn().RemotePeer()))
 		if err != nil {
 			return nil, err
 		}
@@ -151,9 +155,11 @@ func StreamTimelineDeleteTweetHandler(
 	timeline TimelineService,
 	userRepo TimelineUserFetcher,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.DeleteTweetEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.DeleteTweetEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 

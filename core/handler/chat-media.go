@@ -73,9 +73,11 @@ func StreamGetChatImageHandler(
 	chatRepo ChatMediaChatFetcher,
 	userRepo ChatMediaUserFetcher,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.GetImageEvent]()
 	return func(input []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.GetImageEvent
-		if err := json.Unmarshal(input, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(input, ev); err != nil {
 			return nil, fmt.Errorf("get chat image: unmarshalling event: %w", err)
 		}
 		if ev.Key == "" {
@@ -154,9 +156,11 @@ func StreamGetChatVideoHandler(
 	chatRepo ChatMediaChatFetcher,
 	userRepo ChatMediaUserFetcher,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.GetVideoEvent]()
 	return func(input []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.GetVideoEvent
-		if err := json.Unmarshal(input, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(input, ev); err != nil {
 			return nil, fmt.Errorf("get chat video: unmarshalling event: %w", err)
 		}
 		if ev.Key == "" {

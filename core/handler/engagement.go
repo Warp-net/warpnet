@@ -67,9 +67,11 @@ func StreamGetTweetReactorsHandler(
 	userRepo EngagementUserFetcher,
 	streamer EngagementStreamer,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.GetTweetReactorsEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.GetTweetReactorsEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.TweetId == "" {
@@ -96,9 +98,11 @@ func StreamGetTweetRetweetersHandler(
 	userRepo EngagementUserFetcher,
 	streamer EngagementStreamer,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.GetTweetRetweetersEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.GetTweetRetweetersEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.TweetId == "" {

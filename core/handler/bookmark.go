@@ -41,9 +41,11 @@ type BookmarkStorer interface {
 }
 
 func StreamBookmarkHandler(repo BookmarkStorer) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.BookmarkEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.BookmarkEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.UserId == "" {
@@ -64,9 +66,11 @@ func StreamBookmarkHandler(repo BookmarkStorer) warpnet.WarpHandlerFunc {
 }
 
 func StreamUnbookmarkHandler(repo BookmarkStorer) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.UnbookmarkEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.UnbookmarkEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.UserId == "" {
@@ -84,9 +88,11 @@ func StreamUnbookmarkHandler(repo BookmarkStorer) warpnet.WarpHandlerFunc {
 }
 
 func StreamGetBookmarksHandler(repo BookmarkStorer) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.GetBookmarksEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.GetBookmarksEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.UserId == "" {
