@@ -355,7 +355,7 @@ import {pastedFiles} from "@/lib/clipboard";
 import {createTimelineMerger} from "@/lib/unified-timeline";
 import {isBridgedTweet, isBridgedUser, isOwnTweetEcho} from "@/lib/network";
 import {startQueuedOnboarding} from "@/lib/onboarding";
-import {walletOn} from "@/lib/wallet";
+import {hasWalletNetwork, walletOn} from "@/lib/wallet";
 import {locale, t, tn} from "@/i18n";
 
 const tweetByteLimit = 2048;
@@ -461,10 +461,10 @@ export default {
     },
   },
   computed: {
-    // Sponsored tweets are paid in testnet USDT; selling one also needs the
-    // wallet turned on, which the button asks for.
+    // Sponsored tweets are paid in USDT on a wallet network; selling one also
+    // needs the wallet turned on, which the button asks for.
     offersSponsored() {
-      return !!this.profile && this.profile.network === 'testnet';
+      return hasWalletNetwork(this.profile);
     },
     tweetLength() {
       return byteLength(this.tweet.text);

@@ -168,7 +168,7 @@ export default {
   "Bookmarks": "Закладки",
   "Tweets you saved for later. They stay on your node and only you see them.": "Твиты, которые вы сохранили на потом. Они хранятся на вашем узле, и видите их только вы.",
   "Wallet": "Кошелёк",
-  "TRX and USDT on the TRON test network: pay for sponsored tweets and get paid for yours. A badge counts new incoming transfers.": "TRX и USDT в тестовой сети TRON: платите за спонсорские твиты и получайте оплату за свои. Значок показывает число новых входящих переводов.",
+  "TRX and USDT on TRON: pay for sponsored tweets and get paid for yours. A badge counts new incoming transfers.": "TRX и USDT в сети TRON: платите за спонсорские твиты и получайте оплату за свои. Значок показывает число новых входящих переводов.",
   "Profile": "Профиль",
   "Your page: avatar, bio, tweets and followers. Fill it in so people recognise you.": "Ваша страница: аватар, описание, твиты и подписчики. Заполните её, чтобы вас узнавали.",
   "Filters, mutes and blocks, paired phones, the bridge gateway, network and your node's rating.": "Фильтры, скрытые и заблокированные, подключённые телефоны, шлюз-мост, сеть и рейтинг вашего узла.",

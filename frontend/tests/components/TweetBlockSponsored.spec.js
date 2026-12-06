@@ -143,8 +143,16 @@ describe('TweetBlock sponsored tweet', () => {
     expect(warpnetService.orderSponsoredTweet).not.toHaveBeenCalled();
   });
 
-  it('does not offer to pay where sponsored payments are not open', async () => {
+  it('offers to pay on the production network', async () => {
     warpnetService.getOwnerProfile.mockReturnValue({ user_id: 'viewer1', node_id: 'node-viewer', network: 'warpnet', wallet: true });
+    renderTweet(teaser());
+
+    expect(await screen.findByRole('button', { name: 'Unlock for 1.5 USDT' })).toBeInTheDocument();
+    expect(screen.queryByTestId('unlock-closed')).not.toBeInTheDocument();
+  });
+
+  it('does not offer to pay where sponsored payments are not open', async () => {
+    warpnetService.getOwnerProfile.mockReturnValue({ user_id: 'viewer1', node_id: 'node-viewer', network: 'devnet', wallet: true });
     renderTweet(teaser());
 
     expect(await screen.findByTestId('unlock-closed')).toHaveTextContent('not open on this network yet');

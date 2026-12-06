@@ -501,8 +501,16 @@ describe('Home sponsored composer', () => {
     expect(warpnetService.turnWalletOn).not.toHaveBeenCalled();
   });
 
-  it('offers no sponsored tweet off testnet', async () => {
+  it('offers a sponsored tweet on the production network', async () => {
     warpnetService.getOwnerProfile.mockReturnValue({ user_id: 'owner1', username: 'Owner', network: 'warpnet', wallet: true });
+    renderHome();
+    await screen.findByLabelText('Compose a tweet');
+    await fireEvent.click(screen.getByRole('button', { name: 'Sponsored tweet' }));
+    expect(screen.getByLabelText('Price')).toBeInTheDocument();
+  });
+
+  it('offers no sponsored tweet on a local network', async () => {
+    warpnetService.getOwnerProfile.mockReturnValue({ user_id: 'owner1', username: 'Owner', network: 'devnet', wallet: true });
     renderHome();
     await screen.findByLabelText('Compose a tweet');
     expect(screen.queryByRole('button', { name: 'Sponsored tweet' })).not.toBeInTheDocument();
