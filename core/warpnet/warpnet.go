@@ -74,6 +74,7 @@ import (
 	"github.com/libp2p/go-libp2p/p2p/host/autonat"
 	// "github.com/libp2p/go-libp2p/p2p/host/peerstore/pstoreds" is deprecated: The database-backed peerstore will be removed from go-libp2p in the future. Use the memory peerstore (pstoremem) instead. For more details see https://github.com/libp2p/go-libp2p/issues/2329 and https://github.com/libp2p/go-libp2p/issues/2355.
 	"github.com/libp2p/go-libp2p/p2p/host/peerstore/pstoreds" //nolint:staticcheck
+	"github.com/libp2p/go-libp2p/p2p/host/peerstore/pstoremem"
 	"github.com/libp2p/go-libp2p/p2p/protocol/identify"
 
 	"github.com/libp2p/go-libp2p/p2p/discovery/mdns"
@@ -507,9 +508,17 @@ func AddrInfosFromStrings(addrs []string) ([]WarpAddrInfo, error) {
 	return infos, nil
 }
 
-func NewPeerstore(ctx context.Context, db WarpBatching) (WarpPeerstore, error) {
-	store, err := pstoreds.NewPeerstore(ctx, db, pstoreds.DefaultOpts())
-	return WarpPeerstore(store), err
+func NewPeerstore(ctx context.Context, repo PeerstoreStorer) (WarpPeerstore, error) {
+	opts := pstoreds.DefaultOpts()
+	store, err := pstoreds.NewPeerstore(ctx, repo, opts)
+	if err != nil {
+		return nil, err
+	}
+	protocols, err := pstoremem.NewProtoBook(pstoremem.WithMaxProtocols(opts.MaxProtocols))
+	if err != nil {
+		return nil, err
+	}
+	return &persistentPeerstore{certifiedPeerstore: store, repo: repo, protocols: protocols}, nil
 }
 
 // MultiAddressIP is the IP a multiaddress points at: the peer's own for a direct

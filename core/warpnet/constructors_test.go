@@ -15,6 +15,7 @@ import (
 	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
 	rcmgr "github.com/libp2p/go-libp2p/p2p/host/resource-manager"
+	"github.com/multiformats/go-multiaddr"
 	"github.com/stretchr/testify/require"
 )
 
@@ -66,11 +67,41 @@ func TestNewConnManagerTakesTheOwnersWaterMarks(t *testing.T) {
 	require.Less(t, clamped.GetInfo().LowWater, clamped.GetInfo().HighWater)
 }
 
+type memoryPeerstoreRepo struct {
+	WarpBatching
+}
+
+func (memoryPeerstoreRepo) IsBlocklisted(string) bool { return false }
+
 func TestNewPeerstore(t *testing.T) {
-	store, err := NewPeerstore(context.Background(), dssync.MutexWrap(ds.NewMapDatastore()))
+	store, err := NewPeerstore(context.Background(), memoryPeerstoreRepo{dssync.MutexWrap(ds.NewMapDatastore())})
 	require.NoError(t, err)
 	require.NotNil(t, store)
 	t.Cleanup(func() { _ = store.Close() })
+}
+
+func TestNewPeerstoreKeepsAddressesAndForgetsProtocols(t *testing.T) {
+	db := memoryPeerstoreRepo{dssync.MutexWrap(ds.NewMapDatastore())}
+	key, _, err := p2pCrypto.GenerateEd25519Key(rand.Reader)
+	require.NoError(t, err)
+	id, err := peer.IDFromPrivateKey(key)
+	require.NoError(t, err)
+	addr := multiaddr.StringCast("/ip4/192.0.2.1/tcp/4001")
+
+	store, err := NewPeerstore(context.Background(), db)
+	require.NoError(t, err)
+	store.AddAddr(id, addr, PermanentTTL)
+	require.NoError(t, store.AddProtocols(id, "/private/get/tweet/0.0.0"))
+	require.NoError(t, store.Close())
+
+	restarted, err := NewPeerstore(context.Background(), db)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = restarted.Close() })
+
+	require.Equal(t, []WarpAddress{addr}, restarted.Addrs(id))
+	protocols, err := restarted.GetProtocols(id)
+	require.NoError(t, err)
+	require.Empty(t, protocols)
 }
 
 func TestBitswapStack(t *testing.T) {
