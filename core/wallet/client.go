@@ -64,6 +64,7 @@ const (
 	NativeCoin     = "TRX"
 	sunPerTRX      = 1_000_000
 
+	mainnetSplitter = "TAFd5Xgogj9eSs24sqbYFr8edUao8oJS5k"
 	testnetSplitter = "TKjWzAR6EBfsadKsqzRAZgtLLgwH9isCa9"
 	mainnetUSDT     = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t"
 	testnetUSDT     = "TXYZopYRdj2D9XRtbG411XZZ3kM5VkAeBf"
@@ -299,6 +300,7 @@ func DefaultConfig(network, binaryPath, endpoint string) Config {
 			Token:         tokenSymbol,
 			TokenContract: mainnetUSDT,
 			Decimals:      6,
+			Splitter:      mainnetSplitter,
 			MaxFeePercent: maxFeePercent,
 		}
 	}
