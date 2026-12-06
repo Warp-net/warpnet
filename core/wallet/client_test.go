@@ -572,12 +572,15 @@ func TestIsStakeEnoughComparesWholeTRXWithSun(t *testing.T) {
 	}
 }
 
-func TestOnlyTestnetHasASplitter(t *testing.T) {
-	if DefaultConfig("testnet", "", "").Splitter == "" {
-		t.Fatal("testnet must pay through the Nile USDT splitter")
+func TestEachNetworkPaysThroughItsOwnSplitter(t *testing.T) {
+	if got := DefaultConfig("testnet", "", "").Splitter; got != testnetSplitter {
+		t.Fatalf("testnet splitter = %q, want the Nile USDT splitter", got)
 	}
-	if DefaultConfig("warpnet", "", "").Splitter != "" {
-		t.Fatal("mainnet has no deployed splitter yet")
+	for _, network := range []string{"warpnet", "mainnet", ""} {
+		cfg := DefaultConfig(network, "", "")
+		if cfg.Network != "mainnet" || cfg.Splitter != mainnetSplitter || cfg.TokenContract != mainnetUSDT {
+			t.Fatalf("%q: network %q, splitter %q, token %q", network, cfg.Network, cfg.Splitter, cfg.TokenContract)
+		}
 	}
 }
 
