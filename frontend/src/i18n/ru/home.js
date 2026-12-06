@@ -21,6 +21,7 @@ export default {
   "7 days": "7 дней",
   "Price": "Цена",
   "Enter an amount above zero and up to {max} USDT, with at most {decimals} decimals.": "Введите сумму больше нуля и не более {max} USDT, максимум {decimals} знаков после точки.",
+  "On the main network the buyer also pays the TRON network fee, about 30 TRX per purchase without staked energy, whatever the price, so very cheap tweets rarely sell.": "В основной сети покупатель сверх цены платит комиссию сети TRON: без своей энергии около 30 TRX за покупку при любой цене, поэтому очень дешёвые твиты покупают редко.",
   "Readers pay once to unlock the tweet. Until then they see:": "Читатели платят один раз, чтобы открыть твит. До этого они видят:",
   "Locked tweet": "Закрытый твит",
   "Attach image": "Прикрепить изображение",

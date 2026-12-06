@@ -538,6 +538,12 @@ describe('Home sponsored composer', () => {
     await waitFor(() => expect(warpnetService.createTweet).toHaveBeenCalledWith(expect.objectContaining({ price: units })));
   });
 
+  it('tells the author that the buyer also pays the network, whatever the price', async () => {
+    await composeSponsored('0.5');
+    expect(screen.getByTestId('sponsored-network-fee')).toHaveTextContent('about 30 TRX per purchase');
+    expect(screen.getByRole('button', { name: 'Tweet' })).toBeEnabled();
+  });
+
   it('holds the post until the price is one the wallet can charge', async () => {
     await composeSponsored('0');
     const post = screen.getByRole('button', { name: 'Tweet' });

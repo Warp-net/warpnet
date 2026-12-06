@@ -165,6 +165,7 @@ resulting from the use or misuse of this software.
               <span class="text-dark ml-2">USDT</span>
             </div>
             <p v-if="priceInvalid" class="text-xs text-red-600 mt-1">{{ $t('Enter an amount above zero and up to {max} USDT, with at most {decimals} decimals.', { max: maxPrice, decimals: priceDecimals }) }}</p>
+            <p class="text-xs text-dark mt-1" data-testid="sponsored-network-fee">{{ $t('On the main network the buyer also pays the TRON network fee, about 30 TRX per purchase without staked energy, whatever the price, so very cheap tweets rarely sell.') }}</p>
             <p class="text-xs text-dark mt-2">{{ $t('Readers pay once to unlock the tweet. Until then they see:') }}</p>
             <div
                 class="mt-1 h-32 rounded border border-lighter bg-lighter text-dark flex items-center justify-center"
