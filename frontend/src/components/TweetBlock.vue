@@ -35,6 +35,15 @@ resulting from the use or misuse of this software.
       <p class="text-sm text-dark min-w-0 break-words">{{ label }}</p>
     </div>
   </div>
+  <div v-if="!deleted && recommendationLabel && !tweet.retweeted_by">
+    <!-- The followee is never named: the node does not keep it. -->
+    <div class="pt-4 pl-4 flex flex-row" data-testid="recommendation-header">
+      <div class="w-12 mr-4 flex justify-end">
+        <i :class="['text-sm pt-1 text-dark', recommendationIcon]"></i>
+      </div>
+      <p class="text-sm text-dark min-w-0 break-words">{{ recommendationLabel }}</p>
+    </div>
+  </div>
   <div
       v-if="!deleted"
       ref="tweetRoot"
@@ -42,11 +51,11 @@ resulting from the use or misuse of this software.
       @click="onBodyClick"
   >
     <div class="flex-none mr-2 md:mr-4 pt-1">
-      <button type="button" @click.stop="gotoProfile(tweet.user_id)" class="flat-btn grid" aria-label="View profile">
+      <button type="button" @click.stop="gotoProfile(tweet.user_id)" class="flat-btn grid" :aria-label="$t('View profile')">
         <img
           :src="profile.avatar || '/default_profile.png'"
           class="col-start-1 row-start-1 block h-12 w-12 rounded-full flex-none object-cover bg-transparent transition-opacity duration-150 hover:opacity-80"
-          :alt="`${authorName || 'User'} avatar`"
+          :alt="$t('{name} avatar', { name: authorName || $t('User') })"
         />
         <UserStatusDot :user="{ id: tweet.user_id, network: tweet.network }" />
       </button>
@@ -57,7 +66,7 @@ resulting from the use or misuse of this software.
     <div class="w-full min-w-0">
       <div class="flex items-center w-full min-w-0">
         <button type="button" @click.stop="gotoProfile(tweet.user_id)" class="font-semibold hover:underline flat-btn truncate min-w-0 text-left">
-          {{ authorName || 'Anonymous' }}
+          {{ authorName || $t('Anonymous') }}
         </button>
         <p class="hidden md:block text-sm text-dark ml-2 truncate min-w-0">
           @{{ shortHandle(tweet.user_id) }}
@@ -67,49 +76,49 @@ resulting from the use or misuse of this software.
         <span
           v-if="isBridged"
           class="ml-2 text-xs px-1.5 py-0.5 rounded-full bg-[#5d1a98] text-white whitespace-nowrap flex-none inline-flex items-center gap-1"
-          :title="`Bridged from ${networkLabel} — ${instanceLabel}`"
+          :title="$t('From {network}, server {server}', { network: networkLabel, server: instanceLabel })"
         >
           <NetworkIcon :network="network" size-class="w-3 h-3" color-class="text-white" />
           <span>{{ instanceLabel }}</span>
         </span>
-        <span v-if="tweet.pinned" class="ml-2 text-xs text-blue flex-none whitespace-nowrap" title="Pinned tweet">
-          <i class="fas fa-thumbtack" aria-hidden="true"></i> Pinned
+        <span v-if="tweet.pinned" class="ml-2 text-xs text-blue flex-none whitespace-nowrap" :title="$t('Pinned tweet')">
+          <i class="fas fa-thumbtack" aria-hidden="true"></i> {{ $t('Pinned') }}
         </span>
-        <span v-if="tweet.price" class="ml-2 text-xs text-blue flex-none whitespace-nowrap" :title="`Sponsored tweet, ${tweet.price.amount} USDT`">
+        <span v-if="tweet.price" class="ml-2 text-xs text-blue flex-none whitespace-nowrap" :title="$t('Sponsored tweet, {amount} USDT', { amount: tweet.price.amount })">
           <i class="fas fa-pepper-hot" aria-hidden="true"></i> {{ tweet.price.amount }} USDT
         </span>
         <div class="relative ml-auto flex-none">
-          <button type="button" @click.stop="toggleDropdown" class="rounded-full w-7 h-7 flex items-center justify-center hover:bg-lighter flat-btn" aria-label="Tweet options" :aria-expanded="showDropdown">
+          <button type="button" @click.stop="toggleDropdown" class="rounded-full w-7 h-7 flex items-center justify-center hover:bg-lighter flat-btn" :aria-label="$t('Tweet options')" :aria-expanded="showDropdown">
             <i class="fas fa-angle-down text-sm text-dark" aria-hidden="true"></i>
           </button>
           <div v-if="showDropdown" class="absolute right-0 mt-2 w-52 bg-white dark:bg-darktheme-card rounded-md shadow-lg py-1 z-10">
             <button type="button" @click.stop="toggleBookmark" class="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100 flat-btn">
-              {{ bookmarked ? 'Remove bookmark' : 'Bookmark' }}
+              {{ bookmarked ? $t('Remove bookmark') : $t('Bookmark') }}
             </button>
             <template v-if="isOwner">
               <button type="button" @click.stop="togglePin" class="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100 flat-btn">
-                {{ tweet.pinned ? 'Unpin from profile' : 'Pin to profile' }}
+                {{ tweet.pinned ? $t('Unpin from profile') : $t('Pin to profile') }}
               </button>
-              <button type="button" @click.stop="openEdit" class="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100 flat-btn">Edit tweet</button>
-              <button v-if="tweet.price" type="button" @click.stop="openCopyCheck" class="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100 flat-btn">Check a copy</button>
-              <button type="button" @click.stop="deleteTweet" class="block w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-gray-100 flat-btn">Delete tweet</button>
+              <button type="button" @click.stop="openEdit" class="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100 flat-btn">{{ $t('Edit tweet') }}</button>
+              <button v-if="tweet.price" type="button" @click.stop="openCopyCheck" class="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100 flat-btn">{{ $t('Check a copy') }}</button>
+              <button type="button" @click.stop="deleteTweet" class="block w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-gray-100 flat-btn">{{ $t('Delete tweet') }}</button>
             </template>
-            <button v-if="canDeleteReply" type="button" @click.stop="deleteTweet" class="block w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-gray-100 flat-btn">Delete reply</button>
-            <button v-if="!isOwner && !tweet.parent_id" type="button" @click.stop="openReport" class="block w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-gray-100 flat-btn">Report tweet</button>
+            <button v-if="canDeleteReply" type="button" @click.stop="deleteTweet" class="block w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-gray-100 flat-btn">{{ $t('Delete reply') }}</button>
+            <button v-if="!isOwner && !tweet.parent_id" type="button" @click.stop="openReport" class="block w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-gray-100 flat-btn">{{ $t('Report tweet') }}</button>
           </div>
         </div>
         <ReportDialog
           :show="showReportDialog"
-          title="Report tweet"
+          :title="$t('Report tweet')"
           @submit="submitReport"
           @cancel="showReportDialog = false"
         />
         <ConfirmDialog
           :show="showDeleteConfirm"
-          :title="canDeleteReply ? 'Delete reply?' : 'Delete tweet?'"
+          :title="canDeleteReply ? $t('Delete reply?') : $t('Delete tweet?')"
           :message="deleteMessage"
-          confirm-label="Delete"
-          cancel-label="Cancel"
+          :confirm-label="$t('Delete')"
+          :cancel-label="$t('Cancel')"
           :destructive="true"
           @confirm="doDelete"
           @cancel="showDeleteConfirm = false"
@@ -120,16 +129,16 @@ resulting from the use or misuse of this software.
           type="file"
           accept="image/*,video/*"
           class="hidden"
-          aria-label="Copy to check"
+          :aria-label="$t('Copy to check')"
           @click.stop
           @change="checkCopy"
         />
         <ConfirmDialog
           :show="!!copyCheck"
-          title="Who bought this copy?"
+          :title="$t('Who bought this copy?')"
           :message="copyCheckMessage"
-          confirm-label="Check another"
-          cancel-label="Close"
+          :confirm-label="$t('Check another')"
+          :cancel-label="$t('Close')"
           :confirm-disabled="!!copyCheck?.checking"
           @confirm="openCopyCheck"
           @cancel="copyCheck = null"
@@ -139,64 +148,73 @@ resulting from the use or misuse of this software.
         <div
             class="mt-1 mb-2 h-32 rounded border border-lighter bg-lighter text-dark flex items-center justify-center"
             role="img"
-            aria-label="Locked tweet"
+            :aria-label="$t('Locked tweet')"
         >
           <i class="fas fa-pepper-hot text-3xl" aria-hidden="true"></i>
         </div>
         <div class="flex flex-wrap items-center gap-2 mb-2">
           <span v-if="unlockPending" class="text-xs text-dark" role="status">
-            <i class="fas fa-circle-notch fa-spin mr-1" aria-hidden="true"></i>Paid. The network is confirming it, the tweet opens by itself.
+            <i class="fas fa-circle-notch fa-spin mr-1" aria-hidden="true"></i>{{ $t('Paid. The network is confirming it, the tweet opens by itself.') }}
+          </span>
+          <span v-else-if="!paysHere" class="text-sm text-dark" data-testid="unlock-closed">
+            {{ $t('Unlocking costs {amount} USDT. Paying for tweets is not open on this network yet.', { amount: tweet.price.amount }) }}
           </span>
           <button
               v-else
               type="button"
-              @click.stop="openUnlock()"
+              @click.stop="startUnlock()"
               :disabled="unlocking"
               class="h-9 px-4 text-white font-semibold bg-blue hover:bg-darkblue rounded-full"
               :class="{'opacity-50 cursor-not-allowed': unlocking}"
           >
-            <span v-if="unlocking"><i class="fas fa-circle-notch fa-spin mr-1" aria-hidden="true"></i>Paying…</span>
-            <span v-else>Unlock for {{ tweet.price.amount }} USDT</span>
+            <span v-if="unlocking"><i class="fas fa-circle-notch fa-spin mr-1" aria-hidden="true"></i>{{ $t('Paying…') }}</span>
+            <span v-else>{{ $t('Unlock for {amount} USDT', { amount: tweet.price.amount }) }}</span>
           </button>
         </div>
+        <WalletSwitchDialog
+          :show="askWallet"
+          :reason="$t('You pay for a sponsored tweet from your wallet, so it has to be turned on first.')"
+          @on="onWalletOn"
+          @cancel="askWallet = false"
+        />
         <ConfirmDialog
           :show="showUnlockConfirm"
-          title="Unlock this tweet?"
+          :title="$t('Unlock this tweet?')"
           :message="unlockMessage"
-          confirm-label="Pay"
-          cancel-label="Cancel"
+          :confirm-label="$t('Pay')"
+          :cancel-label="$t('Cancel')"
           :confirm-disabled="quoting || isShortOfTokens || quoteRefused"
           @confirm="unlock"
           @cancel="showUnlockConfirm = false"
         >
           <p v-if="quoting" class="mt-3 text-sm text-dark" role="status">
-            <i class="fas fa-circle-notch fa-spin mr-1" aria-hidden="true"></i>Working out the costs…
+            <i class="fas fa-circle-notch fa-spin mr-1" aria-hidden="true"></i>{{ $t('Working out the costs…') }}
           </p>
           <p v-else-if="quoteError" class="mt-3 text-sm text-red-700">{{ quoteError }}</p>
           <template v-else-if="quote">
-            <table class="mt-3 w-full text-sm text-dark" aria-label="What the tweet costs">
+            <table class="mt-3 w-full text-sm text-dark" :aria-label="$t('What the tweet costs')">
               <tbody>
                 <tr>
-                  <td class="py-0.5">To {{ authorName || 'the author' }}</td>
+                  <td class="py-0.5">{{ $t('To {author}', { author: authorName || $t('the author') }) }}</td>
                   <td class="py-0.5 text-right whitespace-nowrap">{{ tweet.price.amount }} USDT</td>
                 </tr>
                 <tr>
-                  <td class="py-0.5">Service fee, {{ quote.fee_percent }}%</td>
+                  <td class="py-0.5">{{ $t('Service fee, {percent}%', { percent: quote.fee_percent }) }}</td>
                   <td class="py-0.5 text-right whitespace-nowrap">{{ decimal(quote.fee) }} USDT</td>
                 </tr>
                 <tr class="font-semibold">
-                  <td class="py-0.5">Total</td>
+                  <td class="py-0.5">{{ $t('Total') }}</td>
                   <td class="py-0.5 text-right whitespace-nowrap">{{ decimal(quote.total) }} USDT</td>
                 </tr>
                 <tr class="font-semibold">
-                  <td class="py-0.5">Network fee</td>
+                  <td class="py-0.5">{{ $t('Transfer cost') }}</td>
                   <td class="py-0.5 text-right whitespace-nowrap">≈ {{ decimal(quote.network_fee) }} TRX</td>
                 </tr>
               </tbody>
             </table>
-            <p class="mt-2 text-xs text-dark">The network burns TRX for what your staked energy and bandwidth and the free daily bandwidth don't cover. ≈ marks an estimate.</p>
-            <p v-if="isShortOfTokens" class="mt-2 text-sm text-red-700">You have {{ decimal(quote.balance) }} USDT, not enough to pay.</p>
-            <p v-if="isShortOfTrx" class="mt-2 text-sm text-red-700">You have {{ decimal(quote.trx) }} TRX, less than the network fee.</p>
+            <p class="mt-2 text-xs text-dark">{{ $t('You pay the total in USDT. On top of it, TRON, the network that carries the payment, takes a small transfer cost in its own coin, TRX. ≈ means it\'s an estimate.') }}</p>
+            <p v-if="isShortOfTokens" class="mt-2 text-sm text-red-700">{{ $t('You have {amount} USDT, not enough to pay.', { amount: decimal(quote.balance) }) }}</p>
+            <p v-if="isShortOfTrx" class="mt-2 text-sm text-red-700">{{ $t('You have {amount} TRX, not enough for the transfer cost.', { amount: decimal(quote.trx) }) }}</p>
           </template>
         </ConfirmDialog>
       </template>
@@ -204,7 +222,7 @@ resulting from the use or misuse of this software.
         {{ displayText }}
       </p>
       <p v-else class="pb-2 bg-red-300">
-        Moderated: {{ tweet.moderation.reason }}.
+        {{ $t('Moderated: {reason}.', { reason: tweet.moderation.reason }) }}
       </p>
       <PollWidget v-if="hasPoll" :tweet="tweet" />
       <div
@@ -214,16 +232,16 @@ resulting from the use or misuse of this software.
         @click.stop="onQuotedClick"
       >
         <template v-if="quotedUnavailable">
-          <p class="font-bold text-dark italic">Quoted tweet unavailable</p>
-          <p class="text-xs text-dark mt-1">The original tweet was edited after this quote was posted.</p>
+          <p class="font-bold text-dark italic">{{ $t('Quoted tweet unavailable') }}</p>
+          <p class="text-xs text-dark mt-1">{{ $t('The original tweet was edited after this quote was posted.') }}</p>
         </template>
         <template v-else>
           <p class="font-bold break-words">
-            {{ quotedSourceUsername || 'Quoted tweet' }}
+            {{ quotedSourceUsername || $t('Quoted tweet') }}
             <span class="text-dark font-normal ml-1">@{{ shortHandle(tweet.quoted_user_id) }}</span>
           </p>
           <p v-if="quotedSourceText" class="mt-1 line-clamp-4 break-words">{{ quotedSourceText }}</p>
-          <p v-else class="mt-1 text-dark italic">View quoted tweet</p>
+          <p v-else class="mt-1 text-dark italic">{{ $t('View quoted tweet') }}</p>
         </template>
       </div>
       <div
@@ -232,32 +250,32 @@ resulting from the use or misuse of this software.
       >
         <span>
           <i class="fas fa-eye-slash mr-1" aria-hidden="true"></i>
-          Media from an unfamiliar author
+          {{ $t('Media from an unfamiliar author') }}
         </span>
         <button
             @click.stop="revealMedia"
             type="button"
             class="ml-2 underline hover:text-blue"
-        >Show</button>
+        >{{ $t('Show') }}</button>
       </div>
       <div v-if="galleryImages.length === 1" class="mt-2">
         <img
             :src="galleryImages[0]"
-            alt="Tweet image"
+            :alt="$t('Tweet image')"
             class="rounded-lg max-w-full border border-lighter cursor-zoom-in"
             @click.stop="openImageView(galleryImages[0])"
         />
       </div>
       <div v-else-if="galleryImages.length === 2" class="mt-2 grid grid-cols-2 gap-1 rounded-lg overflow-hidden border border-lighter">
-        <img v-for="(img, i) in galleryImages" :key="i" :src="img" alt="Tweet image" class="w-full h-48 object-cover cursor-zoom-in" @click.stop="openImageView(img)" />
+        <img v-for="(img, i) in galleryImages" :key="i" :src="img" :alt="$t('Tweet image')" class="w-full h-48 object-cover cursor-zoom-in" @click.stop="openImageView(img)" />
       </div>
       <div v-else-if="galleryImages.length === 3" class="mt-2 grid grid-cols-2 gap-1 rounded-lg overflow-hidden border border-lighter" style="height:300px">
-        <img :src="galleryImages[0]" alt="Tweet image" class="row-span-2 w-full h-full object-cover cursor-zoom-in" style="grid-row: span 2" @click.stop="openImageView(galleryImages[0])" />
-        <img :src="galleryImages[1]" alt="Tweet image" class="w-full h-full object-cover cursor-zoom-in" @click.stop="openImageView(galleryImages[1])" />
-        <img :src="galleryImages[2]" alt="Tweet image" class="w-full h-full object-cover cursor-zoom-in" @click.stop="openImageView(galleryImages[2])" />
+        <img :src="galleryImages[0]" :alt="$t('Tweet image')" class="row-span-2 w-full h-full object-cover cursor-zoom-in" style="grid-row: span 2" @click.stop="openImageView(galleryImages[0])" />
+        <img :src="galleryImages[1]" :alt="$t('Tweet image')" class="w-full h-full object-cover cursor-zoom-in" @click.stop="openImageView(galleryImages[1])" />
+        <img :src="galleryImages[2]" :alt="$t('Tweet image')" class="w-full h-full object-cover cursor-zoom-in" @click.stop="openImageView(galleryImages[2])" />
       </div>
       <div v-else-if="galleryImages.length >= 4" class="mt-2 grid grid-cols-2 gap-1 rounded-lg overflow-hidden border border-lighter">
-        <img v-for="(img, i) in galleryImages.slice(0, 4)" :key="i" :src="img" alt="Tweet image" class="w-full h-36 object-cover cursor-zoom-in" @click.stop="openImageView(img)" />
+        <img v-for="(img, i) in galleryImages.slice(0, 4)" :key="i" :src="img" :alt="$t('Tweet image')" class="w-full h-36 object-cover cursor-zoom-in" @click.stop="openImageView(img)" />
       </div>
       <YoutubeEmbed v-if="youtubeId" :videoId="youtubeId" />
       <div v-if="hasVideo && !isStrangerMedia" class="mt-2">
@@ -284,7 +302,7 @@ resulting from the use or misuse of this software.
               @click.stop="loadVideo"
               type="button"
               class="ml-2 underline hover:text-blue"
-          >Try again</button>
+          >{{ $t('Try again') }}</button>
         </div>
         <button
             v-else
@@ -293,7 +311,7 @@ resulting from the use or misuse of this software.
             :disabled="videoLoading"
             class="relative w-full overflow-hidden rounded-lg border border-lighter transition-colors flex flex-col items-center justify-center"
             :class="videoPoster ? 'bg-black' : 'bg-lighter hover:bg-lightblue py-8 text-dark'"
-            :aria-label="videoLoading ? 'Loading video' : 'Play video'"
+            :aria-label="videoLoading ? $t('Loading video') : $t('Play video')"
         >
           <img
               v-if="videoPoster"
@@ -317,8 +335,8 @@ resulting from the use or misuse of this software.
                   class="text-3xl mb-2"
                   aria-hidden="true"
               ></i>
-              <span class="text-sm font-semibold">{{ videoLoading ? 'Loading video…' : 'Play video' }}</span>
-              <span v-if="!videoLoading" class="text-xs mt-1">Loads only when you play it</span>
+              <span class="text-sm font-semibold">{{ videoLoading ? $t('Loading video…') : $t('Play video') }}</span>
+              <span v-if="!videoLoading" class="text-xs mt-1">{{ $t('Loads only when you play it') }}</span>
             </span>
           </span>
         </button>
@@ -328,10 +346,10 @@ resulting from the use or misuse of this software.
         class="fixed inset-0 bg-black bg-opacity-80 z-50 flex items-center justify-center p-4 cursor-pointer"
         role="dialog"
         aria-modal="true"
-        aria-label="Tweet image full view"
+        :aria-label="$t('Tweet image full view')"
         @click.stop="closeImageView"
       >
-        <img :src="viewedImage" alt="Tweet image (full size)" class="max-w-full max-h-full object-contain rounded" />
+        <img :src="viewedImage" :alt="$t('Tweet image (full size)')" class="max-w-full max-h-full object-contain rounded" />
       </div>
       <div v-if="reactionChips.length" class="flex flex-wrap gap-1 mt-2">
         <button
@@ -343,7 +361,7 @@ resulting from the use or misuse of this software.
             ? 'border-dark bg-lightblue text-blue font-semibold'
             : 'border-lighter hover:bg-lightblue'"
           :aria-pressed="chip.emoji === myReaction"
-          :aria-label="`${chip.count} reacted with ${chip.emoji}`"
+          :aria-label="$tn(chip.count, '{n} reacted with {emoji}', '{n} reacted with {emoji}', { emoji: chip.emoji })"
           @click.stop="react(chip.emoji)"
         >
           <span class="leading-none">{{ chip.emoji }}</span>
@@ -358,8 +376,8 @@ resulting from the use or misuse of this software.
             :disabled="!canReply"
             :class="['mr-2 rounded-full w-9 h-9 flex items-center justify-center transition-colors flat-btn',
                      canReply ? 'hover:bg-blue-100' : 'opacity-40 cursor-not-allowed']"
-            aria-label="Reply"
-            :title="canReply ? 'Reply' : `${networkLabel} posts cannot be replied to from Warpnet`"
+            :aria-label="$t('Reply')"
+            :title="canReply ? $t('Reply') : $t('{network} posts cannot be replied to from Warpnet', { network: networkLabel })"
           >
             <i class="far fa-comment" aria-hidden="true"></i>
           </button>
@@ -371,8 +389,8 @@ resulting from the use or misuse of this software.
               @click.stop="onRetweetClick"
               type="button"
               class="mr-2 rounded-full w-9 h-9 flex items-center justify-center hover:bg-green-100 transition-colors"
-              :aria-label="retweeted ? 'Undo retweet' : 'Retweet'"
-              :title="retweeted ? 'Undo retweet' : 'Retweet'"
+              :aria-label="retweeted ? $t('Undo retweet') : $t('Retweet')"
+              :title="retweeted ? $t('Undo retweet') : $t('Retweet')"
             >
               <i
                 class="fas fa-retweet"
@@ -388,12 +406,12 @@ resulting from the use or misuse of this software.
                 type="button"
                 @click.stop="plainRetweet"
                 class="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100 flat-btn"
-              >Retweet</button>
+              >{{ $t('Retweet') }}</button>
               <button
                 type="button"
                 @click.stop="openQuoteOverlay"
                 class="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100 flat-btn"
-              >Quote</button>
+              >{{ $t('Quote') }}</button>
             </div>
           </div>
           <button
@@ -414,8 +432,8 @@ resulting from the use or misuse of this software.
             @contextmenu.prevent="showReactionBar = true"
             type="button"
             class="mr-2 rounded-full w-9 h-9 flex items-center justify-center hover:bg-red-100 transition-colors"
-            :aria-label="myReaction ? 'Remove reaction' : 'React'"
-            :title="myReaction ? 'Remove reaction' : 'React (hold for more)'"
+            :aria-label="myReaction ? $t('Remove reaction') : $t('React')"
+            :title="myReaction ? $t('Remove reaction') : $t('React (hold for more)')"
             :aria-expanded="showReactionBar"
           >
             <span v-if="myReaction" class="text-lg leading-none">{{ myReaction }}</span>
@@ -437,8 +455,8 @@ resulting from the use or misuse of this software.
         <div class="flex items-center text-sm text-dark w-1/4">
           <span
             class="mr-2 rounded-full w-9 h-9 flex items-center justify-center"
-            aria-label="Views"
-            title="Views"
+            :aria-label="$t('Views')"
+            :title="$t('Views')"
           >
             <i class="far fa-eye" aria-hidden="true"></i>
           </span>
@@ -480,9 +498,11 @@ import {defineAsyncComponent} from "vue";
 import {warpnetService} from "@/service/service";
 import {toast} from "@/lib/toast";
 import {watchOrder} from "@/lib/order-worker";
+import {hasWalletNetwork, walletOn} from "@/lib/wallet";
 import {extractYoutubeId} from "@/lib/youtube";
 import {createVideoURL, revokeVideoURL} from "@/lib/video";
 import {DEFAULT_REACTION} from "@/lib/emoji";
+import {dateLocale, t, tn} from "@/i18n";
 import {acceptsReplies, bridgedInstance, decodeHtmlEntities, isBridgedTweet, tweetNetwork, shortHandle} from "@/lib/network";
 import NetworkIcon from "@/components/NetworkIcon.vue";
 import UserStatusDot from "@/components/UserStatusDot.vue";
@@ -502,7 +522,7 @@ function readAsDataURL(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result);
-    reader.onerror = () => reject(reader.error || new Error("Couldn't read the file."));
+    reader.onerror = () => reject(reader.error || new Error(t("Couldn't read the file.")));
     reader.readAsDataURL(file);
   });
 }
@@ -523,6 +543,7 @@ export default {
     QuoteOverlay: defineAsyncComponent(() => import('./QuoteOverlay.vue')),
     ReportDialog: defineAsyncComponent(() => import('./ReportDialog.vue')),
     ConfirmDialog: defineAsyncComponent(() => import('./ConfirmDialog.vue')),
+    WalletSwitchDialog: defineAsyncComponent(() => import('./WalletSwitchDialog.vue')),
     YoutubeEmbed: defineAsyncComponent(() => import('./YoutubeEmbed.vue')),
     PollWidget: defineAsyncComponent(() => import('./PollWidget.vue')),
     ReactionBar: defineAsyncComponent(() => import('./ReactionBar.vue')),
@@ -538,6 +559,7 @@ export default {
       showReportDialog: false,
       showDeleteConfirm: false,
       showUnlockConfirm: false,
+      askWallet: false,
       unlocking: false,
       unlockPending: false,
       quote: null,
@@ -554,7 +576,8 @@ export default {
       bookmarked: false,
       // Resolved by loadRetweeterLabel before the header paints. It must not
       // default to "You Retweeted": that claimed every boost as the viewer's.
-      label: "",
+      retweeterName: "",
+      retweetedByYou: false,
       myReaction: "",
       reactions: {},
       showReactionBar: false,
@@ -576,6 +599,20 @@ export default {
     };
   },
   computed: {
+    label() {
+      if (this.retweetedByYou) return t("You Retweeted");
+      return this.retweeterName ? t("{name} Retweeted", {name: this.retweeterName}) : "";
+    },
+    recommendationLabel() {
+      switch (this.tweet.recommendation?.reason) {
+        case 'like': return t('Liked by someone you follow');
+        case 'reply': return t('Someone you follow replied');
+        default: return '';
+      }
+    },
+    recommendationIcon() {
+      return this.tweet.recommendation?.reason === 'reply' ? 'fas fa-comment' : 'fas fa-heart';
+    },
     isBridged() {
       return isBridgedTweet(this.tweet);
     },
@@ -604,9 +641,12 @@ export default {
     },
     deleteMessage() {
       if (this.canDeleteReply) {
-        return "This reply will be removed from your thread. This can't be undone.";
+        return t("This reply will be removed from your thread. This can't be undone.");
       }
-      return "This tweet will be permanently deleted. This can't be undone.";
+      return t("This tweet will be permanently deleted. This can't be undone.");
+    },
+    paysHere() {
+      return hasWalletNetwork(warpnetService.getOwnerProfile());
     },
     isLocked() {
       return !!(this.tweet && this.tweet.price) && !this.isOwner && !this.tweet.text;
@@ -615,35 +655,39 @@ export default {
       return !!(this.tweet && this.tweet.price) && !this.isOwner && !!this.tweet.text;
     },
     unlockMessage() {
-      const author = this.authorName || "the author";
-      const marked = "\n\nYour copy is marked with your ID: drawn over its images and over a few frames of its video and hidden in every file, so a leaked copy leads back to you.";
+      const author = this.authorName || t("the author");
+      const marked = "\n\n" + t("Your copy is marked with your ID: drawn over its images and over a few frames of its video and hidden in every file, so a leaked copy leads back to you.");
       if (this.quoteRefused) {
-        return "This tweet can't be bought from your wallet now, and nothing was paid.";
+        return t("This tweet can't be bought from your wallet now, and nothing was paid.");
       }
       if (this.quoteError) {
-        return `You pay ${this.tweet.price.amount} USDT to ${author}, plus a service fee of up to 5% and a TRX network fee. The payment can't be undone.${marked}`;
+        return t("You pay {amount} USDT to {author}, plus a service fee of up to 5% and a small transfer cost in TRX. The payment can't be undone.", {amount: this.tweet.price.amount, author}) + marked;
       }
-      return `The payment goes to ${author} and can't be undone.${marked}`;
+      return t("The payment goes to {author} and can't be undone.", {author}) + marked;
     },
     copyCheckMessage() {
       const check = this.copyCheck;
       if (!check) return "";
-      if (check.checking) return "Reading the file…";
+      if (check.checking) return t("Reading the file…");
       if (check.error) return check.error;
       if (!check.sale) {
-        return "This file names no buyer. It is your original, a file from another tweet, or the marks are gone: rotation or heavy editing hides them. In a video, step through the frames next to keyframes to read the buyer's ID by eye.";
+        return t("This file names no buyer. It is your original, a file from another tweet, or the marks are gone: rotation or heavy editing hides them. In a video, step through the frames next to keyframes to read the buyer's ID by eye.");
       }
-      const soldAt = new Date(check.sale.sold_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+      const soldAt = new Date(check.sale.sold_at).toLocaleString(dateLocale(), { dateStyle: "medium", timeStyle: "short" });
       const dailyOrders = check.sale.daily_orders_count > 1
-        ? `\nThey bought ${check.sale.daily_orders_count} of your tweets within a day of this one.`
+        ? "\n" + tn(check.sale.daily_orders_count, "They bought {n} of your tweets within a day of this one.", "They bought {n} of your tweets within a day of this one.")
         : "";
       const pixelMatch = check.sale.is_pixel_match
-        ? `\nFound by the hidden pattern in the pixels (score ${Math.round(check.sale.pixel_score)}; 8 or more is a match).`
+        ? "\n" + t("Found by the hidden pattern in the pixels (score {score}; 8 or more is a match).", {score: Math.round(check.sale.pixel_score)})
         : "";
       const frameMatch = check.sale.is_frame_match
-        ? `\nFound by ${check.sale.frames_count} marked video frame${check.sale.frames_count === 1 ? "" : "s"} (score ${check.sale.frame_score.toFixed(2)}).`
+        ? "\n" + tn(check.sale.frames_count, "Found by {n} marked video frame (score {score}).", "Found by {n} marked video frames (score {score}).", {score: check.sale.frame_score.toFixed(2)})
         : "";
-      return `Sold to ${check.buyerName} (@${check.sale.buyer_id}) on ${soldAt}.\nOrder ${check.sale.order_id}\nTransaction ${check.sale.tx_id}${dailyOrders}${pixelMatch}${frameMatch}`;
+      return [
+        t("Sold to {name} (@{id}) on {date}.", {name: check.buyerName, id: check.sale.buyer_id, date: soldAt}),
+        t("Order {id}", {id: check.sale.order_id}),
+        t("Transaction {id}", {id: check.sale.tx_id}),
+      ].join("\n") + dailyOrders + pixelMatch + frameMatch;
     },
     isShortOfTokens() {
       return !!this.quote && bigUnits(this.quote.balance) < bigUnits(this.quote.total);
@@ -708,17 +752,28 @@ export default {
       if (!by) return;
       const owner = warpnetService.getOwnerProfile();
       if (owner && by === owner.user_id) {
-        this.label = "You Retweeted";
+        this.retweetedByYou = true;
         return;
       }
       const known = by === this.tweet.user_id ? (this.tweet.username || by) : by;
-      this.label = `${known} Retweeted`;
+      this.retweeterName = known;
       try {
         const retweeter = await warpnetService.getProfile(by);
-        if (retweeter && retweeter.username) this.label = `${retweeter.username} Retweeted`;
+        if (retweeter && retweeter.username) this.retweeterName = retweeter.username;
       } catch (err) {
         console.warn(`failed to load retweeter profile [${by}]`, err);
       }
+    },
+    startUnlock() {
+      if (!walletOn(warpnetService.getOwnerProfile())) {
+        this.askWallet = true;
+        return;
+      }
+      this.openUnlock();
+    },
+    onWalletOn() {
+      this.askWallet = false;
+      this.openUnlock();
     },
     async openUnlock() {
       this.showUnlockConfirm = true;
@@ -735,7 +790,7 @@ export default {
         this.quoteRefused = message.startsWith("order: ");
         this.quoteError = this.quoteRefused
           ? message.charAt(7).toUpperCase() + message.slice(8)
-          : `Couldn't work out the network fee: ${message}`;
+          : t("Couldn't work out the transfer cost: {message}", {message});
       } finally {
         this.quoting = false;
       }
@@ -763,7 +818,7 @@ export default {
         await this.loadSponsoredContent();
       } catch (err) {
         console.error(`failed to unlock tweet [${this.tweet.id}]`, err);
-        toast.error(err?.message || "Couldn't unlock the tweet.");
+        toast.error(err?.message || t("Couldn't unlock the tweet."));
       } finally {
         this.unlocking = false;
       }
@@ -943,7 +998,7 @@ export default {
         }
       } catch (err) {
         console.error(`failed to toggle bookmark on [${this.tweet.id}]`, err);
-        toast.error(err?.message || "Couldn't update bookmark. Please try again.");
+        toast.error(err?.message || t("Couldn't update bookmark. Please try again."));
       }
     },
     async togglePin() {
@@ -958,7 +1013,7 @@ export default {
         }
       } catch (err) {
         console.error(`failed to toggle pin on [${this.tweet.id}]`, err);
-        toast.error(err?.message || "Couldn't update pin. Please try again.");
+        toast.error(err?.message || t("Couldn't update pin. Please try again."));
       }
     },
     openEdit() {
@@ -1035,13 +1090,13 @@ export default {
           ? await warpnetService.getSponsoredVideo(request)
           : await warpnetService.getVideo(request);
         if (!video || !video.file) {
-          this.videoError = "This video isn't available right now. The author's node may be offline.";
+          this.videoError = t("This video isn't available right now. The author's node may be offline.");
           return;
         }
         this.videoSrc = createVideoURL(video.file);
       } catch (err) {
         console.error(`failed to load tweet video [${this.tweet.id}]`, err);
-        this.videoError = 'Failed to load the video.';
+        this.videoError = t('Failed to load the video.');
       } finally {
         this.videoLoading = false;
       }
@@ -1049,7 +1104,7 @@ export default {
     onVideoError() {
       revokeVideoURL(this.videoSrc);
       this.videoSrc = '';
-      this.videoError = 'This video cannot be played. Your system may be missing the required video codec.';
+      this.videoError = t('This video cannot be played. Your system may be missing the required video codec.');
     },
     openImageView(img) {
       this.viewedImage = img;
@@ -1088,10 +1143,10 @@ export default {
           targetNodeId: profile?.node_id || '',
           reason,
         });
-        toast.success("Report sent to moderators.");
+        toast.success(t("Report sent to moderators."));
       } catch (err) {
         console.error('Failed to send report:', err);
-        toast.error(err?.message || "Couldn't send the report. Please try again.");
+        toast.error(err?.message || t("Couldn't send the report. Please try again."));
       } finally {
         this.showReportDialog = false;
       }
@@ -1121,7 +1176,7 @@ export default {
         this.copyCheck = {sale, buyerName: (buyer && buyer.username) || sale.buyer_id};
       } catch (err) {
         console.warn(`failed to check a copy of tweet [${this.tweet.id}]`, err);
-        this.copyCheck = {error: err?.message || "Couldn't read the file."};
+        this.copyCheck = {error: err?.message || t("Couldn't read the file.")};
       }
     },
     async doDelete() {
@@ -1141,10 +1196,10 @@ export default {
           });
         }
         this.deleted = true;
-        toast.success("Tweet deleted.");
+        toast.success(t("Tweet deleted."));
       } catch (err) {
         console.error('Failed to delete tweet:', err);
-        toast.error(err?.message || "Couldn't delete the tweet. Please try again.");
+        toast.error(err?.message || t("Couldn't delete the tweet. Please try again."));
       }
     },
     replyToTweet() {
@@ -1179,7 +1234,7 @@ export default {
         // Roll optimistic state back to what it was before this attempt.
         this.retweeted = alreadyRetweeted;
         this.tweet.retweeted_by = alreadyRetweeted ? owner.user_id : null;
-        toast.error(err?.message || "Couldn't update retweet. Please try again.");
+        toast.error(err?.message || t("Couldn't update retweet. Please try again."));
       }
       try {
         await this.loadTweetStats(this.tweet.id, this.tweet.user_id, true);
@@ -1264,7 +1319,7 @@ export default {
         }
       } catch (err) {
         console.error(`failed to react to tweet [${this.tweet.id}]`, err);
-        toast.error(err?.message || "Couldn't update reaction. Please try again.");
+        toast.error(err?.message || t("Couldn't update reaction. Please try again."));
         this.myReaction = previous.emoji;
         this.reactions = previous.reactions;
         this.reactionsCount.set(this.tweet.id, previous.count);

@@ -18,7 +18,7 @@
       <button
         type="button"
         class="toast-btn flat-btn"
-        aria-label="Dismiss"
+        :aria-label="$t('Dismiss')"
         @click="dismiss(t.id)"
       ><i class="fas fa-times" aria-hidden="true"></i></button>
     </div>

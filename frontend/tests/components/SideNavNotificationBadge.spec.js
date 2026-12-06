@@ -62,7 +62,7 @@ beforeEach(() => {
 });
 
 describe('SideNav notification badges', () => {
-  it('leaves unread items from unfamiliar people out of both badges', async () => {
+  it('counts notifications from everyone and leaves messages to the chats badge', async () => {
     let push;
     warpnetService.subscribeNotifications.mockImplementation((cb) => {
       push = cb;
@@ -72,19 +72,20 @@ describe('SideNav notification badges', () => {
     await waitFor(() => expect(push).toBeTypeOf('function'));
 
     await push({
-      unread_count: 5,
+      unread_count: 6,
       notifications: [
         { id: 'n1', type: 'follow', actor_id: 'bob', is_read: false },
         { id: 'n2', type: 'reply', actor_id: 'sam', is_read: false },
         { id: 'n3', type: 'message', actor_id: 'bob', is_read: false },
         { id: 'n4', type: 'message', actor_id: 'sam', is_read: false },
         { id: 'n5', type: 'order_limit', actor_id: 'sam', is_read: false },
+        { id: 'n6', type: 'new_user', actor_id: 'sam', is_read: false },
       ],
     });
 
     const [notifications] = screen.getAllByRole('button', { name: 'Notifications' });
     const [messages] = screen.getAllByRole('button', { name: 'Messages' });
-    await waitFor(() => expect(notifications).toHaveTextContent('2'));
+    await waitFor(() => expect(notifications).toHaveTextContent('4'));
     expect(messages).toHaveTextContent('1');
   });
 });

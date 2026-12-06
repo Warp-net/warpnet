@@ -55,9 +55,11 @@ func StreamNodesPairingHandler(
 	aliasesRepo AliasStorer,
 	n NodeAddresser,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[domain.AuthNodeInfo]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var clientInfo domain.AuthNodeInfo
-		if err := json.Unmarshal(buf, &clientInfo); err != nil {
+		clientInfo := pool.Get()
+		defer pool.Release(clientInfo)
+		if err := json.Unmarshal(buf, clientInfo); err != nil {
 			log.Errorf("pair: unmarshaling from stream: %s %v", buf, err)
 			return nil, err
 		}
@@ -127,9 +129,11 @@ func toDeviceInfos(aliases []domain.Alias) []event.DeviceInfo {
 // the pairing payload, but its peer id no longer authorizes anything on
 // this node.
 func StreamDeleteDeviceHandler(aliasesRepo AliasStorer) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.DeleteDeviceEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.DeleteDeviceEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			log.Errorf("devices: unmarshaling from stream: %s %v", buf, err)
 			return nil, err
 		}

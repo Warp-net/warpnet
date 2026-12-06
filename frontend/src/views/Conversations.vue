@@ -29,11 +29,11 @@ resulting from the use or misuse of this software.
 
       <div class="w-full sm:w-1/3 md:w-1/2 lg:w-1/2 h-full overflow-y-scroll no-scrollbar hidden md:block">
         <div class="px-5 py-3 border-b border-lighter flex">
-          <h1 class="text-xl font-bold flex-1">Chats</h1>
-          <button type="button" disabled class="rounded-full w-9 h-9 flex items-center justify-center opacity-50 cursor-not-allowed flat-btn" aria-label="Chat settings (coming soon)" title="Coming soon">
+          <h1 class="text-xl font-bold flex-1">{{ $t('Chats') }}</h1>
+          <button type="button" disabled class="rounded-full w-9 h-9 flex items-center justify-center opacity-50 cursor-not-allowed flat-btn" :aria-label="$t('Chat settings (coming soon)')" :title="$t('Coming soon')">
             <i class="fas fa-cog text-xl text-blue" aria-hidden="true"></i>
           </button>
-          <button type="button" @click="newMessage()" class="rounded-full w-9 h-9 flex items-center justify-center hover:bg-lightblue ml-1" aria-label="New message">
+          <button type="button" @click="newMessage()" class="rounded-full w-9 h-9 flex items-center justify-center hover:bg-lightblue ml-1" :aria-label="$t('New message')">
             <i class="fas fa-plus-circle text-xl text-blue" aria-hidden="true"></i>
           </button>
         </div>
@@ -48,20 +48,20 @@ resulting from the use or misuse of this software.
             @click="showRequests = !isShowingRequests"
           >
             <i class="fas mr-3 text-blue" :class="isShowingRequests ? 'fa-arrow-left' : 'fa-inbox'" aria-hidden="true"></i>
-            <span class="font-semibold">{{ isShowingRequests ? 'Back to chats' : 'Message requests' }}</span>
+            <span class="font-semibold">{{ isShowingRequests ? $t('Back to chats') : $t('Message requests') }}</span>
             <span v-if="!isShowingRequests" class="ml-auto text-sm text-dark">{{ requestChats.length }}</span>
           </button>
           <p v-if="isShowingRequests" class="px-4 py-2 text-xs text-dark border-b border-lighter">
-            From people outside your circle. Replying moves a chat to your chats.
+            {{ $t('From people outside your circle. Replying moves a chat to your chats.') }}
           </p>
           <div v-if="visibleChats.length === 0" class="flex flex-col items-center justify-center w-full pt-10">
             <div class="w-3/4 flex flex-col items-center justify-center text-center">
-              <p class="font-bold text-lg">No messages yet</p>
-              <p class="text-sm text-dark">Start a conversation with someone you follow.</p>
+              <p class="font-bold text-lg">{{ $t('No messages yet') }}</p>
+              <p class="text-sm text-dark">{{ $t('Start a conversation with someone you follow.') }}</p>
               <button
                 @click="newMessage()"
                 class="mt-4 h-10 px-4 text-white font-semibold bg-blue hover:bg-darkblue rounded-full"
-              >New Message</button>
+              >{{ $t('New Message') }}</button>
             </div>
           </div>
           <div v-for="chat in visibleChats" :key="chat.id">
@@ -78,8 +78,8 @@ resulting from the use or misuse of this software.
                   </div>
                   <div class="w-full truncate">
                     <div class="flex items-center w-full">
-                      <p class="font-semibold truncate min-w-0">{{ getUser(chat.other_user_id).username || 'Anonymous' }}</p>
-                      <span v-if="chat.unread" class="flex-none w-3 h-3 rounded-full bg-blue ml-2" aria-label="Unread messages"></span>
+                      <p class="font-semibold truncate min-w-0">{{ getUser(chat.other_user_id).username || $t('Anonymous') }}</p>
+                      <span v-if="chat.unread" class="flex-none w-3 h-3 rounded-full bg-blue ml-2" :aria-label="$t('Unread messages')"></span>
                       <p class="text-sm ml-auto whitespace-nowrap flex-none pl-2" :class="chat.unread ? 'text-blue font-semibold' : 'text-dark'">
                         {{ $filters.timeago(chat.updated_at) }}
                       </p>
@@ -98,12 +98,12 @@ resulting from the use or misuse of this software.
 
       <div class="w-full border-l border-r border-lighter h-screen flex items-center justify-center">
         <div class="text-center px-6">
-          <h2 class="text-2xl font-bold mb-2">Your messages</h2>
-          <p class="text-dark mb-4">Choose a chat from the list, or start a new conversation.</p>
+          <h2 class="text-2xl font-bold mb-2">{{ $t('Your messages') }}</h2>
+          <p class="text-dark mb-4">{{ $t('Choose a chat from the list, or start a new conversation.') }}</p>
           <button
             @click="newMessage()"
             class="h-10 px-4 text-white font-semibold bg-blue hover:bg-darkblue rounded-full"
-          >New Message</button>
+          >{{ $t('New Message') }}</button>
         </div>
       </div>
 

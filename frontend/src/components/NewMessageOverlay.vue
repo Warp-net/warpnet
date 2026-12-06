@@ -39,11 +39,11 @@ resulting from the use or misuse of this software.
             type="button"
             @click="$emit('update:showNewMessageModal', false)"
             class="w-10 h-10 mr-1 xl:mr-6 rounded-full bg-white hover:bg-lightblue flex items-center justify-center"
-            aria-label="Close"
+            :aria-label="$t('Close')"
           >
             <i class="fas fa-times text-blue text-2xl" aria-hidden="true"></i>
           </button>
-          <p class="text-xl pt-1 font-bold mt-1">New message</p>
+          <p class="text-xl pt-1 font-bold mt-1">{{ $t('New message') }}</p>
         </div>
       </div>
 
@@ -53,7 +53,7 @@ resulting from the use or misuse of this software.
             <i class="fas fa-search absolute mt-3 ml-5 text-m text-light"></i>
             <input
               class="pl-12 rounded-full w-full p-2 bg-lighter text-m focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue"
-              placeholder="Search people"
+              :placeholder="$t('Search people')"
               type="search"
               v-model="query"
               v-on:keyup.enter="submitSearch()"
@@ -67,9 +67,9 @@ resulting from the use or misuse of this software.
           class="flex flex-col items-center justify-center w-full pt-10"
         >
           <div class="w-3/5">
-            <p class="font-bold text-lg">No results</p>
+            <p class="font-bold text-lg">{{ $t('No results') }}</p>
             <p class="text-sm text-dark">
-              The query you entered did not bring up any results.
+              {{ $t('The query you entered did not bring up any results.') }}
             </p>
           </div>
         </div>

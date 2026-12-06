@@ -613,7 +613,8 @@ func TestMemberArtifact(t *testing.T) {
 		assert.Equal(t, "warpnet_linux_"+runtime.GOARCH+"_checksums.txt", a.ChecksumName)
 		assert.Equal(t, "warpnet", a.BinaryName)
 	case "darwin":
-		assert.False(t, a.isSupported(), "the signed macOS build is not replaced in place")
+		require.True(t, a.isSupported())
+		assert.True(t, a.IsReportOnly, "the warpnet.app bundle is not replaced in place")
 	case "windows":
 		require.True(t, a.isSupported())
 		assert.Equal(t, "warpnet_windows_amd64.zip", a.AssetName)
@@ -626,20 +627,21 @@ func TestMemberArtifact(t *testing.T) {
 
 func TestModeratorArtifact(t *testing.T) {
 	a := ModeratorArtifact()
-	if runtime.GOOS != "linux" || runtime.GOARCH != archAMD64 {
+	if runtime.GOOS != "linux" || (runtime.GOARCH != archAMD64 && runtime.GOARCH != archARM64) {
 		assert.False(t, a.isSupported(), "no release publishes a moderator asset for %s/%s", runtime.GOOS, runtime.GOARCH)
 		return
 	}
 	require.True(t, a.isSupported())
-	assert.Equal(t, "moderator_linux_amd64.tar.gz", a.AssetName)
-	assert.Equal(t, "moderator_linux_amd64_checksums.txt", a.ChecksumName)
-	assert.Equal(t, "moderator_linux_amd64_checksums.txt.sig", a.SignatureName)
+	assert.Equal(t, "moderator_linux_"+runtime.GOARCH+".tar.gz", a.AssetName)
+	assert.Equal(t, "moderator_linux_"+runtime.GOARCH+"_checksums.txt", a.ChecksumName)
+	assert.Equal(t, "moderator_linux_"+runtime.GOARCH+"_checksums.txt.sig", a.SignatureName)
 	assert.Equal(t, "moderator", a.BinaryName)
 }
 
 func TestArtifactSupport(t *testing.T) {
 	assert.False(t, Artifact{}.isSupported())
 	assert.False(t, Artifact{AssetName: testAsset}.isSupported())
+	assert.True(t, Artifact{IsReportOnly: true}.isSupported())
 	assert.True(t, Artifact{
 		AssetName: testAsset, ChecksumName: testChecksum, BinaryName: testBinary,
 	}.isSupported())

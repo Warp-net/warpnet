@@ -32,7 +32,9 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"io"
@@ -55,6 +57,7 @@ import (
 func engineIn(t *testing.T, cfg Config, binary []byte) (*Client, string) {
 	t.Helper()
 	root := t.TempDir()
+	cfg.Enabled = true
 	client := New(cfg)
 	client.cacheDir = func() (string, error) { return root, nil }
 	client.engine = func() ([]byte, error) {
@@ -280,8 +283,10 @@ func TestEngineArgumentsAreOnesTheEngineAccepts(t *testing.T) {
 		"-mainnet-registry": true, "-testnet-registry": true,
 		"-network": true, "-rps": true, "-timeout": true,
 		"-confirmations": true, "-request-timeout": true, "-contract": true,
+		"-signer": true,
 	}
 	client, _ := engineIn(t, Config{Network: "testnet", Endpoint: "https://nile.trongrid.io", RPS: 2}, nil)
+	_, client.signer, _ = ed25519.GenerateKey(nil)
 	args := client.engineArgs()
 	if args[0] != "serve" {
 		t.Fatalf("args = %v, want serve first", args)
@@ -290,6 +295,26 @@ func TestEngineArgumentsAreOnesTheEngineAccepts(t *testing.T) {
 		if len(arg) > 1 && arg[0] == '-' && !accepted[arg] {
 			t.Fatalf("the engine does not define %s: it prints that on stderr and exits, and args = %v", arg, args)
 		}
+	}
+}
+
+func TestWalletNotEnabledStartsNoEngine(t *testing.T) {
+	client, dir := engineIn(t, Config{Network: "testnet"}, []byte("embedded engine bytes"))
+	client.cfg.Enabled = false
+
+	if _, err := client.Address(context.Background(), "seed"); !errors.Is(err, ErrTurnedOff) {
+		t.Fatalf("err = %v, want %v", err, ErrTurnedOff)
+	}
+	if client.cmd != nil {
+		t.Fatal("the engine started while the wallet is off")
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatalf("the engine was unpacked while the wallet is off: %v", err)
+	}
+
+	client.Enable()
+	if !client.IsEnabled() {
+		t.Fatal("the wallet stayed off after it was enabled")
 	}
 }
 
@@ -547,12 +572,15 @@ func TestIsStakeEnoughComparesWholeTRXWithSun(t *testing.T) {
 	}
 }
 
-func TestOnlyTestnetHasASplitter(t *testing.T) {
-	if DefaultConfig("testnet", "", "").Splitter == "" {
-		t.Fatal("testnet must pay through the Nile USDT splitter")
+func TestEachNetworkPaysThroughItsOwnSplitter(t *testing.T) {
+	if got := DefaultConfig("testnet", "", "").Splitter; got != testnetSplitter {
+		t.Fatalf("testnet splitter = %q, want the Nile USDT splitter", got)
 	}
-	if DefaultConfig("warpnet", "", "").Splitter != "" {
-		t.Fatal("mainnet has no deployed splitter yet")
+	for _, network := range []string{"warpnet", "mainnet", ""} {
+		cfg := DefaultConfig(network, "", "")
+		if cfg.Network != "mainnet" || cfg.Splitter != mainnetSplitter || cfg.TokenContract != mainnetUSDT {
+			t.Fatalf("%q: network %q, splitter %q, token %q", network, cfg.Network, cfg.Splitter, cfg.TokenContract)
+		}
 	}
 }
 
@@ -676,5 +704,44 @@ func TestTransferKeepsTheTxOfATransferWhoseAnswerWasLost(t *testing.T) {
 	tx, err := client.Transfer(context.Background(), "seed", "TRX", "TRecipient", "5")
 	if err == nil || tx != "tx-maybe" {
 		t.Fatalf("tx = %q, err = %v: the owner must learn the transfer may be on chain", tx, err)
+	}
+}
+
+func TestCallsCarryTheEndpointAndHeadersSigned(t *testing.T) {
+	calls := make(chan request, 1)
+	client := answeringEngine(t, func(req request) string {
+		calls <- req
+		return `{"id":"` + req.ID + `","result":{"available":true}}`
+	})
+	_, signer, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.signer = signer
+	client.cfg.Endpoint, client.cfg.Headers = "https://go.getblock.io/secret", map[string]string{"TRON-PRO-API-KEY": "key"}
+	if !client.IsAvailable(t.Context()) {
+		t.Fatal("not available")
+	}
+	req := <-calls
+	var params map[string]any
+	if err := json.Unmarshal(req.Params, &params); err != nil {
+		t.Fatal(err)
+	}
+	headers, _ := params["headers"].(map[string]any)
+	if params["endpoint"] != "https://go.getblock.io/secret" || headers["TRON-PRO-API-KEY"] != "key" || params["network"] != "testnet" {
+		t.Fatalf("params = %s", req.Params)
+	}
+	sig, err := base64.StdEncoding.DecodeString(req.Signature)
+	if err != nil || !ed25519.Verify(signer.Public().(ed25519.PublicKey), req.signingBytes(), sig) {
+		t.Fatalf("signature %q does not verify", req.Signature)
+	}
+}
+
+func TestSigningBytesMatchTheEngine(t *testing.T) {
+	key := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{7}, ed25519.SeedSize))
+	req := request{ID: "42", Method: "wallet.balance", Params: json.RawMessage(`{"network":"testnet","endpoint":"https://nile.trongrid.io"}`)}
+	const want = "jw4j9TSbTexYJji2QL9Yt8sgopT+GcgrfeJZV9rYmWXEHjHH9HEGQSnYIoAFTa37Yl5FFn/e6JCmzOSXzSfOAA=="
+	if got := base64.StdEncoding.EncodeToString(ed25519.Sign(key, req.signingBytes())); got != want {
+		t.Fatalf("signature = %s, want %s", got, want)
 	}
 }

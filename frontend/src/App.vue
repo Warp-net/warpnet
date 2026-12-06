@@ -38,11 +38,11 @@ resulting from the use or misuse of this software.
         aria-live="polite"
       >
         <span v-if="connection.status === 'connecting'">
-          <i class="fas fa-circle-notch fa-spin mr-2" aria-hidden="true"></i>Connecting to your Warpnet node…
+          <i class="fas fa-circle-notch fa-spin mr-2" aria-hidden="true"></i>{{ $t('Connecting to your Warpnet node…') }}
         </span>
         <template v-else>
-          <span><i class="fas fa-plug mr-2" aria-hidden="true"></i>Your Warpnet node is unreachable.</span>
-          <button type="button" class="underline font-semibold flat-btn" @click="reconnect">Reconnect</button>
+          <span><i class="fas fa-plug mr-2" aria-hidden="true"></i>{{ $t('Your Warpnet node is unreachable.') }}</span>
+          <button type="button" class="underline font-semibold flat-btn" @click="reconnect">{{ $t('Reconnect') }}</button>
         </template>
       </div>
 
@@ -55,7 +55,7 @@ resulting from the use or misuse of this software.
         role="status"
       >
         <i class="fas fa-flask" aria-hidden="true"></i>
-        <span>{{ networkLabel }} — data here is experimental and may be reset</span>
+        <span>{{ $t('{network} — data here is experimental and may be reset', { network: networkLabel }) }}</span>
       </div>
     </div>
 
@@ -64,10 +64,10 @@ resulting from the use or misuse of this software.
 
     <ConfirmDialog
       :show="pendingUpdate !== null"
-      title="Update available"
+      :title="$t('Update available')"
       :message="updateMessage"
-      :confirm-label="isUpdateInstallable ? 'Update now' : 'Download'"
-      :cancel-label="isUpdateInstallable ? 'Later' : 'Dismiss'"
+      :confirm-label="isUpdateInstallable ? $t('Update now') : $t('Download')"
+      :cancel-label="isUpdateInstallable ? $t('Later') : $t('Dismiss')"
       @confirm="isUpdateInstallable ? answerUpdate(true) : downloadUpdate()"
       @cancel="isUpdateInstallable ? answerUpdate(false) : dismissUpdate()"
     />
@@ -88,6 +88,7 @@ import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import OnboardingTour from "@/components/OnboardingTour.vue";
 import LockScreen from "@/components/LockScreen.vue";
 import {attachScreenLock, screenLock} from "@/lib/screen-lock";
+import {t} from "@/i18n";
 
 const DEEP_LINK_EVENT = "deeplink:open";
 const LOG = "[warpnet-deeplink]";
@@ -136,7 +137,7 @@ export default {
     networkLabel() {
       const network = (this.owner?.network || "").trim();
       if (!network) {
-        return "Test network";
+        return t("Test network");
       }
       return network.charAt(0).toUpperCase() + network.slice(1);
     },
@@ -147,17 +148,14 @@ export default {
       if (!this.pendingUpdate) {
         return "";
       }
-      const out =
-        `Warpnet ${this.pendingUpdate.new_version} is out ` +
-        `(you are on ${this.pendingUpdate.current_version}).\n\n`;
+      const out = t("Warpnet {version} is out (you are on {current}).", {
+        version: this.pendingUpdate.new_version,
+        current: this.pendingUpdate.current_version,
+      }) + "\n\n";
       if (!this.isUpdateInstallable) {
-        return (
-          out +
-          "This copy cannot replace itself: it is installed where only the system can " +
-          "write. Download the new version and install it the way this one was installed."
-        );
+        return out + t("This copy cannot replace itself. Download the new version and install it the way this one was installed.");
       }
-      return out + "Your node will restart into the new version, so you will have to sign in again.";
+      return out + t("Your node will restart into the new version, so you will have to sign in again.");
     },
   },
   methods: {
@@ -198,7 +196,7 @@ export default {
         OpenURL(update.release_url);
         return;
       }
-      toast.info(`Warpnet ${update?.new_version} is out — download it from the project's releases`);
+      toast.info(t("Warpnet {version} is out — download it from the project's releases", { version: update?.new_version }));
     },
     async answerUpdate(isAllowed) {
       const update = this.pendingUpdate;
@@ -207,11 +205,11 @@ export default {
         await warpnetService.answerUpdate(isAllowed);
       } catch (e) {
         console.warn("update answer failed", e);
-        toast.error(e.message || "Could not reach your node with the answer");
+        toast.error(e.message || t("Could not reach your node with the answer"));
         return;
       }
       if (isAllowed) {
-        toast.info(`Downloading Warpnet ${update?.new_version} — the app restarts when it's ready`);
+        toast.info(t("Downloading Warpnet {version} — the app restarts when it's ready", { version: update?.new_version }));
       }
     },
   },

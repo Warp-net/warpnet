@@ -7,19 +7,19 @@
         <button
           @click="$router.push({ name: 'Settings' })"
           class="rounded-full md:pr-2 focus:outline-none hover:bg-lightblue"
-          aria-label="Back"
+          :aria-label="$t('Back')"
         >
           <i class="fas fa-arrow-left text-blue"></i>
         </button>
-        <h1 class="text-xl font-bold ml-4">Node rating</h1>
+        <h1 class="text-xl font-bold ml-4">{{ $t('Node rating') }}</h1>
       </div>
 
       <Loader :loading="loading" />
 
       <div v-if="!loading && failed" class="px-5 py-6">
-        <p class="font-bold text-lg">Rating is not available</p>
+        <p class="font-bold text-lg">{{ $t('Rating is not available') }}</p>
         <p class="text-sm text-dark">
-          This node could not read its rating. It keeps working either way.
+          {{ $t('This node could not read its rating. It keeps working either way.') }}
         </p>
       </div>
 
@@ -31,10 +31,10 @@
           </div>
           <p class="mt-1 font-bold" :class="tierColor(rating.tier)">{{ tierLabel(rating.tier) }}</p>
           <p class="text-sm text-dark mt-3">
-            Your node does not rate itself — this is what
+            {{ $t('Your node does not rate itself — this is what') }}
             <span class="font-bold">{{ rating.observers }}</span>
-            {{ rating.observers === 1 ? 'other node has' : 'other nodes have' }}
-            observed. It recovers on its own as older observations age out.
+            {{ $tn(rating.observers, 'other node has observed.', 'other nodes have observed.') }}
+            {{ $t('It recovers on its own as older observations age out.') }}
           </p>
         </div>
 
@@ -42,9 +42,9 @@
           v-if="!rating.dimensions || rating.dimensions.length === 0"
           class="flex flex-col items-center justify-center pt-10 px-5"
         >
-          <p class="font-bold text-lg">Nothing to report</p>
+          <p class="font-bold text-lg">{{ $t('Nothing to report') }}</p>
           <p class="text-sm text-dark text-center">
-            No node has anything to say about yours. That is the best possible result.
+            {{ $t('No node has anything to say about yours. That is the best possible result.') }}
           </p>
         </div>
 
@@ -68,7 +68,7 @@
           </div>
 
           <div v-if="dim.recent && dim.recent.length" class="mt-3">
-            <p class="text-sm font-bold text-dark">Recently observed</p>
+            <p class="text-sm font-bold text-dark">{{ $t('Recently observed') }}</p>
             <div
               v-for="offence in dim.recent"
               :key="offence.kind"
@@ -88,6 +88,7 @@
 <script>
 import {defineAsyncComponent} from "vue";
 import {warpnetService} from "@/service/service";
+import {t} from "@/i18n";
 
 // Offence names come from the node's own catalogue. Anything not
 // listed is shown as-is rather than hidden, so a node running a newer
@@ -155,10 +156,10 @@ export default {
   methods: {
     tierLabel(tier) {
       switch (tier) {
-        case 'trusted': return 'Trusted';
-        case 'watched': return 'Watched';
-        case 'degraded': return 'Degraded';
-        case 'floor': return 'Severely degraded';
+        case 'trusted': return t('Trusted');
+        case 'watched': return t('Watched');
+        case 'degraded': return t('Degraded');
+        case 'floor': return t('Severely degraded');
         default: return tier;
       }
     },
@@ -183,13 +184,16 @@ export default {
       return `${clamped / 10}%`;
     },
     dimensionLabel(name) {
-      return DIMENSIONS[name]?.label || name;
+      const label = DIMENSIONS[name]?.label;
+      return label ? t(label) : name;
     },
     dimensionHint(name) {
-      return DIMENSIONS[name]?.hint || '';
+      const hint = DIMENSIONS[name]?.hint;
+      return hint ? t(hint) : '';
     },
     offenceLabel(kind) {
-      return OFFENCE_LABELS[kind] || kind;
+      const label = OFFENCE_LABELS[kind];
+      return label ? t(label) : kind;
     },
   },
   async created() {

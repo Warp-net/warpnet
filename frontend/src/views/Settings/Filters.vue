@@ -7,11 +7,11 @@
         <button
           @click="$router.push({ name: 'Settings' })"
           class="rounded-full md:pr-2 focus:outline-none hover:bg-lightblue"
-          aria-label="Back"
+          :aria-label="$t('Back')"
         >
           <i class="fas fa-arrow-left text-blue"></i>
         </button>
-        <h1 class="text-xl font-bold ml-4">Filters</h1>
+        <h1 class="text-xl font-bold ml-4">{{ $t('Filters') }}</h1>
       </div>
 
       <Loader :loading="loading" />
@@ -20,7 +20,7 @@
         <input
           v-model="newTitle"
           type="text"
-          placeholder="New filter name"
+          :placeholder="$t('New filter name')"
           required
           class="flex-1 rounded border border-lighter bg-white p-2"
         />
@@ -28,7 +28,7 @@
           type="submit"
           class="text-white bg-blue rounded-full font-semibold px-4 py-2 hover:bg-darkblue"
         >
-          Add
+          {{ $t('Add') }}
         </button>
       </form>
 
@@ -36,8 +36,8 @@
         v-if="!loading && filters.length === 0"
         class="flex flex-col items-center justify-center pt-10 px-5"
       >
-        <p class="font-bold text-lg">No filters yet</p>
-        <p class="text-sm text-dark">Create a filter to hide tweets containing certain keywords.</p>
+        <p class="font-bold text-lg">{{ $t('No filters yet') }}</p>
+        <p class="text-sm text-dark">{{ $t('Create a filter to hide tweets containing certain keywords.') }}</p>
       </div>
 
       <div v-for="f in filters" :key="f.id" class="border-b border-lighter">
@@ -52,7 +52,7 @@
             @click="deleteFilter(f.id)"
             class="text-red-600 hover:bg-red-50 rounded-full px-3 py-1"
           >
-            Delete
+            {{ $t('Delete') }}
           </button>
         </div>
         <div class="px-5 pb-3">
@@ -66,7 +66,7 @@
             <button
               @click="removeKeyword(f.id, kw.id)"
               class="ml-2 text-dark hover:text-red-600"
-              aria-label="Remove keyword"
+              :aria-label="$t('Remove keyword')"
             >
               <i class="fas fa-times text-xs"></i>
             </button>
@@ -75,14 +75,14 @@
             <input
               v-model="keywordDrafts[f.id]"
               type="text"
-              placeholder="Add keyword"
+              :placeholder="$t('Add keyword')"
               class="flex-1 rounded border border-lighter bg-white p-1 text-sm"
             />
             <button
               type="submit"
               class="text-blue text-sm hover:underline"
             >
-              Add keyword
+              {{ $t('Add keyword') }}
             </button>
           </form>
         </div>
@@ -96,6 +96,7 @@
 import {defineAsyncComponent} from "vue";
 import {warpnetService} from "@/service/service";
 import {toast} from "@/lib/toast";
+import {t} from "@/i18n";
 
 export default {
   name: "SettingsFilters",
@@ -129,7 +130,7 @@ export default {
         await this.reload();
       } catch (err) {
         console.error('Failed to create filter', err);
-        toast.error(err?.message || "Couldn't create the filter. Please try again.");
+        toast.error(err?.message || t("Couldn't create the filter. Please try again."));
       }
     },
     async deleteFilter(id) {
@@ -138,7 +139,7 @@ export default {
         this.filters = this.filters.filter(f => f.id !== id);
       } catch (err) {
         console.error('Failed to delete filter', err);
-        toast.error(err?.message || "Couldn't delete the filter. Please try again.");
+        toast.error(err?.message || t("Couldn't delete the filter. Please try again."));
       }
     },
     async addKeyword(f) {
@@ -150,7 +151,7 @@ export default {
         await this.reload();
       } catch (err) {
         console.error('Failed to add keyword', err);
-        toast.error(err?.message || "Couldn't add the keyword. Please try again.");
+        toast.error(err?.message || t("Couldn't add the keyword. Please try again."));
       }
     },
     async removeKeyword(filterId, keywordId) {
@@ -159,27 +160,27 @@ export default {
         await this.reload();
       } catch (err) {
         console.error('Failed to remove keyword', err);
-        toast.error(err?.message || "Couldn't remove the keyword. Please try again.");
+        toast.error(err?.message || t("Couldn't remove the keyword. Please try again."));
       }
     },
     async renameFilter(f) {
       if (!f.title || !f.title.trim()) return;
       try {
         await warpnetService.updateFilter({ id: f.id, title: f.title.trim(), context: f.context, action: f.action });
-        toast.success('Filter saved.');
+        toast.success(t('Filter saved.'));
       } catch (err) {
         console.error('Failed to rename filter', err);
-        toast.error(err?.message || "Couldn't save the filter. Please try again.");
+        toast.error(err?.message || t("Couldn't save the filter. Please try again."));
       }
     },
     async renameKeyword(filterId, kw) {
       if (!kw.keyword || !kw.keyword.trim()) return;
       try {
         await warpnetService.updateFilterKeyword(kw.id, kw.keyword.trim(), kw.whole_word || false);
-        toast.success('Keyword saved.');
+        toast.success(t('Keyword saved.'));
       } catch (err) {
         console.error('Failed to rename keyword', err);
-        toast.error(err?.message || "Couldn't save the keyword. Please try again.");
+        toast.error(err?.message || t("Couldn't save the keyword. Please try again."));
       }
     },
   },

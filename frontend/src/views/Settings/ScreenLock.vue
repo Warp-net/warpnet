@@ -7,46 +7,43 @@
         <button
           @click="$router.push({ name: 'Settings' })"
           class="rounded-full md:pr-2 focus:outline-none hover:bg-lightblue"
-          aria-label="Back"
+          :aria-label="$t('Back')"
         >
           <i class="fas fa-arrow-left text-blue"></i>
         </button>
-        <h1 class="text-xl font-bold ml-4">Screen lock</h1>
+        <h1 class="text-xl font-bold ml-4">{{ $t('Screen lock') }}</h1>
       </div>
 
       <div class="px-5 py-4 border-b border-lighter">
         <p class="text-sm text-dark">
-          Hides this window behind a PIN while you are away. Your node keeps running,
-          so paired phones stay connected. Lock it from the account menu or with
-          Ctrl+L. After {{ MAX_UNLOCK_ATTEMPTS }} wrong PINs the app signs out and
-          asks for your password.
+          {{ $t('Hides this window behind a PIN while you are away. Your node keeps running, so paired phones stay connected. Lock it from the account menu or with Ctrl+L. After {n} wrong PINs the app signs out and asks for your password.', { n: MAX_UNLOCK_ATTEMPTS }) }}
         </p>
       </div>
 
       <form @submit.prevent="save" class="p-5 space-y-4 max-w-xl">
         <label v-if="screenLock.isEnabled" class="block">
-          <span class="font-bold">Current PIN</span>
+          <span class="font-bold">{{ $t('Current PIN') }}</span>
           <input v-model="currentPin" type="password" inputmode="numeric" autocomplete="off" maxlength="8"
                  class="mt-1 w-full rounded border border-lighter bg-white p-2" />
         </label>
         <label class="block">
-          <span class="font-bold">{{ screenLock.isEnabled ? 'New PIN' : 'PIN' }}</span>
+          <span class="font-bold">{{ screenLock.isEnabled ? $t('New PIN') : $t('PIN') }}</span>
           <input v-model="newPin" type="password" inputmode="numeric" autocomplete="off" maxlength="8"
                  class="mt-1 w-full rounded border border-lighter bg-white p-2" />
           <span class="text-sm text-dark">
-            4 to 8 digits{{ screenLock.isEnabled ? '; leave empty to keep the current one' : '' }}
+            {{ screenLock.isEnabled ? $t('4 to 8 digits; leave empty to keep the current one') : $t('4 to 8 digits') }}
           </span>
         </label>
         <label v-if="newPin" class="block">
-          <span class="font-bold">Repeat PIN</span>
+          <span class="font-bold">{{ $t('Repeat PIN') }}</span>
           <input v-model="newPinRepeat" type="password" inputmode="numeric" autocomplete="off" maxlength="8"
                  class="mt-1 w-full rounded border border-lighter bg-white p-2" />
         </label>
         <label class="block">
-          <span class="font-bold">Lock after inactivity</span>
+          <span class="font-bold">{{ $t('Lock after inactivity') }}</span>
           <select v-model.number="idleMinutes" class="mt-1 w-full rounded border border-lighter bg-white p-2">
             <option v-for="minutes in IDLE_MINUTES_CHOICES" :key="minutes" :value="minutes">
-              {{ minutes === 0 ? 'Never' : `${minutes} min` }}
+              {{ minutes === 0 ? $t('Never') : $t('{n} min', { n: minutes }) }}
             </option>
           </select>
         </label>
@@ -57,7 +54,7 @@
             :disabled="isBusy"
             class="text-white bg-blue rounded-full font-semibold px-5 py-2 hover:bg-darkblue disabled:opacity-50"
           >
-            {{ screenLock.isEnabled ? 'Save' : 'Turn on' }}
+            {{ screenLock.isEnabled ? $t('Save') : $t('Turn on') }}
           </button>
           <button
             v-if="screenLock.isEnabled"
@@ -66,7 +63,7 @@
             class="rounded-full font-semibold px-5 py-2 border border-lighter text-red-600 hover:bg-lighter disabled:opacity-50"
             @click="remove"
           >
-            Turn off
+            {{ $t('Turn off') }}
           </button>
         </div>
         <p v-if="message" class="text-sm font-medium" :class="isError ? 'text-red-600' : 'text-green-700'" role="status">
@@ -89,6 +86,7 @@ import {
   screenLock,
   updateScreenLock,
 } from "@/lib/screen-lock";
+import {t, tn} from "@/i18n";
 
 export default {
   name: "SettingsScreenLock",
@@ -118,7 +116,7 @@ export default {
     },
     async afterWrongPin() {
       if (screenLock.attemptsLeft > 0) {
-        this.report(`Wrong current PIN. ${screenLock.attemptsLeft} attempts left before sign-out.`, true);
+        this.report(tn(screenLock.attemptsLeft, 'Wrong current PIN. {n} attempt left before sign-out.', 'Wrong current PIN. {n} attempts left before sign-out.'), true);
         return;
       }
       await warpnetService.logoutUser();
@@ -126,15 +124,15 @@ export default {
     },
     async save() {
       if (this.newPin && !PIN_PATTERN.test(this.newPin)) {
-        this.report('PIN must be 4 to 8 digits.', true);
+        this.report(t('PIN must be 4 to 8 digits.'), true);
         return;
       }
       if (this.newPin && this.newPin !== this.newPinRepeat) {
-        this.report('The PINs do not match.', true);
+        this.report(t('The PINs do not match.'), true);
         return;
       }
       if (!screenLock.isEnabled && !this.newPin) {
-        this.report('Choose a PIN first.', true);
+        this.report(t('Choose a PIN first.'), true);
         return;
       }
       this.isBusy = true;
@@ -151,7 +149,7 @@ export default {
       }
       this.newPin = '';
       this.newPinRepeat = '';
-      this.report('Saved', false);
+      this.report(t('Saved'), false);
     },
     async remove() {
       this.isBusy = true;
@@ -163,7 +161,7 @@ export default {
         return;
       }
       this.idleMinutes = 5;
-      this.report('Screen lock is off', false);
+      this.report(t('Screen lock is off'), false);
     },
   },
 };

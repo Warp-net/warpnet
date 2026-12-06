@@ -37,7 +37,7 @@ resulting from the use or misuse of this software.
             <button
               type="button"
               class="flat-btn text-xl font-bold flex items-center"
-              aria-label="Notification type"
+              :aria-label="$t('Notification type')"
               :aria-expanded="typeMenuOpen"
               @click="typeMenuOpen = !typeMenuOpen"
             >
@@ -56,7 +56,7 @@ resulting from the use or misuse of this software.
                 @click="selectType(type)"
               >
                 <i :class="typeIcon(type)" class="w-5"></i>
-                <span class="ml-2">{{ label }}</span>
+                <span class="ml-2">{{ $t(label) }}</span>
                 <i v-if="typeFilter === type" class="fas fa-check ml-auto text-blue"></i>
               </button>
             </div>
@@ -66,7 +66,7 @@ resulting from the use or misuse of this software.
               type="button"
               @click="settingsOpen = !settingsOpen"
               class="rounded-full w-9 h-9 flex items-center justify-center hover:bg-lightblue"
-              aria-label="Notification settings"
+              :aria-label="$t('Notification settings')"
               :aria-expanded="settingsOpen"
             >
               <i class="fas fa-cog text-xl text-blue" aria-hidden="true"></i>
@@ -79,7 +79,7 @@ resulting from the use or misuse of this software.
                 type="button"
                 @click="onMarkAllRead"
                 class="block w-full text-left px-4 py-2 text-sm hover:bg-gray-100 flat-btn"
-              >Mark all as read</button>
+              >{{ $t('Mark all as read') }}</button>
             </div>
           </div>
         </div>
@@ -91,23 +91,23 @@ resulting from the use or misuse of this software.
               class="w-full text-dark font-bold border-b-2 p-1 md:px-3 md:py-4 hover:bg-lightblue sm:truncate"
               :class="`${this.mode === 'All' ? 'border-blue' : ''}`"
             >
-              All
+              {{ $t('All') }}
             </button>
             <button
               @click="submit('Mentions')"
               class="w-full text-dark font-bold border-b-2 p-1 md:px-3 md:py-4 hover:bg-lightblue sm:truncate"
               :class="`${this.mode === 'Mentions' ? 'border-blue' : ''}`"
             >
-              Mentions
+              {{ $t('Mentions') }}
             </button>
             <button
               v-if="unfamiliar.length > 0 || mode === 'Unfamiliar'"
               @click="submit('Unfamiliar')"
               class="w-full text-dark font-bold border-b-2 p-1 md:px-3 md:py-4 hover:bg-lightblue sm:truncate"
               :class="`${this.mode === 'Unfamiliar' ? 'border-blue' : ''}`"
-              title="From people outside your circle"
+              :title="$t('From people outside your circle')"
             >
-              Unfamiliar<span v-if="unfamiliarUnread > 0" class="ml-1 text-blue">{{ unfamiliarUnread }}</span>
+              {{ $t('Unfamiliar') }}<span v-if="unfamiliarUnread > 0" class="ml-1 text-blue">{{ unfamiliarUnread }}</span>
             </button>
             <button
               v-if="locked"
@@ -115,7 +115,7 @@ resulting from the use or misuse of this software.
               class="w-full text-dark font-bold border-b-2 p-1 md:px-3 md:py-4 hover:bg-lightblue sm:truncate"
               :class="`${this.mode === 'Requests' ? 'border-blue' : ''}`"
             >
-              Requests
+              {{ $t('Requests') }}
             </button>
           </div>
         </div>
@@ -129,7 +129,7 @@ resulting from the use or misuse of this software.
           >
             <div class="w-1/2 flex flex-col items-center justify-center">
               <p class="font-bold text-lg">{{ emptyTitle }}</p>
-              <p class="text-sm text-dark">{{ mode === 'Unfamiliar' ? 'Notifications from people outside your circle land here.' : 'Wait until some get shown here.' }}</p>
+              <p class="text-sm text-dark">{{ mode === 'Unfamiliar' ? $t('Messages from people outside your circle land here.') : $t('Wait until some get shown here.') }}</p>
             </div>
           </div>
 
@@ -197,20 +197,20 @@ resulting from the use or misuse of this software.
                 @click.stop="openTweet(group.head)"
               >
                 <p v-if="tweets[group.head.tweet_id].text" class="line-clamp-4 break-words text-dark">{{ tweets[group.head.tweet_id].text }}</p>
-                <p v-else class="text-dark italic">View tweet</p>
+                <p v-else class="text-dark italic">{{ $t('View tweet') }}</p>
               </div>
             </div>
           </div>
           <div ref="pageEnd" class="h-px"></div>
-          <p v-if="loadingMore" class="text-center text-sm text-dark py-3">Loading…</p>
+          <p v-if="loadingMore" class="text-center text-sm text-dark py-3">{{ $t('Loading…') }}</p>
         </div>
         <div v-if="mode === 'Requests' && locked">
           <div
             v-if="followRequests.length === 0"
             class="flex flex-col items-center justify-center pt-10 px-5"
           >
-            <p class="font-bold text-lg">No follow requests</p>
-            <p class="text-sm text-dark">When your account is locked, requests to follow you appear here.</p>
+            <p class="font-bold text-lg">{{ $t('No follow requests') }}</p>
+            <p class="text-sm text-dark">{{ $t('When your account is locked, requests to follow you appear here.') }}</p>
           </div>
           <div
             v-for="r in followRequests"
@@ -229,11 +229,11 @@ resulting from the use or misuse of this software.
               <button
                 @click="authorizeRequest(r.id)"
                 class="text-white bg-blue font-bold px-3 py-1 rounded-full hover:bg-darkblue"
-              >Authorize</button>
+              >{{ $t('Authorize') }}</button>
               <button
                 @click="rejectRequest(r.id)"
                 class="text-red-600 border border-red-600 font-bold px-3 py-1 rounded-full hover:bg-red-50"
-              >Reject</button>
+              >{{ $t('Reject') }}</button>
             </div>
           </div>
         </div>
@@ -257,6 +257,7 @@ import DefaultRightBar from "../components/DefaultRightBar.vue";
 import {warpnetService} from "@/service/service";
 import {shortHandle} from "@/lib/network";
 import {toast} from "@/lib/toast";
+import {t, tn} from "@/i18n";
 
 const TYPE_FILTERS = [
   ['', 'Notifications'],
@@ -269,20 +270,28 @@ const TYPE_FILTERS = [
   ['order_limit', 'Order limits'],
 ];
 
-// Notifications someone outside the circle can cause go to the Unfamiliar
-// tab; system ones (moderation, sales) always stay in the main list.
-const SOCIAL_TYPES = new Set(['follow', 'reaction', 'retweet', 'reply', 'mention', 'message']);
+// Only messages from people outside the circle go to the Unfamiliar tab;
+// every other notification stays in the main list, whoever caused it.
 
 // The node writes "<username> <action>" with the name as it knew it then.
+// A known action shows in the viewer's language; a grouped row has its own
+// phrasing, since the verb agrees with several actors.
 const ACTIONS = [
-  / started following you$/,
-  / reacted your tweet$/,
-  / retweeted your tweet$/,
-  / quoted your tweet$/,
-  / replied to your tweet$/,
-  / sent you a message$/,
-  / joined Warpnet$/,
-  / bought \d+ of your tweets .*$/,
+  { re: / started following you$/, one: () => t('started following you'),
+    group: (n) => tn(n, 'and {n} other started following you', 'and {n} others started following you') },
+  { re: / reacted your tweet$/, one: () => t('reacted your tweet'),
+    group: (n) => tn(n, 'and {n} other reacted your tweet', 'and {n} others reacted your tweet') },
+  { re: / retweeted your tweet$/, one: () => t('retweeted your tweet'),
+    group: (n) => tn(n, 'and {n} other retweeted your tweet', 'and {n} others retweeted your tweet') },
+  { re: / quoted your tweet$/, one: () => t('quoted your tweet'),
+    group: (n) => tn(n, 'and {n} other quoted your tweet', 'and {n} others quoted your tweet') },
+  { re: / replied to your tweet$/, one: () => t('replied to your tweet') },
+  { re: / sent you a message$/, one: () => t('sent you a message') },
+  { re: / joined Warpnet$/, one: () => t('joined Warpnet') },
+  { re: / bought (\d+) of your tweets within an hour; their next orders wait$/,
+    one: (m) => tn(Number(m[1]), 'bought {n} of your tweets within an hour; their next orders wait',
+      'bought {n} of your tweets within an hour; their next orders wait') },
+  { re: / bought \d+ of your tweets .*$/, one: (m) => m[0].slice(1) },
 ];
 
 export default {
@@ -339,12 +348,12 @@ export default {
       return this.familiar.filter(n => n.type === this.typeFilter);
     },
     emptyTitle() {
-      if (this.mode === 'Mentions') return 'No mentions yet';
-      if (this.mode === 'Unfamiliar') return 'Nothing from unfamiliar people';
-      return 'No notifications yet';
+      if (this.mode === 'Mentions') return t('No mentions yet');
+      if (this.mode === 'Unfamiliar') return t('Nothing from unfamiliar people');
+      return t('No notifications yet');
     },
     typeFilterLabel() {
-      return TYPE_FILTERS.find(([type]) => type === this.typeFilter)[1];
+      return t(TYPE_FILTERS.find(([type]) => type === this.typeFilter)[1]);
     },
     // Follows group together, reactions and retweets group per tweet; the
     // rest stay one row each. A list filtered to follows keeps them apart.
@@ -404,7 +413,7 @@ export default {
         } catch (err) {
           console.error('Failed to open the chat:', err);
         }
-        toast.error("Couldn't open the chat with this user.");
+        toast.error(t("Couldn't open the chat with this user."));
         return;
       }
       if (group.actors.length > 1) {
@@ -418,8 +427,30 @@ export default {
       this.overlayNotificationId = n.id || '';
       this.overlayOpen = true;
     },
-    openTweet(notification) {
+    async openTweet(notification) {
       this.markRead(notification);
+      // A reply notice names the viewer's tweet the actor replied to, which
+      // may itself be a reply: those live in the thread index and can't be
+      // fetched by id alone, so open the actor's reply under it instead.
+      if (notification.type === 'reply' && notification.actor_id) {
+        try {
+          const replies = await warpnetService.getReplies({ parentId: notification.tweet_id, cursorReset: true });
+          const notice = new Date(notification.created_at).getTime();
+          const reply = replies
+            .filter(r => r.user_id === notification.actor_id)
+            .sort((a, b) => Math.abs(new Date(a.created_at) - notice) - Math.abs(new Date(b.created_at) - notice))[0];
+          if (reply && reply.id && reply.root_id) {
+            this.$router.push({
+              name: 'Tweet',
+              params: { id: reply.id },
+              query: { u: notification.user_id || '', parent: notification.tweet_id, root: reply.root_id },
+            });
+            return;
+          }
+        } catch (err) {
+          console.error('Failed to find the reply:', err);
+        }
+      }
       this.$router.push({
         name: 'Tweet',
         params: { id: notification.tweet_id },
@@ -445,16 +476,21 @@ export default {
     actorName(actorId) {
       return this.actorProfiles[actorId]?.username || '';
     },
-    // The name comes from the actor's profile, so a rename shows; the action
-    // stays as the node phrased it.
+    // The name comes from the actor's profile, so a rename shows; an unknown
+    // action stays as the node phrased it.
     labelOf(group) {
       const name = this.actorName(group.actors[0]);
       const text = group.head.text || '';
       if (!name) return { name: '', rest: text };
       const others = group.actors.length - 1;
-      const and = others > 0 ? ` and ${others} ${others === 1 ? 'other' : 'others'}` : '';
-      const action = ACTIONS.map(re => text.match(re)).find(Boolean);
-      if (action) return { name, rest: and + action[0] };
+      for (const action of ACTIONS) {
+        const m = text.match(action.re);
+        if (!m) continue;
+        if (others === 0) return { name, rest: ' ' + action.one(m) };
+        if (action.group) return { name, rest: ' ' + action.group(others) };
+        return { name, rest: ' ' + tn(others, 'and {n} other', 'and {n} others') + m[0] };
+      }
+      const and = others > 0 ? ' ' + tn(others, 'and {n} other', 'and {n} others') : '';
       if (text.startsWith(name + ' ')) return { name, rest: and + text.slice(name.length) };
       return { name, rest: and + ' · ' + text };
     },
@@ -483,7 +519,7 @@ export default {
       await this.markAllRead();
     },
     isFromUnfamiliar(n) {
-      return Boolean(n && SOCIAL_TYPES.has(n.type) && this.unfamiliarActors[n.actor_id] === true);
+      return Boolean(n && n.type === 'message' && this.unfamiliarActors[n.actor_id] === true);
     },
     // Until its answer arrives a notification stays in the main list.
     hydrateFamiliarity(list) {
@@ -592,7 +628,7 @@ export default {
         this.followRequests = this.followRequests.filter(r => r.id !== id);
       } catch (err) {
         console.error('Failed to authorize', err);
-        toast.error(err?.message || "Couldn't authorize the request. Please try again.");
+        toast.error(err?.message || t("Couldn't authorize the request. Please try again."));
       }
     },
     async rejectRequest(id) {
@@ -601,7 +637,7 @@ export default {
         this.followRequests = this.followRequests.filter(r => r.id !== id);
       } catch (err) {
         console.error('Failed to reject', err);
-        toast.error(err?.message || "Couldn't reject the request. Please try again.");
+        toast.error(err?.message || t("Couldn't reject the request. Please try again."));
       }
     },
   },

@@ -26,7 +26,7 @@
       </div>
     </div>
     <p class="text-xs text-dark">
-      {{ totalVotes }} {{ totalVotes === 1 ? 'vote' : 'votes' }} · {{ statusLabel }}
+      {{ $tn(totalVotes, '{n} vote', '{n} votes') }} · {{ statusLabel }}
     </p>
   </div>
 </template>
@@ -34,6 +34,7 @@
 <script>
 import {warpnetService} from "@/service/service";
 import {toast} from "@/lib/toast";
+import {t} from "@/i18n";
 
 export default {
   name: "PollWidget",
@@ -63,12 +64,12 @@ export default {
       return this.closed || this.votedOption !== null;
     },
     statusLabel() {
-      if (this.closed) return 'Final results';
+      if (this.closed) return t('Final results');
       const remaining = new Date(this.tweet.poll.expires_at).getTime() - Date.now();
       const hours = Math.floor(remaining / 3600000);
-      if (hours >= 24) return `${Math.floor(hours / 24)}d left`;
-      if (hours >= 1) return `${hours}h left`;
-      return `${Math.max(1, Math.round(remaining / 60000))}m left`;
+      if (hours >= 24) return t('{n}d left', {n: Math.floor(hours / 24)});
+      if (hours >= 1) return t('{n}h left', {n: hours});
+      return t('{n}m left', {n: Math.max(1, Math.round(remaining / 60000))});
     },
   },
   mounted() {
@@ -108,7 +109,7 @@ export default {
         // unusable answer must leave the choices clickable rather than
         // showing an empty count as if the vote had landed.
         if (!this.applyResults(results)) {
-          toast.error("Couldn't cast your vote. Please try again.");
+          toast.error(t("Couldn't cast your vote. Please try again."));
           return;
         }
         // A vote is final, so reveal the results even if the node answered
@@ -116,7 +117,7 @@ export default {
         if (this.votedOption === null) this.votedOption = index;
       } catch (err) {
         console.error(`failed to vote in poll [${this.tweet.id}]`, err);
-        toast.error(err?.message || "Couldn't cast your vote. Please try again.");
+        toast.error(err?.message || t("Couldn't cast your vote. Please try again."));
       } finally {
         this.voting = false;
       }

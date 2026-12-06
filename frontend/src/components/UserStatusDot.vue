@@ -38,6 +38,7 @@ import moment from "moment";
 import time from "@/filters/time";
 import { isBridgedUser } from "@/lib/network";
 import { userStatus, watchUserStatus } from "@/lib/user-status";
+import { t } from "@/i18n";
 
 export default {
   name: "UserStatusDot",
@@ -57,9 +58,9 @@ export default {
     },
     label() {
       if (!this.status) return "";
-      if (this.status.online) return "Online";
+      if (this.status.online) return t("Online");
       const seen = this.status.lastSeen ? moment(this.status.lastSeen) : null;
-      return seen && seen.isValid() ? `Offline · last seen ${time(seen)}` : "Offline";
+      return seen && seen.isValid() ? t("Offline · last seen {time}", { time: time(seen) }) : t("Offline");
     },
   },
   watch: {

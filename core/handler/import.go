@@ -80,9 +80,11 @@ func StreamImportTweetHandler(
 	mediaRepo ImportMediaStorer,
 	userRepo ImportUserFetcher,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.ImportTweetEvent]()
 	return func(buf []byte, _ warpnet.WarpStream) (any, error) {
-		var ev event.ImportTweetEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.Id == "" {

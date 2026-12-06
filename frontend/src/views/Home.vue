@@ -34,11 +34,11 @@ resulting from the use or misuse of this software.
       <div
         class="px-5 py-3 border-b border-lighter flex items-center justify-between"
       >
-        <h1 class="text-xl font-bold">Home</h1>
+        <h1 class="text-xl font-bold">{{ $t('Home') }}</h1>
         <button
             @click="toggleInfo"
             class="text-xl text-blue cursor-pointer hover:bg-lighter rounded-full w-9 h-9 flex items-center justify-center"
-            aria-label="Show node info"
+            :aria-label="$t('Show node info')"
             data-tour="node-info"
             type="button"
         >
@@ -58,12 +58,12 @@ resulting from the use or misuse of this software.
           />
         </div>
         <div class="w-full" data-tour="compose">
-          <label for="compose-tweet" class="sr-only">Compose a tweet</label>
+          <label for="compose-tweet" class="sr-only">{{ $t('Compose a tweet') }}</label>
           <textarea
             id="compose-tweet"
             ref="composeTweet"
             v-model="tweet.text"
-            placeholder="What's happening?"
+            :placeholder="$t('What\'s happening?')"
             class="w-full focus:outline-none mt-3 pb-3"
             @paste="onComposePaste"
           ></textarea>
@@ -75,14 +75,14 @@ resulting from the use or misuse of this software.
             <div v-for="(img, index) in imageAttachments" :key="img" class="relative inline-block">
               <img
                   :src="img"
-                  alt="Image preview"
+                  :alt="$t('Image preview')"
                   class="w-32 h-32 object-cover rounded border border-lighter"
               />
               <button
                   @click="removeImageAttachment(index)"
                   type="button"
                   class="absolute top-0 right-0 mt-1 mr-1 bg-white bg-opacity-75 rounded-full p-1 hover:bg-red-500"
-                  title="Remove image"
+                  :title="$t('Remove image')"
               >
                 <i class="fas fa-times text-red-600 hover:text-white"></i>
               </button>
@@ -99,22 +99,22 @@ resulting from the use or misuse of this software.
                 @click="removeVideoAttachment"
                 type="button"
                 class="absolute top-0 right-0 mt-1 mr-1 bg-white bg-opacity-75 rounded-full p-1 hover:bg-red-500"
-                title="Remove video"
+                :title="$t('Remove video')"
             >
               <i class="fas fa-times text-red-600 hover:text-white"></i>
             </button>
-            <div v-if="videoUploading" class="text-xs text-dark mt-1">Uploading video…</div>
-            <p v-if="isVideoUndecodable" class="text-xs text-red-600 mt-1">This browser can't play this video, so most readers won't either. Try an H.264 MP4.</p>
+            <div v-if="videoUploading" class="text-xs text-dark mt-1">{{ $t('Uploading video…') }}</div>
+            <p v-if="isVideoUndecodable" class="text-xs text-red-600 mt-1">{{ $t('This browser can\'t play this video, so most readers won\'t either. Try an H.264 MP4.') }}</p>
             <p v-if="sponsored && videoMarkWarning" class="text-xs text-red-600 mt-1">{{ videoMarkWarning }}</p>
           </div>
           <div v-if="poll" class="mt-2 mb-2 border border-lighter rounded p-3">
             <div v-for="(option, index) in poll.options" :key="index" class="flex items-center mb-2">
-              <label :for="`poll-option-${index}`" class="sr-only">Choice {{ index + 1 }}</label>
+              <label :for="`poll-option-${index}`" class="sr-only">{{ $t('Choice {n}', { n: index + 1 }) }}</label>
               <input
                   :id="`poll-option-${index}`"
                   v-model="poll.options[index]"
                   type="text"
-                  :placeholder="`Choice ${index + 1}`"
+                  :placeholder="$t('Choice {n}', { n: index + 1 })"
                   :maxlength="pollOptionCharLimit"
                   class="w-full px-3 py-2 border border-lighter rounded focus:outline-none"
               />
@@ -123,8 +123,8 @@ resulting from the use or misuse of this software.
                   @click="removePollOption(index)"
                   type="button"
                   class="ml-2 rounded-full w-9 h-9 flex-none flex items-center justify-center hover:bg-lighter"
-                  :aria-label="`Remove choice ${index + 1}`"
-                  title="Remove choice"
+                  :aria-label="$t('Remove choice {n}', { n: index + 1 })"
+                  :title="$t('Remove choice')"
               >
                 <i class="fas fa-times text-dark" aria-hidden="true"></i>
               </button>
@@ -136,23 +136,23 @@ resulting from the use or misuse of this software.
                   type="button"
                   class="text-sm text-blue hover:underline"
               >
-                <i class="fas fa-plus mr-1" aria-hidden="true"></i>Add a choice
+                <i class="fas fa-plus mr-1" aria-hidden="true"></i>{{ $t('Add a choice') }}
               </button>
               <span v-else></span>
               <div class="flex items-center text-sm">
-                <label for="poll-length" class="text-dark mr-2">Poll length</label>
+                <label for="poll-length" class="text-dark mr-2">{{ $t('Poll length') }}</label>
                 <!-- bg-white, not the UA default: the global CSS themes input
                      and textarea but not select, so without a mapped surface
                      the themed text lands on light grey in dark mode. -->
                 <select id="poll-length" v-model="poll.durationHours" class="bg-white border border-lighter rounded px-2 py-1">
-                  <option v-for="d in pollDurations" :key="d.hours" :value="d.hours">{{ d.label }}</option>
+                  <option v-for="d in pollDurations" :key="d.hours" :value="d.hours">{{ $t(d.label) }}</option>
                 </select>
               </div>
             </div>
           </div>
           <div v-if="sponsored" class="mt-2 mb-2 border border-lighter rounded p-3">
             <div class="flex items-center text-sm">
-              <label for="sponsored-price" class="text-dark mr-2">Price</label>
+              <label for="sponsored-price" class="text-dark mr-2">{{ $t('Price') }}</label>
               <input
                   id="sponsored-price"
                   v-model="sponsored.price"
@@ -164,12 +164,13 @@ resulting from the use or misuse of this software.
               />
               <span class="text-dark ml-2">USDT</span>
             </div>
-            <p v-if="priceInvalid" class="text-xs text-red-600 mt-1">Enter an amount above zero and up to {{ maxPrice }} USDT, with at most {{ priceDecimals }} decimals.</p>
-            <p class="text-xs text-dark mt-2">Readers pay once to unlock the tweet. Until then they see:</p>
+            <p v-if="priceInvalid" class="text-xs text-red-600 mt-1">{{ $t('Enter an amount above zero and up to {max} USDT, with at most {decimals} decimals.', { max: maxPrice, decimals: priceDecimals }) }}</p>
+            <p class="text-xs text-dark mt-1" data-testid="sponsored-network-fee">{{ $t('On the main network the buyer also pays the TRON network fee, about 30 TRX per purchase without staked energy, whatever the price, so very cheap tweets rarely sell.') }}</p>
+            <p class="text-xs text-dark mt-2">{{ $t('Readers pay once to unlock the tweet. Until then they see:') }}</p>
             <div
                 class="mt-1 h-32 rounded border border-lighter bg-lighter text-dark flex items-center justify-center"
                 role="img"
-                aria-label="Locked tweet"
+                :aria-label="$t('Locked tweet')"
             >
               <i class="fas fa-pepper-hot text-3xl" aria-hidden="true"></i>
             </div>
@@ -182,7 +183,7 @@ resulting from the use or misuse of this software.
                   :class="{'opacity-50 cursor-not-allowed': imageAttachDisabled}"
                   type="button"
                   :disabled="imageAttachDisabled"
-                  aria-label="Attach image"
+                  :aria-label="$t('Attach image')"
                   :title="imageAttachTitle"
               >
                 <i class="far fa-image" aria-hidden="true"></i>
@@ -201,7 +202,7 @@ resulting from the use or misuse of this software.
                   :class="{'opacity-50 cursor-not-allowed': videoAttachDisabled}"
                   type="button"
                   :disabled="videoAttachDisabled"
-                  aria-label="Attach video"
+                  :aria-label="$t('Attach video')"
                   :title="videoAttachTitle"
               >
                 <i class="fas fa-film" aria-hidden="true"></i>
@@ -219,21 +220,22 @@ resulting from the use or misuse of this software.
                   :class="[poll ? 'text-white bg-blue' : 'text-blue', {'opacity-50 cursor-not-allowed': !!sponsored}]"
                   type="button"
                   :disabled="!!sponsored"
-                  aria-label="Add poll"
+                  :aria-label="$t('Add poll')"
                   :aria-pressed="!!poll"
-                  :title="sponsored ? 'Sponsored tweets have no polls' : (poll ? 'Remove poll' : 'Add poll')"
+                  :title="sponsored ? $t('Sponsored tweets have no polls') : (poll ? $t('Remove poll') : $t('Add poll'))"
               >
                 <i class="far fa-chart-bar" aria-hidden="true"></i>
               </button>
               <button
+                  v-if="offersSponsored"
                   @click="toggleSponsored"
                   class="text-lg mr-3 rounded-full w-9 h-9 flex items-center justify-center hover:bg-lightblue"
                   :class="[sponsored ? 'text-white bg-blue' : 'text-blue', {'opacity-50 cursor-not-allowed': !!poll}]"
                   type="button"
                   :disabled="!!poll"
-                  aria-label="Sponsored tweet"
+                  :aria-label="$t('Sponsored tweet')"
                   :aria-pressed="!!sponsored"
-                  :title="poll ? 'Remove the poll to make it sponsored' : (sponsored ? 'Make it free' : 'Make it sponsored')"
+                  :title="poll ? $t('Remove the poll to make it sponsored') : (sponsored ? $t('Make it free') : $t('Make it sponsored'))"
               >
                 <i class="fas fa-pepper-hot" aria-hidden="true"></i>
               </button>
@@ -242,8 +244,8 @@ resulting from the use or misuse of this software.
                     type="button"
                     @click="showEmojiPicker = !showEmojiPicker"
                     class="text-lg text-blue rounded-full w-9 h-9 flex items-center justify-center hover:bg-lightblue"
-                    aria-label="Add emoji"
-                    title="Add emoji"
+                    :aria-label="$t('Add emoji')"
+                    :title="$t('Add emoji')"
                     :aria-expanded="showEmojiPicker"
                 >
                   <i class="far fa-smile" aria-hidden="true"></i>
@@ -261,10 +263,10 @@ resulting from the use or misuse of this software.
               class="h-10 px-4 text-white font-semibold bg-blue hover:bg-darkblue rounded-full"
               :class="(tweet.text.trim() && pendingReads === 0 && !posting && !videoUploading && pollReady && sponsoredReady) ? '' : 'opacity-50 cursor-not-allowed'"
               :disabled="!tweet.text.trim() || pendingReads > 0 || posting || videoUploading || !pollReady || !sponsoredReady"
-              :title="videoUploading ? 'Uploading video…' : (pendingReads > 0 ? 'Uploading image…' : (!pollReady ? 'Fill in every poll choice' : (!sponsoredReady ? 'Set a price for the sponsored tweet' : '')))"
+              :title="videoUploading ? $t('Uploading video…') : (pendingReads > 0 ? $t('Uploading image…') : (!pollReady ? $t('Fill in every poll choice') : (!sponsoredReady ? $t('Set a price for the sponsored tweet') : '')))"
             >
-              <span v-if="!posting">Tweet</span>
-              <span v-else><i class="fas fa-circle-notch fa-spin mr-1" aria-hidden="true"></i>Posting…</span>
+              <span v-if="!posting">{{ $t('Tweet') }}</span>
+              <span v-else><i class="fas fa-circle-notch fa-spin mr-1" aria-hidden="true"></i>{{ $t('Posting…') }}</span>
             </button>
           </div>
         </div>
@@ -289,26 +291,25 @@ resulting from the use or misuse of this software.
         v-if="!loading && timeline.length === 0"
         class="flex flex-col items-center justify-center w-full pt-10 px-6"
       >
-        <p class="font-bold text-lg">Welcome to Warpnet!</p>
+        <p class="font-bold text-lg">{{ $t('Welcome to Warpnet!') }}</p>
         <p class="text-sm text-dark text-center">
-          This is the best place to see what's happening in your world. Find
-          some people and topics to follow now.
+          {{ $t('This is the best place to see what\'s happening in your world. Find some people and topics to follow now.') }}
         </p>
         <button
           @click="showImportModal = true"
           data-tour="import"
           class="text-white bg-blue rounded-full font-semibold mt-4 px-4 py-2 hover:bg-darkblue"
         >
-          <p class="hidden lg:block">Import tweets from X</p>
+          <p class="hidden lg:block">{{ $t('Import tweets from X') }}</p>
           <i class="fas fa-file-import lg:hidden"></i>
         </button>
       </div>
       <Tweets :tweets="timeline" />
-      <div v-if="loadingMore" class="py-4 flex justify-center text-dark" role="status" aria-label="Loading more">
+      <div v-if="loadingMore" class="py-4 flex justify-center text-dark" role="status" :aria-label="$t('Loading more')">
         <i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i>
       </div>
       <div v-else-if="endOfFeed && timeline.length > 0" class="py-4 text-center text-sm text-dark">
-        You're all caught up.
+        {{ $t('You\'re all caught up.') }}
       </div>
     </div>
     <InfoOverlay
@@ -319,12 +320,26 @@ resulting from the use or misuse of this software.
     <!-- default right bar -->
     <DefaultRightBar
         :profile="profile"
-    />
+    >
+      <div v-if="imageAttachments.length > 0 || videoAttachment" role="alert" class="bg-red-700 text-white rounded-lg px-4 py-3">
+        <p class="font-bold mb-1"><i class="fas fa-exclamation-triangle mr-1" aria-hidden="true"></i>{{ $t('Media on Warpnet can be traced back to you') }}</p>
+        <p>
+          {{ $t('Warpnet doesn\'t hide who uploaded a file, so anyone, including the police, can find out who posted it. Never upload illegal content, such as child sexual abuse material (CSAM).') }}
+        </p>
+      </div>
+    </DefaultRightBar>
 
     <ImportTweetsModal
         :show="showImportModal"
         @close="showImportModal = false"
         @imported="onTweetsImported"
+    />
+
+    <WalletSwitchDialog
+        :show="askWallet"
+        :reason="$t('Readers pay for a sponsored tweet into your wallet, so it cannot be published while the wallet is off.')"
+        @on="onWalletOn"
+        @cancel="askWallet = false"
     />
   </div>
 </template>
@@ -340,6 +355,8 @@ import {pastedFiles} from "@/lib/clipboard";
 import {createTimelineMerger} from "@/lib/unified-timeline";
 import {isBridgedTweet, isBridgedUser, isOwnTweetEcho} from "@/lib/network";
 import {startQueuedOnboarding} from "@/lib/onboarding";
+import {hasWalletNetwork, walletOn} from "@/lib/wallet";
+import {locale, t, tn} from "@/i18n";
 
 const tweetByteLimit = 2048;
 // Bridged sources are polled much slower than the 10s local-timeline poll:
@@ -383,6 +400,7 @@ export default {
     Loader: defineAsyncComponent(() => import('@/components/Loader.vue')),
     InfoOverlay: defineAsyncComponent(() => import('@/components/InfoOverlay.vue')),
     ImportTweetsModal: defineAsyncComponent(() => import('@/components/ImportTweetsModal.vue')),
+    WalletSwitchDialog: defineAsyncComponent(() => import('@/components/WalletSwitchDialog.vue')),
     EmojiPicker: defineAsyncComponent(() => import('@/components/EmojiPicker.vue')),
   },
   data() {
@@ -414,6 +432,7 @@ export default {
       showFileDropInput: false,
       poll: null,
       sponsored: null,
+      askWallet: false,
     };
   },
   watch: {
@@ -442,6 +461,11 @@ export default {
     },
   },
   computed: {
+    // Sponsored tweets are paid in USDT on a wallet network; selling one also
+    // needs the wallet turned on, which the button asks for.
+    offersSponsored() {
+      return hasWalletNetwork(this.profile);
+    },
     tweetLength() {
       return byteLength(this.tweet.text);
     },
@@ -452,16 +476,16 @@ export default {
       return this.imageAttachments.length >= 4 || !!this.videoAttachment;
     },
     imageAttachTitle() {
-      if (this.videoAttachment) return 'Remove the video to attach images';
-      return this.imageAttachments.length >= 4 ? 'Maximum 4 images' : 'Attach image';
+      if (this.videoAttachment) return t('Remove the video to attach images');
+      return this.imageAttachments.length >= 4 ? t('Maximum 4 images') : t('Attach image');
     },
     videoAttachDisabled() {
       return !!this.videoAttachment || this.imageAttachments.length > 0;
     },
     videoAttachTitle() {
-      if (this.videoAttachment) return 'Only one video per post';
-      if (this.imageAttachments.length > 0) return 'Remove images to attach a video';
-      return 'Attach video (MP4 or MOV)';
+      if (this.videoAttachment) return t('Only one video per post');
+      if (this.imageAttachments.length > 0) return t('Remove images to attach a video');
+      return t('Attach video (MP4 or MOV)');
     },
     pollMinOptions() {
       return pollMinOptions;
@@ -482,7 +506,7 @@ export default {
       return this.poll.options.every(o => o.trim());
     },
     maxPrice() {
-      return (maxPriceUnits / 10n ** BigInt(priceDecimals)).toLocaleString('en-US');
+      return (maxPriceUnits / 10n ** BigInt(priceDecimals)).toLocaleString(locale.value);
     },
     priceDecimals() {
       return priceDecimals;
@@ -599,14 +623,14 @@ export default {
               if (key) this.imageKeys[slot] = key;
             } catch (err) {
               console.error('Failed to upload image:', err);
-              toast.error(err?.message || 'Failed to upload image. Please try again.');
+              toast.error(err?.message || t('Failed to upload image. Please try again.'));
             }
           }
           this.pendingReads--;
         };
         reader.onerror = (error) => {
           console.error("Error reading file", error);
-          toast.error('Error reading file. Please try again.');
+          toast.error(t('Error reading file. Please try again.'));
           this.pendingReads--;
         };
       }
@@ -656,7 +680,7 @@ export default {
         const dataUrl = normalizeVideoDataUrl(await this.readFileAsDataURL(file), file);
         const key = await warpnetService.uploadVideo(dataUrl);
         if (!key) {
-          throw new Error('node returned an empty video key');
+          throw new Error(t('node returned an empty video key'));
         }
         this.videoKey = key;
       } finally {
@@ -678,7 +702,7 @@ export default {
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result);
-        reader.onerror = () => reject(reader.error || new Error('file read failed'));
+        reader.onerror = () => reject(reader.error || new Error(t('file read failed')));
         reader.readAsDataURL(file);
       });
     },
@@ -705,7 +729,20 @@ export default {
       this.poll.options.splice(index, 1);
     },
     toggleSponsored() {
-      this.sponsored = this.sponsored ? null : {price: ''};
+      if (this.sponsored) {
+        this.sponsored = null;
+        return;
+      }
+      if (!walletOn(this.profile)) {
+        this.askWallet = true;
+        return;
+      }
+      this.sponsored = {price: ''};
+    },
+    onWalletOn() {
+      this.askWallet = false;
+      this.profile = {...this.profile, wallet: true};
+      this.sponsored = {price: ''};
     },
     // The wire carries an absolute deadline, not a duration, so every node
     // reading the tweet closes the poll at the same moment.
@@ -729,7 +766,7 @@ export default {
             await this.uploadVideoAttachment();
           } catch (err) {
             console.error('Failed to upload video:', err);
-            toast.error(err?.message || 'Failed to upload video. Please try again.');
+            toast.error(err?.message || t('Failed to upload video. Please try again.'));
             return;
           }
         }
@@ -764,7 +801,7 @@ export default {
       } catch (err) {
         console.error('Failed to post tweet:', err);
         // A node without sponsored tweets says so; a retry would not help.
-        toast.error((price && err?.message) || 'Failed to post tweet. Please try again.');
+        toast.error((price && err?.message) || t('Failed to post tweet. Please try again.'));
       } finally {
         this.posting = false;
       }
@@ -799,7 +836,7 @@ export default {
         }
       } catch (err) {
         console.error('Failed to load more tweets:', err);
-        toast.error(err?.message || "Couldn't load more tweets.");
+        toast.error(err?.message || t("Couldn't load more tweets."));
       } finally {
         this.loadingMore = false;
       }
@@ -966,13 +1003,13 @@ export default {
       try {
         const rating = await warpnetService.getOwnRating();
         if (!rating || rating.overall === undefined) {
-          return "unavailable";
+          return t("unavailable");
         }
-        const observers = rating.observers === 1 ? "1 observer" : `${rating.observers} observers`;
+        const observers = tn(rating.observers, "{n} observer", "{n} observers");
         return `${rating.overall}/1000 ${rating.tier} (${observers})`;
       } catch (e) {
         console.error("get own rating:", e);
-        return "unavailable";
+        return t("unavailable");
       }
     },
     // Composer avatar / background for the right bar: they fill in whenever
@@ -994,7 +1031,7 @@ export default {
     },
     onTweetsImported(result) {
       const n = (result && result.imported_tweets) || 0;
-      toast.success(`Imported ${n} tweet${n === 1 ? '' : 's'}. View them on your profile.`);
+      toast.success(tn(n, 'Imported {n} tweet. View them on your profile.', 'Imported {n} tweets. View them on your profile.'));
     },
     async consumeDeepLink() {
       // No URL router for profiles — route through Search.

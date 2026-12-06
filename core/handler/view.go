@@ -57,9 +57,11 @@ type ViewStreamer interface {
 }
 
 func StreamViewHandler(repo ViewsStorer, userRepo ViewUserFetcher, streamer ViewStreamer) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.ViewEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.ViewEvent
-		err := json.Unmarshal(buf, &ev)
+		ev := pool.Get()
+		defer pool.Release(ev)
+		err := json.Unmarshal(buf, ev)
 		if err != nil {
 			return nil, err
 		}
@@ -94,7 +96,7 @@ func StreamViewHandler(repo ViewsStorer, userRepo ViewUserFetcher, streamer View
 			return event.ViewsCountResponse{Count: count}, nil
 		}
 
-		if remote := forwardViewToAuthor(ev, userRepo, streamer); remote > count {
+		if remote := forwardViewToAuthor(*ev, userRepo, streamer); remote > count {
 			count = remote
 		}
 		return event.ViewsCountResponse{Count: count}, nil

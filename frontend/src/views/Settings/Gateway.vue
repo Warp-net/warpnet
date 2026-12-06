@@ -7,24 +7,22 @@
         <button
           @click="$router.push({ name: 'Settings' })"
           class="rounded-full md:pr-2 focus:outline-none hover:bg-lightblue"
-          aria-label="Back"
+          :aria-label="$t('Back')"
         >
           <i class="fas fa-arrow-left text-blue"></i>
         </button>
-        <h1 class="text-xl font-bold ml-4">Bridge gateway</h1>
+        <h1 class="text-xl font-bold ml-4">{{ $t('Bridge gateway') }}</h1>
       </div>
 
       <Loader :loading="loading" />
 
       <form v-if="!loading" @submit.prevent="save" class="p-5 space-y-4 max-w-xl">
         <p class="text-sm text-dark">
-          Bridged Mastodon, Threads and Nostr accounts resolve through the bridge gateway node.
-          Change its peer id only if you run your own gateway. Changes take effect
-          after the node restarts.
+          {{ $t('Bridged Mastodon, Threads and Nostr accounts resolve through the bridge gateway node. Change its peer id only if you run your own gateway. Changes take effect after the node restarts.') }}
         </p>
 
         <label class="block">
-          <span class="font-bold">Gateway node id</span>
+          <span class="font-bold">{{ $t('Gateway node id') }}</span>
           <input
             type="text"
             v-model="nodeId"
@@ -36,7 +34,7 @@
         </label>
 
         <p class="text-sm text-dark">
-          Default:
+          {{ $t('Default:') }}
           <button
             type="button"
             @click="nodeId = DEFAULT_GATEWAY_NODE_ID"
@@ -49,7 +47,7 @@
           :disabled="saving"
           class="text-white bg-blue rounded-full font-semibold px-5 py-2 hover:bg-darkblue disabled:opacity-50"
         >
-          {{ saving ? 'Saving…' : 'Save' }}
+          {{ saving ? $t('Saving…') : $t('Save') }}
         </button>
         <p v-if="savedMessage" class="text-sm font-medium" :class="saveError ? 'text-red-600' : 'text-green-700'">
           <i :class="saveError ? 'fas fa-exclamation-circle' : 'fas fa-check-circle'" aria-hidden="true"></i>
@@ -65,6 +63,7 @@
 import {defineAsyncComponent} from "vue";
 import {warpnetService} from "@/service/service";
 import {toast} from "@/lib/toast";
+import {t} from "@/i18n";
 
 // Mirror of bridge.DefaultGatewayNodeID; used as the reset value and as a
 // fallback if the node response omits node_id.
@@ -96,12 +95,12 @@ export default {
       try {
         const resp = await warpnetService.updateGatewaySettings(this.nodeId);
         this.nodeId = resp.node_id || DEFAULT_GATEWAY_NODE_ID;
-        this.savedMessage = 'Settings saved';
+        this.savedMessage = t('Settings saved');
       } catch (err) {
         console.error('Failed to save gateway settings:', err);
-        this.savedMessage = 'Failed to save';
+        this.savedMessage = t('Failed to save');
         this.saveError = true;
-        toast.error(err?.message || 'Failed to save gateway settings.');
+        toast.error(err?.message || t('Failed to save gateway settings.'));
       } finally {
         this.saving = false;
         if (this._savedTimer) clearTimeout(this._savedTimer);

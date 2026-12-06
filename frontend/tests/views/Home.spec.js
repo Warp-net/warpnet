@@ -18,6 +18,7 @@ vi.mock('@/service/service', () => ({
     consumePendingDeepLink: vi.fn(),
     getNodeInfo: vi.fn(),
     createTweet: vi.fn(),
+    turnWalletOn: vi.fn(),
     uploadImage: vi.fn(),
     uploadVideo: vi.fn(),
   },
@@ -52,7 +53,7 @@ const renderHome = (query = {}) =>
       directives: { scroll: scrollDirective },
       stubs: {
         SideNav: true,
-        DefaultRightBar: true,
+        DefaultRightBar: { template: '<aside><slot /></aside>' },
         Loader: true,
         InfoOverlay: true,
         AltTextModal: true,
@@ -93,7 +94,7 @@ afterAll(() => {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  warpnetService.getOwnerProfile.mockReturnValue({ user_id: 'owner1', username: 'Owner' });
+  warpnetService.getOwnerProfile.mockReturnValue({ user_id: 'owner1', username: 'Owner', network: 'testnet', wallet: true });
   warpnetService.getProfile.mockResolvedValue({ id: 'owner1', username: 'Owner' });
   warpnetService.getImage.mockResolvedValue('');
   warpnetService.getMyTimeline.mockResolvedValue([]);
@@ -322,6 +323,17 @@ describe('Home composer watchers', () => {
     expect(screen.getByAltText('Image preview')).toBeInTheDocument();
   });
 
+  it('warns that attached media can be traced back to the uploader', async () => {
+    warpnetService.uploadImage.mockResolvedValue('img-key');
+    renderHome();
+    const box = await screen.findByLabelText('Compose a tweet');
+    expect(screen.queryByText(/can be traced back to you/)).toBeNull();
+
+    await fireEvent.paste(box, { clipboardData: { files: [new File(['png'], 'shot.png', { type: 'image/png' })], types: ['Files'] } });
+
+    expect(await screen.findByText(/can be traced back to you/)).toBeInTheDocument();
+  });
+
   describe('with object URLs', () => {
     const { createObjectURL, revokeObjectURL } = URL;
     beforeAll(() => {
@@ -459,6 +471,51 @@ describe('Home composer file drop', () => {
 });
 
 describe('Home sponsored composer', () => {
+  it('asks to turn the wallet on before a tweet can be sponsored', async () => {
+    const owner = { user_id: 'owner1', username: 'Owner', network: 'testnet', wallet: false };
+    warpnetService.getOwnerProfile.mockReturnValue(owner);
+    warpnetService.turnWalletOn.mockResolvedValue({ enabled: true });
+    renderHome();
+    await screen.findByLabelText('Compose a tweet');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Sponsored tweet' }));
+    expect(await screen.findByText('Turn on the wallet?')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Price')).not.toBeInTheDocument();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Turn on' }));
+
+    expect(await screen.findByLabelText('Price')).toBeInTheDocument();
+    expect(warpnetService.turnWalletOn).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the tweet free when the owner keeps the wallet off', async () => {
+    warpnetService.getOwnerProfile.mockReturnValue({ user_id: 'owner1', username: 'Owner', network: 'testnet', wallet: false });
+    renderHome();
+    await screen.findByLabelText('Compose a tweet');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Sponsored tweet' }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+
+    await waitFor(() => expect(screen.queryByText('Turn on the wallet?')).not.toBeInTheDocument());
+    expect(screen.queryByLabelText('Price')).not.toBeInTheDocument();
+    expect(warpnetService.turnWalletOn).not.toHaveBeenCalled();
+  });
+
+  it('offers a sponsored tweet on the production network', async () => {
+    warpnetService.getOwnerProfile.mockReturnValue({ user_id: 'owner1', username: 'Owner', network: 'warpnet', wallet: true });
+    renderHome();
+    await screen.findByLabelText('Compose a tweet');
+    await fireEvent.click(screen.getByRole('button', { name: 'Sponsored tweet' }));
+    expect(screen.getByLabelText('Price')).toBeInTheDocument();
+  });
+
+  it('offers no sponsored tweet on a local network', async () => {
+    warpnetService.getOwnerProfile.mockReturnValue({ user_id: 'owner1', username: 'Owner', network: 'devnet', wallet: true });
+    renderHome();
+    await screen.findByLabelText('Compose a tweet');
+    expect(screen.queryByRole('button', { name: 'Sponsored tweet' })).not.toBeInTheDocument();
+  });
+
   const composeSponsored = async (price) => {
     renderHome();
     const box = await screen.findByLabelText('Compose a tweet');
@@ -487,6 +544,12 @@ describe('Home sponsored composer', () => {
     await composeSponsored(price);
     await fireEvent.click(screen.getByRole('button', { name: 'Tweet' }));
     await waitFor(() => expect(warpnetService.createTweet).toHaveBeenCalledWith(expect.objectContaining({ price: units })));
+  });
+
+  it('tells the author that the buyer also pays the network, whatever the price', async () => {
+    await composeSponsored('0.5');
+    expect(screen.getByTestId('sponsored-network-fee')).toHaveTextContent('about 30 TRX per purchase');
+    expect(screen.getByRole('button', { name: 'Tweet' })).toBeEnabled();
   });
 
   it('holds the post until the price is one the wallet can charge', async () => {

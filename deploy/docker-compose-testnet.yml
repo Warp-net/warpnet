@@ -1,5 +1,5 @@
 services:
-  warpnet11:
+  warpnet1:
     container_name: warpnet-testnet-1
     image: ghcr.io/warp-net/warpnet-relay:latest
     network_mode: host
@@ -16,7 +16,7 @@ services:
       - NODE_SEED=warpnet1 # deterministic seed for 3 bootstrap nodes
       - GOMEMLIMIT=144MiB
 
-  warpnet22:
+  warpnet2:
     container_name: warpnet-testnet-2
     image: ghcr.io/warp-net/warpnet-relay:latest
     network_mode: host
@@ -33,7 +33,7 @@ services:
       - NODE_SEED=warpnet2 # deterministic seed for 3 bootstrap nodes
       - GOMEMLIMIT=144MiB
 
-  warpnet33:
+  warpnet3:
     container_name: warpnet-testnet-3
     image: ghcr.io/warp-net/warpnet-relay:latest
     network_mode: host
@@ -50,31 +50,13 @@ services:
       - NODE_SEED=warpnet3 # deterministic seed for 3 bootstrap nodes
       - GOMEMLIMIT=144MiB
 
-  warpnet44:
-    container_name: warpnet-testnet-4
-    image: ghcr.io/warp-net/warpnet-relay:latest
-    network_mode: host
-    restart: unless-stopped
-    mem_limit: 192m
-    mem_reservation: 96m
-    oom_score_adj: 200
-    environment:
-      - NODE_PORT=4044
-      - NODE_HOST_V4=207.154.221.44
-      - NODE_NETWORK=testnet
-      - LOGGING_LEVEL=info
-      - LOGGING_FORMAT=json
-      - NODE_SEED=warpnet4 # deterministic seed for 4 bootstrap nodes
-      - GOMEMLIMIT=144MiB
-
-
-
   demo:
     container_name: demo-testnet
     image: ghcr.io/warp-net/warpnet-demo:latest
     network_mode: host
     restart: unless-stopped
-    mem_limit: 512m
+    mem_limit: 256m
+    memswap_limit: 256m # no swap: visitors' uploads must not push the other nodes out of RAM
     mem_reservation: 128m
     oom_score_adj: 500
     environment:
@@ -84,9 +66,27 @@ services:
       - LOGGING_LEVEL=info
       - LOGGING_FORMAT=json
       - NODE_SERVER_PORT=4999
-      - GOMEMLIMIT=384MiB
+      - GOMEMLIMIT=200MiB
     volumes:
       - /root/.warpdata-demo:/root/.warpdata:rw
+
+  # HTTPS front for every public host on the droplet (it owns 80 and 443),
+  # listed in the caddyfile config at the end of this file.
+  demo-proxy:
+    container_name: demo-proxy-testnet
+    image: caddy:2-alpine
+    network_mode: host
+    restart: unless-stopped
+    mem_limit: 128m
+    mem_reservation: 32m
+    command: caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
+    volumes:
+      - /root/caddy-data:/data:rw # Let's Encrypt certificates survive redeploys
+    configs:
+      - source: caddyfile
+        target: /etc/caddy/Caddyfile
+    depends_on:
+      - demo
 
   echo:
     container_name: echo-testnet
@@ -104,5 +104,37 @@ services:
       - LOGGING_FORMAT=json
       - NODE_SEED=echo-testnet
       - GOMEMLIMIT=288MiB
+
+  vadim-testnet:
+    container_name: vadim-testnet
+    image: ghcr.io/warp-net/warpnet-vadim:latest
+    network_mode: host
+    restart: unless-stopped
+    mem_limit: 512m
+    mem_reservation: 128m
+    oom_score_adj: 500
+    environment:
+      - NODE_PORT=4077
+      - NODE_HOST_V4=207.154.221.44
+      - NODE_NETWORK=testnet
+      - LOGGING_LEVEL=info
+      - LOGGING_FORMAT=json
+      - NODE_SERVER_PORT=4998
+      - GOMEMLIMIT=384MiB
     volumes:
-      - ${HOME}/warpnet-data/testnet/echo:/root/.warpdata/testnet/storage
+      - /root/.warpdata-vadim:/root/.warpdata:rw
+
+configs:
+  # Caddy keeps the Host header and sets X-Forwarded-For: the demo node's
+  # same-origin WebSocket check and the bridge's HTTP signatures and rate
+  # limiter rely on them.
+  caddyfile:
+    content: |
+      demo.warpnet.site {
+        reverse_proxy 127.0.0.1:4999
+      }
+
+      # The ActivityPub bridge gateway, deployed from Warp-net/activity-pub-gw.
+      bridge.warpnet.site {
+        reverse_proxy 127.0.0.1:4090
+      }

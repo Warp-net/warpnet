@@ -97,7 +97,7 @@ describe('TweetBlock bridged badge', () => {
   it('shows the network and the instance on a Mastodon tweet', async () => {
     const { getByTitle, getByText, getByLabelText } = renderTweet({ ...bridgedTweet });
     await waitFor(() => {
-      expect(getByTitle('Bridged from Mastodon — mastodon.social')).toBeTruthy();
+      expect(getByTitle('From Mastodon, server mastodon.social')).toBeTruthy();
     });
     expect(getByText('mastodon.social')).toBeTruthy();
     expect(getByLabelText('Mastodon')).toBeTruthy();
@@ -113,7 +113,7 @@ describe('TweetBlock bridged badge', () => {
       root_id: 'https://threads.net/ap/users/17841452547050663/post/1/',
     });
     await waitFor(() => {
-      expect(getByTitle('Bridged from Threads — threads.net')).toBeTruthy();
+      expect(getByTitle('From Threads, server threads.net')).toBeTruthy();
     });
     expect(getByText('threads.net')).toBeTruthy();
     expect(getByLabelText('Threads')).toBeTruthy();
@@ -139,7 +139,7 @@ describe('TweetBlock bridged badge', () => {
 
   it('shows no badge on a Warpnet tweet', async () => {
     const { queryByTitle } = renderTweet({ ...warpnetTweet });
-    expect(queryByTitle(/Bridged from/)).toBeNull();
+    expect(queryByTitle(/^From /)).toBeNull();
   });
 
   it('falls back to a generic label when the id carries no instance', async () => {

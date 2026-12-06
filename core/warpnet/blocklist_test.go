@@ -122,6 +122,40 @@ func TestABlockedPeerIsRefusedInTheHandshake(t *testing.T) {
 	})
 }
 
+func TestAnRSAPeerIsRefusedInTheHandshake(t *testing.T) {
+	edKey, edID := noiseIdentity(t)
+	rsaKey, _, err := p2pCrypto.GenerateRSAKeyPair(2048, rand.Reader)
+	require.NoError(t, err)
+	rsaID, err := peer.IDFromPrivateKey(rsaKey)
+	require.NoError(t, err)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	t.Run("inbound", func(t *testing.T) {
+		server, err := NewNoise(NoiseID, edKey, nil, nil)
+		require.NoError(t, err)
+		client, err := NewNoise(NoiseID, rsaKey, nil, nil)
+		require.NoError(t, err)
+		c, s := tcpPair(t)
+
+		go func() { _, _ = client.SecureOutbound(ctx, c, edID) }()
+		_, err = server.SecureInbound(ctx, s, "")
+		require.ErrorIs(t, err, ErrRSAPeer)
+	})
+
+	t.Run("outbound", func(t *testing.T) {
+		server, err := NewNoise(NoiseID, rsaKey, nil, nil)
+		require.NoError(t, err)
+		client, err := NewNoise(NoiseID, edKey, nil, nil)
+		require.NoError(t, err)
+		c, s := tcpPair(t)
+
+		go func() { _, _ = server.SecureInbound(ctx, s, "") }()
+		_, err = client.SecureOutbound(ctx, c, rsaID)
+		require.ErrorIs(t, err, ErrRSAPeer)
+	})
+}
+
 type securedCounter struct {
 	blocklist
 	mx      sync.Mutex

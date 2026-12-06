@@ -12,6 +12,9 @@ ensure() {
 }
 
 ensure filter INPUT -p tcp -m multiport --dports 4001:4099 -j ACCEPT
+# Caddy in front of the demo dashboard and the bridge gateway: 80 for the ACME
+# challenge, 443 for HTTPS.
+ensure filter INPUT -p tcp -m multiport --dports 80,443 -j ACCEPT
 ensure filter INPUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
 
 if iptables -L DOCKER-USER -n >/dev/null 2>&1; then
@@ -50,6 +53,7 @@ docker pull ghcr.io/warp-net/warpnet-relay:"$WARPNET_VERSION"
 docker pull ghcr.io/warp-net/warpnet-moderator:latest
 docker pull ghcr.io/warp-net/warpnet-echo:latest
 docker pull ghcr.io/warp-net/warpnet-demo:latest
+docker pull ghcr.io/warp-net/warpnet-vadim:latest
 
 export HOSTNAME=''
 

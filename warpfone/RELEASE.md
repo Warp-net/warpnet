@@ -57,26 +57,23 @@ of approved encryption documentation.
 
 ## App Review
 
-Reviewers pair the app with a demo node: a remote node (`Dockerfile.remote`)
-on testnet, signed in to a demo account that follows a few accounts and has
-posts and a chat, so the timeline, notifications and messages are not empty.
+Reviewers pair the app with the demo node (`Dockerfile.demo`, testnet,
+https://demo.warpnet.site). It has no owner: every visitor enters the dashboard
+without a password and can pair a phone from it. Posts, replies and profile
+edits made on the demo, in the browser or on a paired phone, stay in the node's
+memory for an hour and never reach other nodes. The database is in memory too,
+so a restart or deploy starts the account empty and drops every pairing:
 
-The remote node takes one dashboard login per process: a second browser gets
-"already authenticated", and signing out closes the database, which cuts off
-every paired device. So reviewers get pairing data, never the dashboard login:
-
-1. Sign in to the demo node's dashboard once and stay signed in until the
-   review ends.
+1. Open https://demo.warpnet.site and press "Enter the demo".
 2. Open the menu → "Sign in by QR-code", take a screenshot of the QR code and
    press "Copy connection data".
 3. In Beta App Review Information and App Review Information, leave "Sign-in
    required" off, attach the screenshot and put the connection data into the
    notes below.
 
-The pairing token lives in the node's memory: a restart replaces it and signs
-the node out. Do not restart or sign out of the demo node while a build is in
-review. If it restarts, sign in again and send the new QR code and connection
-data in the Resolution Center. Several devices can pair with the same data.
+Do not restart or redeploy the demo node while a build is in review. If it
+restarts, the reviewers can take fresh pairing data from the dashboard
+themselves, as the notes say; send it in the Resolution Center as well.
 
 Notes:
 
@@ -90,6 +87,9 @@ Notes:
 > 2. Read the content rules, turn on "I agree" and tap "Connect".
 >
 > Connection data: <connection data>
+>
+> If pairing fails, open https://demo.warpnet.site, press "Enter the demo",
+> then the menu → "Sign in by QR-code" for fresh pairing data.
 >
 > Moderation: posts and profiles can be reported, and reports go to the
 > network's moderators. Accounts can be blocked from their profiles. Before

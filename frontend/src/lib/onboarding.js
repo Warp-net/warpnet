@@ -2,7 +2,7 @@
 
 // First-run tour: a chain of tips pinned to elements marked data-tour="<anchor>".
 // OnboardingTour.vue (mounted once in App.vue) renders it and skips a tip whose
-// element is not on screen — the wallet off testnet, the right bar on a phone.
+// element is not on screen — the wallet off a wallet network, the right bar on a phone.
 import { reactive } from "vue";
 
 const pendingStorage = "warpnet.onboarding.pending";
@@ -71,7 +71,7 @@ export const onboardingSteps = [
   {
     anchor: "nav-wallet",
     title: "Wallet",
-    text: "TRX and USDT on the TRON test network: pay for sponsored tweets and get paid for yours. A badge counts new incoming transfers.",
+    text: "TRX and USDT on TRON: pay for sponsored tweets and get paid for yours. A badge counts new incoming transfers.",
   },
   {
     anchor: "nav-profile",

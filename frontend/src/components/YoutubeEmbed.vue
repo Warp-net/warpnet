@@ -28,11 +28,11 @@ resulting from the use or misuse of this software.
           @click.stop="playing = true"
           type="button"
           class="w-full py-8 flex flex-col items-center justify-center text-dark hover:bg-lightblue transition-colors"
-          :aria-label="`Play YouTube video ${videoId}`"
+          :aria-label="$t('Play YouTube video {id}', { id: videoId })"
       >
         <i class="fab fa-youtube text-4xl mb-2" style="color:#ff0000" aria-hidden="true"></i>
-        <span class="text-sm font-semibold">Play YouTube video</span>
-        <span class="text-xs mt-1">Nothing is sent to YouTube until you press play</span>
+        <span class="text-sm font-semibold">{{ $t('Play YouTube video') }}</span>
+        <span class="text-xs mt-1">{{ $t('Nothing is sent to YouTube until you press play') }}</span>
       </button>
       <a
           :href="watchUrl"
@@ -40,7 +40,7 @@ resulting from the use or misuse of this software.
           rel="noopener noreferrer nofollow"
           class="block text-center text-xs text-blue pb-2 hover:underline"
           @click.stop
-      >Open on YouTube</a>
+      >{{ $t('Open on YouTube') }}</a>
     </div>
     <div v-else class="relative w-full" style="padding-top:56.25%">
       <iframe
@@ -50,7 +50,7 @@ resulting from the use or misuse of this software.
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
           allowfullscreen
           referrerpolicy="strict-origin-when-cross-origin"
-          title="YouTube video player"
+          :title="$t('YouTube video player')"
       ></iframe>
     </div>
   </div>

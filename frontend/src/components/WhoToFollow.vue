@@ -25,9 +25,9 @@ resulting from the use or misuse of this software.
   <!-- The right bar is as wide as its content, so every row has one fixed
        width (name block, button) and an empty tab is held to it: switching
        networks must not resize the column and shift the feed. -->
-  <div class="w-full lg:min-w-[23rem] rounded-lg bg-lightest my-4" data-tour="who-to-follow">
+  <div class="w-full rounded-lg bg-lightest my-4" data-tour="who-to-follow">
     <div class="p-3 flex items-center">
-      <p class="text-lg font-bold">Who to follow</p>
+      <p class="text-lg font-bold">{{ $t('Who to follow') }}</p>
     </div>
     <!-- One block, one icon tab per network: Warpnet first because it is the
          network the user is actually on. Labels show on hover only, so the row
@@ -60,7 +60,7 @@ resulting from the use or misuse of this software.
         />
         <UserStatusDot :user="profile" />
       </div>
-      <div class="hidden lg:block ml-4 w-[9rem] flex-none">
+      <div class="hidden lg:block ml-4 min-w-0 flex-1">
         <p @click="pushToProfilePage(profile.id)" class="text-left text-sm font-bold leading-tight cursor-pointer truncate max-w-[9rem]">{{ profile.username }}</p>
         <p class="text-left text-sm leading-tight text-dark truncate max-w-[9rem]" :title="profile.id">{{ shortHandle(profile.id, 8) }}</p>
       </div>
@@ -70,7 +70,7 @@ resulting from the use or misuse of this software.
         :disabled="isPending(profile.id)"
         class="ml-auto w-[6.5rem] flex-none text-sm text-blue font-bold py-1 rounded-full border border-blue m-2 disabled:opacity-50"
       >
-        Follow
+        {{ $t('Follow') }}
       </button>
       <button
           v-if="isFollowing(profile.id)"
@@ -78,18 +78,18 @@ resulting from the use or misuse of this software.
           :disabled="isPending(profile.id)"
           class="ml-auto w-[6.5rem] flex-none text-sm font-bold py-1 rounded-full border border-blue bg-blue text-white hover:bg-red-600 hover:border-red-600 m-2 disabled:opacity-50 group"
       >
-        <span class="group-hover:hidden">Following</span>
-        <span class="hidden group-hover:inline">Unfollow</span>
+        <span class="group-hover:hidden">{{ $t('Following#button') }}</span>
+        <span class="hidden group-hover:inline">{{ $t('Unfollow') }}</span>
       </button>
     </div>
     <p v-if="activeProfiles.length === 0" class="p-3 border-t border-lighter text-sm text-dark text-left">
-      Nobody to suggest here yet.
+      {{ $t('Nobody to suggest here yet.') }}
     </p>
     <button
         @click="showMore()"
         class="p-3 w-full hover:bg-lighter text-left text-blue border-t border-lighter"
     >
-      Show More
+      {{ $t('Show More') }}
     </button>
   </div>
 </template>
@@ -97,6 +97,7 @@ resulting from the use or misuse of this software.
 <script>
 import {warpnetService} from "@/service/service";
 import {toast} from "@/lib/toast";
+import {t} from "@/i18n";
 import {networkSections, sectionKey, shortHandle} from "@/lib/network";
 import NetworkIcon from "@/components/NetworkIcon.vue";
 import UserStatusDot from "@/components/UserStatusDot.vue";
@@ -159,7 +160,7 @@ export default {
       } catch (err) {
         console.error('Failed to follow:', err);
         this.followingStatus.set(profileId, false); // rollback
-        toast.error(err?.message || "Couldn't follow this user. Please try again.");
+        toast.error(err?.message || t("Couldn't follow this user. Please try again."));
       } finally {
         this.pending.delete(profileId);
       }
@@ -173,7 +174,7 @@ export default {
       } catch (err) {
         console.error('Failed to unfollow:', err);
         this.followingStatus.set(profileId, true); // rollback
-        toast.error(err?.message || "Couldn't unfollow this user. Please try again.");
+        toast.error(err?.message || t("Couldn't unfollow this user. Please try again."));
       } finally {
         this.pending.delete(profileId);
       }

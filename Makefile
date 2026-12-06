@@ -17,8 +17,16 @@ run-second:
 relay-main:
 	go run cmd/node/relay/main.go --node.network testnet --node.print-psk
 
+LLAMA_TAGS = llama
+LLAMA_CXXFLAGS = -w -Wno-format -Wno-delete-incomplete
+# Apple ld and clang need these with the pinned llama-go: core/moderation/cgo_darwin.go
+ifeq ($(shell uname -s),Darwin)
+LLAMA_TAGS = llama,shared_lib
+LLAMA_CXXFLAGS += -std=c++17
+endif
+
 run-moderator:
-	CGO_CXXFLAGS="-w -Wno-format -Wno-delete-incomplete" go run -tags=llama cmd/node/moderator/main.go --node.network testnet --node.port 4002 --node.seed moderatorlocalhost 2>/dev/null
+	CGO_CXXFLAGS="$(LLAMA_CXXFLAGS)" go run -mod=mod -tags=$(LLAMA_TAGS) cmd/node/moderator/main.go --node.network testnet --node.port 4002 --node.seed moderatorlocalhost 2>/dev/null
 
 tests:
 	CGO_ENABLED=0 go test -short -p 8 -v ./...
@@ -67,11 +75,10 @@ copy-gguf:
 
 tag:
 	git fetch origin
-	git tag -a "v0.8.127" -m "Release version 0.8.127" origin/main
-	git push origin "v0.8.127"
+	git tag -a "v0.8.128" -m "Release version 0.8.128" origin/main
+	git push origin "v0.8.128"
 
-# Moves the warpdroid versionCode (read by F-Droid) to the current `version`.
-# Run it only for releases that change warpdroid, then commit.
+
 warpdroid-version:
 	@code=$$(awk -F. '{print ($$1*1000000 + $$2*10000 + $$3) * 10}' version); \
 	old=$$(cat warpdroid/fdroid/versionCode); \

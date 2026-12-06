@@ -8,11 +8,11 @@
   >
     <div class="bg-white rounded-lg w-full max-w-md max-h-[80vh] flex flex-col">
       <div class="px-5 py-3 border-b border-lighter flex items-center">
-        <h2 class="font-bold text-lg">Reacted by</h2>
+        <h2 class="font-bold text-lg">{{ $t('Reacted by') }}</h2>
         <button
           @click="$emit('close')"
           class="ml-auto text-dark hover:text-black"
-          aria-label="Close"
+          :aria-label="$t('Close')"
         >
           <i class="fas fa-times"></i>
         </button>
@@ -20,7 +20,7 @@
       <div class="overflow-y-auto flex-1">
         <Loader :loading="loading" />
         <div v-if="!loading && users.length === 0" class="p-5 text-center text-dark">
-          No reactions yet
+          {{ $t('No reactions yet') }}
         </div>
         <div v-for="u in users" :key="u.id" class="px-5 py-3 border-b border-lighter flex items-center">
           <img :src="u.avatar || '/default_profile.png'" class="h-10 w-10 rounded-full object-cover" alt="" />

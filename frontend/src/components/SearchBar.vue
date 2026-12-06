@@ -27,13 +27,13 @@ resulting from the use or misuse of this software.
       type="button"
       @click="submit()"
       class="absolute mt-2 ml-4 text-sm text-light hover:text-blue flat-btn"
-      aria-label="Search"
+      :aria-label="$t('Search')"
     >
       <i class="fas fa-search" aria-hidden="true"></i>
     </button>
     <input
       class="pl-12 rounded-full w-full p-2 bg-lighter text-sm mb-4 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue"
-      placeholder="Search Warpnet"
+      :placeholder="$t('Search Warpnet')"
       type="search"
       v-model="query"
       v-on:keyup.enter="submit()"

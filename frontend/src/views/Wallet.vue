@@ -3,12 +3,12 @@
     <SideNav />
     <div class="w-full h-full overflow-y-scroll no-scrollbar">
       <div class="px-5 py-3 border-b border-lighter flex items-center sticky top-0 bg-lightest z-10">
-        <button @click="goBack()" class="rounded-full md:pr-2 focus:outline-none hover:bg-lightblue" aria-label="Back">
+        <button @click="goBack()" class="rounded-full md:pr-2 focus:outline-none hover:bg-lightblue" :aria-label="$t('Back')">
           <i class="fas fa-arrow-left text-blue"></i>
         </button>
-        <h1 class="text-xl font-bold ml-4">Wallet</h1>
-        <span class="ml-3 text-sm text-dark capitalize">{{ wallet.network }}</span>
-        <button @click="refresh(true)" class="ml-auto rounded-full px-2 py-1 hover:bg-lightblue" aria-label="Refresh" :disabled="busy">
+        <h1 class="text-xl font-bold ml-4">{{ $t('Wallet') }}</h1>
+        <span v-if="isTestnet" class="ml-3 text-sm text-dark">{{ $t('Test network') }}</span>
+        <button @click="refresh(true)" class="ml-auto rounded-full px-2 py-1 hover:bg-lightblue" :aria-label="$t('Refresh')" :disabled="busy">
           <i class="fas fa-rotate-right text-blue" :class="busy ? 'fa-spin' : ''"></i>
         </button>
       </div>
@@ -16,18 +16,8 @@
       <div class="p-5 flex flex-col gap-5">
         <p v-if="loadError" class="text-red-700 bg-red-100 rounded-lg px-4 py-3">{{ loadError }}</p>
 
-        <div role="note" class="bg-yellow-100 border border-yellow-400 text-yellow-800 rounded-lg px-4 py-3 text-sm flex items-start">
-          <i class="fas fa-exclamation-triangle mt-1 mr-2" aria-hidden="true"></i>
-          <p>
-            <b>Keep only small amounts here.</b> This wallet is for small payments between Warpnet members
-            and for paying for sponsored tweets, not for savings or large sums. Its key lives in your Warpnet node,
-            so anyone who breaks into the node or this device can spend everything in it. Keep larger amounts
-            in a wallet of your own. Warpnet and its developers are not liable for funds lost from this wallet.
-          </p>
-        </div>
-
         <div class="bg-paper border border-lighter rounded-2xl p-5 card">
-          <p class="text-dark text-sm uppercase tracking-wide">Balance</p>
+          <p class="text-dark text-sm uppercase tracking-wide">{{ $t('Balance') }}</p>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-1">
             <div>
               <p class="text-4xl font-bold">{{ loadingWallet ? '—' : format(wallet.usdt_balance, wallet.decimals) }} <span class="text-2xl text-dark">USDT</span></p>
@@ -36,42 +26,38 @@
               <p class="text-4xl font-bold">{{ loadingWallet ? '—' : format(wallet.trx_balance, 6) }} <span class="text-2xl text-dark">TRX</span></p>
             </div>
           </div>
-          <p v-if="!loadingWallet && wallet.address" class="text-dark text-sm mt-4 pt-3 border-t border-lighter">
-            <span class="font-semibold">{{ originLead }}</span>
-            {{ originText }}
-          </p>
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <div class="bg-paper border border-lighter rounded-2xl p-5 card">
-            <p class="text-dark text-sm uppercase tracking-wide mb-2">Receive</p>
+            <p class="text-dark text-sm uppercase tracking-wide mb-2">{{ $t('Receive') }}</p>
             <Loader :loading="loadingAddress" />
             <div v-if="!loadingAddress" class="flex flex-col items-center gap-3">
-              <img v-if="qr" :src="qr" alt="Address QR" class="w-40 h-40 rounded-lg border border-lighter bg-white" />
+              <img v-if="qr" :src="qr" :alt="$t('Address QR')" class="w-40 h-40 rounded-lg border border-lighter bg-white" />
               <div class="min-w-0 w-full text-center">
                 <p class="mono break-all text-sm">{{ wallet.address }}</p>
                 <button @click="copy(wallet.address, 'address')" class="mt-2 text-white bg-blue rounded-full px-4 py-1 hover:bg-darkblue">
-                  {{ copied === 'address' ? 'Copied' : 'Copy address' }}
+                  {{ copied === 'address' ? $t('Copied') : $t('Copy address') }}
                 </button>
                 <p v-if="copyFailed === 'address'" class="text-red-700 text-xs mt-2">
-                  This page cannot reach the clipboard — it is served over plain HTTP, which browsers do not trust with it.
-                  Select the address above and copy it by hand.
+                  {{ $t('This page cannot reach the clipboard — it is served over plain HTTP, which browsers do not trust with it.') }}
+                  {{ $t('Select the address above and copy it by hand.') }}
                 </p>
-                <p class="text-dark text-xs mt-2">Send only USDT (TRC-20) and TRX on {{ wallet.network }} to this address.</p>
+                <p class="text-dark text-xs mt-2">{{ $t('Send only TRX and USDT here, over the TRON (TRC-20) network.') }}</p>
               </div>
             </div>
           </div>
 
           <div class="bg-paper border border-lighter rounded-2xl p-5 card">
-            <p class="text-dark text-sm uppercase tracking-wide mb-3">Send</p>
+            <p class="text-dark text-sm uppercase tracking-wide mb-3">{{ $t('Send') }}</p>
             <div class="flex gap-4 mb-2 text-sm">
               <label class="flex items-center gap-2 cursor-pointer">
                 <input type="radio" value="user" v-model="recipientMode" />
-                Warpnet user
+                {{ $t('Warpnet user') }}
               </label>
               <label class="flex items-center gap-2 cursor-pointer">
                 <input type="radio" value="address" v-model="recipientMode" />
-                External address
+                {{ $t('Wallet address') }}
               </label>
             </div>
             <div v-if="recipientMode === 'user'" class="mb-3" ref="recipientMenu">
@@ -92,7 +78,7 @@
                     <span class="block text-dark text-xs mono truncate">{{ selectedContact.user_id }}</span>
                   </span>
                 </template>
-                <span v-else class="flex-1">Choose a recipient…</span>
+                <span v-else class="flex-1">{{ $t('Choose a recipient…') }}</span>
                 <i class="fas fa-chevron-down text-xs text-dark shrink-0" aria-hidden="true"></i>
               </button>
               <ul v-if="recipientOpen" role="listbox" class="mt-1 max-h-56 overflow-y-auto rounded-lg border border-lighter bg-lightest">
@@ -113,17 +99,17 @@
                   </button>
                 </li>
               </ul>
-              <p v-if="loadingContacts" class="text-dark text-xs mt-1">Looking for the wallets of people you follow…</p>
+              <p v-if="loadingContacts" class="text-dark text-xs mt-1">{{ $t('Looking for the wallets of people you follow…') }}</p>
               <p v-else-if="!contacts.length" class="text-dark text-xs mt-1">
-                Nobody you follow has opened their wallet yet, so no addresses are known. Send to an external address meanwhile.
+                {{ $t('Nobody you follow has opened their wallet yet. Send to a wallet address instead.') }}
               </p>
             </div>
             <div v-else class="mb-3">
               <input v-model="sendTo" placeholder="T..." class="w-full mono text-sm px-3 py-2 rounded-lg border border-lighter bg-lightest" />
             </div>
             <div class="flex items-center justify-between mb-1">
-              <label class="block text-sm text-dark">Amount</label>
-              <div class="flex gap-1" role="group" aria-label="Asset to send">
+              <label class="block text-sm text-dark">{{ $t('Amount') }}</label>
+              <div class="flex gap-1" role="group" :aria-label="$t('Asset to send')">
                 <button
                   v-for="a in assets"
                   :key="a"
@@ -135,104 +121,137 @@
                 >{{ a }}</button>
               </div>
             </div>
-            <p class="text-dark text-xs mb-1">You hold {{ format(sendable, assetDecimals(asset)) }} {{ asset }}.</p>
+            <p class="text-dark text-xs mb-1">{{ $t('You hold {amount} {asset}.', { amount: format(sendable, assetDecimals(asset)), asset }) }}</p>
             <input v-model="sendAmount" inputmode="decimal" placeholder="0.0" class="w-full mono text-sm px-3 py-2 rounded-lg border border-lighter bg-lightest mb-3" />
             <button @click="send()" :disabled="sending || loadingWallet || !hasTrx" class="text-white bg-blue rounded-full px-5 py-2 hover:bg-darkblue disabled:opacity-50">
-              {{ sending ? 'Sending…' : 'Send' }}
+              {{ sending ? $t('Sending…') : $t('Send') }}
             </button>
             <p v-if="!loadingWallet && !hasTrx" class="text-red-700 text-sm mt-3">
-              This address holds no TRX. A USDT transfer pays its network fee in TRX, so the network would refuse it.
-              Send some TRX here first.
+              {{ $t('You have no TRX. Every payment, USDT ones too, takes a little TRX to go through. Add some TRX first.') }}
             </p>
             <p v-if="sendError" class="text-red-700 mt-3">{{ sendError }}</p>
-            <p v-if="sendResult" class="text-green-700 mt-3 break-all">
-              Sent. Tx: <a :href="scan('tx', sendResult)" target="_blank" rel="noopener" class="mono underline">{{ sendResult }}</a>
+            <p v-if="sendResult" class="text-green-700 mt-3">
+              {{ $t('Sent.') }} <a :href="scan('tx', sendResult)" target="_blank" rel="noopener" class="underline">{{ $t('View the payment') }}</a>
             </p>
           </div>
         </div>
 
         <div class="bg-paper border border-lighter rounded-2xl p-5 card">
-          <p class="text-dark text-sm uppercase tracking-wide mb-2">Stake</p>
-          <p class="text-2xl font-bold">{{ loadingWallet ? '—' : format(wallet.staked, 6) }} <span class="text-lg text-dark">TRX staked</span></p>
-          <p class="text-dark text-sm mt-2 mb-3">
-            Some authors sell only to wallets that keep a stake. Staking also gives a little energy each day, far less than a payment burns,
-            so keep enough TRX unstaked for network fees. TRX you unstake stays locked for the network's unstaking period, 14 days on mainnet,
-            before you can take it back.
-          </p>
-          <input v-model="stakeAmount" inputmode="decimal" placeholder="TRX" aria-label="TRX to stake or unstake" class="w-full mono text-sm px-3 py-2 rounded-lg border border-lighter bg-lightest mb-3" />
+          <p class="text-dark text-sm uppercase tracking-wide mb-2">{{ $t('Deposit#noun') }}</p>
+          <p class="text-2xl font-bold mb-3">{{ loadingWallet ? '—' : format(wallet.staked, 6) }} <span class="text-lg text-dark">{{ $t('TRX on deposit') }}</span></p>
+          <input v-model="stakeAmount" inputmode="decimal" placeholder="TRX" :aria-label="$t('TRX to deposit or withdraw')" class="w-full mono text-sm px-3 py-2 rounded-lg border border-lighter bg-lightest mb-3" />
           <div class="flex flex-wrap gap-2">
             <button @click="stake()" :disabled="staking || loadingWallet || !hasTrx" class="text-white bg-blue rounded-full px-5 py-2 hover:bg-darkblue disabled:opacity-50">
-              {{ staking ? 'Sending…' : 'Stake' }}
+              {{ staking ? $t('Sending…') : $t('Deposit') }}
             </button>
             <button @click="unstake()" :disabled="staking || loadingWallet || !hasStake" class="text-blue border border-blue rounded-full px-5 py-2 hover:bg-lightblue disabled:opacity-50">
-              Unstake
+              {{ $t('Withdraw') }}
             </button>
           </div>
           <div v-if="unstaking.length" class="mt-4">
-            <p class="text-dark text-sm mb-1">Unstaking</p>
+            <p class="text-dark text-sm mb-1">{{ $t('On the way back') }}</p>
             <div v-for="u in unstaking" :key="u.available_at + '-' + u.amount" class="flex items-center justify-between border-b border-lighter py-2 last:border-0 text-sm">
               <span>{{ format(u.amount, 6) }} TRX</span>
-              <span class="text-dark">{{ isReady(u) ? 'ready to take back' : 'available ' + when(u.available_at) }}</span>
+              <span class="text-dark">{{ isReady(u) ? $t('ready to take back') : $t('available {date}', { date: when(u.available_at) }) }}</span>
             </div>
             <button v-if="hasReadyStake" @click="withdraw()" :disabled="staking" class="mt-3 text-white bg-blue rounded-full px-5 py-2 hover:bg-darkblue disabled:opacity-50">
-              Take back {{ format(readyAmount, 6) }} TRX
+              {{ $t('Take back {amount} TRX', { amount: format(readyAmount, 6) }) }}
             </button>
           </div>
           <ConfirmDialog
             :show="!!unstakeAmount"
-            title="Unstake TRX?"
+            :title="$t('Withdraw from the deposit?')"
             :message="unstakeMessage"
-            confirm-label="Unstake"
+            :confirm-label="$t('Withdraw')"
             @confirm="confirmUnstake()"
             @cancel="unstakeAmount = ''"
           />
           <p v-if="stakeError" class="text-red-700 mt-3">{{ stakeError }}</p>
-          <p v-if="stakeResult" class="text-green-700 mt-3 break-all">
-            Sent. Tx: <a :href="scan('tx', stakeResult)" target="_blank" rel="noopener" class="mono underline">{{ stakeResult }}</a>
+          <p v-if="stakeResult" class="text-green-700 mt-3">
+            {{ $t('Sent.') }} <a :href="scan('tx', stakeResult)" target="_blank" rel="noopener" class="underline">{{ $t('View the payment') }}</a>
           </p>
         </div>
 
         <div class="bg-paper border border-lighter rounded-2xl p-5 card">
-          <p class="text-dark text-sm uppercase tracking-wide mb-3">History</p>
+          <p class="text-dark text-sm uppercase tracking-wide mb-3">{{ $t('History') }}</p>
           <Loader :loading="loadingHistory" />
           <p v-if="historyError" class="text-red-700">{{ historyError }}</p>
-          <p v-else-if="!loadingHistory && !history.length" class="text-dark">No transfers yet.</p>
-          <div v-for="t in history" :key="t.tx" class="flex items-center justify-between border-b border-lighter py-2 last:border-0">
+          <p v-else-if="!loadingHistory && !shownHistory.length" class="text-dark">{{ $t('No transfers yet.') }}</p>
+          <div v-for="t in shownHistory" :key="t.tx" class="flex items-center justify-between border-b border-lighter py-2 last:border-0">
             <div class="min-w-0">
               <p :class="t.incoming ? 'text-green-700' : 'text-dark'" class="font-semibold">
                 {{ t.incoming ? '+' : '−' }}{{ format(t.value, assetDecimals(t.asset)) }} {{ t.asset || wallet.token }}
               </p>
-              <p class="text-dark text-xs mono truncate">{{ t.incoming ? ('from ' + t.from) : ('to ' + t.to) }}</p>
+              <p class="text-dark text-xs mono truncate">{{ t.incoming ? $t('from {address}', { address: t.from }) : $t('to {address}', { address: t.to }) }}</p>
               <p v-if="t.timestamp" class="text-dark text-xs">{{ when(t.timestamp) }}</p>
             </div>
-            <a :href="scan('tx', t.tx)" target="_blank" rel="noopener" class="text-blue text-sm ml-3 shrink-0">view</a>
+            <a :href="scan('tx', t.tx)" target="_blank" rel="noopener" class="text-blue text-sm ml-3 shrink-0">{{ $t('view') }}</a>
+          </div>
+          <div v-if="smallCount" class="mt-3 text-sm text-dark">
+            <p>
+              {{ showSmall ? $tn(smallCount, '{n} tiny transfer shown.', '{n} tiny transfers shown.') : $tn(smallCount, '{n} tiny transfer hidden.', '{n} tiny transfers hidden.') }}
+              <button @click="showSmall = !showSmall" class="text-blue underline ml-1">{{ showSmall ? $t('Hide') : $t('Show') }}</button>
+            </p>
+            <p v-if="showSmall" class="text-xs mt-1">
+              {{ $t('Strangers send tiny or zero amounts from an address made to look like one you use, hoping you copy it from here. Take an address from its owner, never from this list.') }}
+            </p>
           </div>
         </div>
 
         <div class="bg-paper border border-lighter rounded-2xl p-5 card">
-          <p class="text-dark text-sm uppercase tracking-wide mb-2">Move your wallet elsewhere</p>
-          <p class="text-dark text-sm mb-3">Your private key gives full control of these funds. Never share it. Import it into TronLink or any TRON wallet to use this account there.</p>
+          <p class="text-dark text-sm uppercase tracking-wide mb-2">{{ $t('Move your wallet elsewhere') }}</p>
+          <p class="text-dark text-sm mb-3">{{ $t('The private key is the master password to this wallet: whoever has it can spend everything. Never share it. To use this wallet in another app, such as TronLink, import the key there.') }}</p>
           <button v-if="!privateKey" @click="revealKey()" :disabled="revealing" class="text-blue border border-blue rounded-full px-4 py-1 hover:bg-lightblue">
-            {{ revealing ? 'Revealing…' : 'Show private key' }}
+            {{ revealing ? $t('Revealing…') : $t('Show private key') }}
           </button>
           <div v-else>
             <p class="mono break-all text-sm bg-lightest border border-lighter rounded-lg p-3">{{ privateKey }}</p>
             <div class="flex gap-2 mt-2">
               <button @click="copy(privateKey, 'key')" class="text-white bg-blue rounded-full px-4 py-1 hover:bg-darkblue">
-                {{ copied === 'key' ? 'Copied' : 'Copy private key' }}
+                {{ copied === 'key' ? $t('Copied') : $t('Copy private key') }}
               </button>
-              <button @click="privateKey = ''" class="text-dark border border-lighter rounded-full px-4 py-1 hover:bg-lightblue">Hide</button>
+              <button @click="privateKey = ''" class="text-dark border border-lighter rounded-full px-4 py-1 hover:bg-lightblue">{{ $t('Hide') }}</button>
             </div>
             <p v-if="copyFailed === 'key'" class="text-red-700 text-xs mt-2">
-              This page cannot reach the clipboard — it is served over plain HTTP, which browsers do not trust with it.
-              Select the key above and copy it by hand.
+              {{ $t('This page cannot reach the clipboard — it is served over plain HTTP, which browsers do not trust with it.') }}
+              {{ $t('Select the key above and copy it by hand.') }}
             </p>
           </div>
           <p v-if="keyError" class="text-red-700 mt-3">{{ keyError }}</p>
         </div>
       </div>
     </div>
-    <DefaultRightBar :profile="ownerProfile" />
+    <DefaultRightBar :profile="ownerProfile">
+      <div v-if="isInactive" role="alert" class="bg-red-700 text-white rounded-lg px-4 py-3">
+        <p class="font-bold mb-1"><i class="fas fa-circle-exclamation mr-1" aria-hidden="true"></i>{{ $t('Your wallet is not active') }}</p>
+        <p>
+          {{ $t('A wallet with no money in it is inactive: it can\'t pay anyone or buy sponsored tweets. To activate it, send at least 1 TRX to your address.') }}<template v-if="inUse"> {{ $t('USDT alone doesn\'t activate it.') }}</template>
+        </p>
+      </div>
+      <div role="note" class="bg-yellow-100 border border-yellow-400 text-yellow-800 rounded-lg px-4 py-3">
+        <p class="font-bold mb-1"><i class="fas fa-exclamation-triangle mr-1" aria-hidden="true"></i>{{ $t('Keep only small amounts here') }}</p>
+        <p>
+          {{ $t('This wallet is for small payments between Warpnet members and for sponsored tweets, not for savings. It lives inside your Warpnet app, so anyone who breaks into this device can spend everything in it. Warpnet and its developers are not liable for money lost from this wallet.') }}
+        </p>
+      </div>
+      <div role="note" class="bg-lightest rounded-lg px-4 py-3">
+        <p class="font-bold mb-1">{{ $t('Why a deposit?') }}</p>
+        <p>
+          {{ $t('Some authors sell sponsored tweets only to buyers who keep TRX on deposit. Getting a deposit back takes 14 days, so a blocked account can\'t simply be replaced with a new one: its owner waits two weeks for the money. The deposit stays yours the whole time.') }}
+        </p>
+      </div>
+      <div role="note" class="bg-lightest rounded-lg px-4 py-3">
+        <p class="font-bold mb-1">{{ $t('Where this wallet comes from') }}</p>
+        <p>
+          {{ $t('Warpnet made it from your login and password, so signing in again always brings back the same wallet.') }}
+          <template v-if="activeSince">{{ $t('Active since {date}.', { date: activeSince }) }}</template>
+        </p>
+      </div>
+      <div v-if="isTestnet" role="note" class="bg-lightest rounded-lg px-4 py-3">
+        <p class="font-bold mb-1">{{ $t('Test network') }}</p>
+        <p>{{ $t('The coins here are for trying things out and have no real value.') }}</p>
+      </div>
+    </DefaultRightBar>
   </div>
 </template>
 
@@ -240,6 +259,7 @@
 import {defineAsyncComponent} from "vue";
 import {warpnetService} from "@/service/service";
 import {buildQRCode} from "@/lib/qr";
+import {dateLocale, t, tn} from "@/i18n";
 
 const historyPollEvery = 15000;
 const historyRows = 25;
@@ -248,6 +268,7 @@ const historyPollTries = 6;
 const minStake = 1000000n;
 const stakeSettleAfter = 6000;
 const feeReserve = { mainnet: 35000000n, testnet: 10000000n };
+const tinyIncoming = { TRX: 1000000n, USDT: 100000n };
 
 const SCAN = {
   testnet: "https://nile.tronscan.org/#",
@@ -273,6 +294,7 @@ export default {
       wallet: {address: "", usdt_balance: "0", trx_balance: "0", staked: "0", unstaking: [], decimals: 6, network: "", token: ""},
       qr: "",
       history: [],
+      showSmall: false,
       contacts: [],
       contactsTimer: null,
       historyTimer: null,
@@ -309,6 +331,13 @@ export default {
     hasTrx() {
       return this.units(this.wallet.trx_balance) > 0n;
     },
+    smallCount() {
+      return this.history.filter((t) => this.isTiny(t)).length;
+    },
+    shownHistory() {
+      const rows = this.showSmall ? this.history : this.history.filter((t) => !this.isTiny(t));
+      return rows.slice(0, historyRows);
+    },
     assets() {
       return [this.wallet.token || "USDT", nativeCoin];
     },
@@ -328,8 +357,7 @@ export default {
       return feeReserve[this.wallet.network] || feeReserve.mainnet;
     },
     unstakeMessage() {
-      return `${this.format(this.unstakeAmount, 6)} TRX stops counting toward authors' stake requirements at once`
-        + " and stays locked for the network's unstaking period, 14 days on mainnet, before you can take it back.";
+      return t('{amount} TRX leaves your deposit at once, so authors who ask for a deposit stop counting it, and you can take it back in 14 days.', { amount: this.format(this.unstakeAmount, 6) });
     },
     hasReadyStake() {
       return this.units(this.readyAmount) > 0n;
@@ -343,28 +371,15 @@ export default {
     inUse() {
       return this.units(this.wallet.usdt_balance) > 0n || this.hasTrx || this.history.length > 0;
     },
-    originLead() {
-      if (this.wallet.activated) return "Existing wallet.";
-      return this.inUse ? "Not activated yet." : "New wallet.";
+    isInactive() {
+      return !this.loadingWallet && !!this.wallet.address && !this.wallet.activated;
     },
-    originText() {
-      const net = this.wallet.network || "this network";
-      const derived = "Warpnet created it automatically from your account: your login and password derive the key, "
-        + "so signing in again always restores the very same address.";
-      if (this.wallet.activated) {
-        const when = this.wallet.created_at
-          ? new Date(this.wallet.created_at).toLocaleDateString()
-          : "";
-        return "This address already exists on " + net + (when ? ", active since " + when : "")
-          + ". Warpnet re-derived it from your account rather than creating a new one, so the funds on it are yours.";
-      }
-      if (this.inUse) {
-        return derived + " It already holds funds, but TRON has not activated the account behind it: on " + net
-          + " an address is activated by incoming TRX, and receiving USDT does not do it. Until some TRX arrives,"
-          + " this address cannot pay a network fee, so it can receive but not send.";
-      }
-      return derived + " It becomes active once it receives TRX on " + net
-        + ", which is what pays the network fee on anything it sends.";
+    activeSince() {
+      if (!this.wallet.activated || !this.wallet.created_at) return "";
+      return new Date(this.wallet.created_at).toLocaleDateString(dateLocale());
+    },
+    isTestnet() {
+      return this.wallet.network === "testnet";
     },
   },
   methods: {
@@ -374,7 +389,14 @@ export default {
       return `${base}/${kind === 'tx' ? 'transaction' : 'address'}/${value}`;
     },
     when(ms) {
-      return new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+      return new Date(ms).toLocaleString(dateLocale(), { dateStyle: "medium", timeStyle: "short" });
+    },
+    isTiny(t) {
+      const value = this.units(t.value);
+      if (value === 0n) return true;
+      if (!t.incoming) return false;
+      const floor = tinyIncoming[t.asset || this.wallet.token] ?? 0n;
+      return value < floor;
     },
     units(value) {
       try {
@@ -394,11 +416,11 @@ export default {
     },
     parse(amount, decimals) {
       const s = String(amount).trim();
-      if (!/^\d+(\.\d+)?$/.test(s)) throw new Error("Enter a number like 12.5");
+      if (!/^\d+(\.\d+)?$/.test(s)) throw new Error(t('Enter a number like 12.5'));
       const [w, f = ""] = s.split(".");
-      if (f.length > decimals) throw new Error(`At most ${decimals} decimals`);
+      if (f.length > decimals) throw new Error(tn(decimals, 'At most {n} decimal', 'At most {n} decimals'));
       const units = BigInt(w) * 10n ** BigInt(decimals) + BigInt((f.padEnd(decimals, "0")) || "0");
-      if (units <= 0n) throw new Error("Amount must be positive");
+      if (units <= 0n) throw new Error(t('Amount must be positive'));
       return units.toString();
     },
     async loadAddress() {
@@ -424,7 +446,7 @@ export default {
           this.wallet = {...this.wallet, ...w};
         }
       } catch (err) {
-        this.loadError = (err && err.message) || "Failed to load wallet";
+        this.loadError = (err && err.message) || t('Failed to load wallet');
       } finally {
         this.loadingWallet = false;
       }
@@ -440,14 +462,13 @@ export default {
       this.loadingHistory = false;
       const answered = asked.filter((r) => r.status === "fulfilled");
       if (!answered.length) {
-        if (!quiet) this.historyError = "Could not read the transfer history.";
+        if (!quiet) this.historyError = t('Could not read the transfer history.');
         return;
       }
       this.historyError = "";
       this.history = answered
         .flatMap((r) => r.value || [])
-        .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))
-        .slice(0, historyRows);
+        .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
     },
     watchForTransfer(tx) {
       clearTimeout(this.historyTimer);
@@ -510,12 +531,12 @@ export default {
         return;
       }
       if (this.units(amount) > this.units(this.sendable)) {
-        this.sendError = `That is more than this address holds in ${this.asset}.`;
+        this.sendError = t('That is more than this address holds in {asset}.', { asset: this.asset });
         return;
       }
       const to = this.recipientMode === "user" ? this.recipientUser : this.sendTo.trim();
       if (!to) {
-        this.sendError = this.recipientMode === "user" ? "Choose a recipient" : "Enter a recipient address";
+        this.sendError = this.recipientMode === "user" ? t('Choose a recipient') : t('Enter a recipient address');
         return;
       }
       this.sending = true;
@@ -529,7 +550,7 @@ export default {
         this.loadHistory();
         this.watchForTransfer(this.sendResult);
       } catch (err) {
-        this.sendError = (err && (err.message || err.code)) || "Transfer failed";
+        this.sendError = (err && (err.message || err.code)) || t('Transfer failed');
       } finally {
         this.sending = false;
       }
@@ -548,15 +569,15 @@ export default {
         return;
       }
       if (this.units(amount) < minStake) {
-        this.stakeError = "Stake at least 1 TRX.";
+        this.stakeError = t('Deposit at least 1 TRX.');
         return;
       }
       if (this.units(amount) > this.units(this.wallet.trx_balance)) {
-        this.stakeError = "That is more TRX than this address holds.";
+        this.stakeError = t('That is more TRX than this address holds.');
         return;
       }
       if (this.units(amount) > this.units(this.wallet.trx_balance) - this.stakeReserve) {
-        this.stakeError = `Keep at least ${this.format(this.stakeReserve, 6)} TRX unstaked: a purchase burns about that much in network fees.`;
+        this.stakeError = t('Keep at least {amount} TRX outside the deposit: buying a sponsored tweet can take about that much TRX to go through.', { amount: this.format(this.stakeReserve, 6) });
         return;
       }
       await this.sendStaking(() => warpnetService.stakeTrx(amount));
@@ -572,7 +593,7 @@ export default {
         return;
       }
       if (this.units(amount) > this.units(this.wallet.staked)) {
-        this.stakeError = "That is more TRX than you have staked.";
+        this.stakeError = t('That is more TRX than your deposit holds.');
         return;
       }
       this.unstakeAmount = amount;
@@ -596,7 +617,7 @@ export default {
         clearTimeout(this.stakeTimer);
         this.stakeTimer = setTimeout(() => this.loadWallet(), stakeSettleAfter);
       } catch (err) {
-        this.stakeError = (err && err.message) || "The network refused it.";
+        this.stakeError = (err && err.message) || t('The network refused it.');
       } finally {
         this.staking = false;
       }
@@ -608,7 +629,7 @@ export default {
         const resp = await warpnetService.exportWalletKey();
         this.privateKey = resp && resp.private_key;
       } catch (err) {
-        this.keyError = (err && err.message) || "Could not reveal the key";
+        this.keyError = (err && err.message) || t('Could not reveal the key');
       } finally {
         this.revealing = false;
       }

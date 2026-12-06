@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {toast} from "@/lib/toast";
+import {t} from "@/i18n";
 
 const isImage = (type) => !!type && type.startsWith("image/");
 const isMedia = (type) => isImage(type) || (!!type && type.startsWith("video/"));
@@ -21,7 +22,7 @@ export async function pastedFiles(event) {
     // can't read them, and the paste would insert their paths.
     if (data?.files?.length === 0 && data.types?.includes("text/uri-list") && !data.getData("text/uri-list")) {
         event.preventDefault();
-        toast.info("Copied files can't be pasted here. Use the attach button instead.");
+        toast.info(t("Copied files can't be pasted here. Use the attach button instead."));
         return [];
     }
     if (data?.types?.includes("text/plain") || !navigator.clipboard?.read) {

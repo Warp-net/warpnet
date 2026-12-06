@@ -83,9 +83,11 @@ func StreamCreateChatHandler(
 	userRepo ChatUserFetcher,
 	streamer ChatStreamer,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.NewChatEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.NewChatEvent
-		err := json.Unmarshal(buf, &ev)
+		ev := pool.Get()
+		defer pool.Release(ev)
+		err := json.Unmarshal(buf, ev)
 		if err != nil {
 			return nil, err
 		}
@@ -163,9 +165,11 @@ func StreamCreateChatHandler(
 }
 
 func StreamGetUserChatHandler(repo ChatStorer, authRepo ChatAuthStorer) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.GetChatEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.GetChatEvent
-		err := json.Unmarshal(buf, &ev)
+		ev := pool.Get()
+		defer pool.Release(ev)
+		err := json.Unmarshal(buf, ev)
 		if err != nil {
 			return nil, err
 		}
@@ -189,9 +193,11 @@ func StreamGetUserChatHandler(repo ChatStorer, authRepo ChatAuthStorer) warpnet.
 }
 
 func StreamDeleteChatHandler(repo ChatStorer, authRepo ChatAuthStorer) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.DeleteChatEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.DeleteChatEvent
-		err := json.Unmarshal(buf, &ev)
+		ev := pool.Get()
+		defer pool.Release(ev)
+		err := json.Unmarshal(buf, ev)
 		if err != nil {
 			return nil, err
 		}
@@ -218,9 +224,11 @@ type OwnerChatsStorer interface {
 }
 
 func StreamGetUserChatsHandler(repo ChatStorer, authRepo OwnerChatsStorer) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.GetAllChatsEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.GetAllChatsEvent
-		err := json.Unmarshal(buf, &ev)
+		ev := pool.Get()
+		defer pool.Release(ev)
+		err := json.Unmarshal(buf, ev)
 		if err != nil {
 			return nil, fmt.Errorf("get chats: unmarshal: %w", err)
 		}
@@ -289,9 +297,11 @@ type ChatNotifier interface {
 
 // StreamNewMessageHandler is for sending a new message
 func StreamNewMessageHandler(repo ChatStorer, userRepo ChatUserFetcher, notifyRepo ChatNotifier, streamer ChatStreamer) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.NewMessageEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.NewMessageEvent
-		err := json.Unmarshal(buf, &ev)
+		ev := pool.Get()
+		defer pool.Release(ev)
+		err := json.Unmarshal(buf, ev)
 		if err != nil {
 			return nil, err
 		}
@@ -436,9 +446,11 @@ func StreamNewMessageHandler(repo ChatStorer, userRepo ChatUserFetcher, notifyRe
 
 // Handler for deleting a message
 func StreamDeleteMessageHandler(repo ChatStorer, authRepo OwnerChatsStorer) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.DeleteMessageEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.DeleteMessageEvent
-		err := json.Unmarshal(buf, &ev)
+		ev := pool.Get()
+		defer pool.Release(ev)
+		err := json.Unmarshal(buf, ev)
 		if err != nil {
 			return nil, err
 		}
@@ -462,9 +474,11 @@ func StreamDeleteMessageHandler(repo ChatStorer, authRepo OwnerChatsStorer) warp
 
 // Handler for getting messages in a chat
 func StreamGetMessagesHandler(repo ChatStorer, _ OwnerChatsStorer) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.GetAllMessagesEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.GetAllMessagesEvent
-		err := json.Unmarshal(buf, &ev)
+		ev := pool.Get()
+		defer pool.Release(ev)
+		err := json.Unmarshal(buf, ev)
 		if err != nil {
 			return nil, err
 		}
@@ -506,9 +520,11 @@ func StreamGetMessagesHandler(repo ChatStorer, _ OwnerChatsStorer) warpnet.WarpH
 
 // StreamGetMessageHandler for retrieving a specific message
 func StreamGetMessageHandler(repo ChatStorer, authRepo OwnerChatsStorer) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.GetMessageEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.GetMessageEvent
-		err := json.Unmarshal(buf, &ev)
+		ev := pool.Get()
+		defer pool.Release(ev)
+		err := json.Unmarshal(buf, ev)
 		if err != nil {
 			return nil, err
 		}

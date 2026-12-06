@@ -86,9 +86,11 @@ func StreamGetUserHandler(
 	authRepo UserAuthStorer,
 	streamer UserStreamer,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.GetUserEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.GetUserEvent
-		err := json.Unmarshal(buf, &ev)
+		ev := pool.Get()
+		defer pool.Release(ev)
+		err := json.Unmarshal(buf, ev)
 		if err != nil {
 			return nil, fmt.Errorf("get user: event unmarshal: %w %s", err, buf)
 		}
@@ -134,7 +136,7 @@ func StreamGetUserHandler(
 				// comes with no node hint; a bridged one lives on the gateway.
 				nodeId = bridge.GatewayNodeID()
 			}
-			fetchedUser, fetchErr := updateOtherUser(ev, domain.User{Id: ev.UserId, NodeId: nodeId}, streamer)
+			fetchedUser, fetchErr := updateOtherUser(*ev, domain.User{Id: ev.UserId, NodeId: nodeId}, streamer)
 			if fetchErr != nil || fetchedUser.Username == "" {
 				return nil, fmt.Errorf("get user: other user %w", err)
 			}
@@ -147,13 +149,13 @@ func StreamGetUserHandler(
 		if otherUser.NodeId == owner.NodeId {
 			return otherUser, nil
 		}
-		go func() {
+		go func(ev event.GetUserEvent) {
 			updatedUser, err := updateOtherUser(ev, otherUser, streamer)
 			if err != nil {
 				return
 			}
 			_, _ = repo.Update(updatedUser.Id, updatedUser)
-		}()
+		}(*ev)
 		return otherUser, nil
 	}
 }
@@ -196,9 +198,11 @@ func updateOtherUser(ev event.GetUserEvent, user domain.User, streamer UserStrea
 }
 
 func StreamSearchUsersHandler(userRepo UserFetcher) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.SearchUsersEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.SearchUsersEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.Query == "" {
@@ -217,9 +221,11 @@ func StreamGetUsersHandler(
 	userRepo UserFetcher,
 	streamer UserStreamer,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.GetAllUsersEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.GetAllUsersEvent
-		err := json.Unmarshal(buf, &ev)
+		ev := pool.Get()
+		defer pool.Release(ev)
+		err := json.Unmarshal(buf, ev)
 		if err != nil {
 			return nil, err
 		}
@@ -233,7 +239,7 @@ func StreamGetUsersHandler(
 			return nil, err
 		}
 		if len(users) != 0 {
-			go refreshUsers(userRepo, ev, streamer)
+			go refreshUsers(userRepo, *ev, streamer)
 
 			return event.UsersResponse{
 				Cursor: cursor,
@@ -241,7 +247,7 @@ func StreamGetUsersHandler(
 			}, nil
 		}
 
-		refreshUsers(userRepo, ev, streamer)
+		refreshUsers(userRepo, *ev, streamer)
 
 		users, cursor, _ = userRepo.List(ev.Limit, ev.Cursor)
 
@@ -289,9 +295,11 @@ func refreshUsers(
 }
 
 func StreamUpdateProfileHandler(authRepo UserAuthStorer, userRepo UserFetcher) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.NewUserEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.NewUserEvent
-		err := json.Unmarshal(buf, &ev)
+		ev := pool.Get()
+		defer pool.Release(ev)
+		err := json.Unmarshal(buf, ev)
 		if err != nil {
 			return nil, err
 		}
@@ -304,7 +312,7 @@ func StreamUpdateProfileHandler(authRepo UserAuthStorer, userRepo UserFetcher) w
 
 		owner := authRepo.GetOwner()
 
-		updatedUser, err := userRepo.Update(owner.UserId, ev)
+		updatedUser, err := userRepo.Update(owner.UserId, *ev)
 		if err != nil {
 			log.Errorln("failed to update profile data", err)
 			return nil, err
@@ -318,9 +326,11 @@ func StreamGetUserStatusHandler(
 	authRepo UserAuthStorer,
 	streamer UserStreamer,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.GetUserEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.GetUserEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, fmt.Errorf("get user status: event unmarshal: %w %s", err, buf)
 		}
 		if ev.UserId == "" {

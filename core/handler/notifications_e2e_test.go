@@ -62,7 +62,7 @@ func TestNotificationsDeliveredToRecipient_Reply(t *testing.T) {
 			return domain.User{Id: userId, NodeId: nodeID.String()}, nil
 		}},
 		repo,
-		stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: tweetOwner, ID: nodeID}})
+		stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: tweetOwner, ID: nodeID}}, nil)
 
 	parentUserID := tweetOwner
 	ev := event.NewTweetEvent{
@@ -108,6 +108,7 @@ func TestNotificationsDeliveredToRecipient_Reaction(t *testing.T) {
 		users,
 		repo,
 		stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: tweetOwner}},
+		nil,
 	)
 
 	ev := event.ReactionEvent{TweetId: "tweet-1", OwnerId: reactor, UserId: tweetOwner}
@@ -225,7 +226,7 @@ func TestNotifications_NoSelfNotification(t *testing.T) {
 				return domain.User{Id: userId, NodeId: nodeID.String()}, nil
 			}},
 			repo,
-			stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner, ID: nodeID}})
+			stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner, ID: nodeID}}, nil)
 
 		parentUserID := owner
 		ev := event.NewTweetEvent{
@@ -255,6 +256,7 @@ func TestNotifications_NoSelfNotification(t *testing.T) {
 			users,
 			repo,
 			stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}},
+			nil,
 		)
 		ev := event.ReactionEvent{TweetId: "tweet-1", OwnerId: owner, UserId: owner}
 		if _, err := h(marshal(t, ev), conn); err != nil {

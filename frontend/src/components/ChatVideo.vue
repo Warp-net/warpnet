@@ -34,7 +34,7 @@ resulting from the use or misuse of this software.
     ></video>
     <div v-else-if="error" class="max-w-xs rounded-lg bg-lighter text-black text-xs p-3">
       {{ error }}
-      <button type="button" @click="loadVideo" class="block mt-1 text-blue font-semibold">Try again</button>
+      <button type="button" @click="loadVideo" class="block mt-1 text-blue font-semibold">{{ $t('Try again') }}</button>
     </div>
     <button
         v-else
@@ -43,9 +43,9 @@ resulting from the use or misuse of this software.
         :disabled="loading"
         class="relative block max-w-xs rounded-lg overflow-hidden"
         :class="poster ? 'bg-black' : 'bg-lighter hover:bg-lightblue py-8 px-10 text-dark'"
-        :aria-label="loading ? 'Loading video' : 'Play video'"
+        :aria-label="loading ? $t('Loading video') : $t('Play video')"
     >
-      <img v-if="poster" :src="poster" alt="Video preview" class="max-w-xs block" />
+      <img v-if="poster" :src="poster" :alt="$t('Video preview')" class="max-w-xs block" />
       <span
           class="flex flex-col items-center justify-center"
           :class="poster ? 'absolute inset-0' : ''"
@@ -59,7 +59,7 @@ resulting from the use or misuse of this software.
               class="text-3xl"
               aria-hidden="true"
           ></i>
-          <span class="text-xs font-semibold mt-1">{{ loading ? 'Loading video…' : 'Play video' }}</span>
+          <span class="text-xs font-semibold mt-1">{{ loading ? $t('Loading video…') : $t('Play video') }}</span>
         </span>
       </span>
     </button>
@@ -69,6 +69,7 @@ resulting from the use or misuse of this software.
 <script>
 import {warpnetService} from "@/service/service";
 import {createVideoURL, revokeVideoURL} from "@/lib/video";
+import {t} from "@/i18n";
 
 export default {
   name: "ChatVideo",
@@ -95,13 +96,13 @@ export default {
           key: this.videoKey,
         });
         if (!video || !video.file) {
-          this.error = "This video isn't available right now. The sender's node may be offline.";
+          this.error = t("This video isn't available right now. The sender's node may be offline.");
           return;
         }
         this.fetched = createVideoURL(video.file);
       } catch (err) {
         console.error(`failed to load message video [${this.videoKey}]`, err);
-        this.error = 'Failed to load the video.';
+        this.error = t('Failed to load the video.');
       } finally {
         this.loading = false;
       }
@@ -109,7 +110,7 @@ export default {
     onVideoError() {
       revokeVideoURL(this.fetched);
       this.fetched = '';
-      this.error = 'This video cannot be played. Your system may be missing the required video codec.';
+      this.error = t('This video cannot be played. Your system may be missing the required video codec.');
     },
   },
   beforeUnmount() {

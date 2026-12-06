@@ -566,16 +566,26 @@ func (repo *TweetRepo) AddReply(reply domain.Tweet, isTransitive bool) (domain.T
 	}
 	defer txn.Rollback()
 
+	// Peers' replies are cached again on every thread refresh: only a reply
+	// new to this thread may count.
+	_, _, getErr := get(txn, parentID, reply.Id)
+	if getErr != nil && !errors.Is(getErr, ErrTweetNotFound) {
+		return reply, getErr
+	}
+	isNew := getErr != nil
+
 	if _, err := storeTweet(txn, parentID, reply, math.MaxInt64, false); err != nil {
 		return reply, err
 	}
-	if _, err = txn.Increment(countKey); err != nil {
-		return reply, err
+	if isNew {
+		if _, err = txn.Increment(countKey); err != nil {
+			return reply, err
+		}
 	}
 	if err := txn.Commit(); err != nil {
 		return reply, err
 	}
-	if repo.statsDb != nil && isTransitive {
+	if repo.statsDb != nil && isTransitive && isNew {
 		if err := repo.statsDb.Increment(countKey.DatastoreKey()); err != nil {
 			log.Warnf("reply: stats db increment: %v", err)
 		}

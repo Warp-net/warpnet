@@ -26,17 +26,19 @@ resulting from the use or misuse of this software.
 // cmd/node/member/auth/auth.go validatePassword. PasswordRules.vue renders
 // these; Root.vue gates the sign-up "Next" button on isPasswordStrong so the
 // UI can't advance a password the backend will reject.
+import { t } from "@/i18n";
+
 export const PASSWORD_MIN = 8;
 export const PASSWORD_MAX = 32;
 
 export function passwordRules(password) {
   const p = password || "";
   return [
-    { label: `${PASSWORD_MIN}–${PASSWORD_MAX} characters`, ok: p.length >= PASSWORD_MIN && p.length <= PASSWORD_MAX },
-    { label: "one uppercase letter (A–Z)", ok: /[A-Z]/.test(p) },
-    { label: "one lowercase letter (a–z)", ok: /[a-z]/.test(p) },
-    { label: "one digit (0–9)", ok: /[0-9]/.test(p) },
-    { label: "one special character", ok: /[\W_]/.test(p) },
+    { label: t("{min}–{max} characters", { min: PASSWORD_MIN, max: PASSWORD_MAX }), ok: p.length >= PASSWORD_MIN && p.length <= PASSWORD_MAX },
+    { label: t("one uppercase letter (A–Z)"), ok: /[A-Z]/.test(p) },
+    { label: t("one lowercase letter (a–z)"), ok: /[a-z]/.test(p) },
+    { label: t("one digit (0–9)"), ok: /[0-9]/.test(p) },
+    { label: t("one special character"), ok: /[\W_]/.test(p) },
   ];
 }
 

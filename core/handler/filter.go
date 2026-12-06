@@ -47,9 +47,11 @@ type FilterStorer interface {
 }
 
 func StreamGetFilterHandler(repo FilterStorer) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.GetFilterEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.GetFilterEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.UserId == "" {
@@ -67,9 +69,11 @@ func StreamGetFilterHandler(repo FilterStorer) warpnet.WarpHandlerFunc {
 }
 
 func StreamGetFiltersHandler(repo FilterStorer) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.GetFiltersEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.GetFiltersEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.UserId == "" {
@@ -84,9 +88,11 @@ func StreamGetFiltersHandler(repo FilterStorer) warpnet.WarpHandlerFunc {
 }
 
 func StreamNewFilterHandler(repo FilterStorer) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.NewFilterEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.NewFilterEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.UserId == "" {
@@ -95,7 +101,7 @@ func StreamNewFilterHandler(repo FilterStorer) warpnet.WarpHandlerFunc {
 		if ev.Title == "" {
 			return nil, warpnet.WarpError("new filter: empty title")
 		}
-		created, err := repo.Create(ev.UserId, ev)
+		created, err := repo.Create(ev.UserId, *ev)
 		if err != nil {
 			return nil, err
 		}
@@ -104,9 +110,11 @@ func StreamNewFilterHandler(repo FilterStorer) warpnet.WarpHandlerFunc {
 }
 
 func StreamUpdateFilterHandler(repo FilterStorer) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.UpdateFilterEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.UpdateFilterEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.UserId == "" {
@@ -115,7 +123,7 @@ func StreamUpdateFilterHandler(repo FilterStorer) warpnet.WarpHandlerFunc {
 		if ev.Id == "" {
 			return nil, warpnet.WarpError("update filter: empty filter id")
 		}
-		updated, err := repo.Update(ev.UserId, ev)
+		updated, err := repo.Update(ev.UserId, *ev)
 		if err != nil {
 			return nil, err
 		}
@@ -124,9 +132,11 @@ func StreamUpdateFilterHandler(repo FilterStorer) warpnet.WarpHandlerFunc {
 }
 
 func StreamDeleteFilterHandler(repo FilterStorer) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.DeleteFilterEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.DeleteFilterEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.UserId == "" {
@@ -143,9 +153,11 @@ func StreamDeleteFilterHandler(repo FilterStorer) warpnet.WarpHandlerFunc {
 }
 
 func StreamAddFilterKeywordHandler(repo FilterStorer) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.AddFilterKeywordEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.AddFilterKeywordEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.UserId == "" {
@@ -169,9 +181,11 @@ func StreamAddFilterKeywordHandler(repo FilterStorer) warpnet.WarpHandlerFunc {
 }
 
 func StreamUpdateFilterKeywordHandler(repo FilterStorer) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.UpdateFilterKeywordEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.UpdateFilterKeywordEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.UserId == "" {
@@ -193,9 +207,11 @@ func StreamUpdateFilterKeywordHandler(repo FilterStorer) warpnet.WarpHandlerFunc
 }
 
 func StreamDeleteFilterKeywordHandler(repo FilterStorer) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.DeleteFilterKeywordEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.DeleteFilterKeywordEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.UserId == "" {

@@ -51,41 +51,36 @@ type TimelineFetcher interface {
 	GetTimeline(string, *uint64, *string) ([]domain.Tweet, string, error)
 }
 
-type TimelineAuthStorer interface {
-	GetOwner() domain.Owner
-}
-
-type TimelineTweetStorer interface {
-	Blocklist(tweetId string) error
-	Create(_ string, tweet domain.Tweet) (domain.Tweet, error)
-	Delete(userID, tweetID string) error
-}
-
-type TimelineStorer interface {
-	AddTweetToTimeline(userId string, tweet domain.Tweet) error
-	DeleteTweetFromTimeline(userID, tweetID string) error
-}
-
-type TimelineFollowChecker interface {
-	IsFollowing(ownerId, authorId string) bool
-}
-
 type TimelineUserFetcher interface {
 	Get(userId string) (user domain.User, err error)
+	GetByNodeID(nodeID string) (user domain.User, err error)
 }
 
 type TimelinePeersRatings interface {
 	IsMediaAllowed(peerID warpnet.WarpPeerID) bool
 }
 
+type TimelineService interface {
+	AddTweet(tweet domain.Tweet, isMediaAllowed bool) (domain.Tweet, bool, error)
+	DeleteTweet(authorId, tweetId string) error
+	BlockTweet(tweetId string) error
+	IngestTweet(recommenderId string, ref domain.Tweet, isMediaAllowed bool) error
+}
+
 type TimelineImageHashStorer interface {
 	SetImageHashes(h domain.TweetImageHashes) error
 }
 
+type TimelineRecommender interface {
+	ShareTweet(reason domain.RecommendationReason, authorId, tweetId string) error
+}
+
 func StreamTimelineHandler(repo TimelineFetcher) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.GetTimelineEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.GetTimelineEvent
-		err := json.Unmarshal(buf, &ev)
+		ev := pool.Get()
+		defer pool.Release(ev)
+		err := json.Unmarshal(buf, ev)
 		if err != nil {
 			return nil, err
 		}
@@ -110,18 +105,21 @@ func StreamTimelineHandler(repo TimelineFetcher) warpnet.WarpHandlerFunc {
 }
 
 func StreamTimelineNewTweetHandler(
-	authRepo TimelineAuthStorer,
-	tweetRepo TimelineTweetStorer,
-	timelineRepo TimelineStorer,
-	followRepo TimelineFollowChecker,
+	timeline TimelineService,
 	userRepo TimelineUserFetcher,
 	ratings TimelinePeersRatings,
 	copyRepo TimelineImageHashStorer,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.NewTweetEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.NewTweetEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
+		}
+
+		if ev.Recommendation != nil {
+			return ingestTweet(timeline, userRepo, ratings, s, *ev)
 		}
 
 		author, _ := userRepo.Get(ev.UserId)
@@ -130,33 +128,18 @@ func StreamTimelineNewTweetHandler(
 		}
 
 		if ev.Moderation != nil && !ev.Moderation.IsOk {
-			return nil, tweetRepo.Blocklist(ev.Id)
+			return nil, timeline.BlockTweet(ev.Id)
 		}
-		if err := validateTimelineTweet(ev); err != nil {
+		if err := validateTimelineTweet(*ev); err != nil {
 			return nil, err
 		}
 
-		owner := authRepo.GetOwner()
-		if owner.UserId == ev.UserId {
-			return event.Accepted, nil
-		}
-		if followRepo == nil || !followRepo.IsFollowing(owner.UserId, ev.UserId) {
-			return event.Accepted, nil
-		}
-		if !ratings.IsMediaAllowed(s.Conn().RemotePeer()) {
-			ev.ImageKeys = nil
-			ev.VideoKey = nil
-		}
-
-		tweet, err := tweetRepo.Create(ev.UserId, ev)
+		tweet, isAdded, err := timeline.AddTweet(*ev, ratings.IsMediaAllowed(s.Conn().RemotePeer()))
 		if err != nil {
 			return nil, err
 		}
-		if tweet.Id == "" {
-			return tweet, warpnet.WarpError("timeline handler: empty tweet id")
-		}
-		if err := timelineRepo.AddTweetToTimeline(owner.UserId, tweet); err != nil {
-			log.Infof("fail adding tweet to timeline: %v", err)
+		if !isAdded {
+			return event.Accepted, nil
 		}
 		if tweet.IsSponsored() && len(tweet.ImageHashes) > 0 {
 			hashes := domain.TweetImageHashes{UserId: tweet.UserId, TweetId: tweet.Id, Hashes: tweet.ImageHashes}
@@ -169,14 +152,14 @@ func StreamTimelineNewTweetHandler(
 }
 
 func StreamTimelineDeleteTweetHandler(
-	authRepo TimelineAuthStorer,
-	tweetRepo TimelineTweetStorer,
-	timelineRepo TimelineStorer,
+	timeline TimelineService,
 	userRepo TimelineUserFetcher,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.DeleteTweetEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.DeleteTweetEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 
@@ -185,18 +168,29 @@ func StreamTimelineDeleteTweetHandler(
 			return nil, err
 		}
 
-		owner := authRepo.GetOwner()
-		if owner.UserId == ev.UserId {
-			return event.Accepted, nil
-		}
-		if err := tweetRepo.Delete(ev.UserId, ev.TweetId); err != nil {
+		if err := timeline.DeleteTweet(ev.UserId, ev.TweetId); err != nil {
 			return nil, err
-		}
-		if err := timelineRepo.DeleteTweetFromTimeline(owner.UserId, ev.TweetId); err != nil {
-			log.Errorf("timeline: delete tweet: %v", err)
 		}
 		return event.Accepted, nil
 	}
+}
+
+// ingestTweet takes the ids of a tweet a followee liked or replied
+// to. The followee is the gossip publisher's user: the body never names it.
+func ingestTweet(
+	timeline TimelineService, userRepo TimelineUserFetcher, ratings TimelinePeersRatings, s warpnet.WarpStream, ref domain.Tweet,
+) (any, error) {
+	if s == nil || s.Conn() == nil {
+		return nil, warpnet.ErrForeignAuthor
+	}
+	recommender, err := userRepo.GetByNodeID(s.Conn().RemotePeer().String())
+	if err != nil || recommender.Id == "" {
+		return nil, warpnet.ErrForeignAuthor
+	}
+	if err := timeline.IngestTweet(recommender.Id, ref, ratings.IsMediaAllowed(s.Conn().RemotePeer())); err != nil {
+		return nil, err
+	}
+	return event.Accepted, nil
 }
 
 func validateTimelineTweet(ev event.NewTweetEvent) error {

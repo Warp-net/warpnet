@@ -61,7 +61,7 @@ type UserPersistencyLayer interface {
 }
 
 type AuthPersistencyLayer interface {
-	Authenticate(username, password string) error
+	Authenticate(login, password string) error
 	SessionToken() string
 	GetOwner() domain.Owner
 	SetOwner(domain.Owner) (domain.Owner, error)
@@ -170,9 +170,6 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 			panic("auth: node id is missing")
 		}
 
-		// user.Username is deliberately left empty: the repo's merge-style
-		// Update keeps the profile's (possibly renamed) username, while
-		// owner.Login stays the immutable login name.
 		user.Id = owner.UserId
 		user.CreatedAt = owner.CreatedAt
 		user.RoundTripTime = math.MaxInt64 // put your own user at the end of a who-to-follow list

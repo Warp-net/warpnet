@@ -63,9 +63,11 @@ func StreamGetNotificationsHandler(
 	repo NotifierFetcher,
 	authRepo NotifierAuthStorer,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.GetNotificationsEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.GetNotificationsEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		owner := authRepo.GetOwner()
@@ -81,9 +83,11 @@ func StreamGetPushesHandler(
 	repo NotifierFetcher,
 	authRepo NotifierAuthStorer,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.GetNotificationsEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.GetNotificationsEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		owner := authRepo.GetOwner()
@@ -127,9 +131,11 @@ func StreamGetNotificationHandler(
 	repo NotifierGetter,
 	authRepo NotifierAuthStorer,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.GetNotificationEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.GetNotificationEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.NotificationId == "" {
@@ -150,9 +156,11 @@ func StreamMarkNotificationReadHandler(
 	repo NotifierMarker,
 	authRepo NotifierAuthStorer,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.MarkNotificationReadEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.MarkNotificationReadEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.NotificationId == "" {

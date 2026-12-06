@@ -7,11 +7,11 @@
         <button
           @click="$router.push({ name: 'Settings' })"
           class="rounded-full md:pr-2 focus:outline-none hover:bg-lightblue"
-          aria-label="Back"
+          :aria-label="$t('Back')"
         >
           <i class="fas fa-arrow-left text-blue"></i>
         </button>
-        <h1 class="text-xl font-bold ml-4">Follow requests</h1>
+        <h1 class="text-xl font-bold ml-4">{{ $t('Follow requests') }}</h1>
       </div>
 
       <Loader :loading="loading" />
@@ -20,8 +20,8 @@
         v-if="!loading && requests.length === 0"
         class="flex flex-col items-center justify-center pt-10 px-5"
       >
-        <p class="font-bold text-lg">No follow requests</p>
-        <p class="text-sm text-dark">When your account is locked, requests to follow you appear here.</p>
+        <p class="font-bold text-lg">{{ $t('No follow requests') }}</p>
+        <p class="text-sm text-dark">{{ $t('When your account is locked, requests to follow you appear here.') }}</p>
       </div>
 
       <div v-for="r in requests" :key="r.id" class="px-5 py-3 border-b border-lighter flex items-center">
@@ -34,11 +34,11 @@
           <button
             @click="authorize(r.id)"
             class="text-white bg-blue font-bold px-3 py-1 rounded-full hover:bg-darkblue"
-          >Authorize</button>
+          >{{ $t('Authorize') }}</button>
           <button
             @click="reject(r.id)"
             class="text-red-600 border border-red-600 font-bold px-3 py-1 rounded-full hover:bg-red-50"
-          >Reject</button>
+          >{{ $t('Reject') }}</button>
         </div>
       </div>
     </div>

@@ -58,6 +58,8 @@ const (
 	ErrOrderLimit         warpnet.WarpError = "order: one buyer gets at most 10 of an author's tweets an hour"
 	ErrWalletPayerTaken   warpnet.WarpError = "order: this wallet already paid for another buyer of this author"
 	ErrWalletPayerAddress warpnet.WarpError = "order: the paying wallet is not a TRON address in base58"
+	ErrPeerWalletOff      warpnet.WarpError = "wallet: this user has no wallet turned on and takes no payments"
+	ErrAuthorWalletOff    warpnet.WarpError = "order: the author has no wallet turned on and takes no payments"
 )
 
 type WalletBackend interface {
@@ -73,6 +75,7 @@ type WalletBackend interface {
 	Decimals() uint8
 	Network() string
 	Splitter() string
+	IsEnabled() bool
 }
 
 func StreamGetWalletHandler(auth WalletOwnerStorer, identityKey ed25519.PrivateKey, backend WalletBackend) warpnet.WarpHandlerFunc {
@@ -144,9 +147,11 @@ func StreamGetOwnWalletAddressHandler(auth WalletOwnerStorer, identityKey ed2551
 }
 
 func StreamWalletSendHandler(auth WalletOwnerStorer, identityKey ed25519.PrivateKey, backend WalletBackend) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.WalletSendEvent]()
 	return func(buf []byte, _ warpnet.WarpStream) (any, error) {
-		var ev event.WalletSendEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.To == "" {
@@ -176,9 +181,11 @@ func StreamWalletSendHandler(auth WalletOwnerStorer, identityKey ed25519.Private
 }
 
 func StreamWalletStakeHandler(auth WalletOwnerStorer, identityKey ed25519.PrivateKey, backend WalletBackend) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.WalletStakeEvent]()
 	return func(buf []byte, _ warpnet.WarpStream) (any, error) {
-		var ev event.WalletStakeEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.Amount == "" {
@@ -198,9 +205,11 @@ func StreamWalletStakeHandler(auth WalletOwnerStorer, identityKey ed25519.Privat
 }
 
 func StreamWalletUnstakeHandler(auth WalletOwnerStorer, identityKey ed25519.PrivateKey, backend WalletBackend) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.WalletStakeEvent]()
 	return func(buf []byte, _ warpnet.WarpStream) (any, error) {
-		var ev event.WalletStakeEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.Amount == "" {
@@ -235,10 +244,12 @@ func StreamWalletWithdrawHandler(auth WalletOwnerStorer, identityKey ed25519.Pri
 }
 
 func StreamGetWalletHistoryHandler(auth WalletOwnerStorer, identityKey ed25519.PrivateKey, backend WalletBackend) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.WalletEvent]()
 	return func(buf []byte, _ warpnet.WarpStream) (any, error) {
-		var ev event.WalletEvent
+		ev := pool.Get()
+		defer pool.Release(ev)
 		if len(buf) > 0 {
-			_ = json.Unmarshal(buf, &ev)
+			_ = json.Unmarshal(buf, ev)
 		}
 		seed, err := wallet.DeriveSeed(auth.GetOwner(), identityKey, backend.Network())
 		if err != nil {
@@ -338,10 +349,15 @@ func StreamGetWalletAddressHandler(
 	users WalletPeerFetcher,
 	settings WalletSettingsFetcher,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.WalletAddressEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.WalletAddressEvent
+		if !backend.IsEnabled() {
+			return nil, ErrPeerWalletOff
+		}
+		ev := pool.Get()
+		defer pool.Release(ev)
 		if len(buf) > 0 {
-			_ = json.Unmarshal(buf, &ev)
+			_ = json.Unmarshal(buf, ev)
 		}
 		isReached, err := isPeerOrderLimitReached(s, users, orders)
 		if err != nil {
@@ -400,10 +416,12 @@ func StreamGetWalletContactsHandler(
 	streamer WalletStreamer,
 ) warpnet.WarpHandlerFunc {
 	refresher := newWalletContactsRefresher()
+	pool := warpnet.NewObjectPool[event.WalletContactsEvent]()
 	return func(buf []byte, _ warpnet.WarpStream) (any, error) {
-		var ev event.WalletContactsEvent
+		ev := pool.Get()
+		defer pool.Release(ev)
 		if len(buf) > 0 {
-			_ = json.Unmarshal(buf, &ev)
+			_ = json.Unmarshal(buf, ev)
 		}
 		owner := auth.GetOwner()
 		seed, err := wallet.DeriveSeed(owner, identityKey, backend.Network())
@@ -625,7 +643,7 @@ func verifyPeerPayer(
 		return err
 	}
 	if !account.IsStakeEnough(sponsored.MinStakeTRX) {
-		return warpnet.WarpError(fmt.Sprintf("order: the author sells only to wallets with at least %d TRX staked", sponsored.MinStakeTRX))
+		return warpnet.WarpError(fmt.Sprintf("order: the author sells only to buyers with at least %d TRX on deposit", sponsored.MinStakeTRX))
 	}
 	return nil
 }

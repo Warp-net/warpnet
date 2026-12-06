@@ -132,7 +132,7 @@ func TestStreamReactionHandler(t *testing.T) {
 	tweetId := "tweet-1"
 
 	t.Run("invalid payload", func(t *testing.T) {
-		h := StreamReactionHandler(stubReactionRepo{}, stubReactionUserRepo{}, stubModerationNotifier{}, stubStreamer{})
+		h := StreamReactionHandler(stubReactionRepo{}, stubReactionUserRepo{}, stubModerationNotifier{}, stubStreamer{}, nil)
 		_, err := h([]byte("{"), nil)
 		if err == nil {
 			t.Fatal("expected error")
@@ -140,7 +140,7 @@ func TestStreamReactionHandler(t *testing.T) {
 	})
 
 	t.Run("empty owner id", func(t *testing.T) {
-		h := StreamReactionHandler(stubReactionRepo{}, stubReactionUserRepo{}, stubModerationNotifier{}, stubStreamer{})
+		h := StreamReactionHandler(stubReactionRepo{}, stubReactionUserRepo{}, stubModerationNotifier{}, stubStreamer{}, nil)
 		_, err := h(marshal(t, event.ReactionEvent{TweetId: tweetId, UserId: tweetOwner}), nil)
 		if err == nil || err.Error() != "react: empty owner id" {
 			t.Fatalf("unexpected err: %v", err)
@@ -148,7 +148,7 @@ func TestStreamReactionHandler(t *testing.T) {
 	})
 
 	t.Run("empty user id", func(t *testing.T) {
-		h := StreamReactionHandler(stubReactionRepo{}, stubReactionUserRepo{}, stubModerationNotifier{}, stubStreamer{})
+		h := StreamReactionHandler(stubReactionRepo{}, stubReactionUserRepo{}, stubModerationNotifier{}, stubStreamer{}, nil)
 		_, err := h(marshal(t, event.ReactionEvent{TweetId: tweetId, OwnerId: owner}), nil)
 		if err == nil || err.Error() != "react: empty user id" {
 			t.Fatalf("unexpected err: %v", err)
@@ -156,7 +156,7 @@ func TestStreamReactionHandler(t *testing.T) {
 	})
 
 	t.Run("empty tweet id", func(t *testing.T) {
-		h := StreamReactionHandler(stubReactionRepo{}, stubReactionUserRepo{}, stubModerationNotifier{}, stubStreamer{})
+		h := StreamReactionHandler(stubReactionRepo{}, stubReactionUserRepo{}, stubModerationNotifier{}, stubStreamer{}, nil)
 		_, err := h(marshal(t, event.ReactionEvent{OwnerId: owner, UserId: tweetOwner}), nil)
 		if err == nil || err.Error() != "react: empty tweet id" {
 			t.Fatalf("unexpected err: %v", err)
@@ -168,7 +168,7 @@ func TestStreamReactionHandler(t *testing.T) {
 		users, conn := actorStream(t, owner, nil)
 		h := StreamReactionHandler(stubReactionRepo{reactFn: func(tweetId, userId, emoji string) (uint64, error) {
 			return 0, repoErr
-		}}, users, stubModerationNotifier{}, stubStreamer{})
+		}}, users, stubModerationNotifier{}, stubStreamer{}, nil)
 		_, err := h(marshal(t, event.ReactionEvent{TweetId: tweetId, OwnerId: owner, UserId: tweetOwner}), conn)
 		if !errors.Is(err, repoErr) {
 			t.Fatalf("expected repo error, got: %v", err)
@@ -178,7 +178,7 @@ func TestStreamReactionHandler(t *testing.T) {
 	t.Run("foreign reactor is dropped", func(t *testing.T) {
 		users, _ := actorStream(t, owner, nil)
 		_, attacker := actorStream(t, owner, nil)
-		h := StreamReactionHandler(stubReactionRepo{}, users, stubModerationNotifier{}, stubStreamer{})
+		h := StreamReactionHandler(stubReactionRepo{}, users, stubModerationNotifier{}, stubStreamer{}, nil)
 		_, err := h(marshal(t, event.ReactionEvent{TweetId: tweetId, OwnerId: owner, UserId: tweetOwner}), attacker)
 		if !errors.Is(err, warpnet.ErrForeignAuthor) {
 			t.Fatalf("expected foreign reaction author error, got: %v", err)
@@ -187,7 +187,7 @@ func TestStreamReactionHandler(t *testing.T) {
 
 	t.Run("own tweet reaction", func(t *testing.T) {
 		users, conn := actorStream(t, owner, nil)
-		h := StreamReactionHandler(stubReactionRepo{}, users, stubModerationNotifier{}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}})
+		h := StreamReactionHandler(stubReactionRepo{}, users, stubModerationNotifier{}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}}, nil)
 		resp, err := h(marshal(t, event.ReactionEvent{TweetId: tweetId, OwnerId: owner, UserId: owner}), conn)
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)
@@ -209,7 +209,7 @@ func TestStreamReactionHandler(t *testing.T) {
 				t.Fatalf("expected notification for tweet owner, got: %v", not.RecepientId)
 			}
 			return nil
-		}}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: tweetOwner}})
+		}}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: tweetOwner}}, nil)
 		resp, err := h(marshal(t, event.ReactionEvent{TweetId: tweetId, OwnerId: owner, UserId: tweetOwner}), conn)
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)
@@ -226,7 +226,7 @@ func TestStreamReactionHandler(t *testing.T) {
 		users, conn := actorStream(t, owner, func(userId string) (domain.User, error) {
 			return domain.User{}, database.ErrUserNotFound
 		})
-		h := StreamReactionHandler(stubReactionRepo{}, users, stubModerationNotifier{}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}})
+		h := StreamReactionHandler(stubReactionRepo{}, users, stubModerationNotifier{}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}}, nil)
 		resp, err := h(marshal(t, event.ReactionEvent{TweetId: tweetId, OwnerId: owner, UserId: tweetOwner}), conn)
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)
@@ -241,7 +241,7 @@ func TestStreamReactionHandler(t *testing.T) {
 		users, conn := actorStream(t, owner, func(userId string) (domain.User, error) {
 			return domain.User{}, repoErr
 		})
-		h := StreamReactionHandler(stubReactionRepo{}, users, stubModerationNotifier{}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}})
+		h := StreamReactionHandler(stubReactionRepo{}, users, stubModerationNotifier{}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}}, nil)
 		_, err := h(marshal(t, event.ReactionEvent{TweetId: tweetId, OwnerId: owner, UserId: tweetOwner}), conn)
 		if !errors.Is(err, repoErr) {
 			t.Fatalf("expected user repo error: %v", err)
@@ -255,7 +255,7 @@ func TestStreamReactionHandler(t *testing.T) {
 			genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
 				return nil, warpnet.ErrNodeIsOffline
 			},
-		})
+		}, nil)
 		resp, err := h(marshal(t, event.ReactionEvent{TweetId: tweetId, OwnerId: owner, UserId: tweetOwner}), conn)
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)
@@ -273,7 +273,7 @@ func TestStreamReactionHandler(t *testing.T) {
 			genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
 				return nil, streamErr
 			},
-		})
+		}, nil)
 		_, err := h(marshal(t, event.ReactionEvent{TweetId: tweetId, OwnerId: owner, UserId: tweetOwner}), conn)
 		if !errors.Is(err, streamErr) {
 			t.Fatalf("expected stream error: %v", err)
@@ -288,7 +288,7 @@ func TestStreamReactionHandler(t *testing.T) {
 			genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
 				return respErr, nil
 			},
-		})
+		}, nil)
 		resp, err := h(marshal(t, event.ReactionEvent{TweetId: tweetId, OwnerId: owner, UserId: tweetOwner}), conn)
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)
@@ -304,7 +304,7 @@ func TestStreamReactionHandler(t *testing.T) {
 		h := StreamReactionHandler(stubReactionRepo{reactFn: func(tweetId, userId, emoji string) (uint64, error) {
 			capturedTweetId = tweetId
 			return 1, nil
-		}}, users, stubModerationNotifier{}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}})
+		}}, users, stubModerationNotifier{}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}}, nil)
 		_, err := h(marshal(t, event.ReactionEvent{TweetId: domain.RetweetPrefix + tweetId, OwnerId: owner, UserId: owner}), conn)
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)
@@ -321,7 +321,7 @@ func TestStreamReactionHandler(t *testing.T) {
 			genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
 				return []byte("{}"), nil
 			},
-		})
+		}, nil)
 		resp, err := h(marshal(t, event.ReactionEvent{TweetId: tweetId, OwnerId: owner, UserId: tweetOwner}), conn)
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)
@@ -338,7 +338,7 @@ func TestStreamReactionHandler(t *testing.T) {
 			},
 		}
 		users, conn := actorStream(t, owner, nil)
-		h := StreamReactionHandler(repo, users, stubModerationNotifier{}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}})
+		h := StreamReactionHandler(repo, users, stubModerationNotifier{}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}}, nil)
 		resp, err := h(marshal(t, event.ReactionEvent{TweetId: tweetId, OwnerId: owner, UserId: owner}), conn)
 		if err != nil {
 			t.Fatalf("a failing breakdown must not fail the reaction: %v", err)
@@ -370,7 +370,7 @@ func TestStreamReactionHandler(t *testing.T) {
 				forwardederev = data.(event.ReactionEvent)
 				return []byte("{}"), nil
 			},
-		})
+		}, nil)
 		resp, err := h(marshal(t, event.ReactionEvent{TweetId: tweetId, OwnerId: owner, UserId: tweetOwner, Emoji: "🔥"}), conn)
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)

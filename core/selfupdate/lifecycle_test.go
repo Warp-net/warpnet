@@ -18,12 +18,13 @@ import (
 
 func TestRelayArtifact(t *testing.T) {
 	a := RelayArtifact()
-	if runtime.GOOS == "linux" && runtime.GOARCH == "amd64" {
+	if runtime.GOOS == "linux" && (runtime.GOARCH == "amd64" || runtime.GOARCH == "arm64") {
 		require.True(t, a.isSupported())
+		require.Equal(t, "relay_linux_"+runtime.GOARCH+".tar.gz", a.AssetName)
 		require.Equal(t, "relay", a.BinaryName)
 		return
 	}
-	require.False(t, a.isSupported(), "only linux/amd64 publishes a relay asset")
+	require.False(t, a.isSupported(), "only linux/amd64 and linux/arm64 publish a relay asset")
 }
 
 func TestArtifactIsSupported(t *testing.T) {
@@ -148,6 +149,12 @@ func TestNewSelfUpdaterResolvesItsOwnBinary(t *testing.T) {
 	require.NotNil(t, u.binary)
 	require.NotNil(t, u.failures)
 	require.Equal(t, checkInterval, u.interval)
+}
+
+func TestNewSelfUpdaterOnlyReportsForReportOnlyArtifact(t *testing.T) {
+	u := NewSelfUpdater(context.Background(), semver.MustParse("1.0.0"), Artifact{IsReportOnly: true}, true)
+	require.NotNil(t, u.binary)
+	require.False(t, u.IsInstallable(), "the binary sits in a writable dir, yet is never replaced")
 }
 
 func TestCurrentExecutable(t *testing.T) {

@@ -12,6 +12,7 @@ import (
 
 	"github.com/Warp-net/warpnet/core/media-meta"
 	"github.com/Warp-net/warpnet/core/stream"
+	"github.com/Warp-net/warpnet/core/wallet"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
@@ -37,6 +38,14 @@ type stubTweetRepo struct {
 	deleteReplyFn   func(rootID, replyID string) (domain.Tweet, error)
 	repliesFn       func(parentID string, limit *uint64, cursor *string) ([]domain.Tweet, string, error)
 	retweetersFn    func(tweetId string, limit *uint64, cursor *string) ([]string, string, error)
+	repliesCountFn  func(tweetId string) (uint64, error)
+}
+
+func (s stubTweetRepo) RepliesCount(tweetId string) (uint64, error) {
+	if s.repliesCountFn != nil {
+		return s.repliesCountFn(tweetId)
+	}
+	return 0, nil
 }
 
 func (s stubTweetRepo) TweetsCount(userId string) (uint64, error) {
@@ -202,6 +211,9 @@ func (s stubTweetUserRepo) Get(userId string) (domain.User, error) {
 	}
 	return domain.User{Id: userId, NodeId: "node-2"}, nil
 }
+func (s stubTweetUserRepo) GetByNodeID(string) (domain.User, error) {
+	return domain.User{}, database.ErrUserNotFound
+}
 func (s stubTweetUserRepo) Create(user domain.User) (domain.User, error) {
 	if s.createFn != nil {
 		return s.createFn(user)
@@ -327,7 +339,7 @@ func TestStreamNewTweetHandler(t *testing.T) {
 	owner := "owner-1"
 
 	t.Run("invalid payload", func(t *testing.T) {
-		h := StreamNewTweetHandler(stubTweetBroadcaster{}, stubAuth{owner: domain.Owner{UserId: owner}}, stubTweetRepo{}, stubTimelineRepo{}, stubFollowChecker{}, stubTweetUserRepo{}, stubModerationNotifier{}, stubStreamer{})
+		h := StreamNewTweetHandler(stubTweetBroadcaster{}, stubAuth{owner: domain.Owner{UserId: owner}}, stubTweetRepo{}, stubTimelineRepo{}, stubFollowChecker{}, stubTweetUserRepo{}, stubModerationNotifier{}, stubStreamer{}, nil)
 		_, err := h([]byte("{"), nil)
 		if err == nil {
 			t.Fatal("expected error")
@@ -335,7 +347,7 @@ func TestStreamNewTweetHandler(t *testing.T) {
 	})
 
 	t.Run("empty user id", func(t *testing.T) {
-		h := StreamNewTweetHandler(stubTweetBroadcaster{}, stubAuth{owner: domain.Owner{UserId: owner}}, stubTweetRepo{}, stubTimelineRepo{}, stubFollowChecker{}, stubTweetUserRepo{}, stubModerationNotifier{}, stubStreamer{})
+		h := StreamNewTweetHandler(stubTweetBroadcaster{}, stubAuth{owner: domain.Owner{UserId: owner}}, stubTweetRepo{}, stubTimelineRepo{}, stubFollowChecker{}, stubTweetUserRepo{}, stubModerationNotifier{}, stubStreamer{}, nil)
 		_, err := h(marshal(t, event.NewTweetEvent{Text: "hello"}), nil)
 		if err == nil || err.Error() != "empty user id" {
 			t.Fatalf("unexpected err: %v", err)
@@ -343,7 +355,7 @@ func TestStreamNewTweetHandler(t *testing.T) {
 	})
 
 	t.Run("empty tweet text", func(t *testing.T) {
-		h := StreamNewTweetHandler(stubTweetBroadcaster{}, stubAuth{owner: domain.Owner{UserId: owner}}, stubTweetRepo{}, stubTimelineRepo{}, stubFollowChecker{}, stubTweetUserRepo{}, stubModerationNotifier{}, stubStreamer{})
+		h := StreamNewTweetHandler(stubTweetBroadcaster{}, stubAuth{owner: domain.Owner{UserId: owner}}, stubTweetRepo{}, stubTimelineRepo{}, stubFollowChecker{}, stubTweetUserRepo{}, stubModerationNotifier{}, stubStreamer{}, nil)
 		_, err := h(marshal(t, event.NewTweetEvent{UserId: owner}), nil)
 		if err == nil || err.Error() != "empty tweet text" {
 			t.Fatalf("unexpected err: %v", err)
@@ -351,7 +363,7 @@ func TestStreamNewTweetHandler(t *testing.T) {
 	})
 
 	t.Run("tweet text too long", func(t *testing.T) {
-		h := StreamNewTweetHandler(stubTweetBroadcaster{}, stubAuth{owner: domain.Owner{UserId: owner}}, stubTweetRepo{}, stubTimelineRepo{}, stubFollowChecker{}, stubTweetUserRepo{}, stubModerationNotifier{}, stubStreamer{})
+		h := StreamNewTweetHandler(stubTweetBroadcaster{}, stubAuth{owner: domain.Owner{UserId: owner}}, stubTweetRepo{}, stubTimelineRepo{}, stubFollowChecker{}, stubTweetUserRepo{}, stubModerationNotifier{}, stubStreamer{}, nil)
 		longText := make([]byte, tweetByteLimit+1)
 		for i := range longText {
 			longText[i] = 'a'
@@ -377,7 +389,7 @@ func TestStreamNewTweetHandler(t *testing.T) {
 			{"option too long", &domain.Poll{Options: []string{"a", longOption}, ExpiresAt: expires}, "poll: option is too long"},
 		} {
 			t.Run(tt.name, func(t *testing.T) {
-				h := StreamNewTweetHandler(stubTweetBroadcaster{}, stubAuth{owner: domain.Owner{UserId: owner}}, stubTweetRepo{}, stubTimelineRepo{}, stubFollowChecker{}, stubTweetUserRepo{}, stubModerationNotifier{}, stubStreamer{})
+				h := StreamNewTweetHandler(stubTweetBroadcaster{}, stubAuth{owner: domain.Owner{UserId: owner}}, stubTweetRepo{}, stubTimelineRepo{}, stubFollowChecker{}, stubTweetUserRepo{}, stubModerationNotifier{}, stubStreamer{}, nil)
 				_, err := h(marshal(t, event.NewTweetEvent{UserId: owner, Text: "vote", Poll: tt.poll}), nil)
 				if err == nil || err.Error() != tt.want {
 					t.Fatalf("unexpected err: %v", err)
@@ -397,7 +409,7 @@ func TestStreamNewTweetHandler(t *testing.T) {
 			tweet.Id = "tweet-1"
 			return tweet, nil
 		}}
-		h := StreamNewTweetHandler(broadcaster, stubAuth{owner: domain.Owner{UserId: owner}}, repo, stubTimelineRepo{}, stubFollowChecker{}, stubTweetUserRepo{}, stubModerationNotifier{}, stubStreamer{})
+		h := StreamNewTweetHandler(broadcaster, stubAuth{owner: domain.Owner{UserId: owner}}, repo, stubTimelineRepo{}, stubFollowChecker{}, stubTweetUserRepo{}, stubModerationNotifier{}, stubStreamer{}, nil)
 
 		if _, err := h(marshal(t, event.NewTweetEvent{UserId: owner, Text: "vote", Poll: poll}), nil); err != nil {
 			t.Fatalf("unexpected err: %v", err)
@@ -417,7 +429,7 @@ func TestStreamNewTweetHandler(t *testing.T) {
 		h := StreamNewTweetHandler(stubTweetBroadcaster{}, stubAuth{owner: domain.Owner{UserId: owner}}, stubTweetRepo{blocklistFn: func(tweetId string) error {
 			blocklisted = true
 			return nil
-		}}, stubTimelineRepo{}, stubFollowChecker{}, stubTweetUserRepo{}, stubModerationNotifier{}, stubStreamer{})
+		}}, stubTimelineRepo{}, stubFollowChecker{}, stubTweetUserRepo{}, stubModerationNotifier{}, stubStreamer{}, nil)
 		_, err := h(marshal(t, event.NewTweetEvent{Id: "t1", UserId: owner, Text: "bad", Moderation: &domain.TweetModeration{IsOk: fail}}), nil)
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)
@@ -431,7 +443,7 @@ func TestStreamNewTweetHandler(t *testing.T) {
 		repoErr := errors.New("db error")
 		h := StreamNewTweetHandler(stubTweetBroadcaster{}, stubAuth{owner: domain.Owner{UserId: owner}}, stubTweetRepo{createFn: func(userId string, tweet domain.Tweet) (domain.Tweet, error) {
 			return domain.Tweet{}, repoErr
-		}}, stubTimelineRepo{}, stubFollowChecker{}, stubTweetUserRepo{}, stubModerationNotifier{}, stubStreamer{})
+		}}, stubTimelineRepo{}, stubFollowChecker{}, stubTweetUserRepo{}, stubModerationNotifier{}, stubStreamer{}, nil)
 		_, err := h(marshal(t, event.NewTweetEvent{UserId: owner, Text: "hello"}), nil)
 		if !errors.Is(err, repoErr) {
 			t.Fatalf("expected repo error: %v", err)
@@ -443,7 +455,7 @@ func TestStreamNewTweetHandler(t *testing.T) {
 		h := StreamNewTweetHandler(stubTweetBroadcaster{publishFn: func(ownerId, dest string, bt []byte) error {
 			published = true
 			return nil
-		}}, stubAuth{owner: domain.Owner{UserId: owner}}, stubTweetRepo{}, stubTimelineRepo{}, stubFollowChecker{}, stubTweetUserRepo{}, stubModerationNotifier{}, stubStreamer{})
+		}}, stubAuth{owner: domain.Owner{UserId: owner}}, stubTweetRepo{}, stubTimelineRepo{}, stubFollowChecker{}, stubTweetUserRepo{}, stubModerationNotifier{}, stubStreamer{}, nil)
 		resp, err := h(marshal(t, event.NewTweetEvent{UserId: owner, Text: "hello"}), nil)
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)
@@ -461,7 +473,7 @@ func TestStreamNewTweetHandler(t *testing.T) {
 		h := StreamNewTweetHandler(stubTweetBroadcaster{publishFn: func(ownerId, dest string, bt []byte) error {
 			published = true
 			return nil
-		}}, stubAuth{owner: domain.Owner{UserId: owner}}, stubTweetRepo{}, stubTimelineRepo{}, stubFollowChecker{following: true}, stubTweetUserRepo{}, stubModerationNotifier{}, stubStreamer{})
+		}}, stubAuth{owner: domain.Owner{UserId: owner}}, stubTweetRepo{}, stubTimelineRepo{}, stubFollowChecker{following: true}, stubTweetUserRepo{}, stubModerationNotifier{}, stubStreamer{}, nil)
 		resp, err := h(marshal(t, event.NewTweetEvent{UserId: "other-1", Text: "from friend"}), nil)
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)
@@ -491,7 +503,7 @@ func TestStreamNewTweetHandler(t *testing.T) {
 			stubFollowChecker{following: false},
 			stubTweetUserRepo{},
 			stubModerationNotifier{},
-			stubStreamer{})
+			stubStreamer{}, nil)
 		resp, err := h(marshal(t, event.NewTweetEvent{Id: "x1", UserId: "stranger-1", Text: "unsolicited"}), nil)
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)
@@ -543,7 +555,7 @@ func TestStreamNewTweetHandler_TweetThenReply(t *testing.T) {
 		stubFollowChecker{},
 		stubTweetUserRepo{},
 		stubModerationNotifier{},
-		stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}})
+		stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}}, nil)
 
 	// 1) a top-level tweet: stored and added to the timeline.
 	resp, err := h(marshal(t, event.NewTweetEvent{UserId: owner, Text: "hello"}), nil)
@@ -1085,6 +1097,8 @@ type mockTweetsStorer struct {
 	TweetsCountFunc   func(string) (uint64, error)
 }
 
+func (m *mockTweetsStorer) RepliesCount(string) (uint64, error) { return 0, nil }
+
 func (m *mockTweetsStorer) Create(u string, t domain.Tweet) (domain.Tweet, error) {
 	if m.CreateFunc != nil {
 		return m.CreateFunc(u, t)
@@ -1453,7 +1467,7 @@ func TestStreamNewTweetHandler_CornerCases(t *testing.T) {
 
 			tt.setup(tweetRepo, timeline, follow, ownerRepo, broadcaster)
 
-			handler := StreamNewTweetHandler(broadcaster, ownerRepo, tweetRepo, timeline, follow, userRepo, nil, streamer)
+			handler := StreamNewTweetHandler(broadcaster, ownerRepo, tweetRepo, timeline, follow, userRepo, nil, streamer, nil)
 
 			_, err := handler(marshal(t, tt.event), nil)
 
@@ -1716,7 +1730,7 @@ func TestStreamDeleteTweetHandler_ReplyPath(t *testing.T) {
 
 // Дополнительно можно добавить тесты на:
 // - StreamGetTweetStatsHandler (параллельный сбор + обработка not found)
-// - getThreadReplies + forwardThreadReplies
+// - getThreadReplies + repliesRefreshBackground
 // - cancelRetweetsForEditedTweet
 
 func TestSetPinnedFromEvent(t *testing.T) {
@@ -1732,7 +1746,7 @@ func TestSetPinnedFromEvent(t *testing.T) {
 			return domain.Tweet{UserId: "other"}, nil
 		}
 		users, conn := authorStream(t)
-		_, err := setPinnedFromEvent([]byte(`{"user_id":"u1","tweet_id":"t1"}`), repo, users, conn, true)
+		_, err := setPinnedFromEvent([]byte(`{"user_id":"u1","tweet_id":"t1"}`), warpnet.NewObjectPool[event.PinTweetEvent](), repo, users, conn, true)
 		assert.ErrorIs(t, err, warpnet.ErrForeignAuthor,
 			"pinning someone else's tweet is an authorship offence, not a plain refusal")
 	})
@@ -1740,7 +1754,7 @@ func TestSetPinnedFromEvent(t *testing.T) {
 	t.Run("sent by another node", func(t *testing.T) {
 		users, _ := authorStream(t)
 		_, attacker := authorStream(t)
-		_, err := setPinnedFromEvent([]byte(`{"user_id":"u1","tweet_id":"t1"}`), repo, users, attacker, true)
+		_, err := setPinnedFromEvent([]byte(`{"user_id":"u1","tweet_id":"t1"}`), warpnet.NewObjectPool[event.PinTweetEvent](), repo, users, attacker, true)
 		assert.ErrorIs(t, err, warpnet.ErrForeignAuthor)
 	})
 }
@@ -1760,10 +1774,14 @@ func newTestPeerID(t *testing.T) warpnet.WarpPeerID {
 
 func TestStreamNewTweetHandler_RejectsPrice(t *testing.T) {
 	owner := "owner-1"
-	h := StreamNewTweetHandler(stubTweetBroadcaster{}, stubAuth{owner: domain.Owner{UserId: owner}}, stubTweetRepo{}, stubTimelineRepo{}, stubFollowChecker{}, stubTweetUserRepo{}, stubModerationNotifier{}, stubStreamer{})
+	h := StreamNewTweetHandler(stubTweetBroadcaster{}, stubAuth{owner: domain.Owner{UserId: owner}}, stubTweetRepo{}, stubTimelineRepo{}, stubFollowChecker{}, stubTweetUserRepo{}, stubModerationNotifier{}, stubStreamer{}, nil)
 	_, err := h(marshal(t, event.NewTweetEvent{UserId: owner, Text: "paid", Price: sponsoredPrice()}), nil)
 	assert.EqualError(t, err, "tweet: a priced tweet goes through the sponsored route")
 }
+
+type stubSellerWallet struct{ on bool }
+
+func (s stubSellerWallet) IsEnabled() bool { return s.on }
 
 func TestStreamNewSponsoredTweetHandler(t *testing.T) {
 	owner := "owner-1"
@@ -1771,12 +1789,24 @@ func TestStreamNewSponsoredTweetHandler(t *testing.T) {
 	images := stubSponsoredTweetImages{"img-1": domain.Base64Image(photo)}
 	hashes := &stubImageHashes{}
 	newHandler := func(b TweetBroadcaster, repo TweetsStorer, timeline TimelineUpdater) warpnet.WarpHandlerFunc {
-		return StreamNewSponsoredTweetHandler(b, stubAuth{owner: domain.Owner{UserId: owner}}, repo, timeline, images, hashes)
+		return StreamNewSponsoredTweetHandler(b, stubAuth{owner: domain.Owner{UserId: owner}}, repo, timeline, images, hashes, stubSellerWallet{on: true})
 	}
 
 	t.Run("invalid payload", func(t *testing.T) {
 		_, err := newHandler(stubTweetBroadcaster{}, stubTweetRepo{}, stubTimelineRepo{})([]byte("{"), nil)
 		assert.Error(t, err)
+	})
+
+	t.Run("the wallet is off", func(t *testing.T) {
+		created := false
+		repo := stubTweetRepo{createFn: func(_ string, tweet domain.Tweet) (domain.Tweet, error) {
+			created = true
+			return tweet, nil
+		}}
+		h := StreamNewSponsoredTweetHandler(stubTweetBroadcaster{}, stubAuth{owner: domain.Owner{UserId: owner}}, repo, stubTimelineRepo{}, images, hashes, stubSellerWallet{})
+		_, err := h(marshal(t, event.NewTweetEvent{UserId: owner, Text: "paid", Price: sponsoredPrice()}), nil)
+		assert.ErrorIs(t, err, wallet.ErrTurnedOff)
+		assert.False(t, created)
 	})
 
 	parentId := "tweet-0"
@@ -1940,7 +1970,7 @@ func TestStreamNewTweetHandler_TextOnlyRepliesToSponsoredTweet(t *testing.T) {
 	repo := stubTweetRepo{getFn: func(userID, tweetID string) (domain.Tweet, error) {
 		return domain.Tweet{Id: tweetID, UserId: userID, Price: sponsoredPrice()}, nil
 	}}
-	h := StreamNewTweetHandler(stubTweetBroadcaster{}, stubAuth{owner: domain.Owner{UserId: owner}}, repo, stubTimelineRepo{}, stubFollowChecker{}, stubTweetUserRepo{}, stubModerationNotifier{}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}})
+	h := StreamNewTweetHandler(stubTweetBroadcaster{}, stubAuth{owner: domain.Owner{UserId: owner}}, repo, stubTimelineRepo{}, stubFollowChecker{}, stubTweetUserRepo{}, stubModerationNotifier{}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}}, nil)
 	reply := event.NewTweetEvent{UserId: owner, Text: "nice", ParentId: &parentId, ParentUserId: &parentUserId, RootId: parentId, ImageKeys: []string{"img-1"}}
 
 	_, err := h(marshal(t, reply), nil)

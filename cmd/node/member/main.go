@@ -1,4 +1,4 @@
-//go:build !echo && !remote
+//go:build !echo && !remote && !demo
 
 package main
 

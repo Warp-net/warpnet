@@ -37,7 +37,7 @@ const renderWallet = () =>
       mocks: { $router: { back: vi.fn() } },
       stubs: {
         SideNav: true,
-        DefaultRightBar: true,
+        DefaultRightBar: { template: '<aside><slot /></aside>' },
         Loader: { props: ['loading'], template: '<div v-if="loading" data-testid="loader"></div>' },
       },
     },
@@ -94,11 +94,11 @@ describe('Wallet.vue', () => {
     warpnetService.getWallet.mockRejectedValue(new Error('node unreachable'));
     warpnetService.getWalletAddress.mockRejectedValue(new Error('node unreachable'));
     renderWallet();
-    const text = screen.getByRole('note').textContent.replace(/\s+/g, ' ');
-    expect(text).toMatch(/Keep only small amounts here\./);
-    expect(text).toMatch(/small payments between Warpnet members and for paying for sponsored tweets/);
-    expect(text).toMatch(/not for savings or large sums/);
-    expect(text).toMatch(/not liable for funds lost from this wallet/);
+    const text = screen.getAllByRole('note')[0].textContent.replace(/\s+/g, ' ');
+    expect(text).toMatch(/Keep only small amounts here/);
+    expect(text).toMatch(/small payments between Warpnet members and for sponsored tweets/);
+    expect(text).toMatch(/not for savings/);
+    expect(text).toMatch(/not liable for money lost from this wallet/);
   });
 
   it('shows the address while the balance is still loading', async () => {
@@ -213,27 +213,33 @@ describe('Wallet.vue', () => {
   it('refuses to send from an address that holds no TRX', async () => {
     warpnetService.getWallet.mockResolvedValue({ ...wallet, trx_balance: '0', activated: false });
     renderWallet();
-    await waitFor(() => expect(screen.getByText(/holds no TRX/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/You have no TRX/)).toBeTruthy());
     expect(screen.getByRole('button', { name: 'Send' }).disabled).toBe(true);
   });
 
-  it('does not call a funded address new, and does not promise USDT will activate it', async () => {
+  it('warns in red that an inactive wallet needs at least 1 TRX, and that USDT alone does not do it', async () => {
     warpnetService.getWallet.mockResolvedValue({ ...wallet, trx_balance: '0', activated: false });
     renderWallet();
-    await waitFor(() => expect(screen.getByText('Not activated yet.')).toBeTruthy());
-    const card = screen.getByText('Not activated yet.').parentElement.textContent;
-    expect(card).toContain('activated by incoming TRX');
-    expect(card).not.toContain('no history');
-    expect(card).not.toContain('first incoming transfer');
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Your wallet is not active');
+    expect(alert.textContent).toContain('at least 1 TRX');
+    expect(alert.textContent).toContain('USDT alone');
   });
 
-  it('still calls an empty address new', async () => {
+  it('does not mention USDT to an empty inactive wallet, nor warn an active one', async () => {
     warpnetService.getWallet.mockResolvedValue({
       ...wallet, usdt_balance: '0', trx_balance: '0', activated: false,
     });
     warpnetService.getWalletHistory.mockResolvedValue([]);
+    const { unmount } = renderWallet();
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).not.toContain('USDT alone');
+    unmount();
+
+    warpnetService.getWallet.mockResolvedValue(wallet);
     renderWallet();
-    await waitFor(() => expect(screen.getByText('New wallet.')).toBeTruthy());
+    await screen.findByText(line(/TRX on deposit$/));
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('copies the address through the Clipboard API when the page is trusted with it', async () => {
@@ -336,6 +342,63 @@ describe('Wallet.vue', () => {
     expect(when).toMatch(/2026/);
   });
 
+  it('hides tiny incoming and zero-value transfers until asked, and warns when they are shown', async () => {
+    warpnetService.getWalletHistory.mockImplementation(async (_limit, asset) =>
+      asset === 'TRX'
+        ? [
+            { tx: 'trxdust', asset: 'TRX', from: 'TPoison', to: wallet.address, value: '6', timestamp: 500, incoming: true },
+            { tx: 'trxreal', asset: 'TRX', from: 'TFaucet', to: wallet.address, value: '1000000', timestamp: 100, incoming: true },
+          ]
+        : [
+            { tx: 'usdtdust', asset: 'USDT', from: 'TPoison', to: wallet.address, value: '99999', timestamp: 400, incoming: true },
+            { tx: 'usdtzero', asset: 'USDT', from: wallet.address, to: 'TPoison', value: '0', timestamp: 300, incoming: false },
+            { tx: 'usdtreal', asset: 'USDT', from: 'TSome', to: wallet.address, value: '100000', timestamp: 200, incoming: true },
+          ],
+    );
+    renderWallet();
+    await waitFor(() => expect(screen.getByText(line(/^\+0\.1 USDT$/))).toBeTruthy());
+    expect(screen.getByText(line(/^\+1 TRX$/))).toBeTruthy();
+    expect(screen.queryByText(line(/^\+0\.000006 TRX$/))).toBeNull();
+    expect(screen.queryByText(line(/^\+0\.099999 USDT$/))).toBeNull();
+    expect(screen.queryByText(line(/^−0 USDT$/))).toBeNull();
+    expect(screen.queryByText(/never from this list/)).toBeNull();
+    expect(screen.getByText(line(/^3 tiny transfers hidden\. Show$/))).toBeTruthy();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Show' }));
+    expect(screen.getByText(line(/^\+0\.000006 TRX$/))).toBeTruthy();
+    expect(screen.getByText(line(/^\+0\.099999 USDT$/))).toBeTruthy();
+    expect(screen.getByText(line(/^−0 USDT$/))).toBeTruthy();
+    expect(screen.getByText(/never from this list/)).toBeTruthy();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Hide' }));
+    expect(screen.queryByText(line(/^\+0\.000006 TRX$/))).toBeNull();
+  });
+
+  it('keeps small payments the owner sent', async () => {
+    warpnetService.getWalletHistory.mockImplementation(async (_limit, asset) =>
+      asset === 'TRX'
+        ? [{ tx: 'trxout', asset: 'TRX', from: wallet.address, to: 'TFriend', value: '1', timestamp: 200, incoming: false }]
+        : [],
+    );
+    renderWallet();
+    await waitFor(() => expect(screen.getByText(line(/^−0\.000001 TRX$/))).toBeTruthy());
+    expect(screen.queryByText(/tiny transfer/)).toBeNull();
+  });
+
+  it('does not let a flood of dust push real transfers off the list', async () => {
+    const dust = Array.from({ length: 25 }, (_, i) => (
+      { tx: 'dust' + i, asset: 'USDT', from: 'TPoison', to: wallet.address, value: '1', timestamp: 1000 + i, incoming: true }
+    ));
+    warpnetService.getWalletHistory.mockImplementation(async (_limit, asset) =>
+      asset === 'TRX'
+        ? [{ tx: 'trxreal', asset: 'TRX', from: 'TFaucet', to: wallet.address, value: '5000000', timestamp: 10, incoming: true }]
+        : dust,
+    );
+    renderWallet();
+    await waitFor(() => expect(screen.getByText(line(/^\+5 TRX$/))).toBeTruthy());
+    expect(screen.getByText(line(/^25 tiny transfers hidden\. Show$/))).toBeTruthy();
+  });
+
   it('says so when neither history answers', async () => {
     warpnetService.getWalletHistory.mockRejectedValue(new Error('node unreachable'));
     renderWallet();
@@ -351,7 +414,7 @@ describe('Wallet.vue', () => {
 
   describe('stake', () => {
     const staked = (extra) => ({ ...wallet, staked: '500000000', unstaking: [], ...extra });
-    const stakeInput = () => screen.getByLabelText('TRX to stake or unstake');
+    const stakeInput = () => screen.getByLabelText('TRX to deposit or withdraw');
 
     it('shows the stake and every part being unstaked with its date', async () => {
       const soon = Date.now() + 86400000;
@@ -360,7 +423,7 @@ describe('Wallet.vue', () => {
       }));
       renderWallet();
 
-      expect(await screen.findByText(line(/^500 TRX staked$/))).toBeTruthy();
+      expect(await screen.findByText(line(/^500 TRX on deposit$/))).toBeTruthy();
       expect(screen.getByText('70 TRX')).toBeTruthy();
       expect(screen.getByText(/^available /)).toBeTruthy();
       expect(screen.getByText('ready to take back')).toBeTruthy();
@@ -378,30 +441,30 @@ describe('Wallet.vue', () => {
     it('stakes the amount in sun and reports the transaction', async () => {
       warpnetService.stakeTrx.mockResolvedValue({ tx: 'tx-stake' });
       renderWallet();
-      await screen.findByText(line(/TRX staked$/));
+      await screen.findByText(line(/TRX on deposit$/));
 
       await fireEvent.update(stakeInput(), '12.5');
-      await fireEvent.click(screen.getByRole('button', { name: 'Stake' }));
+      await fireEvent.click(screen.getByRole('button', { name: 'Deposit' }));
 
       await waitFor(() => expect(warpnetService.stakeTrx).toHaveBeenCalledWith('12500000'));
-      expect(await screen.findByText('tx-stake')).toBeTruthy();
+      expect((await screen.findByRole('link', { name: 'View the payment' })).getAttribute('href')).toContain('tx-stake');
     });
 
     it('refuses a stake under 1 TRX, above the balance or into the fee reserve before asking the node', async () => {
       renderWallet();
-      await screen.findByText(line(/TRX staked$/));
+      await screen.findByText(line(/TRX on deposit$/));
 
       await fireEvent.update(stakeInput(), '0.5');
-      await fireEvent.click(screen.getByRole('button', { name: 'Stake' }));
-      expect(await screen.findByText('Stake at least 1 TRX.')).toBeTruthy();
+      await fireEvent.click(screen.getByRole('button', { name: 'Deposit' }));
+      expect(await screen.findByText('Deposit at least 1 TRX.')).toBeTruthy();
 
       await fireEvent.update(stakeInput(), '101');
-      await fireEvent.click(screen.getByRole('button', { name: 'Stake' }));
+      await fireEvent.click(screen.getByRole('button', { name: 'Deposit' }));
       expect(await screen.findByText('That is more TRX than this address holds.')).toBeTruthy();
 
       await fireEvent.update(stakeInput(), '95');
-      await fireEvent.click(screen.getByRole('button', { name: 'Stake' }));
-      expect(await screen.findByText(/Keep at least 10 TRX unstaked/)).toBeTruthy();
+      await fireEvent.click(screen.getByRole('button', { name: 'Deposit' }));
+      expect(await screen.findByText(/Keep at least 10 TRX outside the deposit/)).toBeTruthy();
       expect(warpnetService.stakeTrx).not.toHaveBeenCalled();
     });
 
@@ -409,18 +472,18 @@ describe('Wallet.vue', () => {
       warpnetService.getWallet.mockResolvedValue(staked());
       warpnetService.unstakeTrx.mockRejectedValue(new Error('wallet: insufficient balance: 0 sun staked for energy'));
       renderWallet();
-      await screen.findByText(line(/^500 TRX staked$/));
+      await screen.findByText(line(/^500 TRX on deposit$/));
 
       await fireEvent.update(stakeInput(), '501');
-      await fireEvent.click(screen.getByRole('button', { name: 'Unstake' }));
-      expect(await screen.findByText('That is more TRX than you have staked.')).toBeTruthy();
+      await fireEvent.click(screen.getByRole('button', { name: 'Withdraw' }));
+      expect(await screen.findByText('That is more TRX than your deposit holds.')).toBeTruthy();
       expect(warpnetService.unstakeTrx).not.toHaveBeenCalled();
 
       await fireEvent.update(stakeInput(), '100');
-      await fireEvent.click(screen.getByRole('button', { name: 'Unstake' }));
-      expect(await screen.findByText('Unstake TRX?')).toBeTruthy();
+      await fireEvent.click(screen.getByRole('button', { name: 'Withdraw' }));
+      expect(await screen.findByText('Withdraw from the deposit?')).toBeTruthy();
       expect(warpnetService.unstakeTrx).not.toHaveBeenCalled();
-      const buttons = screen.getAllByRole('button', { name: 'Unstake' });
+      const buttons = screen.getAllByRole('button', { name: 'Withdraw' });
       await fireEvent.click(buttons[buttons.length - 1]);
       await waitFor(() => expect(warpnetService.unstakeTrx).toHaveBeenCalledWith('100000000'));
       expect(await screen.findByText(/0 sun staked for energy/)).toBeTruthy();
@@ -432,13 +495,13 @@ describe('Wallet.vue', () => {
       renderWallet();
 
       await fireEvent.click(await screen.findByRole('button', { name: /Take back 30 TRX/ }));
-      expect(await screen.findByText('tx-withdraw')).toBeTruthy();
+      expect((await screen.findByRole('link', { name: 'View the payment' })).getAttribute('href')).toContain('tx-withdraw');
     });
 
     it('cannot unstake an empty stake', async () => {
       renderWallet();
-      await screen.findByText(line(/^0 TRX staked$/));
-      expect(screen.getByRole('button', { name: 'Unstake' }).disabled).toBe(true);
+      await screen.findByText(line(/^0 TRX on deposit$/));
+      expect(screen.getByRole('button', { name: 'Withdraw' }).disabled).toBe(true);
     });
   });
 });

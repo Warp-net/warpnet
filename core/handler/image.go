@@ -95,9 +95,11 @@ func StreamUploadImageHandler(
 	userRepo MediaUserFetcher,
 	copyRepo ImageHashLister,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.UploadImageEvent]()
 	return func(input []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.UploadImageEvent
-		if err := json.Unmarshal(input, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(input, ev); err != nil {
 			return nil, err
 		}
 
@@ -166,9 +168,11 @@ func StreamGetImageHandler(
 	userRepo MediaUserFetcher,
 	copyRepo ImageHashLister,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.GetImageEvent]()
 	return func(input []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.GetImageEvent
-		if err := json.Unmarshal(input, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(input, ev); err != nil {
 			return nil, fmt.Errorf("get image: unmarshalling event: %w", err)
 		}
 		if ev.Key == "" {

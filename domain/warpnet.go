@@ -35,12 +35,9 @@ import (
 	"time"
 
 	"github.com/Warp-net/warpnet/json"
-	log "github.com/sirupsen/logrus"
 )
 
 type ID = string
-
-const QRByteModeCapacity = 2953
 
 // AuthNodeInfo defines model for AuthNodeInfo.
 type AuthNodeInfo struct {
@@ -60,22 +57,6 @@ type UpdateInfo struct {
 	ReleaseURL     string `json:"release_url,omitempty"`
 	IsInstallable  bool   `json:"is_installable"`
 	IsAllowed      bool   `json:"is_allowed"`
-}
-
-func (a AuthNodeInfo) LogSize() {
-	data, err := json.Marshal(a)
-	if err != nil {
-		log.Warnf("auth node info: marshal for size check: %v", err)
-		return
-	}
-	size := len(data)
-	log.Infof("auth node info size: %d bytes", size)
-	if size > QRByteModeCapacity {
-		log.Warnf(
-			"auth node info size (%d bytes) exceeds QR byte-mode capacity (%d bytes); pairing QR generation will fail",
-			size, QRByteModeCapacity,
-		)
-	}
 }
 
 // Chat defines model for Chat.
@@ -179,6 +160,24 @@ type Tweet struct {
 	QuotedUserId  *string          `json:"quoted_user_id,omitempty"`
 	Poll          *Poll            `json:"poll,omitempty"`
 	Price         *Price           `json:"price,omitempty"`
+
+	Recommendation *TweetRecommendation `json:"recommendation,omitempty"`
+}
+
+type RecommendationReason string
+
+const (
+	RecommendationLike  RecommendationReason = "like"
+	RecommendationReply RecommendationReason = "reply"
+)
+
+func (r RecommendationReason) IsValid() bool {
+	return r == RecommendationLike || r == RecommendationReply
+}
+
+type TweetRecommendation struct {
+	Reason RecommendationReason `json:"reason"`
+	At     time.Time            `json:"at"`
 }
 
 type TweetImageHashes struct {
@@ -441,8 +440,10 @@ type NetworkSettings struct {
 }
 
 type WalletSettings struct {
-	Endpoint   string `json:"endpoint"`
-	BinaryPath string `json:"binary_path"`
+	Enabled    bool              `json:"enabled"`
+	Endpoint   string            `json:"endpoint"`
+	BinaryPath string            `json:"binary_path"`
+	Headers    map[string]string `json:"headers,omitempty"`
 }
 
 type SponsoredSettings struct {

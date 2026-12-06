@@ -34,7 +34,7 @@ resulting from the use or misuse of this software.
     <div
       class="flex w-max items-center gap-1 rounded-full border border-lighter bg-white px-2 py-1 shadow-lg"
       role="menu"
-      aria-label="React"
+      :aria-label="$t('React')"
     >
       <button
         v-for="emoji in quickReactions"
@@ -43,7 +43,7 @@ resulting from the use or misuse of this software.
         role="menuitem"
         class="w-8 h-8 flex items-center justify-center rounded-full text-lg leading-none transition-transform hover:scale-125 flat-btn"
         :class="emoji === selected ? 'bg-lightblue' : ''"
-        :aria-label="emoji === selected ? `Remove ${emoji} reaction` : `React with ${emoji}`"
+        :aria-label="emoji === selected ? $t('Remove {emoji} reaction', { emoji }) : $t('React with {emoji}', { emoji })"
         :title="emoji"
         @click.stop="$emit('select', emoji)"
       >{{ emoji }}</button>
@@ -54,8 +54,8 @@ resulting from the use or misuse of this software.
         type="button"
         role="menuitem"
         class="w-8 h-8 flex items-center justify-center rounded-full border border-lighter text-lg leading-none hover:bg-lightblue flat-btn"
-        aria-label="More emoji"
-        title="More emoji"
+        :aria-label="$t('More emoji')"
+        :title="$t('More emoji')"
         :aria-expanded="showPicker"
         @click.stop="togglePicker"
       >+</button>

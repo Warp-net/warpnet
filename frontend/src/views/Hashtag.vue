@@ -42,7 +42,7 @@ resulting from the use or misuse of this software.
             <i class="fas fa-search absolute mt-3 ml-5 text-m text-light"></i>
             <input
               class="pl-12 rounded-full w-full p-2 bg-lighter text-m focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue"
-              placeholder="Search Warpnet"
+              :placeholder="$t('Search Warpnet')"
               type="search"
               v-model="query"
               v-on:keyup.enter="submit()"
@@ -55,31 +55,31 @@ resulting from the use or misuse of this software.
             <button
               class="w-full text-dark font-bold border-b-2 p-1 md:px-8 md:py-4 hover:bg-lightblue"
             >
-              Top
+              {{ $t('Top') }}
             </button>
             <button
               @click="submit('Latest')"
               class="w-full text-dark font-bold border-b-2 p-1 md:px-5 md:py-4 hover:bg-lightblue"
               :class="`${this.mode === 'Latest' ? 'border-blue' : ''}`"
             >
-              Latest
+              {{ $t('Latest') }}
             </button>
             <button
               @click="submit('People')"
               class="w-full text-dark font-bold border-b-2 p-1 md:px-5 md:py-4 hover:bg-lightblue"
               :class="`${this.mode === 'People' ? 'border-blue' : ''}`"
             >
-              People
+              {{ $t('People') }}
             </button>
             <button
               class="w-full text-dark font-bold border-b-2 p-1 md:px-5 md:py-4 hover:bg-lightblue"
             >
-              Photos
+              {{ $t('Photos') }}
             </button>
             <button
               class="w-full text-dark font-bold border-b-2 p-1 md:px-5 md:py-4 hover:bg-lightblue"
             >
-              Videos
+              {{ $t('Videos') }}
             </button>
           </div>
         </div>

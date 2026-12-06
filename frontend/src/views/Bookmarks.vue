@@ -10,11 +10,11 @@
         <button
           @click="goBack()"
           class="rounded-full md:pr-2 focus:outline-none hover:bg-lightblue"
-          aria-label="Back"
+          :aria-label="$t('Back')"
         >
           <i class="fas fa-arrow-left text-blue"></i>
         </button>
-        <h1 class="text-xl font-bold ml-4">Bookmarks</h1>
+        <h1 class="text-xl font-bold ml-4">{{ $t('Bookmarks') }}</h1>
       </div>
 
       <Loader :loading="loading" />
@@ -23,9 +23,9 @@
         v-if="!loading && bookmarks.length === 0"
         class="flex flex-col items-center justify-center pt-10 px-5"
       >
-        <p class="font-bold text-lg">Save tweets for later</p>
+        <p class="font-bold text-lg">{{ $t('Save tweets for later') }}</p>
         <p class="text-sm text-dark text-center">
-          Bookmark tweets to easily find them again in the future. Your bookmarks are private — only you can see them.
+          {{ $t('Bookmark tweets to easily find them again in the future. Your bookmarks are private — only you can see them.') }}
         </p>
       </div>
 

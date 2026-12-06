@@ -511,6 +511,11 @@ func (s *stubWalletSettingsRepo) SetWalletSettings(ws domain.WalletSettings) err
 	return s.err
 }
 
+type stubWalletEnabler struct{ enabled bool }
+
+func (s *stubWalletEnabler) IsEnabled() bool { return s.enabled }
+func (s *stubWalletEnabler) Enable()         { s.enabled = true }
+
 func TestStreamWalletSettingsHandlers(t *testing.T) {
 	defaults := domain.WalletSettings{Endpoint: "https://api.trongrid.io"}
 	t.Run("get", func(t *testing.T) {
@@ -526,13 +531,29 @@ func TestStreamWalletSettingsHandlers(t *testing.T) {
 
 	t.Run("update", func(t *testing.T) {
 		repo := &stubWalletSettingsRepo{}
-		in := domain.WalletSettings{Endpoint: "https://nile.trongrid.io", BinaryPath: "/opt/engine"}
-		resp, err := StreamUpdateWalletSettingsHandler(repo)(marshal(t, in), nil)
+		engine := &stubWalletEnabler{}
+		in := domain.WalletSettings{Enabled: true, Endpoint: "https://nile.trongrid.io", BinaryPath: "/opt/engine"}
+		resp, err := StreamUpdateWalletSettingsHandler(repo, engine)(marshal(t, in), nil)
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)
 		}
-		if repo.saved != in || domain.WalletSettings(resp.(event.GetWalletSettingsResponse)) != in {
+		if !reflect.DeepEqual(repo.saved, in) || !reflect.DeepEqual(domain.WalletSettings(resp.(event.GetWalletSettingsResponse)), in) {
 			t.Fatalf("unexpected saved %+v, response %+v", repo.saved, resp)
+		}
+		if !engine.enabled {
+			t.Fatalf("expected the wallet enabled")
+		}
+	})
+
+	t.Run("an enabled wallet stays enabled", func(t *testing.T) {
+		repo := &stubWalletSettingsRepo{saved: domain.WalletSettings{Enabled: true}}
+		engine := &stubWalletEnabler{enabled: true}
+		resp, err := StreamUpdateWalletSettingsHandler(repo, engine)(marshal(t, domain.WalletSettings{}), nil)
+		if err != nil {
+			t.Fatalf("unexpected err: %v", err)
+		}
+		if !repo.saved.Enabled || !resp.(event.GetWalletSettingsResponse).Enabled || !engine.enabled {
+			t.Fatalf("expected the wallet to stay enabled, got %+v, %+v", repo.saved, resp)
 		}
 	})
 
@@ -540,10 +561,10 @@ func TestStreamWalletSettingsHandlers(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			repo := &stubWalletSettingsRepo{}
 			in := domain.WalletSettings{Endpoint: endpoint}
-			if _, err := StreamUpdateWalletSettingsHandler(repo)(marshal(t, in), nil); err == nil {
+			if _, err := StreamUpdateWalletSettingsHandler(repo, &stubWalletEnabler{})(marshal(t, in), nil); err == nil {
 				t.Fatalf("expected validation error for %q", endpoint)
 			}
-			if repo.saved != (domain.WalletSettings{}) {
+			if !reflect.DeepEqual(repo.saved, domain.WalletSettings{}) {
 				t.Fatalf("invalid settings must not be saved, got %+v", repo.saved)
 			}
 		})

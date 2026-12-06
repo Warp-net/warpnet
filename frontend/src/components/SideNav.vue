@@ -32,37 +32,37 @@ resulting from the use or misuse of this software.
   </div>
 
   <!-- Mobile bottom tab bar (visible below sm breakpoint, <360px per tailwind.config.js) -->
-  <nav class="fixed bottom-0 left-0 right-0 z-50 bg-white border-t border-lighter flex justify-around items-center py-2 sm:hidden" role="navigation" aria-label="Mobile navigation">
-    <button @click="open('Home')" :class="$route.name === 'Home' ? 'text-blue' : 'text-dark'" class="flex flex-col items-center p-2 flat-btn" aria-label="Home" data-tour="nav-home">
+  <nav class="fixed bottom-0 left-0 right-0 z-50 bg-white border-t border-lighter flex justify-around items-center py-2 sm:hidden" role="navigation" :aria-label="$t('Mobile navigation')">
+    <button @click="open('Home')" :class="$route.name === 'Home' ? 'text-blue' : 'text-dark'" class="flex flex-col items-center p-2 flat-btn" :aria-label="$t('Home')" data-tour="nav-home">
       <i class="fa fa-home text-xl" aria-hidden="true"></i>
-      <span class="text-xs mt-0.5">Home</span>
+      <span class="text-xs mt-0.5">{{ $t('Home') }}</span>
     </button>
-    <button @click="open('Notifications')" :class="$route.name === 'Notifications' ? 'text-blue' : 'text-dark'" class="flex flex-col items-center p-2 relative flat-btn" aria-label="Notifications" data-tour="nav-notifications">
+    <button @click="open('Notifications')" :class="$route.name === 'Notifications' ? 'text-blue' : 'text-dark'" class="flex flex-col items-center p-2 relative flat-btn" :aria-label="$t('Notifications')" data-tour="nav-notifications">
       <i class="fa-bell text-xl" :class="$route.name === 'Notifications' ? 'fas' : 'far'" aria-hidden="true"></i>
       <span v-if="newNotifications > 0" class="absolute -top-0.5 right-0 inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-bold bg-blue text-white">{{ newNotifications }}</span>
-      <span class="text-xs mt-0.5">Alerts</span>
+      <span class="text-xs mt-0.5">{{ $t('Alerts') }}</span>
     </button>
-    <button @click="open('Chats')" :class="$route.name === 'Chats' || $route.name === 'Messages' ? 'text-blue' : 'text-dark'" class="flex flex-col items-center p-2 relative flat-btn" aria-label="Messages" data-tour="nav-messages">
+    <button @click="open('Chats')" :class="$route.name === 'Chats' || $route.name === 'Messages' ? 'text-blue' : 'text-dark'" class="flex flex-col items-center p-2 relative flat-btn" :aria-label="$t('Messages')" data-tour="nav-messages">
       <i class="fa-envelope text-xl" :class="$route.name === 'Chats' || $route.name === 'Messages' ? 'fas' : 'far'" aria-hidden="true"></i>
       <span v-if="newMessages > 0" class="absolute -top-0.5 right-0 inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-bold bg-blue text-white">{{ newMessages }}</span>
-      <span class="text-xs mt-0.5">Chats</span>
+      <span class="text-xs mt-0.5">{{ $t('Chats') }}</span>
     </button>
-    <button @click="open('Profile')" :class="$route.name === 'Profile' ? 'text-blue' : 'text-dark'" class="flex flex-col items-center p-2 flat-btn" aria-label="Profile" data-tour="nav-profile">
+    <button @click="open('Profile')" :class="$route.name === 'Profile' ? 'text-blue' : 'text-dark'" class="flex flex-col items-center p-2 flat-btn" :aria-label="$t('Profile')" data-tour="nav-profile">
       <i class="fa-user text-xl" :class="$route.name === 'Profile' ? 'fas' : 'far'" aria-hidden="true"></i>
-      <span class="text-xs mt-0.5">Profile</span>
+      <span class="text-xs mt-0.5">{{ $t('Profile') }}</span>
     </button>
   </nav>
 
   <nav
-    class="w-1/6 md:w-1/12 xl:w-1/4 2xl:w-1/5 shrink-0 overflow-hidden border-r border-lighter lg:px-6 py-2 flex-col justify-between hidden sm:flex"
+    class="w-1/6 md:w-1/12 xl:w-1/4 2xl:w-1/5 shrink-0 overflow-hidden border-r border-lighter xl:px-6 py-2 flex-col justify-between hidden sm:flex"
     role="navigation"
-    aria-label="Main navigation"
+    :aria-label="$t('Main navigation')"
   >
     <div>
       <button
         @click="open('Home')"
         class="h-12 w-12 hover:bg-lightblue text-blue rounded-full flex items-center justify-center"
-        aria-label="Warpnet home"
+        :aria-label="$t('Warpnet home')"
       >
         <img src="@/assets/logo-transparent.png" alt="" class="w-8 h-8 object-contain" aria-hidden="true" />
       </button>
@@ -71,7 +71,7 @@ resulting from the use or misuse of this software.
           @click="open('Home')"
           :class="{ 'nav-active': $route.name === 'Home' }"
           class="max-w-full hover:text-blue flex items-center px-4 py-2 hover:bg-transparent md:hover:bg-lightblue rounded-full mr-auto mb-1"
-          aria-label="Home"
+          :aria-label="$t('Home')"
           data-tour="nav-home"
         >
           <i
@@ -83,14 +83,14 @@ resulting from the use or misuse of this software.
             class="text-lg ml-4 text-left truncate hidden xl:block"
             :class="$route.name === 'Home' ? 'font-bold' : ''"
           >
-            Home
+            {{ $t('Home') }}
           </p>
         </button>
         <button
           @click="open('Notifications')"
           :class="{ 'nav-active': $route.name === 'Notifications' }"
           class="relative max-w-full hover:text-blue flex items-center px-4 py-2 hover:bg-transparent md:hover:bg-lightblue rounded-full mr-auto mb-1"
-          aria-label="Notifications"
+          :aria-label="$t('Notifications')"
           data-tour="nav-notifications"
         >
           <i
@@ -111,14 +111,14 @@ resulting from the use or misuse of this software.
             class="text-lg ml-4 text-left truncate hidden xl:block"
             :class="$route.name === 'Notifications' ? 'font-bold' : ''"
           >
-            Notifications
+            {{ $t('Notifications') }}
           </p>
         </button>
         <button
           @click="open('Chats')"
           :class="{ 'nav-active': $route.name === 'Chats' || $route.name === 'Messages' }"
           class="max-w-full hover:text-blue flex items-center px-4 py-2 hover:bg-transparent md:hover:bg-lightblue rounded-full mr-auto mb-1"
-          aria-label="Messages"
+          :aria-label="$t('Messages')"
           data-tour="nav-messages"
         >
           <i
@@ -137,14 +137,14 @@ resulting from the use or misuse of this software.
             class="text-lg ml-4 text-left truncate hidden xl:block"
             :class="$route.name === 'Chats' ? 'font-bold' : ''"
           >
-            Messages
+            {{ $t('Messages') }}
           </p>
         </button>
         <button
           @click="$router.push({ name: 'Bookmarks' })"
           :class="{ 'nav-active': $route.name === 'Bookmarks' }"
           class="max-w-full hover:text-blue flex items-center px-4 py-2 hover:bg-transparent md:hover:bg-lightblue rounded-full mr-auto mb-1"
-          aria-label="Bookmarks"
+          :aria-label="$t('Bookmarks')"
           data-tour="nav-bookmarks"
         >
           <i
@@ -156,15 +156,15 @@ resulting from the use or misuse of this software.
             class="text-lg ml-4 text-left truncate hidden xl:block"
             :class="$route.name === 'Bookmarks' ? 'font-bold' : ''"
           >
-            Bookmarks
+            {{ $t('Bookmarks') }}
           </p>
         </button>
         <button
-          v-if="profile.network === 'testnet'"
+          v-if="walletShown(profile)"
           @click="$router.push({ name: 'Wallet' })"
           :class="{ 'nav-active': $route.name === 'Wallet' }"
           class="max-w-full hover:text-blue flex items-center px-4 py-2 hover:bg-transparent md:hover:bg-lightblue rounded-full mr-auto mb-1"
-          aria-label="Wallet"
+          :aria-label="$t('Wallet')"
           data-tour="nav-wallet"
         >
           <i
@@ -175,7 +175,7 @@ resulting from the use or misuse of this software.
           <span v-if="walletNew > 0" class="absolute -mt-6 ml-2" data-testid="wallet-badge">
             <div
               class="inline-flex items-center px-1.5 py-0.5 border-2 border-white rounded-full text-xs font-semibold leading-4 bg-blue text-white"
-              :aria-label="walletNew + ' incoming transfers'"
+              :aria-label="$tn(walletNew, '{n} incoming transfer', '{n} incoming transfers')"
             >
               {{ walletNew }}
             </div>
@@ -184,14 +184,14 @@ resulting from the use or misuse of this software.
             class="text-lg ml-4 text-left truncate hidden xl:block"
             :class="$route.name === 'Wallet' ? 'font-bold' : ''"
           >
-            Wallet
+            {{ $t('Wallet') }}
           </p>
         </button>
         <button
           @click="open('Profile')"
           :class="{ 'nav-active': $route.name === 'Profile' }"
           class="max-w-full hover:text-blue flex items-center px-4 py-2 hover:bg-transparent md:hover:bg-lightblue rounded-full mr-auto mb-1"
-          aria-label="Profile"
+          :aria-label="$t('Profile')"
           data-tour="nav-profile"
         >
           <i
@@ -203,14 +203,14 @@ resulting from the use or misuse of this software.
             class="text-lg ml-4 text-left truncate hidden xl:block"
             :class="$route.name === 'Profile' ? 'font-bold' : ''"
           >
-            Profile
+            {{ $t('Profile') }}
           </p>
         </button>
         <button
           @click="$router.push({ name: 'Settings' })"
           :class="{ 'nav-active': $route.name && $route.name.startsWith('Settings') }"
           class="max-w-full hover:text-blue flex items-center px-4 py-2 hover:bg-transparent md:hover:bg-lightblue rounded-full mr-auto mb-1"
-          aria-label="Settings"
+          :aria-label="$t('Settings')"
           data-tour="nav-settings"
         >
           <i
@@ -222,7 +222,7 @@ resulting from the use or misuse of this software.
             class="text-lg ml-4 text-left truncate hidden xl:block"
             :class="$route.name && $route.name.startsWith('Settings') ? 'font-bold' : ''"
           >
-            Settings
+            {{ $t('Settings') }}
           </p>
         </button>
       </div>
@@ -232,7 +232,7 @@ resulting from the use or misuse of this software.
         data-tour="tweet-button"
         class="text-white bg-blue rounded-full font-semibold h-12 lg:h-auto w-12 xl:w-full hover:bg-darkblue p-3 overflow-hidden whitespace-nowrap text-ellipsis"
       >
-        <p class="hidden xl:block truncate">Tweet</p>
+        <p class="hidden xl:block truncate">{{ $t('Tweet') }}</p>
         <i class="fas fa-plus xl:hidden"></i>
       </button>
     </div>
@@ -282,26 +282,26 @@ resulting from the use or misuse of this software.
           class="w-full text-left hover:bg-lightest border-t border-lighter p-3 text-sm"
           @click="toggleDarkMode"
         >
-          Toggle Theme
+          {{ $t('Toggle Theme') }}
         </button>
         <button
           @click="replayTour"
           class="w-full text-left hover:bg-lightest border-t border-lighter p-3 text-sm"
         >
-          Take the tour
+          {{ $t('Take the tour') }}
         </button>
         <button
           @click="signInByQR"
           class="w-full text-left hover:bg-lightest border-t border-lighter p-3 text-sm"
         >
-          Sign in by QR-code
+          {{ $t('Sign in by QR-code') }}
         </button>
         <button
           v-if="screenLock.isEnabled"
           @click="lockNow"
           class="w-full text-left hover:bg-lightest border-t border-lighter p-3 text-sm"
         >
-          Lock screen <span class="text-dark">(Ctrl+L)</span>
+          {{ $t('Lock screen') }} <span class="text-dark">(Ctrl+L)</span>
         </button>
         <button
           @click="signOut"
@@ -309,7 +309,7 @@ resulting from the use or misuse of this software.
           class="w-full text-left hover:bg-lightest border-t border-lighter p-3 text-sm text-red-600"
         >
           <i v-if="signingOut" class="fas fa-spinner fa-spin mr-2"></i>
-          {{ signingOut ? "Signing out…" : "Sign out" }}
+          {{ signingOut ? $t('Signing out…') : $t('Sign out') }}
         </button>
       </div>
     </div>
@@ -321,6 +321,7 @@ import QRCodeModal from "@/components/QRCodeModal.vue";
 import {warpnetService} from "@/service/service";
 import {startOnboarding} from "@/lib/onboarding";
 import {lockScreen, screenLock} from "@/lib/screen-lock";
+import {walletShown} from "@/lib/wallet";
 
 const walletPollEvery = 60000;
 const walletAssets = ["USDT", "TRX"];
@@ -387,11 +388,13 @@ export default {
     window.addEventListener("keyup", this._onDocKeyup);
   },
   methods: {
+    walletShown,
     // pollWallet badges the wallet icon with the transfers that arrived since
     // the tab was last opened. The first run only records where "now" is, so a
-    // wallet with history does not open with a badge for transfers already seen.
+    // wallet with history does not open with a badge for transfers already seen,
+    // and an empty wallet still gets a mark its first transfer lands after.
     async pollWallet() {
-      if (!this.profile || this.profile.network !== "testnet") return;
+      if (!walletShown(this.profile)) return;
       if (this.$route && this.$route.name === "Wallet") {
         this.markWalletSeen();
         return;
@@ -403,10 +406,9 @@ export default {
       const answered = asked.filter((r) => r.status === "fulfilled");
       if (!answered.length) return;
       const incoming = answered.flatMap((r) => r.value || []).filter((t) => t && t.incoming);
-      if (!incoming.length) return;
       const seen = Number(this.readWalletSeen());
       if (!seen) {
-        this.storeWalletSeen(Math.max(...incoming.map((t) => t.timestamp || 0)));
+        this.storeWalletSeen(Math.max(Date.now(), ...incoming.map((t) => t.timestamp || 0)));
         return;
       }
       this.walletNew = incoming.filter((t) => (t.timestamp || 0) > seen).length;
@@ -524,7 +526,11 @@ export default {
     this.unsubscribeOwner = warpnetService.subscribeOwner(async (owner) => {
       if (!owner) return;
       const prevAvatarKey = this.profile?.avatar_key;
+      const hadWallet = walletShown(this.profile);
       this.profile = { ...this.profile, ...owner };
+      if (!hadWallet && walletShown(this.profile)) {
+        this.pollWallet();
+      }
       if (owner.avatar_key && owner.avatar_key !== prevAvatarKey) {
         try {
           this.profile.avatar = await warpnetService.getImage({userId: this.profile.user_id, key: owner.avatar_key});
@@ -546,24 +552,21 @@ export default {
       this.profile.avatar = null;
     }
 
-    // Unread items from unfamiliar people wait in their own tab and do not
-    // light the badges. Only the first page is known here, so older unread
-    // ones still count.
+    // Messages light the chats badge instead, and those from unfamiliar
+    // people wait as message requests. Only the first page is known here, so
+    // older unread messages still count toward notifications.
     let badgeSeq = 0;
     this.unsubscribeNotifications = warpnetService.subscribeNotifications(async (resp) => {
       const seq = ++badgeSeq;
-      const unread = ((resp && resp.notifications) || []).filter((n) => n && !n.is_read);
-      const isUnfamiliar = await Promise.all(unread.map((n) =>
-        n.actor_id && n.type !== 'moderation' && n.type !== 'order_limit'
-          ? warpnetService.isUnfamiliar(n.actor_id)
-          : false));
+      const unreadMessages = ((resp && resp.notifications) || [])
+        .filter((n) => n && !n.is_read && n.type === 'message');
+      const isUnfamiliar = await Promise.all(unreadMessages.map((n) =>
+        n.actor_id ? warpnetService.isUnfamiliar(n.actor_id) : false));
       if (seq !== badgeSeq) return;
-      const messages = unread.filter((n) => n.type === 'message').length;
-      const familiarMessages = unread.filter((n, i) => n.type === 'message' && !isUnfamiliar[i]).length;
-      const unfamiliarOthers = unread.filter((n, i) => n.type !== 'message' && isUnfamiliar[i]).length;
+      const familiarMessages = isUnfamiliar.filter((unfamiliar) => !unfamiliar).length;
       const onMessages = this.$route && (this.$route.name === 'Chats' || this.$route.name === 'Messages');
       this.newMessages = onMessages ? 0 : familiarMessages;
-      this.newNotifications = Math.max(0, (resp.unread_count || 0) - messages - unfamiliarOthers);
+      this.newNotifications = Math.max(0, (resp.unread_count || 0) - unreadMessages.length);
     });
 
     await warpnetService.getNotifications(true)

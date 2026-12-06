@@ -36,17 +36,17 @@ resulting from the use or misuse of this software.
           </div>
           <div class="flex items-center">
             <i class="fas fa-search text-white text-2xl mr-5"></i>
-            <p class="text-white font-bold text-xl">Follow your interests.</p>
+            <p class="text-white font-bold text-xl">{{ $t('Follow your interests.') }}</p>
           </div>
           <div class="flex items-center mt-10">
             <i class="fas fa-user-friends text-white text-2xl mr-4"></i>
             <p class="text-white font-bold text-xl">
-              Hear what people are talking about.
+              {{ $t('Hear what people are talking about.') }}
             </p>
           </div>
           <div class="flex items-center mt-10">
             <i class="fas fa-comment text-white text-2xl mr-5"></i>
-            <p class="text-white font-bold text-xl">Join the conversation.</p>
+            <p class="text-white font-bold text-xl">{{ $t('Join the conversation.') }}</p>
           </div>
         </div>
       </div>
@@ -57,34 +57,46 @@ resulting from the use or misuse of this software.
       <div class="flex w-full min-h-full py-8">
         <div class="w-full md:w-1/2 flex flex-col font-bold p-5 md:p-0 m-auto">
           <p class="text-2xl md:text-3xl mb-3">
-            Dive deep into the Warp and see what happens...
+            {{ $t('Dive deep into the Warp and see what happens...') }}
           </p>
-          <p>Join Warpnet today.</p>
+          <p>{{ $t('Join Warpnet today.') }}</p>
           <template v-if="isFirstRun === true">
             <button
               @click.prevent="setSignUpStep('step1')"
               class="rounded-full bg-blue font-bold text-lg text-white mt-4 p-3 hover:bg-darkblue"
             >
-              Sign up
+              {{ $t('Sign up') }}
             </button>
             <!-- First-launch network choice; picking one relaunches the app on it. -->
             <div
               v-if="isDesktop"
               class="mt-3 text-sm font-normal text-dark"
             >
-              <label for="network-select" class="mr-2">Network</label>
+              <label for="network-select" class="mr-2">{{ $t('Network') }}</label>
               <select
                 id="network-select"
                 v-model="network"
                 @change="switchNetwork"
                 class="bg-lightblue border-b-2 border-dark rounded p-1"
               >
-                <option value="warpnet">Warpnet (main)</option>
-                <option value="testnet">Testnet</option>
+                <option value="warpnet">{{ $t('Warpnet (main)') }}</option>
+                <option value="testnet">{{ $t('Testnet') }}</option>
               </select>
             </div>
           </template>
-          <LogInComponent v-else-if="isFirstRun === false"></LogInComponent>
+          <template v-else-if="isFirstRun === false">
+            <!-- demo mode: guests enter without a password -->
+            <button
+              v-if="isDemo"
+              @click.prevent="enterDemo"
+              :disabled="isLoading"
+              class="rounded-full bg-blue font-bold text-lg text-white mt-4 p-3 hover:bg-darkblue"
+            >
+              {{ $t('Enter the demo') }}
+            </button>
+            <p v-if="demoError" class="text-red-600 text-sm font-medium mt-2" role="alert">{{ demoError }}</p>
+            <LogInComponent></LogInComponent>
+          </template>
           <!-- first-run probe failed (node unreachable): offer a retry rather
                than silently showing login with no sign-up path -->
           <div v-else-if="firstRunError" class="mt-4">
@@ -94,11 +106,11 @@ resulting from the use or misuse of this software.
             <button
               @click.prevent="resolveFirstRun"
               class="rounded-full bg-blue font-bold text-white p-3 px-6 hover:bg-darkblue"
-            >Try again</button>
+            >{{ $t('Try again') }}</button>
           </div>
           <!-- still resolving first-run state -->
           <div v-else class="mt-4 text-dark">
-            <i class="fas fa-circle-notch fa-spin mr-2" aria-hidden="true"></i>Loading…
+            <i class="fas fa-circle-notch fa-spin mr-2" aria-hidden="true"></i>{{ $t('Loading…') }}
           </div>
         </div>
       </div>
@@ -119,7 +131,7 @@ resulting from the use or misuse of this software.
         style="height: auto; min-height: 22rem; max-height: 85vh;"
         role="dialog"
         aria-modal="true"
-        aria-label="Create your account"
+        :aria-label="$t('Create your account')"
       >
         <!-- Slim progress bar so the 4-step wizard reads as visible progress,
              not just the "Step N of 4" text. -->
@@ -145,7 +157,7 @@ resulting from the use or misuse of this software.
               :class="!username ? 'opacity-50 cursor-not-allowed' : ''"
               :disabled="!username"
             >
-              Next
+              {{ $t('Next') }}
             </button>
             <i
               class="flex justify-center fab text-blue text-2xl mt-2 mb-8"
@@ -153,11 +165,11 @@ resulting from the use or misuse of this software.
           </div>
           <div class="pt-5 px-8">
             <div class="flex justify-between items-center pb-8">
-              <p class="text-2xl font-bold">Create your account</p>
+              <p class="text-2xl font-bold">{{ $t('Create your account') }}</p>
             </div>
-            <p class="text-sm text-dark mb-4">Step 1 of 4</p>
+            <p class="text-sm text-dark mb-4">{{ $t('Step {step} of {total}', { step: 1, total: 4 }) }}</p>
             <div class="w-full bg-lightblue border-b-2 border-dark mb-8 p-2">
-              <label for="signup-username" class="text-dark">Login</label>
+              <label for="signup-username" class="text-dark">{{ $t('Login') }}</label>
               <input
                 id="signup-username"
                 v-model="username"
@@ -175,7 +187,7 @@ resulting from the use or misuse of this software.
             <button
               @click="setSignUpStep('step1')"
               class="absolute rounded-full p-2 pl-3 hover:bg-lightblue"
-              aria-label="Back"
+              :aria-label="$t('Back')"
             >
               <i class="fas fa-arrow-left text-blue"></i>
             </button>
@@ -185,7 +197,7 @@ resulting from the use or misuse of this software.
               class="rounded-full bg-blue font-bold text-white mt-2 p-1 pl-3 pr-3 relative right-0 float-right hover:bg-darkblue"
               :class="!(userResponsibility && contentDistribution && localStorageLoss && futureAds) ? 'opacity-50 cursor-not-allowed' : ''"
             >
-              Next
+              {{ $t('Next') }}
             </button>
             <i
               class="flex justify-center fab text-blue text-2xl mt-2 mb-8"
@@ -193,52 +205,46 @@ resulting from the use or misuse of this software.
           </div>
           <div class="pt-5 px-8">
             <div class="flex justify-between items-center pb-4">
-              <p class="text-2xl font-bold">Important information</p>
+              <p class="text-2xl font-bold">{{ $t('Important information') }}</p>
             </div>
-            <p class="text-sm text-dark mb-1">Step 2 of 4</p>
-            <p class="text-sm text-dark mb-4">Please acknowledge all four to continue.</p>
+            <p class="text-sm text-dark mb-1">{{ $t('Step {step} of {total}', { step: 2, total: 4 }) }}</p>
+            <p class="text-sm text-dark mb-4">{{ $t('Please acknowledge all four to continue.') }}</p>
 
             <div class="mt-5 mb-8">
-              <p class="font-bold text-xl mb-1">User Responsibility</p>
+              <p class="font-bold text-xl mb-1">{{ $t('User Responsibility') }}</p>
               <label class="flex justify-between items-top cursor-pointer">
                 <span>
-                  I acknowledge that I am solely responsible for the content I upload to WarpNet. WarpNet has zero
-                  tolerance for objectionable content and abusive users: I will not publish such content, and content
-                  or accounts that break this rule can be reported, hidden and blocked.
+                  {{ $t('I acknowledge that I am solely responsible for the content I upload to WarpNet. WarpNet has zero tolerance for objectionable content and abusive users: I will not publish such content, and content or accounts that break this rule can be reported, hidden and blocked.') }}
                 </span>
                 <input class="mt-2 ml-4 mr-4" type="checkbox" v-model="userResponsibility" />
               </label>
             </div>
 
             <div class="mt-5 mb-8">
-              <p class="font-bold text-xl mb-1">Content Distribution</p>
+              <p class="font-bold text-xl mb-1">{{ $t('Content Distribution') }}</p>
               <label class="flex justify-between items-top cursor-pointer">
                 <span>
-                  I agree that the content I publish — posts, replies, photos, videos and my profile — is distributed
-                  across the WarpNet peer-to-peer network, where other nodes store it and show it to other users.
-                  Messages are delivered to their recipients' nodes. Copies already received by other nodes may remain
-                  after I delete the original.
+                  {{ $t('I agree that the content I publish — posts, replies, photos, videos and my profile — is distributed across the WarpNet peer-to-peer network, where other nodes store it and show it to other users. Messages are delivered to their recipients\' nodes. Copies already received by other nodes may remain after I delete the original.') }}
                 </span>
                 <input class="mt-2 ml-4 mr-4" type="checkbox" v-model="contentDistribution" />
               </label>
             </div>
 
             <div class="mt-5 mb-8">
-              <p class="font-bold text-xl mb-1 text-red-700">Local Storage Disclaimer</p>
+              <p class="font-bold text-xl mb-1 text-red-700">{{ $t('Local Storage Disclaimer') }}</p>
               <label class="flex justify-between items-top cursor-pointer">
                 <span>
-                  I understand that all my data is stored locally on my device, and if I lose access to this device,
-                  my WarpNet account will be permanently lost.
+                  {{ $t('I understand that all my data is stored locally on my device, and if I lose access to this device, my WarpNet account will be permanently lost.') }}
                 </span>
                 <input class="mt-2 ml-4 mr-4" type="checkbox" v-model="localStorageLoss" />
               </label>
             </div>
 
             <div class="mt-5 mb-5">
-              <p class="font-bold text-xl mb-1">Future Advertising</p>
+              <p class="font-bold text-xl mb-1">{{ $t('Future Advertising') }}</p>
               <label class="flex justify-between items-top cursor-pointer">
                 <span>
-                  I understand that WarpNet may introduce sponsored content or advertisements in the future.
+                  {{ $t('I understand that WarpNet may introduce sponsored content or advertisements in the future.') }}
                 </span>
                 <input class="mt-2 ml-4 mr-4" type="checkbox" v-model="futureAds" />
               </label>
@@ -251,7 +257,7 @@ resulting from the use or misuse of this software.
             <button
               @click="setSignUpStep('step2')"
               class="absolute rounded-full p-2 pl-3 hover:bg-lightblue"
-              aria-label="Back"
+              :aria-label="$t('Back')"
             >
               <i class="fas fa-arrow-left text-blue"></i>
             </button>
@@ -261,7 +267,7 @@ resulting from the use or misuse of this software.
               :class="!(isPasswordPairValid && isPasswordStrong) ? 'opacity-50 cursor-not-allowed' : ''"
               :disabled="!(isPasswordPairValid && isPasswordStrong)"
             >
-              Next
+              {{ $t('Next') }}
             </button>
             <i
               class="flex justify-center fab text-blue text-2xl mt-2 mb-8"
@@ -269,12 +275,12 @@ resulting from the use or misuse of this software.
           </div>
           <div class="pt-5 px-8">
             <div class="flex justify-between items-center pb-2">
-              <p class="text-2xl font-bold">You'll need a password</p>
+              <p class="text-2xl font-bold">{{ $t('You\'ll need a password') }}</p>
             </div>
-            <p class="text-sm text-dark mb-4">Step 3 of 4</p>
+            <p class="text-sm text-dark mb-4">{{ $t('Step {step} of {total}', { step: 3, total: 4 }) }}</p>
 
             <div class="w-full bg-lightblue border-b-2 border-dark p-2">
-              <label for="signup-password" class="leading-tight text-dark">Password</label>
+              <label for="signup-password" class="leading-tight text-dark">{{ $t('Password') }}</label>
               <input
                 id="signup-password"
                 v-model="password"
@@ -285,7 +291,7 @@ resulting from the use or misuse of this software.
             </div>
 
             <div class="w-full bg-lightblue border-b-2 border-dark p-2 mt-4">
-              <label for="signup-password-confirm" class="leading-tight text-dark">Confirm password</label>
+              <label for="signup-password-confirm" class="leading-tight text-dark">{{ $t('Confirm password') }}</label>
               <input
                 id="signup-password-confirm"
                 v-model="passwordConfirm"
@@ -300,7 +306,7 @@ resulting from the use or misuse of this software.
               class="mt-2 text-red-600 text-sm font-medium"
               role="alert"
             >
-              Passwords do not match.
+              {{ $t('Passwords do not match.') }}
             </p>
 
             <PasswordRules :password="password" />
@@ -312,7 +318,7 @@ resulting from the use or misuse of this software.
               :aria-pressed="revealPassword"
             >
               <i :class="revealPassword ? 'fas fa-eye-slash' : 'fas fa-eye'" aria-hidden="true"></i>
-              {{ revealPassword ? "Hide password" : "Reveal password" }}
+              {{ revealPassword ? $t('Hide password') : $t('Reveal password') }}
             </button>
           </div>
         </div>
@@ -322,29 +328,29 @@ resulting from the use or misuse of this software.
             <button
               @click="setSignUpStep('step3')"
               class="absolute rounded-full p-2 pl-3 hover:bg-lightblue"
-              aria-label="Back"
+              :aria-label="$t('Back')"
             >
               <i class="fas fa-arrow-left text-blue"></i>
             </button>
             <p class="flex items-start ml-12 p-2 text-sm text-dark">
-              Step 4 of 4
+              {{ $t('Step {step} of {total}', { step: 4, total: 4 }) }}
             </p>
           </div>
           <div class="pt-5 px-8">
             <div class="flex justify-between items-center pb-8">
-              <p class="text-2xl font-bold">Create your account</p>
+              <p class="text-2xl font-bold">{{ $t('Create your account') }}</p>
             </div>
 
             <p>
-              By signing up, you agree to our
-              <a href="https://warpnet.site/legal-doc" target="_blank" rel="noopener" class="text-blue">Terms and Privacy Policy</a>.
+              {{ $t('By signing up, you agree to our') }}
+              <a href="https://warpnet.site/legal-doc" target="_blank" rel="noopener" class="text-blue">{{ $t('Terms and Privacy Policy') }}</a>.
             </p>
             <button
               v-if="!isLoading"
               @click="signMeUp"
               class="w-full rounded-full mt-4 py-3 bg-blue text-white font-bold hover:bg-darkblue"
             >
-              Sign up
+              {{ $t('Sign up') }}
             </button>
             <div v-else class="w-full rounded-full mt-4 py-3">
               <ProgressBar/>
@@ -365,6 +371,7 @@ import {warpnetService} from "@/service/service";
 import {parseDeepLink} from "@/lib/deeplink";
 import {isPasswordStrong} from "@/lib/password";
 import {queueOnboarding} from "@/lib/onboarding";
+import {t} from "@/i18n";
 export default {
   name: "Root",
   components: {
@@ -392,6 +399,8 @@ export default {
       signUpError: "",
       firstRunError: false,
       firstRunErrorMessage: "",
+      isDemo: false, // demo mode
+      demoError: "", // demo mode
     };
   },
   computed: {
@@ -428,9 +437,22 @@ export default {
         console.warn("failed to get active network:", e);
       }
     }
+    this.isDemo = await warpnetService.isDemo(); // demo mode
     await this.resolveFirstRun();
   },
   methods: {
+    async enterDemo() { // demo mode
+      this.isLoading = true;
+      this.demoError = "";
+      try {
+        await warpnetService.signInUser({username: "guest", password: ""});
+        this.$router.push({ name: "Home" });
+      } catch (e) {
+        this.demoError = e?.message || t("Couldn't enter the demo.");
+      } finally {
+        this.isLoading = false;
+      }
+    },
     async resolveFirstRun() {
       this.firstRunError = false;
       this.isFirstRun = null;
@@ -443,7 +465,7 @@ export default {
         this.firstRunError = true;
         this.firstRunErrorMessage = err && err.code === "ERR_NODE_KEY_CHANGED"
           ? err.message
-          : "Couldn't reach your Warpnet node. Make sure it's running.";
+          : t("Couldn't reach your Warpnet node. Make sure it's running.");
       }
       console.log("Is first run:", this.isFirstRun);
     },
@@ -476,7 +498,7 @@ export default {
         this.$router.push({ name: "Home" });
       } catch (error) {
         console.error("error signing up:", error);
-        this.signUpError = error?.message || "Sign-up failed. Please try again.";
+        this.signUpError = error?.message || t("Sign-up failed. Please try again.");
       } finally {
         this.isLoading = false;
       }

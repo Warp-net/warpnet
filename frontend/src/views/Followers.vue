@@ -46,13 +46,13 @@ resulting from the use or misuse of this software.
           <button
             class="w-1/2 text-dark font-bold border-b-2 border-blue px-10 py-4 hover:bg-lightblue"
           >
-            Followers
+            {{ $t('Followers') }}
           </button>
           <button
             @click="goToFollowing()"
             class="w-1/2 text-dark font-bold border-b-2 px-10 py-4 hover:bg-lightblue"
           >
-            Following
+            {{ $t('Following') }}
           </button>
         </div>
 
@@ -61,8 +61,10 @@ resulting from the use or misuse of this software.
           v-if="!loading && profiles.length === 0"
           class="flex flex-col items-center justify-center w-full pt-10 px-6 text-center"
         >
-          <p class="font-bold text-lg">No followers yet</p>
-          <p class="text-sm text-dark">When someone follows {{ profile?.username || 'this user' }}, they'll show up here.</p>
+          <p class="font-bold text-lg">{{ $t('No followers yet') }}</p>
+          <p class="text-sm text-dark">{{ profile?.username
+            ? $t("When someone follows {name}, they'll show up here.", { name: profile.username })
+            : $t("When someone follows this user, they'll show up here.") }}</p>
         </div>
         <Users v-if="profiles.length" :users="profiles" :loading="loading" />
       </div>

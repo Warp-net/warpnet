@@ -35,7 +35,7 @@ resulting from the use or misuse of this software.
             <i class="fas fa-arrow-left text-blue"></i>
           </button>
           <div class="lg:block ml-4">
-            <h1 class="text-xl font-bold">Who to follow</h1>
+            <h1 class="text-xl font-bold">{{ $t('Who to follow') }}</h1>
           </div>
         </div>
 
@@ -68,7 +68,7 @@ resulting from the use or misuse of this software.
           @click="loadMore()"
           class="p-3 w-full hover:bg-lighter text-center text-blue border-t border-lighter"
         >
-          Show More
+          {{ $t('Show More') }}
         </button>
       </div>
 

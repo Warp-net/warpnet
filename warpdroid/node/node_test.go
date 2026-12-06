@@ -74,13 +74,14 @@ func TestNewClientRejectsInvalidPrivKey(t *testing.T) {
 // that requests go to; only connect() pairs.
 func TestBootstrapDialLeavesPairedPeerUnset(t *testing.T) {
 	psk := freshPSK(t)
+	muxer := *yamux.DefaultTransport // newClient tunes the shared default
 	bootstrap, err := libp2p.New(
 		libp2p.NoTransports,
 		libp2p.Transport(camouflage.NewCamouflageTransport),
 		libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"),
 		libp2p.PrivateNetwork(psk),
 		libp2p.Security(noise.ID, noise.New),
-		libp2p.Muxer(yamux.ID, yamux.DefaultTransport),
+		libp2p.Muxer(yamux.ID, &muxer),
 	)
 	if err != nil {
 		t.Fatalf("bootstrap host: %v", err)
@@ -116,6 +117,7 @@ func TestBootstrapDialLeavesPairedPeerUnset(t *testing.T) {
 // limits that hold for every other peer must not apply to it.
 func TestPairedNodeIsNotLimited(t *testing.T) {
 	psk := freshPSK(t)
+	muxer := *yamux.DefaultTransport // newClient tunes the shared default
 	newPeer := func() (string, peer.ID) {
 		h, err := libp2p.New(
 			libp2p.NoTransports,
@@ -123,7 +125,7 @@ func TestPairedNodeIsNotLimited(t *testing.T) {
 			libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"),
 			libp2p.PrivateNetwork(psk),
 			libp2p.Security(noise.ID, noise.New),
-			libp2p.Muxer(yamux.ID, yamux.DefaultTransport),
+			libp2p.Muxer(yamux.ID, &muxer),
 		)
 		if err != nil {
 			t.Fatalf("peer host: %v", err)

@@ -86,9 +86,11 @@ func StreamUploadVideoHandler(
 	mediaRepo VideoStorer,
 	userRepo VideoUserFetcher,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.UploadVideoEvent]()
 	return func(input []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.UploadVideoEvent
-		if err := json.Unmarshal(input, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(input, ev); err != nil {
 			return nil, err
 		}
 		if ev.Video == "" {
@@ -126,9 +128,11 @@ func StreamGetVideoHandler(
 	mediaRepo VideoStorer,
 	userRepo VideoUserFetcher,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.GetVideoEvent]()
 	return func(input []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.GetVideoEvent
-		if err := json.Unmarshal(input, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(input, ev); err != nil {
 			return nil, fmt.Errorf("get video: unmarshalling event: %w", err)
 		}
 		if ev.Key == "" {

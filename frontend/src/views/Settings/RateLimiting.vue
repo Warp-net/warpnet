@@ -7,27 +7,24 @@
         <button
           @click="$router.push({ name: 'Settings' })"
           class="rounded-full md:pr-2 focus:outline-none hover:bg-lightblue"
-          aria-label="Back"
+          :aria-label="$t('Back')"
         >
           <i class="fas fa-arrow-left text-blue"></i>
         </button>
-        <h1 class="text-xl font-bold ml-4">Rate limiting</h1>
+        <h1 class="text-xl font-bold ml-4">{{ $t('Rate limiting') }}</h1>
       </div>
 
       <Loader :loading="loading" />
 
       <form v-if="!loading" @submit.prevent="save" class="p-5 space-y-4 max-w-xl">
         <p class="text-sm text-dark">
-          How much traffic this node lets in. Raising the limits costs bandwidth,
-          memory and CPU; lowering them makes the node drop peers that ask for too
-          much. Changes take effect after the node restarts.
+          {{ $t('How much traffic this node lets in. Raising the limits costs bandwidth, memory and CPU; lowering them makes the node drop peers that ask for too much. Changes take effect after the node restarts.') }}
         </p>
 
         <fieldset class="border border-lighter rounded p-4 space-y-3">
-          <legend class="font-bold px-1">Network</legend>
+          <legend class="font-bold px-1">{{ $t('Network') }}</legend>
           <p class="text-sm text-dark">
-            How many peers this node keeps connected. Above the high water mark the
-            connection manager trims back down to the low one.
+            {{ $t('How many peers this node keeps connected. Above the high water mark the connection manager trims back down to the low one.') }}
           </p>
           <label v-for="f in networkFields" :key="f.key" class="block">
             <span class="font-bold">{{ f.label }}</span>
@@ -40,10 +37,9 @@
         </fieldset>
 
         <fieldset class="border border-lighter rounded p-4 space-y-3">
-          <legend class="font-bold px-1">Discovery</legend>
+          <legend class="font-bold px-1">{{ $t('Discovery') }}</legend>
           <p class="text-sm text-dark">
-            What one IP address may spend announcing peers, so that a flooding peer
-            cannot shed the peers everyone else announces.
+            {{ $t('What one IP address may spend announcing peers, so that a flooding peer cannot shed the peers everyone else announces.') }}
           </p>
           <label v-for="f in discoveryFields" :key="f.key" class="block">
             <span class="font-bold">{{ f.label }}</span>
@@ -56,10 +52,9 @@
         </fieldset>
 
         <fieldset class="border border-lighter rounded p-4 space-y-3">
-          <legend class="font-bold px-1">Streams</legend>
+          <legend class="font-bold px-1">{{ $t('Streams') }}</legend>
           <p class="text-sm text-dark">
-            What one peer may spend on this node's stream routes. Routes with a limit
-            of their own — media, uploads, chats, pairing — keep it.
+            {{ $t('What one peer may spend on this node\'s stream routes. Routes with a limit of their own — media, uploads, chats, pairing — keep it.') }}
           </p>
           <label v-for="f in streamFields" :key="f.key" class="block">
             <span class="font-bold">{{ f.label }}</span>
@@ -77,13 +72,13 @@
             :disabled="saving"
             class="text-white bg-blue rounded-full font-semibold px-5 py-2 hover:bg-darkblue disabled:opacity-50"
           >
-            {{ saving ? 'Saving…' : 'Save' }}
+            {{ saving ? $t('Saving…') : $t('Save') }}
           </button>
           <button
             type="button"
             @click="settings = { ...DEFAULT_RATE_LIMITS }"
             class="text-blue font-semibold hover:underline"
-          >Reset to defaults</button>
+          >{{ $t('Reset to defaults') }}</button>
         </div>
         <p v-if="savedMessage" class="text-sm font-medium" :class="saveError ? 'text-red-600' : 'text-green-700'">
           <i :class="saveError ? 'fas fa-exclamation-circle' : 'fas fa-check-circle'" aria-hidden="true"></i>
@@ -99,6 +94,7 @@
 import {defineAsyncComponent} from "vue";
 import {warpnetService} from "@/service/service";
 import {toast} from "@/lib/toast";
+import {t} from "@/i18n";
 
 const DEFAULT_RATE_LIMITS = {
   network_low_water: 20,
@@ -125,30 +121,38 @@ export default {
       savedMessage: '',
       saveError: false,
       ownerProfile: {},
-      networkFields: [
-        { key: 'network_low_water', label: 'Low water mark', hint: 'Connections kept after trimming' },
-        { key: 'network_high_water', label: 'High water mark', hint: 'Connections that start the trimming' },
-      ],
-      discoveryFields: [
-        { key: 'discovery_burst', label: 'Burst', hint: 'Discoveries one IP may fire at once' },
-        { key: 'discovery_per_ten_sec', label: 'Per 10 seconds', hint: 'How fast that budget refills' },
-      ],
-      streamFields: [
-        { key: 'stream_read_burst', label: 'Read burst', hint: 'Reads one peer may fire at once' },
-        { key: 'stream_read_per_minute', label: 'Reads per minute', hint: 'How fast the read budget refills' },
-        { key: 'stream_write_burst', label: 'Write burst', hint: 'Writes one peer may fire at once' },
-        { key: 'stream_write_per_minute', label: 'Writes per minute', hint: 'How fast the write budget refills' },
-      ],
       settings: { ...DEFAULT_RATE_LIMITS },
       DEFAULT_RATE_LIMITS,
     };
+  },
+  computed: {
+    networkFields() {
+      return [
+        { key: 'network_low_water', label: t('Low water mark'), hint: t('Connections kept after trimming') },
+        { key: 'network_high_water', label: t('High water mark'), hint: t('Connections that start the trimming') },
+      ];
+    },
+    discoveryFields() {
+      return [
+        { key: 'discovery_burst', label: t('Burst'), hint: t('Discoveries one IP may fire at once') },
+        { key: 'discovery_per_ten_sec', label: t('Per 10 seconds'), hint: t('How fast that budget refills') },
+      ];
+    },
+    streamFields() {
+      return [
+        { key: 'stream_read_burst', label: t('Read burst'), hint: t('Reads one peer may fire at once') },
+        { key: 'stream_read_per_minute', label: t('Reads per minute'), hint: t('How fast the read budget refills') },
+        { key: 'stream_write_burst', label: t('Write burst'), hint: t('Writes one peer may fire at once') },
+        { key: 'stream_write_per_minute', label: t('Writes per minute'), hint: t('How fast the write budget refills') },
+      ];
+    },
   },
   methods: {
     async save() {
       this.savedMessage = '';
       this.saveError = false;
       if (Number(this.settings.network_low_water) >= Number(this.settings.network_high_water)) {
-        this.savedMessage = 'Low water mark must be below the high one';
+        this.savedMessage = t('Low water mark must be below the high one');
         this.saveError = true;
         return;
       }
@@ -156,12 +160,12 @@ export default {
       try {
         const saved = await warpnetService.updateRateLimitSettings(this.settings);
         this.settings = { ...this.settings, ...saved };
-        this.savedMessage = 'Settings saved';
+        this.savedMessage = t('Settings saved');
       } catch (err) {
         console.error('Failed to save rate limit settings:', err);
-        this.savedMessage = 'Failed to save';
+        this.savedMessage = t('Failed to save');
         this.saveError = true;
-        toast.error(err?.message || 'Failed to save rate limit settings.');
+        toast.error(err?.message || t('Failed to save rate limit settings.'));
       } finally {
         this.saving = false;
         if (this._savedTimer) clearTimeout(this._savedTimer);

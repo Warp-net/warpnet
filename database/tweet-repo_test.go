@@ -620,6 +620,29 @@ func (s *TweetRepoTestSuite) TestRepliesCount() {
 	s.Equal(uint64(3), count)
 }
 
+func (s *TweetRepoTestSuite) TestAddReplyCountsOnce() {
+	parentID := ulid.Make().String()
+	reply := domain.Tweet{
+		Id:        ulid.Make().String(),
+		RootId:    parentID,
+		ParentId:  &parentID,
+		UserId:    "user123",
+		Text:      "cached twice",
+		CreatedAt: time.Now(),
+	}
+	for i := 0; i < 2; i++ {
+		_, err := s.repo.AddReply(reply, false)
+		s.Require().NoError(err)
+	}
+
+	count, err := s.repo.RepliesCount(parentID)
+	s.Require().NoError(err)
+	s.Equal(uint64(1), count)
+	replies, _, err := s.repo.GetReplies(parentID, nil, nil)
+	s.Require().NoError(err)
+	s.Len(replies, 1)
+}
+
 // fakeTweetStats is an in-memory TweetStatsStorer used to assert that the
 // per-tweet counters consult the aggregated CRDT store, not only the local db.
 type fakeTweetStats struct {

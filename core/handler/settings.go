@@ -73,6 +73,11 @@ type WalletSettingsStorer interface {
 	SetWalletSettings(s domain.WalletSettings) error
 }
 
+type WalletEnabler interface {
+	IsEnabled() bool
+	Enable()
+}
+
 // SettingsAuthStorer resolves the local node owner.
 type SettingsAuthStorer interface {
 	GetOwner() domain.Owner
@@ -96,19 +101,21 @@ func StreamUpdateNotificationSettingsHandler(
 	repo SettingsStorer,
 	authRepo SettingsAuthStorer,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.UpdateNotificationSettingsEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.UpdateNotificationSettingsEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		owner := authRepo.GetOwner()
 		if owner.UserId == "" {
 			return nil, warpnet.WarpError("update notification settings: empty owner")
 		}
-		if err := repo.SetNotificationSettings(owner.UserId, ev); err != nil {
+		if err := repo.SetNotificationSettings(owner.UserId, *ev); err != nil {
 			return nil, err
 		}
-		return event.GetNotificationSettingsResponse(ev), nil
+		return event.GetNotificationSettingsResponse(*ev), nil
 	}
 }
 
@@ -130,18 +137,20 @@ func StreamGetGatewaySettingsHandler(
 func StreamUpdateGatewaySettingsHandler(
 	repo GatewaySettingsStorer,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.UpdateGatewaySettingsEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.UpdateGatewaySettingsEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.NodeID == "" {
 			ev.NodeID = bridge.DefaultGatewayNodeID
 		}
-		if err := repo.SetGatewaySettings(ev); err != nil {
+		if err := repo.SetGatewaySettings(*ev); err != nil {
 			return nil, err
 		}
-		return event.GetGatewaySettingsResponse(ev), nil
+		return event.GetGatewaySettingsResponse(*ev), nil
 	}
 }
 
@@ -160,9 +169,11 @@ func StreamGetSponsoredSettingsHandler(
 func StreamUpdateSponsoredSettingsHandler(
 	repo SponsoredSettingsStorer,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.UpdateSponsoredSettingsEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.UpdateSponsoredSettingsEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		current, err := repo.GetSponsoredSettings()
@@ -200,9 +211,11 @@ func StreamGetRateLimitSettingsHandler(
 func StreamUpdateRateLimitSettingsHandler(
 	repo RateLimitSettingsStorer,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[ratelimit.Settings]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev ratelimit.Settings
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		settings := ev.WithDefaults()
@@ -244,9 +257,11 @@ func StreamGetNetworkSettingsHandler(
 func StreamUpdateNetworkSettingsHandler(
 	repo NetworkSettingsStorer,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.UpdateNetworkSettingsEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.UpdateNetworkSettingsEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ip := net.ParseIP(ev.HostV4); ev.HostV4 != "" && (ip == nil || ip.To4() == nil) {
@@ -263,10 +278,10 @@ func StreamUpdateNetworkSettingsHandler(
 				return nil, warpnet.WarpError("update network settings: invalid bootstrap peer " + addr)
 			}
 		}
-		if err := repo.SetNetworkSettings(ev); err != nil {
+		if err := repo.SetNetworkSettings(*ev); err != nil {
 			return nil, err
 		}
-		return event.GetNetworkSettingsResponse(ev), nil
+		return event.GetNetworkSettingsResponse(*ev), nil
 	}
 }
 
@@ -291,18 +306,25 @@ func StreamGetWalletSettingsHandler(
 
 func StreamUpdateWalletSettingsHandler(
 	repo WalletSettingsStorer,
+	engine WalletEnabler,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.UpdateWalletSettingsEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.UpdateWalletSettingsEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if u, err := url.Parse(ev.Endpoint); ev.Endpoint != "" && (err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https")) {
 			return nil, warpnet.WarpError("update wallet settings: endpoint must be an http(s) URL")
 		}
-		if err := repo.SetWalletSettings(ev); err != nil {
+		ev.Enabled = ev.Enabled || engine.IsEnabled()
+		if err := repo.SetWalletSettings(*ev); err != nil {
 			return nil, err
 		}
-		return event.GetWalletSettingsResponse(ev), nil
+		if ev.Enabled {
+			engine.Enable()
+		}
+		return event.GetWalletSettingsResponse(*ev), nil
 	}
 }

@@ -8,11 +8,11 @@
   >
     <div class="bg-white rounded-lg w-full max-w-lg flex flex-col">
       <div class="px-5 py-3 border-b border-lighter flex items-center">
-        <h2 class="font-bold text-lg">Edit tweet</h2>
+        <h2 class="font-bold text-lg">{{ $t('Edit tweet') }}</h2>
         <button
           @click="$emit('close')"
           class="ml-auto text-dark hover:text-black"
-          aria-label="Close"
+          :aria-label="$t('Close')"
         >
           <i class="fas fa-times"></i>
         </button>
@@ -22,7 +22,7 @@
           ref="composer"
           v-model="text"
           rows="4"
-          placeholder="Edit your tweet"
+          :placeholder="$t('Edit your tweet')"
           class="w-full rounded border border-lighter bg-white p-2 focus:outline-none focus:ring-2 focus:ring-blue"
         ></textarea>
         <div class="flex items-center justify-between">
@@ -31,8 +31,8 @@
               type="button"
               @click="showEmojiPicker = !showEmojiPicker"
               class="text-lg text-blue rounded-full w-9 h-9 flex items-center justify-center hover:bg-lightblue"
-              aria-label="Add emoji"
-              title="Add emoji"
+              :aria-label="$t('Add emoji')"
+              :title="$t('Add emoji')"
               :aria-expanded="showEmojiPicker"
             >
               <i class="far fa-smile" aria-hidden="true"></i>
@@ -49,12 +49,12 @@
           <button
             @click="$emit('close')"
             class="px-3 py-1 rounded-full border border-lighter hover:bg-lighter"
-          >Cancel</button>
+          >{{ $t('Cancel') }}</button>
           <button
             @click="save"
             :disabled="saving || !text.trim()"
             class="text-white bg-blue rounded-full font-semibold px-4 py-1 hover:bg-darkblue disabled:opacity-50"
-          >{{ saving ? 'Saving…' : 'Save' }}</button>
+          >{{ saving ? $t('Saving…') : $t('Save') }}</button>
         </div>
       </div>
     </div>
@@ -64,6 +64,7 @@
 <script>
 import {warpnetService} from "@/service/service";
 import {toast} from "@/lib/toast";
+import {t} from "@/i18n";
 import {defineAsyncComponent} from "vue";
 import {dismissable} from "@/lib/modal.mixin";
 import {byteLength, clampBytes, focusCaret, insertEmoji} from "@/lib/emoji";
@@ -128,11 +129,11 @@ export default {
       try {
         const updated = await warpnetService.editTweet(this.tweet.id, newText, this.tweet.parent_id);
         this.$emit('saved', updated || { ...this.tweet, text: newText });
-        toast.success('Tweet updated.');
+        toast.success(t('Tweet updated.'));
         this.$emit('close');
       } catch (err) {
         console.error('Failed to edit tweet:', err);
-        toast.error(err?.message || "Couldn't save your changes. Please try again.");
+        toast.error(err?.message || t("Couldn't save your changes. Please try again."));
       } finally {
         this.saving = false;
       }
