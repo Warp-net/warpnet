@@ -38,9 +38,11 @@ type ReservationRefuser interface {
 }
 
 func StreamRefuseReservationHandler(refuser ReservationRefuser) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.RefuseReservationEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.RefuseReservationEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		src := warpnet.FromStringToPeerID(ev.PeerId)

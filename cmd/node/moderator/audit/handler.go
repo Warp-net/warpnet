@@ -39,9 +39,11 @@ func NewResponseSigner(privKey ed25519.PrivateKey, selfID domain.ID, model domai
 // exactly the challenged text and return a signed verdict. The moderator node
 // registers it under ChallengeRoute once its engine is up.
 func StreamChallengeHandler(engine Engine, sign ResponseSigner) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[Challenge]()
 	return func(buf []byte, _ warpnet.WarpStream) (any, error) {
-		var ch Challenge
-		if err := json.Unmarshal(buf, &ch); err != nil {
+		ch := pool.Get()
+		defer pool.Release(ch)
+		if err := json.Unmarshal(buf, ch); err != nil {
 			return nil, err
 		}
 		if ch.Text == "" {

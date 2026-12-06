@@ -87,9 +87,11 @@ func StreamFollowHandler(
 	notifyRepo FollowNotifier,
 	streamer FollowNodeStreamer,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.NewFollowEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.NewFollowEvent
-		err := json.Unmarshal(buf, &ev)
+		ev := pool.Get()
+		defer pool.Release(ev)
+		err := json.Unmarshal(buf, ev)
 		if err != nil {
 			return nil, err
 		}
@@ -194,9 +196,11 @@ func StreamIsFollowingHandler(
 	followRepo FollowingStorer,
 	authRepo FollowingAuthStorer,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.GetIsFollowingEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.GetIsFollowingEvent
-		err := json.Unmarshal(buf, &ev)
+		ev := pool.Get()
+		defer pool.Release(ev)
+		err := json.Unmarshal(buf, ev)
 		if err != nil {
 			return nil, err
 		}
@@ -215,9 +219,11 @@ func StreamIsFollowerHandler(
 	followRepo FollowingStorer,
 	authRepo FollowingAuthStorer,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.GetIsFollowingEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.GetIsFollowingEvent
-		err := json.Unmarshal(buf, &ev)
+		ev := pool.Get()
+		defer pool.Release(ev)
+		err := json.Unmarshal(buf, ev)
 		if err != nil {
 			return nil, err
 		}
@@ -239,9 +245,11 @@ func StreamUnfollowHandler(
 	userRepo FollowingUserStorer,
 	streamer FollowNodeStreamer,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.NewUnfollowEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.NewUnfollowEvent
-		err := json.Unmarshal(buf, &ev)
+		ev := pool.Get()
+		defer pool.Release(ev)
+		err := json.Unmarshal(buf, ev)
 		if err != nil {
 			return nil, err
 		}
@@ -341,9 +349,11 @@ func StreamGetFollowersHandler(
 	followRepo FollowingStorer,
 	streamer FollowNodeStreamer,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.GetFollowersEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.GetFollowersEvent
-		err := json.Unmarshal(buf, &ev)
+		ev := pool.Get()
+		defer pool.Release(ev)
+		err := json.Unmarshal(buf, ev)
 		if err != nil {
 			return nil, err
 		}
@@ -417,9 +427,11 @@ func StreamGetFollowingsHandler(
 	followRepo FollowingStorer,
 	streamer FollowNodeStreamer,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.GetFollowingsEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.GetFollowingsEvent
-		err := json.Unmarshal(buf, &ev)
+		ev := pool.Get()
+		defer pool.Release(ev)
+		err := json.Unmarshal(buf, ev)
 		if err != nil {
 			return nil, err
 		}
@@ -518,9 +530,11 @@ func StreamGetFollowingsHandler(
 }
 
 func StreamGetFollowRequestsHandler(repo FollowingStorer) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.GetFollowRequestsEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.GetFollowRequestsEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.UserId == "" {
@@ -539,9 +553,11 @@ func StreamGetFollowRequestsHandler(repo FollowingStorer) warpnet.WarpHandlerFun
 }
 
 func StreamAuthorizeFollowRequestHandler(repo FollowingStorer) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.FollowRequestActionEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.FollowRequestActionEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.UserId == "" {
@@ -564,9 +580,11 @@ func StreamAuthorizeFollowRequestHandler(repo FollowingStorer) warpnet.WarpHandl
 }
 
 func StreamRejectFollowRequestHandler(repo FollowingStorer) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.FollowRequestActionEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.FollowRequestActionEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.UserId == "" {

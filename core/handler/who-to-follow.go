@@ -33,9 +33,11 @@ func StreamGetWhoToFollowHandler(
 	followRepo WhoToFollowFollowsLister,
 	streamer UserStreamer,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.GetWhoToFollowEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.GetWhoToFollowEvent
-		err := json.Unmarshal(buf, &ev)
+		ev := pool.Get()
+		defer pool.Release(ev)
+		err := json.Unmarshal(buf, ev)
 		if err != nil {
 			return nil, err
 		}

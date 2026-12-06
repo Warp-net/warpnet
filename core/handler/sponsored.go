@@ -148,9 +148,11 @@ func StreamNewOrderHandler(
 	streamer SponsoredStreamer,
 ) warpnet.WarpHandlerFunc {
 	var inFlight sync.Map
+	pool := warpnet.NewObjectPool[event.NewOrderEvent]()
 	return func(buf []byte, _ warpnet.WarpStream) (any, error) {
-		var ev event.NewOrderEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.TweetId == "" {
@@ -176,7 +178,7 @@ func StreamNewOrderHandler(
 		order, err := orders.Get(ev.TweetId, owner.UserId)
 		opened := errors.Is(err, database.ErrOrderNotFound)
 		if opened {
-			order, err = openOrder(owner, identityKey, backend, orders, streamer, author, ev)
+			order, err = openOrder(owner, identityKey, backend, orders, streamer, author, *ev)
 		}
 		if err != nil {
 			return nil, err
@@ -453,9 +455,11 @@ func StreamGetOrderQuoteHandler(
 	userRepo SponsoredUserFetcher,
 	streamer SponsoredStreamer,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.GetOrderQuoteEvent]()
 	return func(buf []byte, _ warpnet.WarpStream) (any, error) {
-		var ev event.GetOrderQuoteEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.TweetId == "" {
@@ -598,9 +602,11 @@ func StreamVerifyOrderHandler(
 	streamer SponsoredStreamer,
 	settings OrderSettingsFetcher,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.VerifyOrderEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.VerifyOrderEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.TweetId == "" {
@@ -727,9 +733,11 @@ func StreamGetSponsoredTweetHandler(
 	streamer SponsoredStreamer,
 	editor SponsoredVideoEditor,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.GetTweetEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.GetTweetEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.UserId == "" {
@@ -938,9 +946,11 @@ func StreamGetCopyBuyerHandler(
 	copyRepo SponsoredCopyLister,
 	editor SponsoredVideoEditor,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.GetCopyBuyerEvent]()
 	return func(buf []byte, _ warpnet.WarpStream) (any, error) {
-		var ev event.GetCopyBuyerEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		_, raw, err := media_meta.SplitDataURI(ev.File)

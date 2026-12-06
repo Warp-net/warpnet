@@ -65,13 +65,15 @@ func StreamGetOwnRatingHandler(reader RatingReader) warpnet.WarpHandlerFunc {
 // the unweighted median of what its observers concluded, which is not the
 // view this node enforces on.
 func StreamGetRatingHandler(reader RatingReader) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.GetRatingEvent]()
 	return func(buf []byte, _ warpnet.WarpStream) (any, error) {
 		if reader == nil {
 			return nil, ErrRatingUnavailable
 		}
 
-		var ev event.GetRatingEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.NodeId == "" {

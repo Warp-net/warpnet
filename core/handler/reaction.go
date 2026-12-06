@@ -82,9 +82,11 @@ func StreamReactionHandler(
 	streamer ReactionStreamer,
 	recommender TimelineRecommender,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.ReactionEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.ReactionEvent
-		err := json.Unmarshal(buf, &ev)
+		ev := pool.Get()
+		defer pool.Release(ev)
+		err := json.Unmarshal(buf, ev)
 		if err != nil {
 			return nil, err
 		}
@@ -211,9 +213,11 @@ func normalizeReaction(emoji string) (string, error) {
 }
 
 func StreamUnreactionHandler(repo ReactionsStorer, userRepo ReactedUserFetcher, streamer ReactionStreamer) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.UnreactionEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.UnreactionEvent
-		err := json.Unmarshal(buf, &ev)
+		ev := pool.Get()
+		defer pool.Release(ev)
+		err := json.Unmarshal(buf, ev)
 		if err != nil {
 			return nil, err
 		}
@@ -298,9 +302,11 @@ type ReactedTweetsLister interface {
 // reacted to" index, newest first. Same reference-only wire shape as bookmarks:
 // clients hydrate each tweet via PUBLIC_GET_TWEET using OwnerUserId.
 func StreamGetReactionsHandler(repo ReactedTweetsLister) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.GetReactionsEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.GetReactionsEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.UserId == "" {

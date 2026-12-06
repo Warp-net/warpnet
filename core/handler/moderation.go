@@ -89,9 +89,11 @@ func StreamModerationResultHandler(
 	authRepo ModerationAuthStorer,
 	events warpnet.PeerEmitter,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.ModerationVerdictEvent]()
 	return func(buf []byte, _ warpnet.WarpStream) (any, error) {
-		var ev event.ModerationVerdictEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 
@@ -127,7 +129,7 @@ func StreamModerationResultHandler(
 			ev.Type.String(), ev.UserID, bool(ev.Verdict), ev.ReporterID)
 
 		// Before the switch, which early-returns for users not cached locally.
-		notifyReporter(notifier, authRepo, ev)
+		notifyReporter(notifier, authRepo, *ev)
 
 		// An OK verdict only ever arrives on the reporter-bound delivery
 		// (the followers broadcast carries FAIL verdicts exclusively) and

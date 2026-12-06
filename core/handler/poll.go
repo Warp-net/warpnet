@@ -70,9 +70,11 @@ func StreamPollVoteHandler(
 	userRepo PollUserFetcher,
 	streamer PollStreamer,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.PollVoteEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.PollVoteEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.OwnerId == "" {
@@ -123,7 +125,7 @@ func StreamPollVoteHandler(
 		alreadyVoted := err != nil
 
 		if !alreadyVoted && ev.OwnerId != ev.UserId {
-			propagateVote(ev, userRepo, streamer, ownNodeInfo)
+			propagateVote(*ev, userRepo, streamer, ownNodeInfo)
 		}
 
 		return pollResults(repo, tweetId, ev.OwnerId, optionsNum)
@@ -140,9 +142,11 @@ func StreamGetPollHandler(
 	userRepo PollUserFetcher,
 	streamer PollStreamer,
 ) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.GetPollEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.GetPollEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
 		if ev.UserId == "" {
@@ -161,7 +165,7 @@ func StreamGetPollHandler(
 			return nil, warpnet.WarpError("poll: empty options number")
 		}
 
-		if remote, ok := forwardPollRead(ev, userRepo, streamer); ok {
+		if remote, ok := forwardPollRead(*ev, userRepo, streamer); ok {
 			remote.VotedOption = localVotedOption(repo, tweetId, ev.OwnerId)
 			return remote, nil
 		}
