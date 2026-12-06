@@ -1,9 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// The wallet ships on testnet only, and even there it stays out of sight
-// until the owner turns it on in Settings: not everyone wants one.
+// The wallet pays on TRON Nile from testnet and on TRON mainnet from the
+// production network. A local or unknown network would also reach mainnet,
+// with real money, so it gets no wallet.
+const WALLET_NETWORKS = ["testnet", "warpnet", "mainnet"];
+
+export function hasWalletNetwork(owner) {
+  return !!owner && WALLET_NETWORKS.includes(owner.network);
+}
+
+// Even on a wallet network it stays out of sight until the owner turns it on
+// in Settings: not everyone wants one.
 export function walletOn(owner) {
-  return !!owner && owner.network === "testnet" && owner.wallet === true;
+  return hasWalletNetwork(owner) && owner.wallet === true;
 }
 
 // Once on, the wallet stays on, since others may already be paying into it:

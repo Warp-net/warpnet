@@ -156,7 +156,7 @@ resulting from the use or misuse of this software.
           <span v-if="unlockPending" class="text-xs text-dark" role="status">
             <i class="fas fa-circle-notch fa-spin mr-1" aria-hidden="true"></i>{{ $t('Paid. The network is confirming it, the tweet opens by itself.') }}
           </span>
-          <span v-else-if="!isTestnet" class="text-sm text-dark" data-testid="unlock-closed">
+          <span v-else-if="!paysHere" class="text-sm text-dark" data-testid="unlock-closed">
             {{ $t('Unlocking costs {amount} USDT. Paying for tweets is not open on this network yet.', { amount: tweet.price.amount }) }}
           </span>
           <button
@@ -498,7 +498,7 @@ import {defineAsyncComponent} from "vue";
 import {warpnetService} from "@/service/service";
 import {toast} from "@/lib/toast";
 import {watchOrder} from "@/lib/order-worker";
-import {walletOn} from "@/lib/wallet";
+import {hasWalletNetwork, walletOn} from "@/lib/wallet";
 import {extractYoutubeId} from "@/lib/youtube";
 import {createVideoURL, revokeVideoURL} from "@/lib/video";
 import {DEFAULT_REACTION} from "@/lib/emoji";
@@ -645,8 +645,8 @@ export default {
       }
       return t("This tweet will be permanently deleted. This can't be undone.");
     },
-    isTestnet() {
-      return warpnetService.getOwnerProfile()?.network === "testnet";
+    paysHere() {
+      return hasWalletNetwork(warpnetService.getOwnerProfile());
     },
     isLocked() {
       return !!(this.tweet && this.tweet.price) && !this.isOwner && !this.tweet.text;

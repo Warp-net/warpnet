@@ -26,7 +26,7 @@ import {createRouter, createWebHistory, isNavigationFailure, NavigationFailureTy
 import Root from "../views/Root.vue";
 import AuthMiddleware from "./auth.guard";
 import {warpnetService} from "@/service/service";
-import {walletOn} from "@/lib/wallet";
+import {hasWalletNetwork, walletOn} from "@/lib/wallet";
 
 const routes = [
   {
@@ -142,15 +142,15 @@ const routes = [
     component: () =>
       import(/* webpackChunkName: "wallet" */ "../views/Wallet.vue"),
     meta: { protected: true },
-    // The tab is hidden off testnet and until the wallet is turned on, so a
-    // hand-typed /wallet must not reach it either: on testnet it leads to the
-    // switch in Settings instead.
+    // The tab is hidden off the wallet networks and until the wallet is turned
+    // on, so a hand-typed /wallet must not reach it either: on a wallet network
+    // it leads to the switch in Settings instead.
     beforeEnter: (to, from, next) => {
       const owner = warpnetService.getOwnerProfile();
       if (walletOn(owner)) {
         return next();
       }
-      if (owner && owner.network === "testnet") {
+      if (hasWalletNetwork(owner)) {
         return next({ name: "SettingsWallet" });
       }
       return next({ name: "Root" });

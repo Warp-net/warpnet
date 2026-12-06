@@ -501,8 +501,16 @@ describe('Home sponsored composer', () => {
     expect(warpnetService.turnWalletOn).not.toHaveBeenCalled();
   });
 
-  it('offers no sponsored tweet off testnet', async () => {
+  it('offers a sponsored tweet on the production network', async () => {
     warpnetService.getOwnerProfile.mockReturnValue({ user_id: 'owner1', username: 'Owner', network: 'warpnet', wallet: true });
+    renderHome();
+    await screen.findByLabelText('Compose a tweet');
+    await fireEvent.click(screen.getByRole('button', { name: 'Sponsored tweet' }));
+    expect(screen.getByLabelText('Price')).toBeInTheDocument();
+  });
+
+  it('offers no sponsored tweet on a local network', async () => {
+    warpnetService.getOwnerProfile.mockReturnValue({ user_id: 'owner1', username: 'Owner', network: 'devnet', wallet: true });
     renderHome();
     await screen.findByLabelText('Compose a tweet');
     expect(screen.queryByRole('button', { name: 'Sponsored tweet' })).not.toBeInTheDocument();
@@ -536,6 +544,12 @@ describe('Home sponsored composer', () => {
     await composeSponsored(price);
     await fireEvent.click(screen.getByRole('button', { name: 'Tweet' }));
     await waitFor(() => expect(warpnetService.createTweet).toHaveBeenCalledWith(expect.objectContaining({ price: units })));
+  });
+
+  it('tells the author that the buyer also pays the network, whatever the price', async () => {
+    await composeSponsored('0.5');
+    expect(screen.getByTestId('sponsored-network-fee')).toHaveTextContent('about 30 TRX per purchase');
+    expect(screen.getByRole('button', { name: 'Tweet' })).toBeEnabled();
   });
 
   it('holds the post until the price is one the wallet can charge', async () => {
