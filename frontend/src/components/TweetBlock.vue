@@ -218,9 +218,7 @@ resulting from the use or misuse of this software.
           </template>
         </ConfirmDialog>
       </template>
-      <p v-else-if="!tweet.moderation || tweet.moderation?.is_ok" :key="tweet.text" class="pb-2 break-words" v-linkify>
-        {{ displayText }}
-      </p>
+      <p v-else-if="!tweet.moderation || tweet.moderation?.is_ok" :key="tweet.text" class="pb-2 break-words whitespace-pre-line" v-linkify>{{ displayText }}</p>
       <p v-else class="pb-2 bg-red-300">
         {{ $t('Moderated: {reason}.', { reason: tweet.moderation.reason }) }}
       </p>
