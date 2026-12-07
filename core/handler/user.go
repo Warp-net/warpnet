@@ -35,6 +35,7 @@ import (
 	"time"
 
 	"github.com/Warp-net/warpnet/core/bridge"
+	"github.com/Warp-net/warpnet/core/linked-account"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
@@ -77,6 +78,10 @@ type UserFetcher interface {
 
 type UserAuthStorer interface {
 	GetOwner() domain.Owner
+}
+
+type UserLinkedChecker interface {
+	IsVerified(nodeId string, account domain.LinkedAccount) (bool, error)
 }
 
 func StreamGetUserHandler(
@@ -318,6 +323,36 @@ func StreamUpdateProfileHandler(authRepo UserAuthStorer, userRepo UserFetcher) w
 			return nil, err
 		}
 		return updatedUser, nil
+	}
+}
+
+func StreamGetUserLinkedHandler(repo UserFetcher, checker UserLinkedChecker) warpnet.WarpHandlerFunc {
+	return func(buf []byte, s warpnet.WarpStream) (any, error) {
+		var ev event.GetUserLinkedEvent
+		if err := json.Unmarshal(buf, &ev); err != nil {
+			return nil, fmt.Errorf("get user linked: event unmarshal: %w %s", err, buf)
+		}
+		if ev.UserId == "" {
+			return nil, errEmptyUserId
+		}
+
+		user, err := repo.Get(ev.UserId)
+		if err != nil {
+			return nil, fmt.Errorf("get user linked: %w", err)
+		}
+		if user.NodeId == "" {
+			return nil, warpnet.ErrEmptyNodeId
+		}
+
+		account := domain.LinkedAccount{Platform: ev.Platform, Username: ev.Username}
+		isVerified, err := checker.IsVerified(user.NodeId, account)
+		if err != nil {
+			return nil, fmt.Errorf("get user linked: %w", err)
+		}
+		return event.GetUserLinkedResponse{
+			Emoji:      linked_account.BuildCode(user.NodeId, account),
+			IsVerified: isVerified,
+		}, nil
 	}
 }
 

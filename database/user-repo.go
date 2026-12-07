@@ -272,6 +272,9 @@ func (repo *UserRepo) Update(userId string, newUser domain.User) (domain.User, e
 	if newUser.Website != nil {
 		existingUser.Website = newUser.Website
 	}
+	if newUser.LinkedAccounts != nil {
+		existingUser.LinkedAccounts = newUser.LinkedAccounts
+	}
 	if newUser.NodeId != "" {
 		existingUser.NodeId = newUser.NodeId
 	}

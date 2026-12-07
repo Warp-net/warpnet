@@ -338,6 +338,12 @@ type FilterKeyword struct {
 }
 
 // User defines model for User.
+// LinkedAccount is an account on another platform claimed by a user.
+type LinkedAccount struct {
+	Platform string `json:"platform"`
+	Username string `json:"username"`
+}
+
 type User struct {
 	// Avatar mime type + "," + base64
 	AvatarKey string `json:"avatar_key,omitempty"`
@@ -362,6 +368,7 @@ type User struct {
 	Website            *string           `json:"website,omitempty"`
 	Moderation         *UserModeration   `json:"moderation"`
 	Metadata           map[string]string `json:"metadata"`
+	LinkedAccounts     []LinkedAccount   `json:"linked_accounts"`
 	// Locked is the "manually-approve followers" flag. When true, an
 	// inbound follow lands in the follow-request queue instead of being
 	// accepted automatically.

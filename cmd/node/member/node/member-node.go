@@ -39,6 +39,7 @@ import (
 	"github.com/Warp-net/warpnet/core/dht"
 	"github.com/Warp-net/warpnet/core/discovery"
 	"github.com/Warp-net/warpnet/core/handler"
+	"github.com/Warp-net/warpnet/core/linked-account"
 	"github.com/Warp-net/warpnet/core/mdns"
 	"github.com/Warp-net/warpnet/core/middleware"
 	"github.com/Warp-net/warpnet/core/node"
@@ -978,6 +979,10 @@ func (m *MemberNode) userHandlers(
 		{
 			event.PRIVATE_GET_USER_STATUS,
 			handler.StreamGetUserStatusHandler(userRepo, authRepo, m),
+		},
+		{
+			event.PRIVATE_GET_USER_LINKED,
+			handler.StreamGetUserLinkedHandler(userRepo, linked_account.NewChecker()),
 		},
 		{
 			event.PUBLIC_GET_USERS,

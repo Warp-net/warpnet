@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Warp-net/warpnet/core/linked-account"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
@@ -697,6 +698,82 @@ func TestStreamGetUserStatusHandler(t *testing.T) {
 					t.Fatal("expected error")
 				}
 			})
+		}
+	})
+}
+
+type stubLinkedChecker struct {
+	isVerifiedFn func(nodeId string, account domain.LinkedAccount) (bool, error)
+}
+
+func (s stubLinkedChecker) IsVerified(nodeId string, account domain.LinkedAccount) (bool, error) {
+	if s.isVerifiedFn != nil {
+		return s.isVerifiedFn(nodeId, account)
+	}
+	return false, nil
+}
+
+func TestStreamGetUserLinkedHandler(t *testing.T) {
+	ev := event.GetUserLinkedEvent{UserId: "u1", Platform: "boosty", Username: "jane"}
+
+	t.Run("invalid payload", func(t *testing.T) {
+		_, err := StreamGetUserLinkedHandler(stubUserFetcher{}, stubLinkedChecker{})([]byte("{"), nil)
+		if err == nil {
+			t.Fatal("expected error")
+		}
+	})
+
+	t.Run("empty user id", func(t *testing.T) {
+		_, err := StreamGetUserLinkedHandler(stubUserFetcher{}, stubLinkedChecker{})(marshal(t, event.GetUserLinkedEvent{}), nil)
+		if !errors.Is(err, errEmptyUserId) {
+			t.Fatalf("got %v", err)
+		}
+	})
+
+	t.Run("unknown user", func(t *testing.T) {
+		repo := stubUserFetcher{getFn: func(string) (domain.User, error) { return domain.User{}, database.ErrUserNotFound }}
+		_, err := StreamGetUserLinkedHandler(repo, stubLinkedChecker{})(marshal(t, ev), nil)
+		if !errors.Is(err, database.ErrUserNotFound) {
+			t.Fatalf("got %v", err)
+		}
+	})
+
+	t.Run("user without node", func(t *testing.T) {
+		repo := stubUserFetcher{getFn: func(id string) (domain.User, error) { return domain.User{Id: id}, nil }}
+		_, err := StreamGetUserLinkedHandler(repo, stubLinkedChecker{})(marshal(t, ev), nil)
+		if !errors.Is(err, warpnet.ErrEmptyNodeId) {
+			t.Fatalf("got %v", err)
+		}
+	})
+
+	t.Run("checker error", func(t *testing.T) {
+		checker := stubLinkedChecker{isVerifiedFn: func(string, domain.LinkedAccount) (bool, error) {
+			return false, linked_account.ErrAccountNotFound
+		}}
+		_, err := StreamGetUserLinkedHandler(stubUserFetcher{}, checker)(marshal(t, ev), nil)
+		if !errors.Is(err, linked_account.ErrAccountNotFound) {
+			t.Fatalf("got %v", err)
+		}
+	})
+
+	t.Run("checks the user's node code", func(t *testing.T) {
+		var gotNode string
+		var gotAccount domain.LinkedAccount
+		checker := stubLinkedChecker{isVerifiedFn: func(nodeId string, account domain.LinkedAccount) (bool, error) {
+			gotNode, gotAccount = nodeId, account
+			return true, nil
+		}}
+		out, err := StreamGetUserLinkedHandler(stubUserFetcher{}, checker)(marshal(t, ev), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp := out.(event.GetUserLinkedResponse)
+		account := domain.LinkedAccount{Platform: "boosty", Username: "jane"}
+		if gotNode != "node-2" || gotAccount != account {
+			t.Fatalf("checked %s %+v", gotNode, gotAccount)
+		}
+		if !resp.IsVerified || resp.Emoji != linked_account.BuildCode("node-2", account) {
+			t.Fatalf("got %+v", resp)
 		}
 	})
 }

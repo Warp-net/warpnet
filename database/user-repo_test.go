@@ -736,3 +736,26 @@ func (s *UserRepoTestSuite) TestUpdateHandlesExoticProfileText() {
 	s.Equal(longText, updated.Bio)
 	s.Equal(`<script>alert(1)</script>`, updated.Username, "escaping is the client's job, storage must be verbatim")
 }
+
+func TestUserUpdateLinkedAccounts(t *testing.T) {
+	repo := newWhoToFollowRepo(t)
+	_, err := repo.Create(domain.User{Id: "u1", Username: "jane", NodeId: "node-1"})
+	require.NoError(t, err)
+
+	linked := []domain.LinkedAccount{{Platform: "boosty", Username: "jane"}}
+	got, err := repo.Update("u1", domain.User{LinkedAccounts: linked})
+	require.NoError(t, err)
+	require.Equal(t, linked, got.LinkedAccounts)
+
+	got, err = repo.Update("u1", domain.User{Bio: "hi"})
+	require.NoError(t, err)
+	require.Equal(t, linked, got.LinkedAccounts)
+
+	got, err = repo.Update("u1", domain.User{LinkedAccounts: []domain.LinkedAccount{}})
+	require.NoError(t, err)
+	require.Empty(t, got.LinkedAccounts)
+
+	stored, err := repo.Get("u1")
+	require.NoError(t, err)
+	require.Empty(t, stored.LinkedAccounts)
+}
