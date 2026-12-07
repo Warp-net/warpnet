@@ -12,6 +12,7 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>warpfone</string>
+				<string>warpnet</string>
 			</array>
 		</dict>
 	</array>

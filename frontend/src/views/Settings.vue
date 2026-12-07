@@ -70,7 +70,7 @@ export default {
   computed: {
     items() {
       return [
-        { name: 'SettingsPreferences', label: t('Preferences'), hint: t('Default visibility, language'), icon: 'fas fa-sliders-h' },
+        { name: 'SettingsPreferences', label: t('Preferences'), hint: t('Language, data saver, unfamiliar media'), icon: 'fas fa-sliders-h' },
         { name: 'SettingsRating', label: t('Node rating'), hint: t('How the network rates your node'), icon: 'fas fa-heartbeat' },
         { name: 'SettingsDevices', label: t('Devices'), hint: t('Phones paired with this node'), icon: 'fas fa-mobile-alt' },
         ...(warpnetService.isDesktopNode()

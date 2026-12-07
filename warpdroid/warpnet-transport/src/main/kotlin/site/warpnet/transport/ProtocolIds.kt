@@ -19,6 +19,7 @@ package site.warpnet.transport
 object ProtocolIds {
     // admin / pairing
     const val PRIVATE_POST_PAIR = "/private/post/admin/pair/0.0.0"
+    const val PRIVATE_DELETE_DEVICE = "/private/delete/admin/device/0.0.0"
     const val PRIVATE_GET_STATS = "/private/get/admin/stats/0.0.0"
     const val PUBLIC_POST_NODE_CHALLENGE = "/public/post/admin/challenge/0.0.0"
 

@@ -93,7 +93,6 @@ import site.warpnet.warpdroid.util.reply
 import site.warpnet.warpdroid.util.startActivityWithSlideInAnimation
 import site.warpnet.warpdroid.util.viewAccount
 import site.warpnet.warpdroid.util.viewMedia
-import site.warpnet.warpdroid.util.viewTag
 import site.warpnet.warpdroid.util.viewThread
 import site.warpnet.warpdroid.view.ConfirmationBottomSheet.Companion.confirmReaction
 import site.warpnet.warpdroid.view.ConfirmationBottomSheet.Companion.confirmRetweet
@@ -585,10 +584,6 @@ class ViewThreadFragment :
             return
         }
         (requireActivity() as BottomSheetActivity).viewUrl(url)
-    }
-
-    override fun onViewTag(tag: String) {
-        requireContext().viewTag(tag)
     }
 
     override fun onViewAccount(accountId: String) {

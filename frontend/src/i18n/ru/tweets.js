@@ -7,6 +7,7 @@ export default {
   "From {network}, server {server}": "Из {network}, сервер {server}",
   "Pinned tweet": "Закреплённый твит",
   "Pinned": "Закреплён",
+  "Edited": "Изменён",
   "Sponsored tweet, {amount} USDT": "Спонсорский твит, {amount} USDT",
   "Tweet options": "Действия с твитом",
   "Remove bookmark": "Удалить из закладок",

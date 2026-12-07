@@ -169,15 +169,6 @@
     <string name="pref_title_show_retweets">Afficher les partages</string>
     <string name="pref_title_show_replies">Afficher les réponses</string>
     <string name="pref_title_show_media_preview">Montrer les miniatures des médias</string>
-    <string name="pref_title_proxy_settings">Proxy</string>
-    <string name="pref_title_http_proxy_settings">Proxy HTTP</string>
-    <string name="pref_title_http_proxy_enable">Activer le proxy HTTP</string>
-    <string name="pref_title_http_proxy_server">Adresse du proxy HTTP</string>
-    <string name="pref_title_http_proxy_port">Port du proxy HTTP</string>
-    <string name="pref_default_post_privacy">Confidentialité des publications (synchronisée avec le serveur)</string>
-    <string name="pref_default_media_sensitivity">Toujours marquer les médias comme sensibles (synchronisée avec le serveur)</string>
-    <string name="pref_publishing">Réglages par défaut des publications</string>
-    <string name="pref_failed_to_sync">Échec de synchronisation des préférences</string>
     <string name="post_privacy_public">Public</string>
     <string name="post_privacy_unlisted">Non listé</string>
     <string name="post_privacy_followers_only">Abonné·e·s uniquement</string>
@@ -234,7 +225,6 @@
     <string name="abbreviated_minutes_ago">%1$dm</string>
     <string name="abbreviated_seconds_ago">%1$ds</string>
     <string name="follows_you">Vous suit</string>
-    <string name="pref_title_alway_show_sensitive_media">Toujours afficher les médias sensibles</string>
     <string name="title_media">Média</string>
     <string name="replying_to">Réponse à @%1$s</string>
     <string name="load_more_placeholder_text">Charger plus</string>
@@ -329,7 +319,6 @@
     <string name="filter_apply">Appliquer</string>
     <string name="compose_shortcut_long_label">Écrire un message</string>
     <string name="compose_shortcut_short_label">Écrire</string>
-    <string name="pref_title_bot_overlay">Afficher l\'indicateur de robots</string>
     <string name="notification_clear_text">Désirez-vous nettoyer toutes vos notifications de façon permanente ?</string>
     <string name="action_delete_and_redraft">Effacer et ré-écrire</string>
     <string name="dialog_redraft_post_warning">Effacer et ré-écrire ce message ?</string>
@@ -385,7 +374,6 @@
     <string name="filter_dialog_whole_word_description">Un mot-clé ou une phrase alphanumérique sera appliqué·e seulement s’il ou elle correspond au mot entier</string>
     <string name="title_accounts">Comptes</string>
     <string name="failed_search">Échec de la recherche</string>
-    <string name="pref_title_alway_open_spoiler">Toujours ouvrir les messages ayant un contenu sensible</string>
     <string name="action_add_poll">Ajouter un sondage</string>
     <string name="create_poll_title">Sondage</string>
     <string name="duration_5_min">5 minutes</string>
@@ -403,7 +391,6 @@
     <string name="action_edit">Modifier</string>
     <string name="action_access_scheduled_posts">Messages programmés</string>
     <string name="action_schedule_post">Planifier le message</string>
-    <string name="action_reset_schedule">Réinitialiser</string>
     <string name="post_lookup_error_format">Erreur lors de la recherche du post %1$s</string>
     <string name="about_powered_by_tusky">Propulsé par Warpnet</string>
     <string name="title_bookmarks">Signets</string>
@@ -414,7 +401,6 @@
     <string name="list">Liste</string>
     <string name="no_drafts">Vous n’avez aucun brouillon.</string>
     <string name="no_scheduled_posts">Vous n’avez aucun message planifié.</string>
-    <string name="warning_scheduling_interval">L’intervalle minimum de planification sur Warpnet est de 5 minutes.</string>
     <string name="notification_follow_request_name">Demandes d\'abonnement</string>
     <string name="dialog_block_warning">Bloquer @%1$s ?</string>
     <string name="pref_title_confirm_retweets">Demander confirmation avant de partager</string>
@@ -427,7 +413,6 @@
     <string name="pref_title_enable_swipe_for_tabs">Activer le glissement pour changer d’onglet</string>
     <string name="hashtags">Hashtags</string>
     <string name="add_hashtag_title">Ajouter un hashtag</string>
-    <string name="pref_title_gradient_for_media">Afficher des dégradés en couleur pour les médias cachés</string>
     <string name="pref_main_nav_position_option_bottom">Bas</string>
     <string name="pref_main_nav_position_option_top">Haut</string>
     <string name="pref_main_nav_position">Position de navigation principale</string>
@@ -466,13 +451,10 @@
     <string name="action_unbookmark">Supprimer le signet</string>
     <string name="post_media_attachments">Pièces jointes</string>
     <string name="dialog_delete_list_warning">Voulez-vous vraiment supprimer la liste %1$s ?</string>
-    <string name="action_subscribe_account">S’abonner</string>
     <string name="dialog_delete_conversation_warning">Supprimer cette conversation ?</string>
-    <string name="pref_title_animate_custom_emojis">Animer les émojis personnalisés</string>
     <string name="draft_deleted">Brouillon supprimé</string>
     <string name="label_duration">Durée</string>
     <string name="duration_indefinite">Indéfinie</string>
-    <string name="action_unsubscribe_account">Se désabonner</string>
     <string name="action_delete_conversation">Supprimer la conversation</string>
     <string name="post_media_audio">Audio</string>
     <string name="pref_title_confirm_reactions">Demander confirmation avant de mettre en favoris</string>
@@ -521,13 +503,8 @@
     <string name="failed_to_add_to_list">Le compte n\'a pas pu être ajouté à la liste</string>
     <string name="dialog_follow_hashtag_title">Suivre un hashtag</string>
     <string name="hint_media_description_missing">Le contenu média devrait être décrit.</string>
-    <string name="pref_summary_http_proxy_invalid">&lt;invalide&gt;</string>
-    <string name="pref_summary_http_proxy_disabled">Désactivé</string>
-    <string name="pref_summary_http_proxy_missing">&lt;non spécifié&gt;</string>
     <string name="title_edits">Modifications</string>
-    <string name="pref_default_post_language">Langue de publication (synchronisée avec le serveur)</string>
     <string name="error_multimedia_size_limit">Les fichiers vidéo et audio ne peuvent pas dépasser %1$s Mo.</string>
-    <string name="pref_title_http_proxy_port_message">Le port doit être entre %1$d et %2$d</string>
     <string name="action_set_focus">Définir le point focal</string>
     <string name="post_media_image">Image</string>
     <string name="pref_show_self_username_disambiguate">Quand plusieurs comptes sont connectés</string>
@@ -659,12 +636,10 @@
     <string name="error_media_upload_sending_fmt">Le téléversement à échoué : %1$s</string>
     <string name="error_deleting_filter">Erreur lors de la suppresssion du filtre \'%1$s\'</string>
     <string name="error_saving_filter">Erreur lors de l\'enregistrement du filtre \'%1$s\'</string>
-    <string name="pref_default_reply_privacy">Confidentialité des réponses (non synchronisée avec le serveur)</string>
     <string name="label_expires_after">Expire après</string>
     <string name="ui_error_translate">Impossible de traduire : %1$s</string>
     <string name="app_theme_system_black">Utiliser le thème système (sombre)</string>
     <string name="notification_policies_title">Politique de notifications</string>
-    <string name="pref_default_reply_privacy_explanation">Le niveau de confidentialité pré-sélectionné dépend du pouet auquel vous souhaitez répondre.</string>
     <string name="post_privacy_direct">Directe</string>
     <string name="notification_listenable_worker_name">Activités d\'arrière-plan</string>
     <string name="following_hashtag_success_format">Vous suivez désormais le hashtag #%1$s</string>

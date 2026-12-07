@@ -24,6 +24,12 @@ object WarpnetLimits {
 
     const val MAX_VIDEO_BYTES: Long = 36L * 1024L * 1024L
 
+    /** Mirrors `maxVideoLength` in core/handler/video.go: a minute plus 500 ms of slack. */
+    const val MAX_VIDEO_SECONDS: Double = 60.5
+
+    /** Mirrors `messageLimit` in core/handler/chat.go, counted in code points. */
+    const val MAX_MESSAGE_CHARS: Int = 5000
+
     val ACCEPTED_VIDEO_MIME_TYPES: Set<String> = setOf(
         "video/mp4",
         "video/quicktime",

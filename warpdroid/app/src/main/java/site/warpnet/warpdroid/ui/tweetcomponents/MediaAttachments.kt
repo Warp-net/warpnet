@@ -357,7 +357,7 @@ private fun AttachmentPreviewGrid(
             val text = if (filter?.action == Filter.Action.BLUR) {
                 stringResource(R.string.tweet_filter_placeholder_label_format, filter.title)
             } else if (sensitive) {
-                stringResource(R.string.post_sensitive_media_title)
+                stringResource(R.string.post_unfamiliar_media_title)
             } else {
                 stringResource(R.string.post_media_hidden_title)
             }

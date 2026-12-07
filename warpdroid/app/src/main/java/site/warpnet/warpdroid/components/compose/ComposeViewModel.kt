@@ -23,10 +23,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import at.connyduck.calladapter.networkresult.fold
 import site.warpnet.warpdroid.components.compose.ComposeActivity.ComposeKind
-import site.warpnet.warpdroid.components.compose.ComposeAutoCompleteAdapter.AutocompleteResult
 import site.warpnet.warpdroid.components.instanceinfo.InstanceInfo
 import site.warpnet.warpdroid.components.instanceinfo.InstanceInfoRepository
-import site.warpnet.warpdroid.components.search.SearchType
 import site.warpnet.warpdroid.db.AccountManager
 import site.warpnet.warpdroid.entity.Attachment
 import site.warpnet.warpdroid.entity.NewPoll
@@ -56,7 +54,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.parcelize.Parcelize
 import timber.log.Timber
 
@@ -495,40 +492,6 @@ class ComposeViewModel @AssistedInject constructor(
     fun updateFocus(localId: Int, focus: Attachment.Focus) {
         updateMediaItem(localId) { mediaItem ->
             mediaItem.copy(focus = focus)
-        }
-    }
-
-    fun searchAutocompleteSuggestions(token: String): List<AutocompleteResult> {
-        return when (token[0]) {
-            '@' -> runBlocking {
-                api.searchAccounts(query = token.substring(1), limit = 10)
-                    .fold({ accounts ->
-                        accounts.map { AutocompleteResult.AccountResult(it) }
-                    }, { e ->
-                        Timber.tag(TAG).e(e, "Autocomplete search for $token failed.")
-                        emptyList()
-                    })
-            }
-            '#' -> runBlocking {
-                api.search(
-                    query = token,
-                    type = SearchType.Hashtag.apiParameter,
-                    limit = 10
-                )
-                    .fold({ searchResult ->
-                        searchResult.hashtags.map { AutocompleteResult.HashtagResult(it.name) }
-                    }, { e ->
-                        Timber.tag(TAG).e(e, "Autocomplete search for $token failed.")
-                        emptyList()
-                    })
-            }
-
-            ':' -> emptyList()
-
-            else -> {
-                Timber.tag(TAG).w("Unexpected autocompletion token: $token")
-                emptyList()
-            }
         }
     }
 

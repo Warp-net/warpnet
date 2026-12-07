@@ -168,15 +168,6 @@
     <string name="pref_title_show_retweets">Geteilte Beiträge anzeigen</string>
     <string name="pref_title_show_replies">Antworten anzeigen</string>
     <string name="pref_title_show_media_preview">Dateivorschauen herunterladen</string>
-    <string name="pref_title_proxy_settings">Proxy</string>
-    <string name="pref_title_http_proxy_settings">HTTP-Proxy</string>
-    <string name="pref_title_http_proxy_enable">HTTP-Proxy aktivieren</string>
-    <string name="pref_title_http_proxy_server">HTTP-Proxy-Server</string>
-    <string name="pref_title_http_proxy_port">HTTP-Proxy-Port</string>
-    <string name="pref_default_post_privacy">Beitragssichtbarkeit (mit dem Server synchronisiert)</string>
-    <string name="pref_default_media_sensitivity">Mediendateien immer mit einer Inhaltswarnung versehen (mit dem Server synchronisiert)</string>
-    <string name="pref_publishing">Standardeinstellungen für Beiträge</string>
-    <string name="pref_failed_to_sync">Fehler beim Synchronisieren</string>
     <string name="post_privacy_public">Öffentlich</string>
     <string name="post_privacy_unlisted">Nicht gelistet</string>
     <string name="post_privacy_followers_only">Nur Follower</string>
@@ -221,7 +212,6 @@
     <string name="state_follow_requested">Follower-Anfrage gesendet</string>
     <!--These are for timestamps on statuses. For example: "16s" or "2d"-->
     <string name="follows_you">Folgt dir</string>
-    <string name="pref_title_alway_show_sensitive_media">Mediendateien mit Inhaltswarnung immer anzeigen</string>
     <string name="title_media">Medien</string>
     <string name="replying_to">Antwort an @%1$s</string>
     <string name="load_more_placeholder_text">Mehr laden</string>
@@ -318,7 +308,6 @@
     <string name="filter_apply">Übernehmen</string>
     <string name="compose_shortcut_long_label">Beitrag erstellen</string>
     <string name="compose_shortcut_short_label">Beitrag erstellen</string>
-    <string name="pref_title_bot_overlay">Hinweis für Bots anzeigen</string>
     <string name="notification_clear_text">Bist du dir sicher, dass du alle deine Benachrichtigungen dauerhaft löschen möchtest?</string>
     <string name="poll_info_format">%1$s • %2$s</string>
     <plurals name="poll_info_votes">
@@ -375,7 +364,6 @@
     <string name="edit_poll">Bearbeiten</string>
     <string name="about_tusky_version">Warpnet %1$s</string>
     <string name="action_add_poll">Umfrage hinzufügen</string>
-    <string name="pref_title_alway_open_spoiler">Beiträge mit Inhaltswarnungen immer ausklappen</string>
     <string name="description_poll">Umfrage mit den Möglichkeiten: %1$s, %2$s, %3$s, %4$s; %5$s</string>
     <string name="compose_preview_image_description">Aktionen für Bild %1$s</string>
     <string name="failed_fetch_posts">Beiträge konnten nicht abgerufen werden</string>
@@ -388,7 +376,6 @@
     <string name="action_edit">Bearbeiten</string>
     <string name="action_access_scheduled_posts">Geplante Beiträge</string>
     <string name="action_schedule_post">Beitrag planen</string>
-    <string name="action_reset_schedule">Zurücksetzen</string>
     <string name="title_bookmarks">Lesezeichen</string>
     <string name="action_bookmark">Lesezeichen</string>
     <string name="action_view_bookmarks">Lesezeichen</string>
@@ -400,7 +387,6 @@
     <string name="post_lookup_error_format">Fehler beim Nachschlagen von %1$s</string>
     <string name="no_drafts">Du hast keine Entwürfe.</string>
     <string name="no_scheduled_posts">Du hast keine geplanten Beiträge.</string>
-    <string name="warning_scheduling_interval">Das Datum des geplanten Beitrags muss mindestens 5 Minuten in der Zukunft liegen.</string>
     <string name="notification_follow_request_description">Benachrichtigungen über neue Follower-Anfragen</string>
     <string name="notification_follow_request_name">Follower-Anfragen</string>
     <string name="dialog_mute_warning">\@%1$s stummschalten?</string>
@@ -417,7 +403,6 @@
         <item quantity="one">%1$s Person</item>
         <item quantity="other">%1$s Personen</item>
     </plurals>
-    <string name="pref_title_gradient_for_media">Farbverlauf für verborgene Medien anzeigen</string>
     <string name="pref_main_nav_position_option_bottom">Unten</string>
     <string name="pref_main_nav_position_option_top">Oben</string>
     <string name="action_unmute_domain">%1$s nicht mehr stummschalten</string>
@@ -452,7 +437,6 @@
     <string name="post_media_audio">Audio</string>
     <string name="notification_subscription_description">Benachrichtigungen, wenn jemand, den ich abonniert habe, eine neue Nachricht veröffentlicht</string>
     <string name="notification_subscription_name">Neue Beiträge</string>
-    <string name="pref_title_animate_custom_emojis">GIF-Emojis animieren</string>
     <string name="notification_subscription_format">%1$s hat gerade etwas veröffentlicht</string>
     <string name="abbreviated_minutes_ago">%1$d Min.</string>
     <string name="review_notifications">Benachrichtigungen überprüfen</string>
@@ -461,8 +445,6 @@
     <string name="wellbeing_hide_stats_profile">Statistiken auf Profilen ausblenden</string>
     <string name="wellbeing_hide_stats_posts">Statistiken in Beiträgen ausblenden</string>
     <string name="limit_notifications">Timeline-Benachrichtigungen einschränken</string>
-    <string name="action_subscribe_account">Abonnieren</string>
-    <string name="action_unsubscribe_account">Deabonnieren</string>
     <string name="abbreviated_in_minutes">in %1$d Min.</string>
     <string name="abbreviated_in_hours">in %1$d Std.</string>
     <string name="drafts_failed_loading_reply">Informationen zur Antwort konnten nicht geladen werden</string>
@@ -523,7 +505,6 @@
     <string name="notification_summary_report_format">%1$s · %2$d Beiträge angehängt</string>
     <string name="notification_header_report_format">%1$s meldete %2$s</string>
     <string name="confirmation_hashtag_unfollowed">#%1$s entfolgt</string>
-    <string name="pref_default_post_language">Beitragssprache (mit dem Server synchronisiert)</string>
     <string name="report_category_violation">Regelverstoß</string>
     <string name="language_display_name_format">%1$s (%2$s)</string>
     <string name="report_category_spam">Spam</string>
@@ -538,11 +519,7 @@
     <string name="pref_reading_order_oldest_first">Älteste zuerst</string>
     <string name="pref_title_reading_order">Lesereihenfolge</string>
     <string name="title_edits">Überarbeitete Beiträge</string>
-    <string name="pref_summary_http_proxy_disabled">Deaktiviert</string>
-    <string name="pref_summary_http_proxy_missing">&lt;nicht gesetzt&gt;</string>
-    <string name="pref_summary_http_proxy_invalid">&lt;ungültig&gt;</string>
     <string name="compose_unsaved_changes">Du hast nicht gespeicherte Änderungen.</string>
-    <string name="pref_title_http_proxy_port_message">Port sollte zwischen %1$d und %2$d liegen</string>
     <string name="error_muting_hashtag_format">Fehler beim Stummschalten von #%1$s</string>
     <string name="action_post_failed">Hochladen fehlgeschlagen</string>
     <plurals name="action_post_failed_detail">
@@ -661,10 +638,8 @@
     <string name="unknown_notification_type">Unbekannter Nachrichtentyp</string>
     <string name="dialog_follow_warning">Diesem Konto folgen?</string>
     <string name="action_follow_hashtag">Einem neuen Hashtag folgen</string>
-    <string name="pref_default_reply_privacy">Antwortsichtbarkeit (nicht mit dem Server synchronisiert)</string>
     <string name="error_deleting_filter">Fehler beim Löschen des Filters »%1$s«</string>
     <string name="error_saving_filter">Fehler beim Speichern des Filters »%1$s«</string>
-    <string name="pref_default_reply_privacy_explanation">Die vorausgewählte Sichtbarkeit hängt vom Beitrag ab, auf den du antwortest.</string>
     <string name="pref_match_default_post_privacy">Von Standard-Beitragssichtbarkeit übernehmen</string>
     <string name="post_privacy_direct">Direkt</string>
     <string name="label_expires_after">Gültig bis</string>
@@ -798,7 +773,6 @@
     <string name="scheduled_post_reply">Antwort</string>
     <string name="unified_push_error_no_vapid_key">Fehler beim Einrichten von Unified Push: %1$s hat einen ungültigen Vapid-Key.</string>
     <string name="quote_policy_public">Alle</string>
-    <string name="pref_default_quote_policy">Zitat-Policy (mit dem Server synchronisiert)</string>
     <string name="quote_policy_followers">Nur Follower</string>
     <string name="quote_policy_nobody">Nur ich</string>
     <string name="notification_quoted_update_format">%1$s bearbeitete einen von dir zitierten Beitrag</string>

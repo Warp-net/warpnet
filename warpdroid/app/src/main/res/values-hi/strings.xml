@@ -34,7 +34,6 @@
     <string name="error_media_upload_opening">वह फ़ाइल नहीं खोली जा सकी।</string>
     <string name="error_media_upload_type">उस प्रकार की फ़ाइल अपलोड नहीं की जा सकती।</string>
     <string name="error_generic">एक त्रुटि हुई।</string>
-    <string name="action_reset_schedule">रीसेट</string>
     <string name="error_retrieving_oauth_token">लॉगिन टोकन प्राप्त करने में विफल।</string>
     <string name="error_authorization_denied">प्राधिकरण करने के से इनकार कर दिया।</string>
     <string name="error_authorization_unknown">एक अज्ञात प्राधिकरण त्रुटि हुई।</string>
@@ -82,14 +81,9 @@
     <string name="pref_main_nav_position_option_bottom">सबसे नीचे</string>
     <string name="pref_main_nav_position_option_top">ऊपर</string>
     <string name="pref_main_nav_position">मुख्य नेविगेशन स्थिति</string>
-    <string name="pref_failed_to_sync">सेटिंग्स सिंक करने में विफल</string>
-    <string name="pref_default_media_sensitivity">हमेशा मीडिया को संवेदनशील के रूप में चिह्नित करें</string>
-    <string name="pref_default_post_privacy">डिफ़ॉल्ट पोस्ट गोपनीयता</string>
     <string name="pref_title_show_media_preview">मीडिया पूर्वावलोकन डाउनलोड करें</string>
     <string name="pref_title_show_replies">जवाब दिखाएँ</string>
     <string name="pref_title_post_tabs">टैब्स</string>
-    <string name="pref_title_gradient_for_media">छिपे हुए मीडिया के लिए रंगीन ग्रेडिएंट दिखाएं</string>
-    <string name="pref_title_bot_overlay">बॉट्स के लिए संकेतक दिखाएं</string>
     <string name="pref_title_language">भाषा</string>
     <string name="pref_title_custom_tabs">क्रोम कस्टम टैब का उपयोग करें</string>
     <string name="pref_title_browser_settings">ब्राउज़र</string>
@@ -241,7 +235,6 @@
     <string name="pref_title_public_filter_keywords">सार्वजनिक टाइमलाइन</string>
     <string name="load_more_placeholder_text">और लोड करें</string>
     <string name="pref_title_show_cards_in_timelines">टाइमलाइन में लिंक प्रीव्यू दिखाएं</string>
-    <string name="warning_scheduling_interval">मास्टोडन का न्यूनतम शेड्यूलिंग अंतराल 5 मिनट है।</string>
     <string name="no_drafts">आपके पास कोई ड्राफ्ट नहीं है।</string>
     <string name="post_lookup_error_format">%1$s पोस्ट खोजने में त्रुटि</string>
     <string name="pref_title_enable_swipe_for_tabs">टैब के बीच स्विच करने के लिए स्वाइप जेस्चर को सक्षम करें</string>
@@ -307,7 +300,6 @@
     <string name="pref_title_thread_filter_keywords">संवाद</string>
     <string name="replying_to">\@%1$s को जवाब दे रहे है</string>
     <string name="title_media">मीडिया</string>
-    <string name="pref_title_alway_show_sensitive_media">संवेदनशील विषय वस्तु</string>
     <string name="follows_you">आपको फॉलो करते है</string>
     <string name="state_follow_requested">फ़ॉलो करने का अनुरोध किया हुआ</string>
     <string name="post_media_video">वीडियो</string>
@@ -321,12 +313,6 @@
     <string name="notification_follow_request_name">फ़ॉलो अनुरोध</string>
     <string name="notification_mention_descriptions">नए ज़िक्र के बारे में सूचनाएं</string>
     <string name="notification_mention_name">नए ज़िक्र</string>
-    <string name="pref_publishing">प्रकाशित कर रहे हैं (सर्वे के साथ समन्वयित)</string>
-    <string name="pref_title_http_proxy_port">एच टी टी पी प्रॉक्सी पोर्ट</string>
-    <string name="pref_title_http_proxy_server">एच टी टी पी प्रॉक्सी सर्वर</string>
-    <string name="pref_title_http_proxy_enable">एच टी टी पी प्रॉक्सी सक्षम करें</string>
-    <string name="pref_title_http_proxy_settings">एच टी टी पी प्रॉक्सी</string>
-    <string name="pref_title_proxy_settings">प्रॉक्सी</string>
     <string name="pref_title_post_filter">टाइमलाइन छानने का काम</string>
     <string name="app_theme_light">प्रकाश</string>
     <string name="pref_title_timelines">टाइमलाइन</string>

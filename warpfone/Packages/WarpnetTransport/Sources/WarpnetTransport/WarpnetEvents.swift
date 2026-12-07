@@ -505,6 +505,8 @@ public struct UpdateProfileEvent: Encodable, Equatable, Sendable {
   public var username: String?
   public var bio: String?
   public var website: String?
+  /// "yyyy-MM-dd"; the node keeps the stored one when this is empty.
+  public var birthdate: String?
   public var avatarKey: String?
   public var backgroundImageKey: String?
 
@@ -512,6 +514,7 @@ public struct UpdateProfileEvent: Encodable, Equatable, Sendable {
     case username
     case bio
     case website
+    case birthdate
     case avatarKey = "avatar_key"
     case backgroundImageKey = "background_image_key"
   }
@@ -519,12 +522,14 @@ public struct UpdateProfileEvent: Encodable, Equatable, Sendable {
   public init(username: String? = nil,
               bio: String? = nil,
               website: String? = nil,
+              birthdate: String? = nil,
               avatarKey: String? = nil,
               backgroundImageKey: String? = nil)
   {
     self.username = username
     self.bio = bio
     self.website = website
+    self.birthdate = birthdate
     self.avatarKey = avatarKey
     self.backgroundImageKey = backgroundImageKey
   }
@@ -643,19 +648,44 @@ public struct NewMessageEvent: Encodable, Equatable, Sendable {
   public var senderId: String
   public var receiverId: String
   public var text: String
+  /// With `videoKey` set, its still frame is the only entry.
+  public var imageKeys: [String]?
+  public var videoKey: String?
 
   enum CodingKeys: String, CodingKey {
     case chatId = "chat_id"
     case senderId = "sender_id"
     case receiverId = "receiver_id"
     case text
+    case imageKeys = "image_keys"
+    case videoKey = "video_key"
   }
 
-  public init(chatId: String, senderId: String, receiverId: String, text: String) {
+  public init(chatId: String,
+              senderId: String,
+              receiverId: String,
+              text: String,
+              imageKeys: [String]? = nil,
+              videoKey: String? = nil)
+  {
     self.chatId = chatId
     self.senderId = senderId
     self.receiverId = receiverId
     self.text = text
+    self.imageKeys = imageKeys
+    self.videoKey = videoKey
+  }
+}
+
+public struct GetTrustEvent: Encodable, Equatable, Sendable {
+  public var userIds: [String]
+
+  enum CodingKeys: String, CodingKey {
+    case userIds = "user_ids"
+  }
+
+  public init(userIds: [String]) {
+    self.userIds = userIds
   }
 }
 

@@ -165,15 +165,6 @@
     <string name="pref_title_show_retweets">إظهار إعادات النشر</string>
     <string name="pref_title_show_replies">إظهار الردود</string>
     <string name="pref_title_show_media_preview">تنزيل معاينات الوسائط</string>
-    <string name="pref_title_proxy_settings">البروكسي</string>
-    <string name="pref_title_http_proxy_settings">بروكسي HTTP</string>
-    <string name="pref_title_http_proxy_enable">تمكين بروكسي HTTP</string>
-    <string name="pref_title_http_proxy_server">خادم بروكسي HTTP</string>
-    <string name="pref_title_http_proxy_port">منفذ بروكسي HTTP</string>
-    <string name="pref_default_post_privacy">خصوصية المنشور الافتراضية (متزامنة مع الخادم)</string>
-    <string name="pref_default_media_sensitivity">وضع علامة حساس على الوسائط دائماً (متزامنة مع الخادم)</string>
-    <string name="pref_publishing">إعدادات النشر الافتراضية</string>
-    <string name="pref_failed_to_sync">فشل مزامنة التفضيلات</string>
     <string name="post_privacy_public">عام</string>
     <string name="post_privacy_unlisted">غير مدرج</string>
     <string name="post_privacy_followers_only">للمتابعين فقط</string>
@@ -233,7 +224,6 @@
     <string name="abbreviated_minutes_ago">%1$d د</string>
     <string name="abbreviated_seconds_ago">%1$d ث</string>
     <string name="follows_you">يتابعك</string>
-    <string name="pref_title_alway_show_sensitive_media">إظهار الوسائط الحساسة دائماً</string>
     <string name="title_media">الوسائط</string>
     <string name="replying_to">ترد على @%1$s</string>
     <string name="load_more_placeholder_text">تحميل المزيد</string>
@@ -356,7 +346,6 @@
         <item quantity="many">%1$s إعادة نشر</item>
         <item quantity="other">%1$s إعادة نشر</item>
     </plurals>
-    <string name="pref_title_bot_overlay">إظهار مؤشر الروبوتات</string>
     <plurals name="poll_timespan_days">
         <item quantity="zero">لا يوم متبقٍ</item>
         <item quantity="one">يوم واحد متبقٍ</item>
@@ -413,7 +402,6 @@
     <string name="title_accounts">الحسابات</string>
     <string name="failed_search">فشل البحث</string>
     <string name="action_add_poll">إضافة استطلاع</string>
-    <string name="pref_title_alway_open_spoiler">توسيع المنشورات المحتوية على تحذيرات محتوى دائماً</string>
     <string name="create_poll_title">استطلاع</string>
     <string name="duration_5_min">5 دقائق</string>
     <string name="duration_30_min">30 دقيقة</string>
@@ -432,7 +420,6 @@
     <string name="action_edit">تعديل</string>
     <string name="action_access_scheduled_posts">المنشورات المجدولة</string>
     <string name="action_schedule_post">جدولة منشور</string>
-    <string name="action_reset_schedule">إعادة ضبط</string>
     <string name="post_lookup_error_format">خطأ في البحث عن منشور %1$s</string>
     <string name="title_bookmarks">الإشارات المرجعية</string>
     <string name="action_bookmark">إشارة مرجعية</string>
@@ -443,7 +430,6 @@
     <string name="list">قائمة</string>
     <string name="no_drafts">ليس لديك أي مسودات.</string>
     <string name="no_scheduled_posts">ليس لديك أي منشورات مجدولة.</string>
-    <string name="warning_scheduling_interval">ماستودون لديه فاصل جدولة أدنى قدره 5 دقائق.</string>
     <string name="pref_title_enable_swipe_for_tabs">تمكين التمرير بين التبويبات</string>
     <string name="pref_title_confirm_retweets">إظهار تأكيد قبل إعادة النشر</string>
     <string name="pref_title_show_cards_in_timelines">إظهار معاينات الروابط في الخطوط الزمنية</string>
@@ -464,7 +450,6 @@
     <string name="notification_follow_request_format">طلب %1$s متابعتك</string>
     <string name="hashtags">الوسوم</string>
     <string name="add_hashtag_title">إضافة وسم</string>
-    <string name="pref_title_gradient_for_media">إظهار تدرجات لونية للوسائط المخفية</string>
     <string name="pref_main_nav_position">موضع التنقل الرئيسي</string>
     <string name="pref_main_nav_position_option_bottom">أسفل</string>
     <string name="pref_main_nav_position_option_top">أعلى</string>
@@ -476,8 +461,6 @@
     <string name="dialog_delete_list_warning">هل أنت متأكد أنك تريد حذف القائمة %1$s؟</string>
     <string name="drafts_post_failed_to_send">فشل إرسال هذا المنشور!</string>
     <string name="draft_deleted">تم حذف المسودة</string>
-    <string name="action_subscribe_account">اشتراك</string>
-    <string name="action_unsubscribe_account">إلغاء الاشتراك</string>
     <string name="notification_subscription_format">نشر %1$s للتو</string>
     <string name="action_delete_conversation">حذف المحادثة</string>
     <string name="dialog_delete_conversation_warning">حذف هذه المحادثة؟</string>
@@ -490,7 +473,6 @@
     <string name="review_notifications">مراجعة الإشعارات</string>
     <string name="post_media_audio">صوت</string>
     <string name="drafts_post_reply_removed">تم حذف المنشور الذي قمت بصياغة رد عليه</string>
-    <string name="pref_title_animate_custom_emojis">تحريك الرموز التعبيرية المخصصة</string>
     <string name="wellbeing_hide_stats_posts">إخفاء الإحصائيات الكمية على المنشورات</string>
     <string name="wellbeing_hide_stats_profile">إخفاء الإحصائيات الكمية على الملفات الشخصية</string>
     <string name="action_unbookmark">إزالة إشارة مرجعية</string>
@@ -530,7 +512,6 @@
     <string name="tweet_created_info">أُنشئ: %1$s</string>
     <string name="wellbeing_mode_notice">سيتم إخفاء بعض المعلومات التي قد تؤثر على صحتك النفسية. هذا يتضمن:\n\n- إشعارات التفضيل/إعادة النشر/المتابعة\n- عدد التفضيلات/إعادة النشر على المنشورات\n- إحصائيات المتابعين/المنشورات على الملفات الشخصية\n\nلن تتأثر الإشعارات الفورية، ولكن يمكنك مراجعة تفضيلات الإشعارات يدوياً.</string>
     <string name="confirmation_hashtag_unfollowed">تم إلغاء متابعة #%1$s</string>
-    <string name="pref_title_http_proxy_port_message">المنفذ يجب أن يكون بين %1$d و %2$d</string>
     <string name="action_add_or_remove_from_list">إضافة أو إزالة من القائمة</string>
     <string name="failed_to_add_to_list">فشل إضافة الحساب إلى القائمة</string>
     <string name="description_post_edited">تم التعديل</string>
@@ -548,7 +529,6 @@
     <string name="saving_draft">جارٍ حفظ المسودة…</string>
     <string name="instance_rule_title">قواعد %1$s</string>
     <string name="language_display_name_format">%1$s (%2$s)</string>
-    <string name="pref_default_post_language">لغة النشر الافتراضية (متزامنة مع الخادم)</string>
     <string name="tweet_count_one_plus">1+</string>
     <string name="report_category_spam">بريد عشوائي</string>
     <string name="report_category_other">أخرى</string>
@@ -596,7 +576,6 @@
     <string name="action_post_failed_show_drafts">إظهار المسودات</string>
     <string name="action_post_failed_do_nothing">استبعاد</string>
     <string name="pref_title_reading_order">ترتيب القراءة</string>
-    <string name="pref_summary_http_proxy_disabled">معطل</string>
     <string name="pref_reading_order_oldest_first">الأقدم أولاً</string>
     <string name="pref_reading_order_newest_first">الأحدث أولاً</string>
     <string name="action_browser_login">تسجيل الدخول عبر المتصفح</string>
@@ -683,10 +662,6 @@
     <string name="reply_sending_long">جارٍ إرسال ردك.</string>
     <string name="dialog_follow_warning">متابعة هذا الحساب؟</string>
     <string name="pref_title_per_timeline_preferences">تفضيلات لكل خط زمني</string>
-    <string name="pref_summary_http_proxy_missing">لم يحدد &lt;</string>
-    <string name="pref_summary_http_proxy_invalid">غير صالح &lt;</string>
-    <string name="pref_default_reply_privacy">خصوصية الرد الافتراضية (غير متزامنة مع الخادم)</string>
-    <string name="pref_default_reply_privacy_explanation">الخصوصية المحددة مسبقاً ستعتمد على المنشور الذي ترد عليه.</string>
     <string name="pref_match_default_post_privacy">مطابقة خصوصية المنشور الافتراضية</string>
     <string name="notification_moderation_warning_name">تحذيرات الإشراف</string>
     <string name="notification_listenable_worker_description">إشعارات عندما يعمل Warpnet في الخلفية</string>

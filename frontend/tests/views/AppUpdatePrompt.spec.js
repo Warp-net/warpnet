@@ -16,6 +16,8 @@ vi.mock('@/lib/transport', () => ({
   EventsOn: vi.fn(),
   EventsOff: vi.fn(),
   OpenURL: vi.fn(),
+  IsDesktop: vi.fn(() => false),
+  ShowNotification: vi.fn(),
 }));
 
 import App from '@/App.vue';

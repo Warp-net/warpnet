@@ -157,14 +157,6 @@
     <string name="pref_title_show_retweets">Megtolások megjelenítése</string>
     <string name="pref_title_show_replies">Válaszok megjelenítése</string>
     <string name="pref_title_show_media_preview">Médiaelőnézet megjelenítése</string>
-    <string name="pref_title_proxy_settings">Proxy</string>
-    <string name="pref_title_http_proxy_settings">HTTP proxy</string>
-    <string name="pref_title_http_proxy_enable">HTTP proxy engedélyezése</string>
-    <string name="pref_title_http_proxy_server">HTTP proxy szerver</string>
-    <string name="pref_title_http_proxy_port">HTTP Proxy port</string>
-    <string name="pref_default_post_privacy">Bejegyzések láthatósága (a kiszolgálóval szinkronizálva)</string>
-    <string name="pref_default_media_sensitivity">Minden média kényesnek jelölése (a kiszolgálóval szinkronizálva)</string>
-    <string name="pref_failed_to_sync">A beállítások szinkronizálása nem sikerült</string>
     <string name="post_privacy_public">Nyilvános</string>
     <string name="post_privacy_unlisted">Listázatlan</string>
     <string name="post_privacy_followers_only">Csak követőknek</string>
@@ -209,7 +201,6 @@
     <string name="state_follow_requested">Követés kérelmezve</string>
     <!--These are for timestamps on statuses. For example: "16s" or "2d"-->
     <string name="follows_you">Követ téged</string>
-    <string name="pref_title_alway_show_sensitive_media">Mindig mutassa a kényes tartalmat</string>
     <string name="title_media">Média</string>
     <string name="load_more_placeholder_text">Több betöltése</string>
     <string name="add_account_name">Fiók hozzáadása</string>
@@ -262,7 +253,6 @@
     <string name="pref_title_timeline_filters">Szűrők</string>
     <string name="app_theme_system">Rendszer téma használata</string>
     <string name="pref_title_language">Nyelv</string>
-    <string name="pref_publishing">Közzététel alapértelmezései</string>
     <string name="notification_poll_name">Szavazások</string>
     <string name="notification_poll_description">Értesítés a befejezett szavazásokról</string>
     <string name="about_tusky_license">Warpnet ingyenes és nyílt forráskódú szoftver. A GNU General Public License Version 3 érvényes rá, amit itt tekinthetsz meg: https://www.gnu.org/licenses/gpl-3.0.en.html</string>
@@ -299,7 +289,6 @@
     <string name="mute_domain_warning">Biztos, hogy az egész %1$s domaint le akarod tiltani? Egyetlen nyilvános idővonalon sem fogsz látni semmilyen tartalmat vagy értesítést innen. Az ebből a domainből származó követőidet el fogjuk távolítani.</string>
     <string name="mute_domain_warning_dialog_ok">Teljes domain elrejtése</string>
     <string name="pref_title_app_theme">Alkalmazástéma</string>
-    <string name="pref_title_bot_overlay">Botok jelölőjének megjelenítése</string>
     <string name="pref_title_animate_gif_avatars">GIF profilképek animálása</string>
     <string name="abbreviated_in_seconds">%1$d mp múlva</string>
     <string name="filter_dialog_whole_word">Teljes szó</string>
@@ -380,7 +369,6 @@
     <string name="failed_fetch_posts">Sikertelen a bejegyzések letöltése</string>
     <string name="report_description_1">A bejelentést a szervered moderátorának küldjük el. Alább megadhatsz egy magyarázatot arra, hogy miért jelented be ezt a fiókot:</string>
     <string name="report_description_remote_instance">A fiók egy másik szerverről származik. Küldjünk oda is egy anonimizált másolatot a bejelentésről?</string>
-    <string name="pref_title_alway_open_spoiler">Tartalomfigyelmeztetéssel ellátott bejegyzések kinyitása mindig</string>
     <string name="title_accounts">Fiókok</string>
     <string name="failed_search">Sikertelen keresés</string>
     <string name="action_add_poll">Szavazás hozzáadása</string>
@@ -400,7 +388,6 @@
     <string name="action_edit">Szerkesztés</string>
     <string name="action_access_scheduled_posts">Időzített bejegyzések</string>
     <string name="action_schedule_post">Bejegyzés Időzítése</string>
-    <string name="action_reset_schedule">Visszaállítás</string>
     <string name="post_lookup_error_format">Hiba a bejegyzés keresésekor: %1$s</string>
     <string name="title_bookmarks">Könyvjelzők</string>
     <string name="action_bookmark">Könyvjelzőzés</string>
@@ -411,7 +398,6 @@
     <string name="list">Lista</string>
     <string name="no_drafts">Nincs egy piszkozatod sem.</string>
     <string name="no_scheduled_posts">Nincs egy ütemezett bejegyzésed sem.</string>
-    <string name="warning_scheduling_interval">A Warpnetban a legrövidebb ütemezhető időintervallum 5 perc.</string>
     <string name="notification_follow_request_name">Követési kérelmek</string>
     <string name="pref_title_confirm_retweets">Jóváhagyás megjelenítése megtolás előtt</string>
     <string name="pref_title_show_cards_in_timelines">Hivatkozás előnézetének megjelenítése az idővonalakon</string>
@@ -426,7 +412,6 @@
     <string name="pref_main_nav_position_option_bottom">Lent</string>
     <string name="pref_main_nav_position_option_top">Fent</string>
     <string name="pref_main_nav_position">Fő navigálási pozíció</string>
-    <string name="pref_title_gradient_for_media">Színes homály megjelenítése a rejtett médiánál</string>
     <string name="dialog_mute_hide_notifications">Értesítések elrejtése</string>
     <string name="dialog_block_warning">Letiltod: @%1$s?</string>
     <string name="dialog_mute_warning">Elnémítod: @%1$s?</string>
@@ -462,9 +447,6 @@
     <string name="notification_subscription_name">Új bejegyzések</string>
     <string name="notification_subscription_format">%1$s épp bejegyzést írt</string>
     <string name="pref_title_wellbeing_mode">Jóllét</string>
-    <string name="pref_title_animate_custom_emojis">Egyéni emodzsik animálása</string>
-    <string name="action_unsubscribe_account">Leiratkozás</string>
-    <string name="action_subscribe_account">Feliratkozás</string>
     <string name="follow_requests_info">Bár a fiókod nincs zárolva, a(z) %1$s csapata úgy gondolta, hogy ezen fiókok követési kéréseit kézzel kellene átnézned.</string>
     <string name="dialog_delete_conversation_warning">Töröljük ezt a beszélgetést?</string>
     <string name="action_delete_conversation">Beszélgetés törlése</string>
@@ -516,10 +498,8 @@
     <string name="no_lists">Nincs egy listád se.</string>
     <string name="action_unfollow_hashtag_format">Megszünteted a követését: #%1$s?</string>
     <string name="hint_media_description_missing">A médiához leírást is kell adni.</string>
-    <string name="pref_default_post_language">Bejegyzések nyelve (a kiszolgálóval szinkronizálva)</string>
     <string name="language_display_name_format">%1$s (%2$s)</string>
     <string name="report_category_violation">Szabálysértés</string>
-    <string name="pref_title_http_proxy_port_message">A portnak %1$d és %2$d között kell lennie</string>
     <string name="tweet_created_at_now">most</string>
     <string name="description_post_edited">Szerkesztve</string>
     <string name="error_following_hashtags_unsupported">Ez a kiszolgáló nem támogatja a hashtagek követését.</string>
@@ -543,9 +523,6 @@
     <string name="pref_reading_order_oldest_first">Régebbi elöl</string>
     <string name="pref_reading_order_newest_first">Újabb elöl</string>
     <string name="mute_notifications_switch">Értesítések némítása</string>
-    <string name="pref_summary_http_proxy_disabled">Letiltva</string>
-    <string name="pref_summary_http_proxy_missing">&lt;nincs beállítva&gt;</string>
-    <string name="pref_summary_http_proxy_invalid">&lt;érvénytelen&gt;</string>
     <string name="title_edits">Szerkesztések</string>
     <string name="tweet_created_info">%1$s-kor létrehozta</string>
     <string name="tweet_edit_info">%1$s-kor szerkesztette</string>
@@ -657,12 +634,10 @@
     <string name="action_follow_hashtag">Új hashtag követése</string>
     <string name="url_copied">Webcím másolva</string>
     <string name="dialog_follow_warning">Követed ezt a fiókot?</string>
-    <string name="pref_default_reply_privacy">Válasz láthatósága (nincs szinkronizálva a kiszolgálóval)</string>
     <string name="label_expires_after">Lejárat:</string>
     <string name="pref_title_confirm_follows">Megerősítés megjelenítése követés előtt</string>
     <string name="report_category_legal">Jogi információk</string>
     <string name="unknown_notification_type">Isneretlen értesítési típus</string>
-    <string name="pref_default_reply_privacy_explanation">Az előre beállított láthatóság a bejegyzésen múlik, amelyre válaszol.</string>
     <string name="pref_match_default_post_privacy">Bejegyzések alapértelmezett láthatóságának követése</string>
     <string name="post_privacy_direct">Közvetlen</string>
     <string name="error_deleting_filter">Hiba a(z) „%1$s” szűrő törlésekor</string>

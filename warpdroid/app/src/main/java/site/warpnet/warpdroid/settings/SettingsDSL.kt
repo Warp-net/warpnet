@@ -1,12 +1,9 @@
 package site.warpnet.warpdroid.settings
 
 import android.content.Context
-import android.widget.Button
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.annotation.StringRes
-import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.LifecycleOwner
-import androidx.preference.EditTextPreference
 import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
@@ -59,30 +56,6 @@ inline fun PreferenceParent.switchPreference(
     builder: SwitchPreferenceCompat.() -> Unit
 ): SwitchPreferenceCompat {
     val pref = SwitchPreferenceCompat(context)
-    builder(pref)
-    addPref(pref)
-    return pref
-}
-
-inline fun PreferenceParent.validatedEditTextPreference(
-    errorMessage: String?,
-    crossinline isValid: (a: String) -> Boolean,
-    builder: EditTextPreference.() -> Unit
-): EditTextPreference {
-    val pref = EditTextPreference(context)
-    pref.setOnBindEditTextListener { editText ->
-        editText.doAfterTextChanged { editable ->
-            requireNotNull(editable)
-            val btn = editText.rootView.findViewById<Button>(android.R.id.button1)
-            if (isValid(editable.toString())) {
-                editText.error = null
-                btn.isEnabled = true
-            } else {
-                editText.error = errorMessage
-                btn.isEnabled = false
-            }
-        }
-    }
     builder(pref)
     addPref(pref)
     return pref

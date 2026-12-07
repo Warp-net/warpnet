@@ -162,6 +162,14 @@ func TestDeepLinkPlumbing(t *testing.T) {
 	})
 }
 
+func TestShowNotificationBeforeInitIsInert(t *testing.T) {
+	var nilApp *App
+	require.NoError(t, nilApp.ShowNotification("n1", "Warpnet", "bob sent you a message", "/messages"))
+
+	a := liveApp(t, &stubAuthService{}, nil)
+	require.NoError(t, a.ShowNotification("n1", "Warpnet", "bob sent you a message", "/messages"))
+}
+
 func TestNewErrorResp(t *testing.T) {
 	var resp event.ResponseError
 	require.NoError(t, json.Unmarshal(newErrorResp("boom"), &resp))

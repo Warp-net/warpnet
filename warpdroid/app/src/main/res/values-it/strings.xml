@@ -167,15 +167,6 @@
     <string name="pref_title_show_retweets">Mostra ricondivisioni</string>
     <string name="pref_title_show_replies">Mostra risposte</string>
     <string name="pref_title_show_media_preview">Mostra anteprime media</string>
-    <string name="pref_title_proxy_settings">Proxy</string>
-    <string name="pref_title_http_proxy_settings">Proxy HTTP</string>
-    <string name="pref_title_http_proxy_enable">Abilita proxy HTTP</string>
-    <string name="pref_title_http_proxy_server">Server proxy HTTP</string>
-    <string name="pref_title_http_proxy_port">Porta proxy HTTP</string>
-    <string name="pref_default_post_privacy">Privacy dei post (sincronizzato sul server)</string>
-    <string name="pref_default_media_sensitivity">Segna sempre media come sensibili (sincronizzato sul server)</string>
-    <string name="pref_publishing">Predefiniti di pubblicazione</string>
-    <string name="pref_failed_to_sync">Sincronizzazione preferenze fallita</string>
     <string name="post_privacy_public">Pubblico</string>
     <string name="post_privacy_unlisted">Non in elenco</string>
     <string name="post_privacy_followers_only">Solo seguaci</string>
@@ -232,7 +223,6 @@
     <string name="abbreviated_minutes_ago">%1$dmin</string>
     <string name="abbreviated_seconds_ago">%1$ds</string>
     <string name="follows_you">Ti segue</string>
-    <string name="pref_title_alway_show_sensitive_media">Mostra sempre i media sensibili</string>
     <string name="title_media">Media</string>
     <string name="replying_to">Rispondendo a @%1$s</string>
     <string name="load_more_placeholder_text">Carica altro</string>
@@ -329,7 +319,6 @@
     <string name="notifications_clear">Cancella</string>
     <string name="notifications_apply_filter">Filtra</string>
     <string name="filter_apply">Applica</string>
-    <string name="pref_title_bot_overlay">Mostra indicatore bot</string>
     <string name="notification_clear_text">Sei sicuro di voler permanentemente eliminare tutte le tue notifiche?</string>
     <string name="action_delete_and_redraft">Cancella e riscrivi</string>
     <string name="dialog_redraft_post_warning">Cancellare e riscrivere questo post?</string>
@@ -359,7 +348,6 @@
     <string name="action_view_bookmarks">Segnalibri</string>
     <string name="action_add_poll">Aggiungi sondaggio</string>
     <string name="about_powered_by_tusky">Fatto usando Warpnet</string>
-    <string name="pref_title_alway_open_spoiler">Espandi sempre i post segnalati come contenuto sensibile</string>
     <string name="description_post_bookmarked">Messo nei segnalibri</string>
     <string name="description_poll">Sondaggio con scelte: %1$s, %2$s, %3$s, %4$s; %5$s</string>
     <string name="select_list_title">Scegli lista</string>
@@ -415,7 +403,6 @@
     <string name="title_scheduled_posts">Post programmati</string>
     <string name="action_access_scheduled_posts">Post programmati</string>
     <string name="action_schedule_post">Programma un post</string>
-    <string name="action_reset_schedule">Ripristina</string>
     <string name="poll_info_format">%1$s • %2$s</string>
     <string name="no_drafts">Non hai bozze.</string>
     <plurals name="poll_info_people">
@@ -438,7 +425,6 @@
     <string name="pref_title_hide_top_toolbar">Nascondi il titolo della barra degli strumenti in alto</string>
     <string name="pref_title_confirm_retweets">Chiedi conferma prima di condividere</string>
     <string name="pref_title_show_cards_in_timelines">Mostra le anteprime dei collegamenti nelle timeline</string>
-    <string name="warning_scheduling_interval">Warpnet ha un intervallo di programmazione minimo di 5 minuti.</string>
     <string name="no_announcements">Non ci sono annunci.</string>
     <string name="no_scheduled_posts">Non hai post programmati.</string>
     <string name="pref_title_enable_swipe_for_tabs">Abilita il gesto di scorrimento per passare da una scheda all\'altra</string>
@@ -446,7 +432,6 @@
     <string name="pref_main_nav_position_option_bottom">In fondo</string>
     <string name="pref_main_nav_position_option_top">In cima</string>
     <string name="pref_main_nav_position">Posizione barra di navigazione principale</string>
-    <string name="pref_title_gradient_for_media">Mostra gradienti colorati per i media nascosti</string>
     <string name="dialog_mute_hide_notifications">Nascondi notifiche</string>
     <string name="title_announcements">Annunci</string>
     <string name="wellbeing_hide_stats_profile">Nascondi statistiche quantitative sui profili</string>
@@ -470,11 +455,8 @@
     <string name="label_duration">Durata</string>
     <string name="post_media_attachments">Allegati</string>
     <string name="post_media_audio">Audio</string>
-    <string name="pref_title_animate_custom_emojis">Riproduci emoji animate</string>
-    <string name="action_subscribe_account">Iscriviti</string>
     <string name="dialog_delete_conversation_warning">Rimuovere questa conversazione?</string>
     <string name="drafts_failed_loading_reply">Errore nel recupero delle informazioni sulla risposta</string>
-    <string name="action_unsubscribe_account">Disiscriviti</string>
     <string name="action_delete_conversation">Elimina conversazione</string>
     <string name="wellbeing_mode_notice">Alcune informazioni che potrebbero influenzare il tuo benessere mentale saranno nascoste. Questo include: \n \n- Notifiche riguardo a Preferiti/Retweet/Following \n- Conteggio dei Preferiti/Retweet nei post \n- Statistiche riguardo a Preferiti/Post nei profili \n \nLe notifiche push non saranno influenzate, ma puoi modificare le tue impostazioni delle notifiche manualmente.</string>
     <string name="action_unbookmark">Rimuovi segnalibro</string>
@@ -526,10 +508,8 @@
     <string name="hint_media_description_missing">I media dovrebbero avere una descrizione.</string>
     <string name="no_lists">Non hai alcuna lista.</string>
     <string name="language_display_name_format">%1$s (%2$s)</string>
-    <string name="pref_default_post_language">Lingua per i post creati (sincronizzato sul server)</string>
     <string name="notification_report_description">Notifiche sulle segnalazioni da moderare</string>
     <string name="failed_to_unpin">Rimozione del fissaggio fallita</string>
-    <string name="pref_title_http_proxy_port_message">Il port dovrebbe essere tra %1$d e %2$d</string>
     <string name="report_category_violation">Violazione di una regola</string>
     <string name="tweet_created_at_now">adesso</string>
     <string name="post_media_alt">ALT</string>
@@ -559,9 +539,6 @@
     <string name="action_post_failed">Caricamento fallito</string>
     <string name="action_browser_login">Accedi dal browser</string>
     <string name="a11y_label_loading_thread">Carico il thread</string>
-    <string name="pref_summary_http_proxy_disabled">Disattivato</string>
-    <string name="pref_summary_http_proxy_missing">&lt;non impostato&gt;</string>
-    <string name="pref_summary_http_proxy_invalid">&lt;non valido&gt;</string>
     <string name="pref_reading_order_newest_first">Più nuovi prima</string>
     <plurals name="action_post_failed_detail">
         <item quantity="one">Non è stato possibile caricare il tuo post ed è stato salvato nelle bozze. \n \nNon è stato possibile contattare il server oppure il server ha rifiutato il post.</item>
@@ -671,11 +648,9 @@
     <string name="unknown_notification_type">Tipo di notifica sconosciuto</string>
     <string name="url_copied">URL copiato</string>
     <string name="confirmation_hashtag_copied">\'#%1$s\' copiato</string>
-    <string name="pref_default_reply_privacy">Privacy della risposta (non sincronizzato sul server)</string>
     <string name="error_deleting_filter">Errore nella cancellazione del filtro \'%1$s\'</string>
     <string name="error_saving_filter">Errore nel salvataggio del filtro \'%1$s\'</string>
     <string name="action_follow_hashtag">Segui un nuovo hashtag</string>
-    <string name="pref_default_reply_privacy_explanation">La privacy preselezionata dipenderà dal post a cui stai rispondendo.</string>
     <string name="pref_match_default_post_privacy">Stessa privacy predefinita del post</string>
     <string name="post_privacy_direct">Diretto</string>
     <string name="label_expires_after">Scade dopo</string>
@@ -814,7 +789,6 @@
     <string name="scheduled_post_reply">Risposta</string>
     <string name="scheduled_posts_not_supported">Il tuo server %1$s non supporta i post programmati</string>
     <string name="unified_push_error_no_vapid_key">Impostazione Unified Push fallita: %1$s ha una chiave vapid invalida.</string>
-    <string name="pref_default_quote_policy">Policy delle citazioni (sincronizzato col server)</string>
     <string name="quote_policy_nobody">Solo io</string>
     <string name="quote_policy_followers">Solo chi mi segue</string>
     <string name="quote_policy_public">Chiunque</string>

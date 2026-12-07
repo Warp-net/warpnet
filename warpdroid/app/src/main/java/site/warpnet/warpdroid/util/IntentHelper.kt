@@ -24,14 +24,6 @@ fun Context.viewThread(viewData: TweetViewData.Concrete) {
     startActivityWithSlideInAnimation(intent)
 }
 
-/**
- * Warpnet has no hashtag timeline (§5 B2 Tier B item without backend),
- * so any onViewTag arriving here is a deliberate no-op. Hashtag spans
- * still render in tweet text — they just aren't navigable.
- */
-@Suppress("UnusedReceiverParameter", "UNUSED_PARAMETER")
-fun Context.viewTag(tag: String) = Unit
-
 fun Context.viewAccount(accountId: String) {
     val intent = AccountActivity.newIntent(this, accountId)
     startActivityWithSlideInAnimation(intent)

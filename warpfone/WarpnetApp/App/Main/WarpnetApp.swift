@@ -10,6 +10,7 @@ import Network
 import StatusKit
 import SwiftUI
 import Timeline
+import UserNotifications
 
 @main
 struct WarpnetApp: App {
@@ -69,7 +70,7 @@ struct WarpnetApp: App {
   }
 }
 
-class AppDelegate: NSObject, UIApplicationDelegate {
+class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
   func application(_: UIApplication,
                    didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool
   {
@@ -78,7 +79,19 @@ class AppDelegate: NSObject, UIApplicationDelegate {
     WarpnetDataLoader.install()
     WarpnetVideoLoader.install()
     BackgroundRefresh.register()
+    UNUserNotificationCenter.current().delegate = self
     return true
+  }
+
+  nonisolated func userNotificationCenter(_: UNUserNotificationCenter,
+                                          didReceive response: UNNotificationResponse,
+                                          withCompletionHandler completionHandler: @escaping () -> Void)
+  {
+    let id = response.notification.request.identifier
+    Task { @MainActor in
+      StreamWatcher.shared.openedPushId = id
+    }
+    completionHandler()
   }
 
   func application(_: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession, options _: UIScene.ConnectionOptions) -> UISceneConfiguration {

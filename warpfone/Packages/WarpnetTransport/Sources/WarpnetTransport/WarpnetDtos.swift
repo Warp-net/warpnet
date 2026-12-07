@@ -12,7 +12,10 @@ public struct WarpnetTweet: Codable, Equatable, Sendable {
   public var userId: String
   public var username: String
   public var imageKeys: [String]?
+  /// Index-aligned with `imageKeys`; "" means an image has none.
+  public var imageAlts: [String]?
   public var videoKey: String?
+  public var videoAlt: String?
   public var network: String
   public var pinned: Bool
   public var quotedTweetId: String?
@@ -33,7 +36,9 @@ public struct WarpnetTweet: Codable, Equatable, Sendable {
     case userId = "user_id"
     case username
     case imageKeys = "image_keys"
+    case imageAlts = "image_alts"
     case videoKey = "video_key"
+    case videoAlt = "video_alt"
     case network
     case pinned
     case quotedTweetId = "quoted_tweet_id"
@@ -54,7 +59,9 @@ public struct WarpnetTweet: Codable, Equatable, Sendable {
               userId: String,
               username: String,
               imageKeys: [String]? = nil,
+              imageAlts: [String]? = nil,
               videoKey: String? = nil,
+              videoAlt: String? = nil,
               network: String = "",
               pinned: Bool = false,
               quotedTweetId: String? = nil,
@@ -74,7 +81,9 @@ public struct WarpnetTweet: Codable, Equatable, Sendable {
     self.userId = userId
     self.username = username
     self.imageKeys = imageKeys
+    self.imageAlts = imageAlts
     self.videoKey = videoKey
+    self.videoAlt = videoAlt
     self.network = network
     self.pinned = pinned
     self.quotedTweetId = quotedTweetId
@@ -97,7 +106,9 @@ public struct WarpnetTweet: Codable, Equatable, Sendable {
     userId = try c.value(.userId, "")
     username = try c.value(.username, "")
     imageKeys = try c.decodeIfPresent([String].self, forKey: .imageKeys)
+    imageAlts = try c.decodeIfPresent([String].self, forKey: .imageAlts)
     videoKey = try c.decodeIfPresent(String.self, forKey: .videoKey)
+    videoAlt = try c.decodeIfPresent(String.self, forKey: .videoAlt)
     network = try c.value(.network, "")
     pinned = try c.value(.pinned, false)
     quotedTweetId = try c.decodeIfPresent(String.self, forKey: .quotedTweetId)
@@ -329,6 +340,56 @@ public struct GatewaySettings: Decodable, Equatable, Sendable {
   public init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     nodeId = try c.value(.nodeId, "")
+  }
+}
+
+/// Where the paired node places a user in its owner's trust circle.
+public struct WarpnetTrust: Decodable, Equatable, Sendable {
+  public var isTrusted: Bool
+
+  enum CodingKeys: String, CodingKey {
+    case isTrusted = "is_trusted"
+  }
+
+  public init(isTrusted: Bool) {
+    self.isTrusted = isTrusted
+  }
+
+  public init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    isTrusted = try c.value(.isTrusted, false)
+  }
+}
+
+public struct GetTrustResponse: Decodable, Equatable, Sendable {
+  public var users: [String: WarpnetTrust]
+
+  enum CodingKeys: String, CodingKey {
+    case users
+  }
+
+  public init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    users = try c.value(.users, [:])
+  }
+}
+
+public struct UserStatusResponse: Decodable, Equatable, Sendable {
+  public var userId: String
+  public var isOnline: Bool
+  public var lastSeen: String?
+
+  enum CodingKeys: String, CodingKey {
+    case userId = "user_id"
+    case isOnline = "is_online"
+    case lastSeen = "last_seen"
+  }
+
+  public init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    userId = try c.value(.userId, "")
+    isOnline = try c.value(.isOnline, false)
+    lastSeen = try c.decodeIfPresent(String.self, forKey: .lastSeen)
   }
 }
 

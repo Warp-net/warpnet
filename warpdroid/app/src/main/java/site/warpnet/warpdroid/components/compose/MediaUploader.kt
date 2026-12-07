@@ -24,6 +24,7 @@ import android.os.Environment
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
+import site.warpnet.transport.WarpnetLimits
 import site.warpnet.warpdroid.BuildConfig
 import site.warpnet.warpdroid.R
 import site.warpnet.warpdroid.components.compose.ComposeViewModel.QueuedMedia
@@ -33,6 +34,7 @@ import site.warpnet.warpdroid.network.asRequestBody
 import site.warpnet.warpdroid.util.MEDIA_SIZE_UNKNOWN
 import site.warpnet.warpdroid.util.getImageSquarePixels
 import site.warpnet.warpdroid.util.getMediaSize
+import site.warpnet.warpdroid.util.getVideoSeconds
 import site.warpnet.warpdroid.util.getServerErrorMessage
 import site.warpnet.warpdroid.util.randomAlphanumericString
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -91,6 +93,7 @@ data class PreparedMedia(val type: QueuedMedia.Type, val uri: Uri, val size: Lon
 
 class FileSizeException(val allowedSizeInBytes: Int) : Exception()
 class MediaTypeException : Exception()
+class VideoTooLongException : Exception()
 class CouldNotOpenFileException : Exception()
 class UploadServerError(val errorMessage: String) : Exception()
 
@@ -221,6 +224,9 @@ class MediaUploader @Inject constructor(
                 "video" -> {
                     if (mediaSize > instanceInfo.videoSizeLimit) {
                         throw FileSizeException(instanceInfo.videoSizeLimit)
+                    }
+                    if ((getVideoSeconds(context, uri) ?: 0.0) > WarpnetLimits.MAX_VIDEO_SECONDS) {
+                        throw VideoTooLongException()
                     }
                     PreparedMedia(QueuedMedia.Type.VIDEO, uri, mediaSize)
                 }

@@ -41,6 +41,11 @@ struct AppView: View {
     .task {
       await pairing.restoreIfNeeded()
     }
+    .onChange(of: watcher.openedPushId) { _, id in
+      if id != nil {
+        selectedTab = .notifications
+      }
+    }
   }
 
   private var mainView: some View {
@@ -84,6 +89,7 @@ struct AppView: View {
     })) {
       ForEach(availableTabs) { tab in
         tab.makeContentView(selectedTab: $selectedTab, popToRootTab: $popToRootTab)
+          .environment(\.isSelectedTab, tab == selectedTab)
           .toolbar(isWideLayout ? .hidden : .automatic, for: .tabBar)
           .tabItem {
             if userPreferences.showiPhoneTabLabel {

@@ -23,7 +23,6 @@
     <string name="action_open_retweeted_by">پیشاندانی بەهێزکردنەکان</string>
     <string name="action_open_retweeter">پۆستکەرەوەکە ببینە</string>
     <string name="action_add_tab">زیادکردنی سەرخشت</string>
-    <string name="action_reset_schedule">ڕیسێت کردن</string>
     <string name="action_schedule_post">خشتەی توت</string>
     <string name="action_emoji_keyboard">تەختەکلیلی ئیمۆجی</string>
     <string name="action_content_warning">ئاگاداری ناوەڕۆک</string>
@@ -143,20 +142,12 @@
     <string name="error_empty">ناکرێت ئەمە بەتاڵ بێت.</string>
     <string name="error_network">هەڵەیەک لە پەیوەندییەکەدا ڕوویدا. تکایە دڵنیا ببەوە لە بەردەستبوونی هێڵی ئینتەرنێت.</string>
     <string name="error_generic">هەڵەیەک ڕوویدا.</string>
-    <string name="pref_default_post_privacy">تایبەتمەندی بابەت گریمانەیی</string>
-    <string name="pref_title_http_proxy_port">دەرگای پرۆکسی HTTP</string>
-    <string name="pref_title_http_proxy_server">ڕاژەکاری پرۆکسی HTTP</string>
-    <string name="pref_title_http_proxy_enable">چالاککردنی پرۆکسی HTTP</string>
-    <string name="pref_title_http_proxy_settings">HTTP proxy</string>
-    <string name="pref_title_proxy_settings">پرۆکسی</string>
     <string name="pref_title_show_media_preview">داگرتنی پێشبینینی میدیا</string>
     <string name="pref_title_show_replies">وەڵامدانەوەکان پیشان بدە</string>
     <string name="pref_title_show_retweets">پیشاندانی بەهێزکردنەکان</string>
     <string name="pref_title_post_tabs">سەرخشتەکان</string>
     <string name="pref_title_post_filter">فلتەرکردنی تایملاین</string>
-    <string name="pref_title_gradient_for_media">نمرەی لاری ڕەنگاوڕەنگ نیشان بدە بۆ میدیای شاراوە</string>
     <string name="pref_title_animate_gif_avatars">وێنۆجکەی ئەنیمەی GIF</string>
-    <string name="pref_title_bot_overlay">نیشاندەر نیشاندەر بۆ بۆتەکان نیشان بدە</string>
     <string name="pref_title_language">زمان</string>
     <string name="pref_title_custom_tabs">بەکارهێنانی خشتەبەندەکانی دڵخواز</string>
     <string name="pref_title_browser_settings">وێبگەڕ</string>
@@ -224,7 +215,6 @@
     <string name="pref_title_hide_top_toolbar">شاردنەوەی ناونیشانی شریتی ئامڕازی سەرەوە</string>
     <string name="pref_title_confirm_retweets">پیشاندانی دیالۆگی دووپاتکردنەوە پێش بەهێزکردن</string>
     <string name="pref_title_show_cards_in_timelines">نیشاندانی پێشاندانی بەستەر لە هێڵی کات</string>
-    <string name="warning_scheduling_interval">ماستۆدۆن کەمترین ماوەی خشتەی هەیە لە ٥ خولەک.</string>
     <string name="no_announcements">هیچ ڕاگه یه نراوێک له بەرده رنه کەون.</string>
     <string name="no_scheduled_posts">هیچ بارێکی خشتەکراوت نیە.</string>
     <string name="no_drafts">هیچ ڕەشنووسێکت نییە.</string>
@@ -375,8 +365,6 @@
     <string name="load_more_placeholder_text">بارکردنی زیاتر</string>
     <string name="replying_to">وەڵام دانەوە بۆ @%1$s</string>
     <string name="title_media">میدیا</string>
-    <string name="pref_title_alway_open_spoiler">هەمیشە ئەو توتانەی کە بە ئاگادارکردنەوەکانی ناوەڕۆکەوە نیشانەکراون فراوان بکە</string>
-    <string name="pref_title_alway_show_sensitive_media">هەمیشە ناوەڕۆکی هەستیار نیشان بدە</string>
     <string name="follows_you">دوای تۆ دەکەوێت</string>
     <string name="abbreviated_seconds_ago">%1$ds</string>
     <string name="abbreviated_minutes_ago">%1$dm</string>
@@ -435,7 +423,4 @@
     <string name="pref_main_nav_position_option_bottom">خوارەوە</string>
     <string name="pref_main_nav_position_option_top">سەرەوە</string>
     <string name="pref_main_nav_position">شوێنی سەرەکی ڕێنیشاندەر</string>
-    <string name="pref_failed_to_sync">سەرکەوتوو نەبوو لە هاودەمکردنی ڕێکبەندەکان</string>
-    <string name="pref_publishing">بڵاوکردنەوە (هاوکاتکراوە لەگەڵ سێرڤەر)</string>
-    <string name="pref_default_media_sensitivity">هەمیشە میدیا وەک هەستیار نیشان بکە</string>
 </resources>

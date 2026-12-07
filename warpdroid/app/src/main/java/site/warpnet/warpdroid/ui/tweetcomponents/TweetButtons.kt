@@ -15,6 +15,7 @@
 
 package site.warpnet.warpdroid.ui.tweetcomponents
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -41,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -136,9 +138,14 @@ fun TweetButtons(
             var bookmarked by remember(status.bookmarked) { mutableStateOf(status.bookmarked) }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
+                val context = LocalContext.current
                 IconButton(
                     onClick = {
-                        listener.onReply(statusViewData)
+                        if (status.acceptsReplies) {
+                            listener.onReply(statusViewData)
+                        } else {
+                            Toast.makeText(context, R.string.reply_not_accepted, Toast.LENGTH_SHORT).show()
+                        }
                     },
                 ) {
                     Icon(
@@ -147,7 +154,11 @@ fun TweetButtons(
                         } else {
                             painterResource(R.drawable.ic_reply_24dp)
                         },
-                        tint = warpdroidColors.tertiaryTextColor,
+                        tint = if (status.acceptsReplies) {
+                            warpdroidColors.tertiaryTextColor
+                        } else {
+                            warpdroidColors.tertiaryTextColor.copy(alpha = 0.38f)
+                        },
                         contentDescription = null
                     )
                 }

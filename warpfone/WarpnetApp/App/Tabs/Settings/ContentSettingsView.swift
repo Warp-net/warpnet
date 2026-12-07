@@ -27,6 +27,10 @@ struct ContentSettingsView: View {
         Toggle(isOn: $userPreferences.muteVideo) {
           Text("settings.other.mute-video")
         }
+        Toggle(isOn: $userPreferences.showUnfamiliarMedia) {
+          Text("warpnet.settings.unfamiliar-media")
+          Text("warpnet.settings.unfamiliar-media.footer")
+        }
       }
       .listRowBackground(theme.primaryBackgroundColor)
 

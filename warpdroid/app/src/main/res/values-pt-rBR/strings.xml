@@ -155,15 +155,6 @@
     <string name="pref_title_show_retweets">Mostrar impulsos</string>
     <string name="pref_title_show_replies">Mostrar respostas</string>
     <string name="pref_title_show_media_preview">Baixar pré-visualizações de mídia</string>
-    <string name="pref_title_proxy_settings">Proxy</string>
-    <string name="pref_title_http_proxy_settings">Proxy HTTP</string>
-    <string name="pref_title_http_proxy_enable">Ativar proxy HTTP</string>
-    <string name="pref_title_http_proxy_server">Servidor proxy HTTP</string>
-    <string name="pref_title_http_proxy_port">Porta do proxy HTTP</string>
-    <string name="pref_default_post_privacy">Privacidade dos posts (sincronizada com o servidor)</string>
-    <string name="pref_default_media_sensitivity">Sempre marcar mídia como sensível (sincronizado com o servidor)</string>
-    <string name="pref_publishing">Padrões dos posts</string>
-    <string name="pref_failed_to_sync">Falha ao sincronizar preferências</string>
     <string name="post_privacy_public">Público</string>
     <string name="post_privacy_unlisted">Não-listado</string>
     <string name="pref_post_text_size">Tamanho do texto dos posts</string>
@@ -219,7 +210,6 @@
     <string name="abbreviated_minutes_ago">%1$dm</string>
     <string name="abbreviated_seconds_ago">%1$ds</string>
     <string name="follows_you">Segue você</string>
-    <string name="pref_title_alway_show_sensitive_media">Sempre mostrar mídia sensível</string>
     <string name="title_media">Mídia</string>
     <string name="replying_to">Respondendo a @%1$s</string>
     <string name="load_more_placeholder_text">Carregar mais</string>
@@ -333,7 +323,6 @@
     <string name="filter_apply">Aplicar</string>
     <string name="compose_shortcut_long_label">Escrever post</string>
     <string name="compose_shortcut_short_label">Escrever</string>
-    <string name="pref_title_bot_overlay">Mostrar indicador de robôs</string>
     <string name="notification_clear_text">Tem certeza de que deseja limpar permanentemente todas as suas notificações?</string>
     <string name="compose_preview_image_description">Ações para a imagem %1$s</string>
     <string name="poll_info_format">%1$s • %2$s</string>
@@ -389,7 +378,6 @@
     <string name="filter_dialog_whole_word">Palavra inteira</string>
     <string name="filter_dialog_whole_word_description">Quando a palavra-chave ou frase for apenas alfanumérica, ela só será aplicada se corresponder à palavra inteira</string>
     <string name="action_add_poll">Adicionar enquete</string>
-    <string name="pref_title_alway_open_spoiler">Sempre expandir posts marcados com aviso de conteúdo</string>
     <string name="title_accounts">Contas</string>
     <string name="failed_search">Falha ao pesquisar</string>
     <string name="create_poll_title">Enquete</string>
@@ -408,7 +396,6 @@
     <string name="action_edit">Editar</string>
     <string name="action_access_scheduled_posts">Posts agendados</string>
     <string name="action_schedule_post">Agendar post</string>
-    <string name="action_reset_schedule">Redefinir</string>
     <string name="post_lookup_error_format">Erro ao obter o post %1$s</string>
     <string name="title_bookmarks">Marcadores</string>
     <string name="action_bookmark">Criar marcador</string>
@@ -419,7 +406,6 @@
     <string name="list">Lista</string>
     <string name="no_scheduled_posts">Você não tem nenhum post agendado.</string>
     <string name="no_drafts">Você não tem nenhum rascunho.</string>
-    <string name="warning_scheduling_interval">Warpnet possui um intervalo mínimo de 5 minutos para agendar.</string>
     <string name="notification_follow_request_name">Seguidores pendentes</string>
     <string name="notification_follow_request_format">%1$s quer seguir você</string>
     <string name="action_mute_conversation">Silenciar conversa</string>
@@ -437,7 +423,6 @@
     <string name="pref_title_confirm_retweets">Mostrar confirmação antes de impulsionar</string>
     <string name="hashtags">Hashtags</string>
     <string name="add_hashtag_title">Adicionar hashtag</string>
-    <string name="pref_title_gradient_for_media">Mostrar gradientes coloridos para mídias ocultas</string>
     <string name="pref_main_nav_position_option_bottom">Inferior</string>
     <string name="pref_main_nav_position_option_top">Superior</string>
     <string name="pref_main_nav_position">Posição da navegação principal</string>
@@ -472,9 +457,6 @@
     <string name="notification_subscription_format">%1$s acabou de postar</string>
     <string name="title_announcements">Anúncios</string>
     <string name="follow_requests_info">Mesmo que sua conta não esteja trancada, a equipe de %1$s achou que você queira revisar manualmente as solicitações para seguir você destas contas.</string>
-    <string name="action_unsubscribe_account">Cancelar inscrição</string>
-    <string name="action_subscribe_account">Inscrever-se</string>
-    <string name="pref_title_animate_custom_emojis">Animar emojis personalizados</string>
     <string name="dialog_delete_conversation_warning">Excluir esta conversa?</string>
     <string name="action_delete_conversation">Excluir conversa</string>
     <string name="dialog_delete_list_warning">Deseja excluir a lista %1$s?</string>
@@ -486,9 +468,6 @@
     <string name="duration_180_days">180 dias</string>
     <string name="duration_14_days">14 dias</string>
     <string name="duration_365_days">365 dias</string>
-    <string name="pref_summary_http_proxy_disabled">Desabilitado</string>
-    <string name="pref_summary_http_proxy_missing">&lt;não definido&gt;</string>
-    <string name="pref_summary_http_proxy_invalid">&lt;inválido&gt;</string>
     <string name="pref_show_self_username_always">Sempre</string>
     <string name="error_image_edit_failed">A imagem não pôde ser editada.</string>
     <string name="error_multimedia_size_limit">Arquivos de vídeo e áudio não podem exceder %1$s MB de tamanho.</string>
@@ -515,7 +494,6 @@
     <string name="compose_save_draft_loses_media">Salvar rascunho? (Os anexos serão reenviados assim que você restaurar o rascunho.)</string>
     <string name="tweet_created_info">Criado: %1$s</string>
     <string name="title_edits">Edições</string>
-    <string name="pref_default_post_language">Idioma dos posts (sincronizado com o servidor)</string>
     <string name="description_post_language">Idioma do post</string>
     <string name="duration_no_change">(Sem alteração)</string>
     <string name="tusky_compose_post_quicksetting_label">Escrever post</string>
@@ -523,7 +501,6 @@
     <string name="report_category_spam">Spam</string>
     <string name="report_category_other">Outros</string>
     <string name="pref_show_self_username_disambiguate">Quando várias contas estão conectadas</string>
-    <string name="pref_title_http_proxy_port_message">A porta deve estar entre %1$d e %2$d</string>
     <string name="tweet_count_one_plus">1+</string>
     <string name="tweet_created_at_now">agora</string>
     <string name="action_post_failed">O upload falhou</string>
@@ -584,7 +561,6 @@
     <string name="compose_delete_draft">Excluir rascunho?</string>
     <string name="error_unmuting_hashtag_format">Erro ao dessilenciar #%1$s</string>
     <string name="notification_header_report_format">%1$s denunciou %2$s</string>
-    <string name="pref_default_reply_privacy">Privacidade de respostas (não sincronizada com o servidor)</string>
     <plurals name="action_post_failed_detail">
         <item quantity="one">Seu post não foi enviado e foi salvo como rascunho.\n\nO servidor não pôde ser contatado ou rejeitou o post.</item>
         <item quantity="many">Seus posts não foram enviados e foram salvos como rascunhos.\n\nO servidor não pôde ser contatado ou rejeitou os posts.</item>
@@ -605,7 +581,6 @@
     <string name="ui_error_translate">Não foi possível traduzir: %1$s</string>
     <string name="notification_policies_filter_not_following_description">Incluindo pessoas que seguem você há menos de 3 dias</string>
     <string name="action_remove_account_confirm">Tem certeza de que deseja remover a conta %1$s do Warpnet? Isso excluirá todos os dados locais da conta, incluindo rascunhos e preferências.</string>
-    <string name="pref_default_reply_privacy_explanation">A privacidade pré-selecionada dependerá do post ao qual você está respondendo.</string>
     <plurals name="minutes">
         <item quantity="one">%1$s minuto</item>
         <item quantity="many">%1$s de minutos</item>
@@ -657,7 +632,6 @@
     <string name="app_theme_system_black">Usar tema do sistema (preto)</string>
     <string name="pref_title_per_timeline_preferences">Preferências por linha do tempo</string>
     <string name="post_privacy_direct">Direto</string>
-    <string name="pref_default_quote_policy">Política de citação (sincronizada com o servidor)</string>
     <string name="quote_policy_public">Qualquer pessoa</string>
     <string name="quote_policy_followers">Somente seguidores</string>
     <string name="quote_policy_nobody">Apenas eu</string>

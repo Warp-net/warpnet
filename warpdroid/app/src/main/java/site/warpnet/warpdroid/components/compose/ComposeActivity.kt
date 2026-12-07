@@ -113,8 +113,6 @@ import java.text.DecimalFormat
 import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
-import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.parcelize.Parcelize
@@ -125,7 +123,6 @@ import timber.log.Timber
 class ComposeActivity :
     BaseActivity(),
     ComposeOptionsListener,
-    ComposeAutoCompleteAdapter.AutocompletionProvider,
     OnReceiveContentListener,
     CaptionDialog.Listener {
 
@@ -445,16 +442,6 @@ class ComposeActivity :
             )
         }
 
-        binding.composeEditField.setAdapter(
-            ComposeAutoCompleteAdapter(
-                this,
-                animateAvatar = preferences.getBoolean(PrefKeys.ANIMATE_GIF_AVATARS, false),
-                animateEmojis = preferences.getBoolean(PrefKeys.ANIMATE_CUSTOM_EMOJIS, false),
-                showBotBadge = preferences.getBoolean(PrefKeys.SHOW_BOT_OVERLAY, true)
-            )
-        )
-        binding.composeEditField.setTokenizer(ComposeTokenizer())
-
         binding.composeEditField.setText(startingText)
         binding.composeEditField.setSelection(binding.composeEditField.length())
 
@@ -485,12 +472,7 @@ class ComposeActivity :
         }
 
         lifecycleScope.launch {
-            viewModel.showContentWarning.combine(
-                viewModel.markMediaAsSensitive
-            ) { showContentWarning, markSensitive ->
-                updateSensitiveMediaToggle(markSensitive, showContentWarning)
-                showContentWarning(showContentWarning)
-            }.collect()
+            viewModel.showContentWarning.collect(::showContentWarning)
         }
 
         lifecycleScope.launch {
@@ -502,10 +484,7 @@ class ComposeActivity :
                 mediaAdapter.submitList(media)
 
                 binding.composeMediaPreviewBar.visible(media.isNotEmpty())
-                updateSensitiveMediaToggle(
-                    viewModel.markMediaAsSensitive.value,
-                    viewModel.showContentWarning.value
-                )
+                binding.descriptionMissingWarningButton.visible(media.any { it.description.isNullOrEmpty() })
             }
         }
 
@@ -540,6 +519,7 @@ class ComposeActivity :
                     )
                     is CouldNotOpenFileException -> getString(R.string.error_media_upload_opening)
                     is MediaTypeException -> getString(R.string.error_media_upload_opening)
+                    is VideoTooLongException -> getString(R.string.error_video_too_long)
                     else -> getString(
                         R.string.error_media_upload_sending_fmt,
                         throwable.message
@@ -579,9 +559,7 @@ class ComposeActivity :
         binding.composeAddMediaButton.setOnClickListener { openPickDialog() }
         binding.composeToggleVisibilityButton.setOnClickListener { showComposeOptions() }
         binding.composeContentWarningButton.setOnClickListener { onContentWarningChanged() }
-        binding.composeHideMediaButton.setOnClickListener { toggleHideMedia() }
         binding.atButton.setOnClickListener { atButtonClicked() }
-        binding.hashButton.setOnClickListener { hashButtonClicked() }
         binding.descriptionMissingWarningButton.setOnClickListener {
             displayTransientMessage(R.string.hint_media_description_missing)
         }
@@ -705,10 +683,6 @@ class ComposeActivity :
         prependSelectedWordsWith("@")
     }
 
-    private fun hashButtonClicked() {
-        prependSelectedWordsWith("#")
-    }
-
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putParcelable(PHOTO_UPLOAD_URI_KEY, photoUploadUri)
 
@@ -724,47 +698,6 @@ class ComposeActivity :
     }
     private fun displayTransientMessage(@StringRes stringId: Int) {
         displayTransientMessage(getString(stringId))
-    }
-
-    private fun toggleHideMedia() {
-        this.viewModel.toggleMarkSensitive()
-    }
-
-    private fun updateSensitiveMediaToggle(
-        markMediaSensitive: Boolean,
-        contentWarningShown: Boolean
-    ) {
-        if (viewModel.media.value.isEmpty()) {
-            binding.composeHideMediaButton.hide()
-            binding.descriptionMissingWarningButton.hide()
-        } else {
-            binding.composeHideMediaButton.show()
-            @AttrRes val color = if (contentWarningShown) {
-                binding.composeHideMediaButton.setImageResource(R.drawable.ic_visibility_off_24dp)
-                binding.composeHideMediaButton.isClickable = false
-                appcompatR.attr.colorPrimary
-            } else {
-                binding.composeHideMediaButton.isClickable = true
-                if (markMediaSensitive) {
-                    binding.composeHideMediaButton.setImageResource(R.drawable.ic_visibility_off_24dp)
-                    appcompatR.attr.colorPrimary
-                } else {
-                    binding.composeHideMediaButton.setImageResource(R.drawable.ic_visibility_24dp)
-                    android.R.attr.textColorTertiary
-                }
-            }
-            binding.composeHideMediaButton.drawable.setTint(
-                MaterialColors.getColor(
-                    binding.composeHideMediaButton,
-                    color
-                )
-            )
-
-            val oneMediaWithoutDescription = viewModel.media.value.any { media ->
-                media.description.isNullOrEmpty()
-            }
-            binding.descriptionMissingWarningButton.visibility = if (oneMediaWithoutDescription) View.VISIBLE else View.GONE
-        }
     }
 
     private fun enableButtons(enable: Boolean, editing: Boolean) {
@@ -1166,10 +1099,6 @@ class ComposeActivity :
             viewModel.saveDraft(contentText, contentWarning)
             finish()
         }
-    }
-
-    override fun search(token: String): List<ComposeAutoCompleteAdapter.AutocompleteResult> {
-        return viewModel.searchAutocompleteSuggestions(token)
     }
 
     override fun onUpdateDescription(localId: Int, description: String) {

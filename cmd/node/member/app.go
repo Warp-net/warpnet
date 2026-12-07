@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Masterminds/semver/v3"
@@ -89,6 +90,8 @@ type App struct {
 
 	// deepLink: latest pending warpnet:// payload for the frontend. Guarded by mx.
 	deepLink string
+
+	notifications atomic.Bool
 }
 
 // NewApp creates a new App application struct
@@ -177,6 +180,55 @@ func (a *App) NotifyDeepLink(raw string) {
 	wailsruntime.EventsEmit(a.ctx, "deeplink:open")
 }
 
+const notificationOpenEvent = "notification:open"
+
+// initNotifications enables OS notifications; a click on one brings the
+// window back and hands its route to the frontend.
+func (a *App) initNotifications() {
+	defer func() {
+		if r := recover(); r != nil {
+			log.Errorf("app: notifications panic: %v", r)
+		}
+	}()
+	if err := wailsruntime.InitializeNotifications(a.ctx); err != nil {
+		log.Warnf("app: OS notifications are off: %v", err)
+		return
+	}
+	wailsruntime.OnNotificationResponse(a.ctx, func(result wailsruntime.NotificationResult) {
+		if result.Error != nil {
+			log.Warnf("app: notification response: %v", result.Error)
+			return
+		}
+		link, _ := result.Response.UserInfo["link"].(string)
+		wailsruntime.WindowUnminimise(a.ctx)
+		wailsruntime.WindowShow(a.ctx)
+		wailsruntime.EventsEmit(a.ctx, notificationOpenEvent, link)
+	})
+	a.notifications.Store(true)
+}
+
+// ShowNotification raises an OS notification. The frontend calls it for a
+// message or reply that arrives while the window is out of sight; link is
+// the route a click on it opens.
+func (a *App) ShowNotification(id, title, body, link string) error {
+	if a == nil || !a.notifications.Load() {
+		return nil
+	}
+	allowed, err := wailsruntime.CheckNotificationAuthorization(a.ctx)
+	if err == nil && !allowed {
+		allowed, err = wailsruntime.RequestNotificationAuthorization(a.ctx)
+	}
+	if err != nil || !allowed {
+		return err
+	}
+	return wailsruntime.SendNotification(a.ctx, wailsruntime.NotificationOptions{
+		ID:    id,
+		Title: title,
+		Body:  body,
+		Data:  map[string]any{"link": link},
+	})
+}
+
 func (a *App) startup(ctx context.Context) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -208,6 +260,7 @@ func (a *App) startup(ctx context.Context) {
 	a.psk = psk
 	go a.serveLogins(network, a.startMemberNode)
 	a.startSelfUpdate(version)
+	a.initNotifications()
 }
 
 func (a *App) startSelfUpdate(version *semver.Version) {
@@ -241,6 +294,9 @@ func (a *App) shutdown() {
 		node.Stop() // close node first
 	}
 	a.auth.AuthLogout()
+	if a.notifications.Swap(false) {
+		wailsruntime.CleanupNotifications(a.ctx)
+	}
 }
 
 // serveLogins answers the login handshake for as long as the app lives: logout

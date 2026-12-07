@@ -78,7 +78,6 @@
     <string name="action_accept">Terima</string>
     <string name="action_search">Cari</string>
     <string name="action_access_drafts">Draf</string>
-    <string name="action_reset_schedule">Setel Ulang</string>
     <string name="action_details">Detail</string>
     <string name="action_copy_link">Salin tautan</string>
     <string name="download_image">Mengunduh %1$s</string>

@@ -44,7 +44,6 @@ import androidx.preference.PreferenceManager
 import com.google.android.material.R as materialR
 import com.google.android.material.color.MaterialColors
 import site.warpnet.warpdroid.R
-import site.warpnet.warpdroid.entity.HashTag
 import site.warpnet.warpdroid.entity.Tweet.Mention
 import site.warpnet.warpdroid.interfaces.LinkListener
 import site.warpnet.warpdroid.settings.PrefKeys
@@ -62,11 +61,11 @@ fun getDomain(urlString: String?): String {
 }
 
 /**
- * Finds links, mentions, and hashtags in a piece of text and makes them clickable, associating
- * them with callbacks to notify when they're clicked.
+ * Finds links and mentions in a piece of text and makes them clickable, associating
+ * them with callbacks to notify when they're clicked. Hashtags read as plain text.
  *
  * @param view the returned text will be put in
- * @param content containing text with mentions, links, or hashtags
+ * @param content containing text with mentions or links
  * @param mentions any '@' mentions which are known to be in the content
  * @param listener to notify about particular spans that are clicked
  */
@@ -74,7 +73,6 @@ fun setClickableText(
     view: TextView,
     content: CharSequence,
     mentions: List<Mention>,
-    tags: List<HashTag>?,
     listener: LinkListener
 ) {
     val spannableContent = markupHiddenUrls(view, content)
@@ -82,7 +80,7 @@ fun setClickableText(
     view.text = spannableContent.apply {
         styleQuoteSpans(view)
         getSpans(0, spannableContent.length, URLSpan::class.java).forEach { span ->
-            setClickableText(span, this, mentions, tags, listener)
+            setClickableText(span, this, mentions, listener)
         }
     }.trimEnd()
 
@@ -149,7 +147,6 @@ fun setClickableText(
     span: URLSpan,
     builder: SpannableStringBuilder,
     mentions: List<Mention>,
-    tags: List<HashTag>?,
     listener: LinkListener
 ) = builder.apply {
     val start = getSpanStart(span)
@@ -157,40 +154,17 @@ fun setClickableText(
     val flags = getSpanFlags(span)
     val text = subSequence(start, end)
 
+    removeSpan(span)
+    if (text[0] == '#') return@apply
+
     val customSpan = when (text[0]) {
-        '#' -> getCustomSpanForTag(text, tags, span, listener)
         '@' -> getCustomSpanForMention(mentions, span, listener)
         else -> null
     } ?: object : NoUnderlineURLSpan(span.url) {
         override fun onClick(view: View) = listener.onViewUrl(url)
     }
 
-    removeSpan(span)
     setSpan(customSpan, start, end, flags)
-}
-
-@VisibleForTesting
-fun getTagName(text: CharSequence, tags: List<HashTag>?): String? {
-    val scrapedName = normalizeToASCII(text.subSequence(1, text.length))
-    return when (tags) {
-        null -> scrapedName
-        else -> tags.firstOrNull { it.name.equals(scrapedName, true) }?.name
-    }
-}
-
-private fun getCustomSpanForTag(
-    text: CharSequence,
-    tags: List<HashTag>?,
-    span: URLSpan,
-    listener: LinkListener
-) = getTagName(text, tags)?.let { getCustomSpanForTag(it, span, listener) }
-
-private fun getCustomSpanForTag(
-    tagName: String,
-    span: URLSpan,
-    listener: LinkListener
-) = object : NoUnderlineURLSpan(span.url) {
-    override fun onClick(view: View) = listener.onViewTag(tagName)
 }
 
 private fun getCustomSpanForMention(

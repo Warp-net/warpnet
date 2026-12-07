@@ -9,6 +9,7 @@ import SwiftUI
 @MainActor
 public struct NotificationsListView: View {
   @Environment(\.scenePhase) private var scenePhase
+  @Environment(\.isSecondaryColumn) private var isSecondaryColumn
   @Environment(Theme.self) private var theme
   @Environment(StreamWatcher.self) private var watcher
   @Environment(Client.self) private var client
@@ -42,7 +43,9 @@ public struct NotificationsListView: View {
     }
     .toolbar {
       ToolbarItem(placement: .principal) {
-        let title = lockedType?.menuTitle() ?? viewModel.selectedType?.menuTitle() ?? "notifications.navigation-title"
+        let title: LocalizedStringKey = lockedType?.menuTitle()
+          ?? (viewModel.isUnfamiliarSelected ? "warpnet.notifications.unfamiliar" : viewModel.selectedType?.menuTitle())
+          ?? "notifications.navigation-title"
         if lockedType == nil {
           Text(title)
             .font(.headline)
@@ -63,6 +66,7 @@ public struct NotificationsListView: View {
       if lockedType == nil {
         ToolbarTitleMenu {
           Button {
+            viewModel.isUnfamiliarSelected = false
             viewModel.selectedType = nil
             Task {
               await viewModel.fetchNotifications()
@@ -73,6 +77,7 @@ public struct NotificationsListView: View {
           Divider()
           ForEach(Notification.NotificationType.allCases, id: \.self) { type in
             Button {
+              viewModel.isUnfamiliarSelected = false
               viewModel.selectedType = type
               Task {
                 await viewModel.fetchNotifications()
@@ -85,7 +90,24 @@ public struct NotificationsListView: View {
               }
             }
           }
+          Divider()
+          Button {
+            viewModel.selectedType = nil
+            viewModel.isUnfamiliarSelected = true
+            Task {
+              await viewModel.fetchNotifications()
+            }
+          } label: {
+            Label("warpnet.notifications.unfamiliar", systemImage: "person.crop.circle.badge.questionmark")
+          }
         }
+      }
+    }
+    .onChange(of: watcher.openedPushId, initial: true) { _, id in
+      guard let id, lockedType == nil, !isSecondaryColumn else { return }
+      watcher.openedPushId = nil
+      Task {
+        await openPush(id)
       }
     }
     .navigationBarTitleDisplayMode(.inline)
@@ -223,5 +245,26 @@ public struct NotificationsListView: View {
       .onDisappear {
         viewModel.scrollToTopVisible = false
       }
+  }
+
+  private func openPush(_ id: String) async {
+    guard let notification: Models.Notification = try? await client.get(endpoint: Notifications.notification(id: id))
+    else { return }
+    _ = try? await client.post(endpoint: Notifications.markRead(id: id))
+    switch notification.supportedType {
+    case .message:
+      if let conversation: Conversation = try? await client.post(endpoint: Chats.open(accountId: notification.account.id,
+                                                                                          accept: false)) {
+        routerPath.navigate(to: .conversationDetail(conversation: conversation))
+      }
+    case .mention, .favourite, .reblog:
+      if let status = notification.status {
+        routerPath.navigate(to: .statusDetailWithStatus(status: status))
+      }
+    case .follow, .newUser:
+      routerPath.navigate(to: .accountDetailWithAccount(account: notification.account))
+    default:
+      break
+    }
   }
 }

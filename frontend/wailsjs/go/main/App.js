@@ -29,3 +29,7 @@ export function SelectNetwork(arg1) {
 export function SetPendingDeepLink(arg1) {
   return window['go']['main']['App']['SetPendingDeepLink'](arg1);
 }
+
+export function ShowNotification(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['ShowNotification'](arg1, arg2, arg3, arg4);
+}

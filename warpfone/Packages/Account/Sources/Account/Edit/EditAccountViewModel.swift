@@ -14,6 +14,7 @@ import StatusKit
   var displayName: String = ""
   var note: String = ""
   var website: String = ""
+  var birthdate: Date?
   var avatar: URL?
   var header: URL?
   
@@ -54,6 +55,15 @@ import StatusKit
 
   init() {}
 
+  static let birthdateFormatter: DateFormatter = {
+    let formatter = DateFormatter()
+    formatter.calendar = Calendar(identifier: .gregorian)
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.timeZone = TimeZone(secondsFromGMT: 0)
+    formatter.dateFormat = "yyyy-MM-dd"
+    return formatter
+  }()
+
   func fetchAccount() async {
     guard let client else { return }
     do {
@@ -62,7 +72,8 @@ import StatusKit
       note = account.source?.note ?? ""
       avatar = account.avatar
       header = account.header
-      website = account.fields.first?.value.asRawText.escape() ?? ""
+      website = account.fields.first { $0.name == "Website" }?.value.asRawText.escape() ?? ""
+      birthdate = account.fields.first { $0.name == "Birthdate" }.flatMap { Self.birthdateFormatter.date(from: $0.value.asRawText) }
       withAnimation {
         isLoading = false
       }
@@ -72,7 +83,10 @@ import StatusKit
   func save() async {
     isSaving = true
     do {
-      let data = UpdateCredentialsData(displayName: displayName, note: note, website: website)
+      let data = UpdateCredentialsData(displayName: displayName,
+                                       note: note,
+                                       website: website,
+                                       birthdate: birthdate.map { Self.birthdateFormatter.string(from: $0) })
       let response = try await client?.patch(endpoint: Accounts.updateCredentials(json: data))
       if response?.statusCode != 200 {
         saveError = true

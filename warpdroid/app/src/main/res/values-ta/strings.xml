@@ -135,13 +135,6 @@
     <string name="pref_title_show_retweets">மேலேற்றத்தை காண்பி</string>
     <string name="pref_title_show_replies">பதில்களைக் காண்பி</string>
     <string name="pref_title_show_media_preview">ஊடக மாதிரிக்காட்சிகளைக் காண்பி</string>
-    <string name="pref_title_proxy_settings">ப்ராக்ஸி</string>
-    <string name="pref_title_http_proxy_settings">HTTP ப்ராக்ஸி</string>
-    <string name="pref_title_http_proxy_enable">HTTP ப்ராக்ஸியை இயக்கு</string>
-    <string name="pref_title_http_proxy_server">HTTP ப்ராக்ஸி சேவையகம்</string>
-    <string name="pref_title_http_proxy_port">HTTP ப்ராக்ஸி போர்ட்</string>
-    <string name="pref_default_post_privacy">தனியுரிமையில் பதிவிடுவதை முன்னிருப்பாக்கு</string>
-    <string name="pref_publishing">வெளியீடு</string>
     <string name="post_privacy_public">அனைவருக்கும்</string>
     <string name="post_privacy_unlisted">பட்டியலிடப்படாதவர்களுக்கு</string>
     <string name="post_privacy_followers_only">பின்பற்றுபவர்களுக்கு மட்டும்</string>
@@ -192,7 +185,6 @@
     <string name="abbreviated_minutes_ago">%1$dநி</string>
     <string name="abbreviated_seconds_ago">%1$dவி</string>
     <string name="follows_you">நீங்கள் பின் தொடரபடுகிறீர்கள்</string>
-    <string name="pref_title_alway_show_sensitive_media">எல்லா nsfw(உணர்ச்சிகரமான) உள்ளடக்கத்தையும் எப்போதும் காண்பி</string>
     <string name="title_media">ஊடகம்</string>
     <string name="replying_to">\@%1$s -க்கு பதிலளி</string>
     <string name="load_more_placeholder_text">மேலும் காட்டு…</string>

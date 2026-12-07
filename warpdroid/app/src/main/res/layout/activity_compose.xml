@@ -28,6 +28,7 @@
 
             <Spinner
                 android:id="@+id/composePostLanguageButton"
+                android:visibility="gone"
                 style="@style/WarpdroidImageButton"
                 android:layout_width="52dp"
                 android:layout_height="wrap_content"
@@ -48,16 +49,6 @@
                 android:contentDescription="@string/at_symbol"
                 android:padding="8dp"
                 app:srcCompat="@drawable/ic_email_alternate_24dp" />
-
-            <ImageButton
-                android:id="@+id/hashButton"
-                style="@style/WarpdroidImageButton"
-                android:layout_width="40dp"
-                android:layout_height="wrap_content"
-                android:layout_gravity="end"
-                android:contentDescription="@string/hash_symbol"
-                android:padding="8dp"
-                app:srcCompat="@drawable/ic_tag_24dp" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/descriptionMissingWarningButton"
@@ -282,6 +273,7 @@
 
         <ImageButton
             android:id="@+id/composeToggleVisibilityButton"
+            android:visibility="gone"
             style="@style/WarpdroidImageButton"
             android:layout_width="36dp"
             android:layout_height="36dp"
@@ -293,6 +285,7 @@
 
         <ImageButton
             android:id="@+id/composeHideMediaButton"
+            android:visibility="gone"
             style="@style/WarpdroidImageButton"
             android:layout_width="36dp"
             android:layout_height="36dp"
@@ -304,6 +297,7 @@
 
         <ImageButton
             android:id="@+id/composeContentWarningButton"
+            android:visibility="gone"
             style="@style/WarpdroidImageButton"
             android:layout_width="36dp"
             android:layout_height="36dp"

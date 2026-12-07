@@ -338,6 +338,14 @@ export async function ConsumePendingDeepLink() {
   return "";
 }
 
+// ShowNotification raises an OS notification (Wails only; the browser
+// dashboard has no window of its own to stand in for).
+export async function ShowNotification(id, title, body, link) {
+  if (hasWails()) {
+    return Wails.ShowNotification(id, title, body, link);
+  }
+}
+
 // IsDesktop reports whether the Wails desktop runtime is present (member
 // node). The browser dashboard (remote node) returns false and must upload
 // the archive via an <input type=file> instead of the native dialog.

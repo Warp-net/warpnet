@@ -171,15 +171,6 @@
     <string name="pref_title_show_retweets">显示转嘟</string>
     <string name="pref_title_show_replies">显示回复</string>
     <string name="pref_title_show_media_preview">显示预览图</string>
-    <string name="pref_title_proxy_settings">代理</string>
-    <string name="pref_title_http_proxy_settings">HTTP 代理</string>
-    <string name="pref_title_http_proxy_enable">启用 HTTP 代理</string>
-    <string name="pref_title_http_proxy_server">HTTP 代理服务器</string>
-    <string name="pref_title_http_proxy_port">HTTP 代理端口</string>
-    <string name="pref_default_post_privacy">嘟文隐私级别（与服务器同步）</string>
-    <string name="pref_default_media_sensitivity">始终标记媒体为敏感内容（与服务器同步）</string>
-    <string name="pref_publishing">嘟文发布默认设置</string>
-    <string name="pref_failed_to_sync">同步选项失败</string>
     <string name="post_privacy_public">公开</string>
     <string name="post_privacy_unlisted">不公开</string>
     <string name="post_privacy_followers_only">仅关注者</string>
@@ -236,7 +227,6 @@
     <string name="abbreviated_minutes_ago">%1$d 分钟前</string>
     <string name="abbreviated_seconds_ago">%1$d 秒前</string>
     <string name="follows_you">关注了你</string>
-    <string name="pref_title_alway_show_sensitive_media">总是显示敏感媒体内容</string>
     <string name="title_media">媒体</string>
     <string name="replying_to">回复 @%1$s</string>
     <string name="load_more_placeholder_text">加载更多</string>
@@ -328,7 +318,6 @@
     <string name="filter_apply">应用</string>
     <string name="compose_shortcut_long_label">撰写嘟文</string>
     <string name="compose_shortcut_short_label">发表嘟文</string>
-    <string name="pref_title_bot_overlay">显示机器人标志</string>
     <string name="notification_clear_text">你确定要永久清空通知列表吗？</string>
     <string name="poll_info_format">%1$s • %2$s</string>
     <plurals name="poll_info_votes">
@@ -352,7 +341,6 @@
     <plurals name="poll_timespan_seconds">
         <item quantity="other">剩余 %1$d 秒</item>
     </plurals>
-    <string name="action_reset_schedule">重置</string>
     <string name="title_bookmarks">书签</string>
     <string name="title_domain_mutes">被隐藏的域名</string>
     <string name="title_scheduled_posts">定时嘟文</string>
@@ -367,7 +355,6 @@
     <string name="mute_domain_warning_dialog_ok">隐藏来自该域名的所有嘟文</string>
     <string name="pref_title_animate_gif_avatars">动画GIF头像</string>
     <string name="about_powered_by_tusky">由Warpnet提供支持</string>
-    <string name="pref_title_alway_open_spoiler">始终展开有内容警告的嘟文</string>
     <string name="filter_dialog_whole_word">整个单词</string>
     <string name="filter_dialog_whole_word_description">如果关键字或缩写只有字母或数字，则只有在匹配整个单词时才会应用</string>
     <string name="caption_notoemoji">Google正在使用的表情符号</string>
@@ -402,7 +389,6 @@
     <string name="post_lookup_error_format">查找嘟文时出错 %1$s</string>
     <string name="no_drafts">你没有草稿。</string>
     <string name="no_scheduled_posts">您没有任何定时嘟文。</string>
-    <string name="warning_scheduling_interval">Warpnet的最小预订时间为5分钟。</string>
     <string name="notification_follow_request_name">关注请求</string>
     <string name="hashtags">话题</string>
     <string name="pref_title_confirm_retweets">转嘟前提示确认</string>
@@ -413,7 +399,6 @@
     <string name="notification_follow_request_description">关注请求的通知</string>
     <string name="pref_main_nav_position_option_bottom">底部</string>
     <string name="pref_main_nav_position_option_top">顶部</string>
-    <string name="pref_title_gradient_for_media">为隐藏的媒体文件显示彩色模糊预览</string>
     <string name="dialog_mute_hide_notifications">隐藏通知</string>
     <string name="dialog_mute_warning">确定隐藏 @%1$s？</string>
     <string name="dialog_block_warning">确定屏蔽 @%1$s？</string>
@@ -430,8 +415,6 @@
     <string name="title_announcements">公告</string>
     <string name="account_note_saved">已保存！</string>
     <string name="account_note_hint">此账号的备注</string>
-    <string name="action_unsubscribe_account">取消关注</string>
-    <string name="action_subscribe_account">关注</string>
     <string name="drafts_post_reply_removed">你起草回复的原嘟文已被删除</string>
     <string name="draft_deleted">草稿已删除</string>
     <string name="drafts_failed_loading_reply">加载回复信息失败</string>
@@ -455,7 +438,6 @@
     <string name="post_media_audio">音频</string>
     <string name="notification_subscription_description">当我关注的用户发布了新嘟文时通知</string>
     <string name="notification_subscription_name">新嘟文</string>
-    <string name="pref_title_animate_custom_emojis">显示动态自定义Emoji</string>
     <string name="notification_subscription_format">%1$s 刚刚发送了新嘟文</string>
     <string name="follow_requests_info">即使你的账号未上锁，但 %1$s 的管理员认为你可能需要手动处理这些账号的关注请求。</string>
     <string name="dialog_delete_conversation_warning">删除此对话吗？</string>
@@ -522,13 +504,11 @@
     <string name="error_following_hashtags_unsupported">此实例不支持下列话题标签。</string>
     <string name="title_followed_hashtags">关注的话题标签</string>
     <string name="language_display_name_format">%1$s (%2$s)</string>
-    <string name="pref_default_post_language">发嘟文所用语言（与服务器同步）</string>
     <string name="description_post_edited">已编辑</string>
     <string name="post_edited">编辑了 %1$s</string>
     <string name="error_muting_hashtag_format">对 #%1$s 静音时出错</string>
     <string name="error_unmuting_hashtag_format">对 #%1$s 取消静音时出错</string>
     <string name="hint_media_description_missing">媒体文件应该有描述。</string>
-    <string name="pref_title_http_proxy_port_message">端口应在 %1$d 和 %2$d 之间</string>
     <string name="error_status_source_load">从服务器加载状态源失败。</string>
     <string name="post_media_alt">ALT</string>
     <string name="action_discard">放弃更改</string>
@@ -545,9 +525,6 @@
     <string name="send_account_username_to">分享账户用户名到…</string>
     <string name="account_username_copied">已复制用户名</string>
     <string name="pref_title_reading_order">阅读顺序</string>
-    <string name="pref_summary_http_proxy_disabled">已禁用</string>
-    <string name="pref_summary_http_proxy_missing">&lt;未设置&gt;</string>
-    <string name="pref_summary_http_proxy_invalid">&lt;无效&gt;</string>
     <string name="pref_reading_order_newest_first">从新到旧</string>
     <string name="pref_reading_order_oldest_first">从旧到新</string>
     <string name="action_browser_login">用浏览器登录</string>
@@ -637,7 +614,6 @@
     <string name="pref_title_show_self_retweets_description">某人转发自己的嘟文</string>
     <string name="pref_title_show_self_retweets">显示自转发嘟文</string>
     <string name="reply_sending">发送中…</string>
-    <string name="pref_default_reply_privacy">回复隐私级别（不与服务器同步）</string>
     <string name="label_translated">使用 %2$s 翻译自 %1$s</string>
     <string name="pref_title_show_notifications_filter">显示通知筛选器</string>
     <string name="pref_title_confirm_follows">关注前需确认</string>
@@ -655,7 +631,6 @@
     <string name="pref_title_per_timeline_preferences">不同时间线采用不同首选项</string>
     <string name="error_deleting_filter">删除筛选器“%1$s”出错</string>
     <string name="error_saving_filter">保存筛选器“%1$s”出错</string>
-    <string name="pref_default_reply_privacy_explanation">预选隐私将取决于你回复的嘟文。</string>
     <string name="pref_match_default_post_privacy">匹配默认嘟文发布隐私</string>
     <string name="post_privacy_direct">私信</string>
     <string name="label_expires_after">多久过期</string>
@@ -782,7 +757,6 @@
     <string name="scheduled_post_deletion_error">删除定时嘟文失败了。</string>
     <string name="scheduled_post_reply">回复</string>
     <string name="unified_push_error_no_vapid_key">设置 Unified Push 失败：%1$s 有无效的 vapid 密钥。</string>
-    <string name="pref_default_quote_policy">引用政策（与服务器同步）</string>
     <string name="quote_policy_followers">仅关注者</string>
     <string name="quote_policy_nobody">只有我</string>
     <string name="quote_policy_public">任何人</string>

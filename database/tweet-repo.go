@@ -328,7 +328,6 @@ func (repo *TweetRepo) setPinned(userId, tweetId string, pinned bool) (domain.Tw
 	}
 	existing.Pinned = pinned
 	now := time.Now()
-	existing.UpdatedAt = &now
 
 	expiration := time.Unix(int64(expiresAt), 0) //#nosec
 	ttl := max(expiration.Sub(now), 0)

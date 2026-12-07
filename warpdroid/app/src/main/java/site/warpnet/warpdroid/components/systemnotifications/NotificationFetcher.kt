@@ -3,6 +3,7 @@ package site.warpnet.warpdroid.components.systemnotifications
 import androidx.annotation.WorkerThread
 import site.warpnet.warpdroid.appstore.EventHub
 import site.warpnet.warpdroid.appstore.NewNotificationsEvent
+import site.warpnet.warpdroid.components.chats.ChatRequests
 import site.warpnet.warpdroid.db.AccountManager
 import site.warpnet.warpdroid.db.entity.AccountEntity
 import site.warpnet.warpdroid.entity.Notification
@@ -42,6 +43,7 @@ class NotificationFetcher @Inject constructor(
     private val accountManager: AccountManager,
     private val eventHub: EventHub,
     private val notificationHelper: NotificationHelper,
+    private val chatRequests: ChatRequests,
 ) {
     suspend fun fetchAndShow(accountId: Long?) {
         for (account in accountManager.accounts) {
@@ -59,7 +61,15 @@ class NotificationFetcher @Inject constructor(
 
                     eventHub.dispatch(NewNotificationsEvent(account.accountId, notifications))
 
-                    notificationHelper.show(account, notifications)
+                    // Messages from people outside the circle wait as message requests and,
+                    // as on the desktop, raise no system notification.
+                    val unfamiliar = chatRequests.unfamiliar(
+                        notifications.filter { it.type is Notification.Type.Message }.map { it.account.id },
+                    )
+                    notificationHelper.show(
+                        account,
+                        notifications.filterNot { it.type is Notification.Type.Message && it.account.id in unfamiliar },
+                    )
                 } catch (e: Exception) {
                     Timber.tag(TAG).e(e, "Error while fetching notifications")
                 }

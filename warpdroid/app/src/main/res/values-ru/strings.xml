@@ -171,15 +171,6 @@
     <string name="pref_title_show_retweets">Показывать продвижения</string>
     <string name="pref_title_show_replies">Показать ответы</string>
     <string name="pref_title_show_media_preview">Загрузить предпросмотр медиа</string>
-    <string name="pref_title_proxy_settings">Прокси</string>
-    <string name="pref_title_http_proxy_settings">HTTP прокси</string>
-    <string name="pref_title_http_proxy_enable">Включить HTTP прокси</string>
-    <string name="pref_title_http_proxy_server">Адрес HTTP прокси сервера</string>
-    <string name="pref_title_http_proxy_port">Порт</string>
-    <string name="pref_default_post_privacy">Видимость постов (синхронизируется с сервером)</string>
-    <string name="pref_default_media_sensitivity">Всегда помечать медиа как чувствительные (синхронизируется с сервером)</string>
-    <string name="pref_publishing">Установки для новых публикаций по умолчанию</string>
-    <string name="pref_failed_to_sync">Не удалось синхронизировать настройки</string>
     <string name="post_privacy_public">Публичный</string>
     <string name="post_privacy_unlisted">Скрытый</string>
     <string name="post_privacy_followers_only">Только для подписчиков</string>
@@ -259,7 +250,6 @@
         <item quantity="other">осталось %1$d секунд</item>
     </plurals>
     <string name="follows_you">Подписан(а) на вас</string>
-    <string name="pref_title_alway_show_sensitive_media">Всегда показывать контент деликатного характера</string>
     <string name="title_media">Медиа</string>
     <string name="replying_to">Ответ для @%1$s</string>
     <string name="load_more_placeholder_text">Загрузить ещё</string>
@@ -356,7 +346,6 @@
     <string name="filter_apply">Применить</string>
     <string name="compose_shortcut_long_label">Создать пост</string>
     <string name="compose_shortcut_short_label">Написать</string>
-    <string name="pref_title_bot_overlay">Показывать индикаторы для ботов</string>
     <string name="notification_clear_text">Вы уверены, что хотите навсегда очистить все уведомления?</string>
     <string name="poll_info_format"><!-- 15 голосов • 1 час остался--> \u0020%1$s • %2$s</string>
     <plurals name="poll_info_votes">
@@ -393,7 +382,6 @@
     <string name="report_description_1">Жалоба будет отправлена модераторам вашего сервера. Ниже вы можете дать объяснение почему вы жалуетесь на эту учетную запись:</string>
     <string name="report_description_remote_instance">Аккаунт находится на другом сервере. Отправить анонимную копию отчета также туда?</string>
     <string name="action_add_poll">Добавить опрос</string>
-    <string name="pref_title_alway_open_spoiler">Всегда раскрывать посты с предупреждениями о содержании</string>
     <string name="title_accounts">Профили</string>
     <string name="failed_search">Поиск завершился ошибкой</string>
     <string name="create_poll_title">Опрос</string>
@@ -412,7 +400,6 @@
     <string name="action_edit">Редактировать</string>
     <string name="action_access_scheduled_posts">Запланированные посты</string>
     <string name="action_schedule_post">Запланировать пост</string>
-    <string name="action_reset_schedule">Сброс</string>
     <string name="title_bookmarks">Закладки</string>
     <string name="action_bookmark">Добавить в закладки</string>
     <string name="action_view_bookmarks">Закладки</string>
@@ -423,7 +410,6 @@
     <string name="post_lookup_error_format">Ошибка при поиске поста %1$s</string>
     <string name="no_drafts">У вас нет никаких черновиков.</string>
     <string name="no_scheduled_posts">У вас нет запланированных постов.</string>
-    <string name="warning_scheduling_interval">Минимальный интервал планирования в Warpnet составляет 5 минут.</string>
     <string name="pref_title_confirm_retweets">Запрашивать подтверждение перед продвижением</string>
     <string name="pref_title_show_cards_in_timelines">Показывать предпросмотр ссылок в ленте</string>
     <string name="pref_title_enable_swipe_for_tabs">Включить жест пролистывания для переключения между вкладками</string>
@@ -442,7 +428,6 @@
     <string name="notification_follow_request_format">%1$s отправил(а) вам запрос на подписку</string>
     <string name="hashtags">Хэштеги</string>
     <string name="add_hashtag_title">Добавить хэштэг</string>
-    <string name="pref_title_gradient_for_media">Отображать цветные градиенты вместо скрытых медиа</string>
     <string name="pref_main_nav_position_option_bottom">Снизу</string>
     <string name="pref_main_nav_position_option_top">Сверху</string>
     <string name="pref_main_nav_position">Расположение панели навигации</string>
@@ -469,8 +454,6 @@
         <item quantity="other">Вы не можете загрузить более %1$d медиавложений.</item>
     </plurals>
     <string name="wellbeing_hide_stats_posts">Скрыть статистику постов</string>
-    <string name="action_unsubscribe_account">Отписаться</string>
-    <string name="action_subscribe_account">Подписаться</string>
     <string name="drafts_post_reply_removed">Пост который Вы записали в черновик был удален</string>
     <string name="drafts_failed_loading_reply">Не удалось загрузить информацию об ответах</string>
     <string name="draft_deleted">Черновик удалён</string>
@@ -481,7 +464,6 @@
     <string name="review_notifications">Просмотр уведомлений</string>
     <string name="notification_subscription_description">Уведомлять о новых постах пользователей на которых Вы подписаны</string>
     <string name="notification_subscription_name">Новые посты</string>
-    <string name="pref_title_animate_custom_emojis">Анимировать эмодзи</string>
     <string name="dialog_delete_conversation_warning">Удалить этот разговор?</string>
     <string name="action_delete_conversation">Удалить разговор</string>
     <string name="pref_title_confirm_reactions">Запрашивать подтверждение перед добавлением в избранное</string>
@@ -522,16 +504,12 @@
     <string name="mute_notifications_switch">Скрыть из уведомлений</string>
     <string name="dialog_follow_hashtag_title">Подписаться на хэштег</string>
     <string name="notification_update_format">%1$s изменил(а) свой пост</string>
-    <string name="pref_summary_http_proxy_disabled">Отключено</string>
-    <string name="pref_summary_http_proxy_missing">&lt;не задано&gt;</string>
-    <string name="pref_summary_http_proxy_invalid">&lt;недействителен&gt;</string>
     <string name="language_display_name_format">%1$s (%2$s)</string>
     <string name="notification_listenable_worker_description">Уведомлять когда Warpnet работает в фоновом режиме</string>
     <string name="notification_notification_worker">Получаю уведомления…</string>
     <string name="notification_listenable_worker_name">Работа в фоне</string>
     <string name="total_accounts">пользователей</string>
     <string name="description_post_language">Язык Поста</string>
-    <string name="pref_default_post_language">Язык постов (синхронизируется с сервером)</string>
     <string name="notification_update_description">Уведомлять о редактировании постов в которых вы участвовали</string>
     <string name="notification_update_name">Правки постов</string>
     <string name="notification_report_name">Жалобы</string>
@@ -563,7 +541,6 @@
     <string name="dialog_delete_filter_positive_action">Удалить</string>
     <string name="dialog_delete_filter_text">Удалить фильтр \'%1$s\'?</string>
     <string name="duration_60_days">60 дней</string>
-    <string name="pref_title_http_proxy_port_message">Порт должен находиться в диапазоне от %1$d до %2$d</string>
     <string name="action_post_failed">Загрузка не удалась</string>
     <plurals name="action_post_failed_detail">
         <item quantity="one">Ваше сообщение не удалось загрузить, и оно было сохранено в черновиках. \n \nЛибо с сервером не удалось связаться, либо он отклонил сообщение.</item>
@@ -673,7 +650,6 @@
     <string name="reply_sending_long">Ваш ответ отправляется.</string>
     <string name="confirmation_hashtag_copied">Хэштег «#%1$s» скопирован</string>
     <string name="reply_sending">Отправка…</string>
-    <string name="pref_default_reply_privacy">Видимость ответов (не синхронизируется с сервером)</string>
     <string name="unknown_notification_type">Неизвестный тип уведомлений</string>
     <string name="pref_title_show_notifications_filter">Показать фильтр уведомлений</string>
     <string name="dialog_follow_warning">Подписаться на пользователя?</string>
@@ -685,7 +661,6 @@
     <string name="action_follow_hashtag">Подписаться на новый хэштег</string>
     <string name="filtered_notifications_title">Отфильтрованные уведомления</string>
     <string name="accept_notification_request">Принять запрос на показ уведомлений</string>
-    <string name="pref_default_reply_privacy_explanation">Изначальный выбор видимости будет зависеть от поста, на который вы отвечаете.</string>
     <string name="unknown_notification_filter_unsolicited_private_mentions_description">Фильтруются, если только это не ответ на ваше собственное упоминание или если вы подписаны на отправителя</string>
     <string name="notification_policies_filter_not_following_description">Включая людей, которые подписаны на вас меньше чем 3 дня</string>
     <string name="notification_policies_not_supported">Эта функция поддерживается только на серверах Warpnet версии 4.3.0 и выше.</string>

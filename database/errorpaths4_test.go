@@ -319,6 +319,7 @@ func TestTweetRepoErrorPaths(t *testing.T) {
 		pinned, err := repo.Pin(userId, tweetId)
 		require.NoError(t, err)
 		require.True(t, pinned.Pinned)
+		require.Nil(t, pinned.UpdatedAt, "pinning is not an edit")
 
 		again, err := repo.Pin(userId, tweetId)
 		require.NoError(t, err)

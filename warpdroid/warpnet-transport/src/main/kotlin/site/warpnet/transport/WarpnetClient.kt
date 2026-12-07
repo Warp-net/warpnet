@@ -66,6 +66,9 @@ class WarpnetClient(
     private val errorAdapter = moshi.adapter<WarpnetResponseError>()
     private val addrsAdapter = moshi.adapter<List<String>>()
 
+    /** This device's peer id, the one the node keeps the pairing under. */
+    val peerId: String get() = signer.peerId
+
     /** Start the libp2p host. No-op if already initialised. */
     suspend fun initialise(config: WarpnetConfig) = withContext(Dispatchers.IO) {
         mutex.withLock {

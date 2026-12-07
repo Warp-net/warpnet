@@ -73,6 +73,11 @@ resulting from the use or misuse of this software.
         </p>
         <p class="text-sm text-dark ml-2 flex-none">·</p>
         <p class="text-sm text-dark ml-2 flex-none whitespace-nowrap">{{ $filters.timeago(tweet.created_at) }}</p>
+        <p
+          v-if="isEdited"
+          class="text-sm text-dark ml-2 flex-none whitespace-nowrap"
+          :title="new Date(tweet.updated_at).toLocaleString()"
+        >{{ $t('Edited') }}</p>
         <span
           v-if="isBridged"
           class="ml-2 text-xs px-1.5 py-0.5 rounded-full bg-[#5d1a98] text-white whitespace-nowrap flex-none inline-flex items-center gap-1"
@@ -261,21 +266,22 @@ resulting from the use or misuse of this software.
       <div v-if="galleryImages.length === 1" class="mt-2">
         <img
             :src="galleryImages[0]"
-            :alt="$t('Tweet image')"
+            :alt="imageAlt(galleryImages[0])"
+            :title="imageAlt(galleryImages[0], '')"
             class="rounded-lg max-w-full border border-lighter cursor-zoom-in"
             @click.stop="openImageView(galleryImages[0])"
         />
       </div>
       <div v-else-if="galleryImages.length === 2" class="mt-2 grid grid-cols-2 gap-1 rounded-lg overflow-hidden border border-lighter">
-        <img v-for="(img, i) in galleryImages" :key="i" :src="img" :alt="$t('Tweet image')" class="w-full h-48 object-cover cursor-zoom-in" @click.stop="openImageView(img)" />
+        <img v-for="(img, i) in galleryImages" :key="i" :src="img" :alt="imageAlt(img)" :title="imageAlt(img, '')" class="w-full h-48 object-cover cursor-zoom-in" @click.stop="openImageView(img)" />
       </div>
       <div v-else-if="galleryImages.length === 3" class="mt-2 grid grid-cols-2 gap-1 rounded-lg overflow-hidden border border-lighter" style="height:300px">
-        <img :src="galleryImages[0]" :alt="$t('Tweet image')" class="row-span-2 w-full h-full object-cover cursor-zoom-in" style="grid-row: span 2" @click.stop="openImageView(galleryImages[0])" />
-        <img :src="galleryImages[1]" :alt="$t('Tweet image')" class="w-full h-full object-cover cursor-zoom-in" @click.stop="openImageView(galleryImages[1])" />
-        <img :src="galleryImages[2]" :alt="$t('Tweet image')" class="w-full h-full object-cover cursor-zoom-in" @click.stop="openImageView(galleryImages[2])" />
+        <img :src="galleryImages[0]" :alt="imageAlt(galleryImages[0])" :title="imageAlt(galleryImages[0], '')" class="row-span-2 w-full h-full object-cover cursor-zoom-in" style="grid-row: span 2" @click.stop="openImageView(galleryImages[0])" />
+        <img :src="galleryImages[1]" :alt="imageAlt(galleryImages[1])" :title="imageAlt(galleryImages[1], '')" class="w-full h-full object-cover cursor-zoom-in" @click.stop="openImageView(galleryImages[1])" />
+        <img :src="galleryImages[2]" :alt="imageAlt(galleryImages[2])" :title="imageAlt(galleryImages[2], '')" class="w-full h-full object-cover cursor-zoom-in" @click.stop="openImageView(galleryImages[2])" />
       </div>
       <div v-else-if="galleryImages.length >= 4" class="mt-2 grid grid-cols-2 gap-1 rounded-lg overflow-hidden border border-lighter">
-        <img v-for="(img, i) in galleryImages.slice(0, 4)" :key="i" :src="img" :alt="$t('Tweet image')" class="w-full h-36 object-cover cursor-zoom-in" @click.stop="openImageView(img)" />
+        <img v-for="(img, i) in galleryImages.slice(0, 4)" :key="i" :src="img" :alt="imageAlt(img)" :title="imageAlt(img, '')" class="w-full h-36 object-cover cursor-zoom-in" @click.stop="openImageView(img)" />
       </div>
       <YoutubeEmbed v-if="youtubeId" :videoId="youtubeId" />
       <div v-if="hasVideo && !isStrangerMedia" class="mt-2">
@@ -283,6 +289,8 @@ resulting from the use or misuse of this software.
             v-if="videoSrc"
             :src="videoSrc"
             :poster="videoPoster || undefined"
+            :aria-label="tweet.video_alt || undefined"
+            :title="tweet.video_alt || undefined"
             controls
             autoplay
             playsinline
@@ -349,7 +357,7 @@ resulting from the use or misuse of this software.
         :aria-label="$t('Tweet image full view')"
         @click.stop="closeImageView"
       >
-        <img :src="viewedImage" :alt="$t('Tweet image (full size)')" class="max-w-full max-h-full object-contain rounded" />
+        <img :src="viewedImage" :alt="imageAlt(viewedImage, $t('Tweet image (full size)'))" class="max-w-full max-h-full object-contain rounded" />
       </div>
       <div v-if="reactionChips.length" class="flex flex-wrap gap-1 mt-2">
         <button
@@ -613,6 +621,11 @@ export default {
     recommendationIcon() {
       return this.tweet.recommendation?.reason === 'reply' ? 'fas fa-comment' : 'fas fa-heart';
     },
+    isEdited() {
+      const created = new Date(this.tweet.created_at).getTime();
+      const updated = new Date(this.tweet.updated_at).getTime();
+      return updated - created > 1000;
+    },
     isBridged() {
       return isBridgedTweet(this.tweet);
     },
@@ -844,7 +857,9 @@ export default {
     showSponsoredContent(full) {
       this.tweet.text = full.text;
       this.tweet.image_keys = full.image_keys || [];
+      this.tweet.image_alts = full.image_alts || [];
       this.tweet.video_key = full.video_key;
+      this.tweet.video_alt = full.video_alt;
       this.loadImages();
     },
     // A stranger's media is not even fetched until the owner asks, so it
@@ -865,6 +880,11 @@ export default {
       if (this.tweet.video_key && this.autoloadVideo) {
         this.loadVideo();
       }
+    },
+    // The author's description of a loaded image, else the fallback.
+    imageAlt(img, fallback = t('Tweet image')) {
+      const i = this.tweetImages.indexOf(img);
+      return (i >= 0 && (this.tweet.image_alts || [])[i]) || fallback;
     },
     loadImages() {
       const imageKeys = this.tweet.image_keys || [];
@@ -1123,6 +1143,9 @@ export default {
     onTweetEdited(updated) {
       if (updated && updated.text) {
         this.tweet.text = updated.text;
+      }
+      if (updated && updated.updated_at) {
+        this.tweet.updated_at = updated.updated_at;
       }
     },
     openReport() {

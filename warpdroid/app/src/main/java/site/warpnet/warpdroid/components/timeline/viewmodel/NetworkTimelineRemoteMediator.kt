@@ -38,12 +38,14 @@ class NetworkTimelineRemoteMediator(
         try {
             val statusResponse = when (loadType) {
                 LoadType.REFRESH -> {
+                    viewModel.cancelMergedHomeSwap()
                     viewModel.fetchStatusesForKind(limit = state.config.pageSize)
                 }
                 LoadType.PREPEND -> {
                     return MediatorResult.Success(endOfPaginationReached = true)
                 }
                 LoadType.APPEND -> {
+                    viewModel.awaitMergedHomeSwap()
                     val maxId = viewModel.nextKey
                     if (maxId != null) {
                         viewModel.fetchStatusesForKind(maxId = maxId, limit = state.config.pageSize)
@@ -58,7 +60,7 @@ class NetworkTimelineRemoteMediator(
                 return MediatorResult.Error(HttpException(statusResponse))
             }
 
-            if (!viewModel.kind.isOrdered && loadType == LoadType.REFRESH) {
+            if ((!viewModel.kind.isOrdered || viewModel.replacesOnRefresh) && loadType == LoadType.REFRESH) {
                 // Not an ordered timeline, so we must reload everything in order to avoid duplicate posts
                 viewModel.statusData.clear()
             }
@@ -129,6 +131,7 @@ class NetworkTimelineRemoteMediator(
             }
 
             viewModel.currentSource?.invalidate()
+            if (loadType == LoadType.REFRESH) viewModel.onRefreshLoaded()
             return MediatorResult.Success(endOfPaginationReached = statuses.isEmpty())
         } catch (e: Exception) {
             // Surface any load failure as a load error instead of rethrowing

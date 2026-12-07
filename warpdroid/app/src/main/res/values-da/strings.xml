@@ -140,8 +140,6 @@
     <string name="label_avatar">Avatar</string>
     <string name="dialog_message_cancel_follow_request">Tilbagekald følgeanmodningen?</string>
     <string name="mute_domain_warning">Er du sikker på, at du vil blokere alt fra %1$s? Du vil ikke kunne se indhold fra dette domæne i offentlige tidslinjer eller i dine notifikationer. Dine følgere fra dette domæne vil blive fjernet.</string>
-    <string name="pref_default_quote_policy">Citatpolitik (synkroniseret med serveren)</string>
-    <string name="pref_default_reply_privacy">Svarfortrolighed (ikke synkroniseret med serveren)</string>
     <string name="pref_main_nav_position">Hovednavigationsposition</string>
     <string name="about_project_site">Projektets hjemmeside: https://warpnet.site</string>
     <string name="set_focus_description">Tryk eller træk cirklen for at vælge det fokuspunkt, der altid vil være synligt i miniaturerne.</string>
@@ -172,7 +170,6 @@
     <string name="duration_indefinite">Ubegrænset</string>
     <string name="saving_draft">Gemmer kladde…</string>
     <string name="wellbeing_mode_notice">Nogle oplysninger, der kan påvirke dit mentale velbefindende, vil blive skjult. Dette omfatter: \n\n- Favorit-/Fremhævelse-/Følge-notifikationer \n- Favorit-/Fremhævelsestæller på indlæg \n- Følger/Indlægsstatistikker på profiler \n\nPush-notifikationer vil ikke blive påvirket, men du kan gennemse dine notifikationsindstillinger manuelt.</string>
-    <string name="warning_scheduling_interval">Warpnet har et minimumsinterval på 5 minutter.</string>
     <string name="follow_requests_info">Selvom din konto ikke er låst, mente %1$s-personalet, at du måske ville gennemgå følgeanmodninger fra disse konti manuelt.</string>
     <string name="report_category_other_description">Problemet passer ikke ind i andre kategorier</string>
     <string name="error_missing_edits">Din server ved, at dette indlæg er blevet redigeret, men har ikke en kopi af redigeringerne, så de kan ikke vises for dig.\n\nDette er et <a href="https://github.com/Warp-net/warpnet/issues">Warpnet-problem #25398</a>.</string>
@@ -198,10 +195,7 @@
     <string name="action_compose">Skriv</string>
     <string name="edit_image_rotate">Rotér</string>
     <string name="report_category_legal_title">Det er ulovligt</string>
-    <string name="pref_default_reply_privacy_explanation">Den forudvalgte fortrolighed afhænger af det indlæg, du svarer på.</string>
-    <string name="pref_default_media_sensitivity">Markér altid medier som følsomme (synkroniseret med serveren)</string>
     <string name="pref_match_default_post_privacy">Match standardindstillinger for fortrolighed</string>
-    <string name="pref_failed_to_sync">Det lykkedes ikke at synkronisere præferencer</string>
     <string name="pref_main_nav_position_option_top">Top</string>
     <string name="pref_main_nav_position_option_bottom">Bund</string>
     <string name="post_privacy_public">Offentlig</string>
@@ -295,8 +289,6 @@
     <string name="abbreviated_minutes_ago">%1$d m</string>
     <string name="abbreviated_seconds_ago">%1$d s</string>
     <string name="follows_you">Følger dig</string>
-    <string name="pref_title_alway_show_sensitive_media">Vis altid følsomme medier</string>
-    <string name="pref_title_alway_open_spoiler">Udvid altid indlæg, der er markeret med indholdsadvarsler</string>
     <string name="title_media">Medier</string>
     <string name="filter_dialog_whole_word">Hele ord</string>
     <string name="filter_add_description">Sætning, der skal filtreres</string>
@@ -487,8 +479,6 @@
     <string name="dialog_delete_list_warning">Vil du virkelig slette listen %1$s?</string>
     <string name="drafts_post_failed_to_send">Dette indlæg kunne ikke sendes!</string>
     <string name="drafts_failed_loading_reply">Fejl ved indlæsning af svaroplysninger</string>
-    <string name="action_subscribe_account">Abonnér</string>
-    <string name="action_unsubscribe_account">Afmeld</string>
     <string name="tusky_compose_post_quicksetting_label">Skriv indlæg</string>
     <string name="account_date_joined">Tilmeldt %1$s</string>
     <string name="instance_rule_info">Ved at logge ind accepterer du reglerne for %1$s.</string>
@@ -671,7 +661,6 @@
     <string name="action_toggle_visibility">Indlægs synlighed</string>
     <string name="action_content_warning">Indholdsadvarsel</string>
     <string name="action_schedule_post">Planlæg indlæg</string>
-    <string name="action_reset_schedule">Nulstil</string>
     <string name="action_add_tab">Tilføj fane</string>
     <string name="action_follow_hashtag">Følg et nyt hashtag</string>
     <string name="action_open_retweeter">Åbn fremhævelsesforfatter</string>
@@ -754,27 +743,12 @@
     <string name="pref_title_custom_tabs">Brug Chrome-tilpassede faner</string>
     <string name="pref_title_language">Sprog</string>
     <string name="label_header">Overskrift</string>
-    <string name="pref_title_bot_overlay">Vis indikator for bots</string>
     <string name="pref_title_animate_gif_avatars">Animér GIF-avatarer</string>
-    <string name="pref_title_gradient_for_media">Vis farvegradienter for skjulte medier</string>
-    <string name="pref_title_animate_custom_emojis">Animér brugerdefinerede emojis</string>
     <string name="pref_title_post_filter">Tidslinjefiltrering</string>
     <string name="pref_title_post_tabs">Hjemmetidslinje</string>
     <string name="pref_title_show_retweets">Vis fremhævelser</string>
     <string name="pref_title_show_replies">Vis svar</string>
     <string name="pref_title_show_media_preview">Download medieforhåndsvisninger</string>
-    <string name="pref_title_proxy_settings">Proxy</string>
-    <string name="pref_title_http_proxy_settings">HTTP-proxy</string>
-    <string name="pref_title_http_proxy_enable">Aktivér HTTP-proxy</string>
-    <string name="pref_title_http_proxy_server">HTTP-proxy-server</string>
-    <string name="pref_title_http_proxy_port">HTTP-proxy-port</string>
-    <string name="pref_title_http_proxy_port_message">Port skal være mellem %1$d og %2$d</string>
-    <string name="pref_summary_http_proxy_disabled">Deaktiveret</string>
-    <string name="pref_summary_http_proxy_missing">&lt;ikke angivet&gt;</string>
-    <string name="pref_summary_http_proxy_invalid">&lt;ugyldig&gt;</string>
-    <string name="pref_default_post_privacy">Fortrolighed for indlæg (synkroniseret med server)</string>
-    <string name="pref_default_post_language">Indlægssprog (synkroniseret med serveren)</string>
-    <string name="pref_publishing">Standardindstillinger for indlæg</string>
     <string name="notification_follow_request_description">Notifikationer om følgeanmodninger</string>
     <string name="notification_retweet_name">Fremhævelser</string>
     <string name="license_cc_by_sa_4">CC-BY-SA 4.0</string>

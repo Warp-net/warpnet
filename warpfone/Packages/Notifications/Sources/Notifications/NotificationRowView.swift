@@ -132,13 +132,18 @@ struct NotificationRowView: View {
   }
 
   private func open() {
+    Task {
+      for id in notification.notificationIds {
+        _ = try? await client.post(endpoint: Notifications.markRead(id: id))
+      }
+    }
     switch notification.type {
     case .moderation:
       break
     case .message:
       let account = notification.accounts[0]
       Task {
-        if let conversation: Conversation = try? await client.post(endpoint: Chats.open(accountId: account.id)) {
+        if let conversation: Conversation = try? await client.post(endpoint: Chats.open(accountId: account.id, accept: false)) {
           routerPath.navigate(to: .conversationDetail(conversation: conversation))
         }
       }

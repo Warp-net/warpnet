@@ -68,7 +68,6 @@
     <string name="title_licenses">അനുവാദം</string>
     <string name="title_scheduled_posts">മുന്‍നിശ്ചയിച്ച ടൂറ്റ്‌സ്</string>
     <string name="title_bookmarks">ബുക് മാർക്ക്</string>
-    <string name="action_reset_schedule">പുനഃക്രമീകരിക്കുക</string>
     <string name="action_open_in_web">ബ്രൗസറിൽ തുറക്കുക</string>
     <string name="action_view_media">മാധ്യമം</string>
     <string name="action_view_domain_mutes">മറയ്ക്കപ്പെട്ട ഡൊമൈനുകൾ</string>
@@ -135,7 +134,6 @@
     <string name="app_theme_black">കറുപ്പ്</string>
     <string name="button_continue">തുടരുക</string>
     <string name="pref_title_timelines">സമയരേഖകൾ</string>
-    <string name="pref_title_proxy_settings">പ്രോക്സി</string>
     <string name="pref_title_notification_alerts">മുന്നറിയിപ്പുകൾ</string>
     <string name="notifications_clear">മായ്ക്കുക</string>
     <string name="action_remove">നീക്കം ചെയ്യുക</string>

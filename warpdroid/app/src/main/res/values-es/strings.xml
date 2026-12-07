@@ -155,15 +155,6 @@
     <string name="pref_title_show_retweets">Mostrar impulsos</string>
     <string name="pref_title_show_replies">Mostrar respuestas</string>
     <string name="pref_title_show_media_preview">Previsualizar multimedia</string>
-    <string name="pref_title_proxy_settings">Proxy</string>
-    <string name="pref_title_http_proxy_settings">Proxy HTTP</string>
-    <string name="pref_title_http_proxy_enable">Habilitar proxy HTTP</string>
-    <string name="pref_title_http_proxy_server">Servidor del proxy HTTP</string>
-    <string name="pref_title_http_proxy_port">Puerto del proxy HTTP</string>
-    <string name="pref_default_post_privacy">Visibilidad de la publicación (sincronizada con el servidor)</string>
-    <string name="pref_default_media_sensitivity">Marcar contenido como sensible siempre (sincronizado con el servidor)</string>
-    <string name="pref_publishing">Opciones por defecto para mensajes</string>
-    <string name="pref_failed_to_sync">Error al sincronizar las preferencias</string>
     <string name="post_privacy_public">Público</string>
     <string name="post_privacy_unlisted">Oculto</string>
     <string name="post_privacy_followers_only">Privado</string>
@@ -221,7 +212,6 @@
     <string name="abbreviated_minutes_ago">%1$d min.</string>
     <string name="abbreviated_seconds_ago">%1$d seg.</string>
     <string name="follows_you">Te sigue</string>
-    <string name="pref_title_alway_show_sensitive_media">Mostrar contenido NSFW</string>
     <string name="title_media">Multimedia</string>
     <string name="replying_to">Respondiendo a @%1$s</string>
     <string name="load_more_placeholder_text">Cargar más</string>
@@ -301,7 +291,6 @@
     <string name="description_post_reacted">Marcado como favorito</string>
     <string name="description_visibility_private">Seguidores</string>
     <string name="filter_apply">Aplicar</string>
-    <string name="pref_title_bot_overlay">Mostrar indicador de bots</string>
     <string name="poll_vote">Votar</string>
     <plurals name="poll_timespan_days">
         <item quantity="one">%1$d día restante</item>
@@ -389,7 +378,6 @@
     <string name="failed_fetch_posts">Fallo al obtener estados</string>
     <string name="report_description_1">El reporte será enviado a los moderadores de tu servidor. Puedes añadir una explicación de por qué estás reportando esta cuenta a continuación:</string>
     <string name="report_description_remote_instance">La cuenta es de otro servidor. ¿Enviar una copia anónima del reporte?</string>
-    <string name="pref_title_alway_open_spoiler">Mostrar siempre publicaciones marcadas con avisos de contenido</string>
     <string name="title_accounts">Cuentas</string>
     <string name="failed_search">Error al buscar</string>
     <string name="action_add_poll">Añadir encuesta</string>
@@ -409,7 +397,6 @@
     <string name="action_edit">Editar</string>
     <string name="action_access_scheduled_posts">Estados programados</string>
     <string name="action_schedule_post">Programar estado</string>
-    <string name="action_reset_schedule">Reiniciar</string>
     <string name="post_lookup_error_format">Error al buscar el post %1$s</string>
     <string name="about_powered_by_tusky">Potenciado por Warpnet</string>
     <string name="title_bookmarks">Marcadores</string>
@@ -420,7 +407,6 @@
     <string name="list">Lista</string>
     <string name="no_drafts">No tienes ningún borrador.</string>
     <string name="no_scheduled_posts">No tienes ningún estado programado.</string>
-    <string name="warning_scheduling_interval">Warpnet tiene un intervalo de programación mínimo de 5 minutos.</string>
     <string name="notification_follow_request_name">Solicitudes</string>
     <string name="dialog_block_warning">Bloquear a @%1$s?</string>
     <string name="dialog_mute_warning">Silenciar a @%1$s?</string>
@@ -441,7 +427,6 @@
     <string name="pref_main_nav_position_option_bottom">Abajo</string>
     <string name="pref_main_nav_position_option_top">Arriba</string>
     <string name="pref_main_nav_position">Posición de navegación principal</string>
-    <string name="pref_title_gradient_for_media">Mostrar degradados colorido para los medios ocultos</string>
     <string name="action_unmute_domain">Dejar de silenciar a %1$s</string>
     <string name="action_unmute_desc">Dejar de silenciar a %1$s</string>
     <string name="dialog_mute_hide_notifications">Ocultar notificaciones</string>
@@ -475,10 +460,7 @@
     <string name="limit_notifications">Limitar cronología de notificaciones</string>
     <string name="action_unbookmark">Quitar marcador</string>
     <string name="follow_requests_info">Aunque su cuenta no está bloqueada, el personal de %1$s pensó que podría querer revisar las solicitudes de seguimiento de estas cuentas manualmente.</string>
-    <string name="action_subscribe_account">Suscribir</string>
     <string name="dialog_delete_conversation_warning">¿Eliminar esta conversación?</string>
-    <string name="pref_title_animate_custom_emojis">Animar emojis personalizados</string>
-    <string name="action_unsubscribe_account">Darse de baja</string>
     <string name="action_delete_conversation">Eliminar conversación</string>
     <string name="pref_title_confirm_reactions">Pedir confirmación antes de marcar como favorito</string>
     <string name="error_multimedia_size_limit">Los archivos de video y audio no pueden pesar más de %1$s MB.</string>
@@ -529,8 +511,6 @@
     <string name="hint_media_description_missing">El contenido debe tener una descripción.</string>
     <string name="report_category_violation">Violación de una regla</string>
     <string name="report_category_spam">Spam</string>
-    <string name="pref_default_post_language">Idioma de publicación (sincronizado con el servidor)</string>
-    <string name="pref_title_http_proxy_port_message">El puerto debe situarse entre %1$d y %2$d</string>
     <string name="notification_report_name">Denuncias</string>
     <string name="description_post_edited">Editado</string>
     <string name="notification_report_format">Nueva denuncia en %1$s</string>
@@ -563,9 +543,6 @@
     <string name="pref_reading_order_newest_first">Más recientes primero</string>
     <string name="tweet_edit_info">%1$s ha editado</string>
     <string name="tweet_created_info">%1$s ha editado</string>
-    <string name="pref_summary_http_proxy_disabled">Desactivado</string>
-    <string name="pref_summary_http_proxy_missing">&lt;sin establecer&gt;</string>
-    <string name="pref_summary_http_proxy_invalid">&lt;inválido&gt;</string>
     <plurals name="action_post_failed_detail">
         <item quantity="one">No se ha podido subir tu publicación y se ha guardado en Borradores. \n \nO no se ha podido contactar con el servidor, o ha rechazado tu publicación.</item>
         <item quantity="many"/>
@@ -627,14 +604,12 @@
     <string name="action_show_original">Mostrar original</string>
     <string name="label_image">Imagen</string>
     <string name="dialog_follow_warning">¿Seguir esta cuenta?</string>
-    <string name="pref_default_reply_privacy">Visibilidad de la respuesta (sin sincronizar con el servidor)</string>
     <string name="about_account_info">\@%1$s@%2$s \nVersión: %3$s</string>
     <string name="pref_title_show_notifications_filter">Mostrar filtros de Notificaciones</string>
     <string name="label_expires_after">Caduca en</string>
     <string name="error_missing_edits">Tu servidor sabe que este mensaje fue editado, pero no tiene una copia de las ediciones, por lo que no se pueden mostrar. \u0020 \n \u0020 \nEste es el <a href="https://github.com/Warp-net/warpnet/issues">fallo de Warpnet #25398</a>.</string>
     <string name="ui_error_translate">No se pudo traducir: %1$s</string>
     <string name="muting_hashtag_success_format">Silenciando etiqueta #%1$s como advertencia</string>
-    <string name="pref_default_reply_privacy_explanation">La visibilidad preseleccionada dependerá del mensaje al que estés contestando.</string>
     <string name="notification_listenable_worker_name">Actividad en segundo plano</string>
     <string name="notification_prune_cache">Mantenimiento de la caché…</string>
     <string name="about_device_info_title">Tu dispositivo</string>

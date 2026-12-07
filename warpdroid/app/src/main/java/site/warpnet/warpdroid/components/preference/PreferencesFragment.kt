@@ -183,28 +183,9 @@ class PreferencesFragment : BasePreferencesFragment() {
                 }
 
                 switchPreference {
-                    setDefaultValue(true)
-                    key = PrefKeys.SHOW_BOT_OVERLAY
-                    setTitle(R.string.pref_title_bot_overlay)
-                    icon = icon(R.drawable.ic_bot_24dp)
-                }
-
-                switchPreference {
                     setDefaultValue(false)
                     key = PrefKeys.ANIMATE_GIF_AVATARS
                     setTitle(R.string.pref_title_animate_gif_avatars)
-                }
-
-                switchPreference {
-                    setDefaultValue(false)
-                    key = PrefKeys.ANIMATE_CUSTOM_EMOJIS
-                    setTitle(R.string.pref_title_animate_custom_emojis)
-                }
-
-                switchPreference {
-                    setDefaultValue(true)
-                    key = PrefKeys.USE_BLURHASH
-                    setTitle(R.string.pref_title_gradient_for_media)
                 }
 
                 switchPreference {
@@ -289,14 +270,6 @@ class PreferencesFragment : BasePreferencesFragment() {
                     title = getString(R.string.wellbeing_hide_stats_profile)
                     setDefaultValue(false)
                     key = PrefKeys.WELLBEING_HIDE_STATS_PROFILE
-                }
-            }
-
-            preferenceCategory(R.string.pref_title_proxy_settings) {
-                preference {
-                    setTitle(R.string.pref_title_http_proxy_settings)
-                    fragment = ProxyPreferencesFragment::class.qualifiedName
-                    summaryProvider = ProxyPreferencesFragment.SummaryProvider
                 }
             }
 

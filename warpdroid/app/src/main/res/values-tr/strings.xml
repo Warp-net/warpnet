@@ -155,15 +155,6 @@
     <string name="pref_title_show_retweets">Yeniden paylaşımları göster</string>
     <string name="pref_title_show_replies">Yanıtları göster</string>
     <string name="pref_title_show_media_preview">Medya önizlemelerini indir</string>
-    <string name="pref_title_proxy_settings">Vekil</string>
-    <string name="pref_title_http_proxy_settings">HTTP vekil sunucu</string>
-    <string name="pref_title_http_proxy_enable">HTTP vekil sunucu etkinleştir</string>
-    <string name="pref_title_http_proxy_server">HTTP vekil sunucusu</string>
-    <string name="pref_title_http_proxy_port">HTTP vekil sunucu portu</string>
-    <string name="pref_default_post_privacy">Gönderi gizliliği (sunucu ile eşleşir)</string>
-    <string name="pref_default_media_sensitivity">Medyayı her zaman hassas olarak işaretle (sunucu ile eşleşir)</string>
-    <string name="pref_publishing">Varsayılan gönderiler</string>
-    <string name="pref_failed_to_sync">Ayarlar eşitlendirilemedi</string>
     <string name="post_privacy_public">Herkese açık</string>
     <string name="post_privacy_unlisted">Liste dışı</string>
     <string name="post_privacy_followers_only">Sadece takipçiler</string>
@@ -219,7 +210,6 @@
     <string name="abbreviated_minutes_ago">%1$dm</string>
     <string name="abbreviated_seconds_ago">%1$ds</string>
     <string name="follows_you">Seni takip ediyor</string>
-    <string name="pref_title_alway_show_sensitive_media">Her zaman hassas ortamları göster</string>
     <string name="title_media">Medya</string>
     <string name="load_more_placeholder_text">Daha fazlası</string>
     <string name="add_account_name">Hesap Ekle</string>
@@ -379,9 +369,7 @@
     <string name="action_add_poll">Anket ekle</string>
     <string name="action_access_scheduled_posts">Zamanlanmış yayınlar</string>
     <string name="action_schedule_post">Gönderi tarihini ayarla</string>
-    <string name="action_reset_schedule">Sıfırla</string>
     <string name="dialog_redraft_post_warning">Bu durumu silip yeniden düzenlemek istiyor musunuz?</string>
-    <string name="pref_title_bot_overlay">Botlar için işaret göster</string>
     <string name="about_powered_by_tusky">Warpnet tarafından desteklenmektedir</string>
     <string name="description_post_bookmarked">Yerimine eklendi</string>
     <string name="select_list_title">Liste seç</string>
@@ -403,7 +391,6 @@
     <string name="profile_badge_bot_text">Alt Metin</string>
     <string name="confirmation_domain_unmuted">%1$s alan adını gizleme</string>
     <string name="mute_domain_warning_dialog_ok">Alan adından her şeyi gizle</string>
-    <string name="pref_title_alway_open_spoiler">Her zaman içerik uyarılarıyla işaretlenmiş alanları genişlet</string>
     <string name="poll_info_time_absolute">%1$s içinde sona erecek</string>
     <string name="failed_report">Raporlanamadı</string>
     <string name="poll_new_choice_hint">Seçenek %1$d</string>
@@ -433,8 +420,6 @@
     <string name="action_unmute_conversation">Sohbetin sesini aç</string>
     <string name="action_mute_conversation">Sohbeti sessize al</string>
     <string name="pref_main_nav_position">Ana gezinti konumu</string>
-    <string name="pref_title_gradient_for_media">Gizli medya için renkli gradyanlar göster</string>
-    <string name="warning_scheduling_interval">Warpnet\'un minimum 5 dakikalık zamanlama aralığı vardır.</string>
     <string name="pref_title_hide_top_toolbar">Üst araç çubuğunun başlığını gizle</string>
     <string name="action_delete_conversation">Konuşmayı sil</string>
     <string name="title_announcements">Duyurular</string>
@@ -455,7 +440,6 @@
     <string name="pref_show_self_username_never">Asla</string>
     <string name="pref_title_confirm_reactions">Gözdelere eklemeden önce onay kutusunu göster</string>
     <string name="error_unmuting_hashtag_format">Susturmayı kaldırma hatası #%1$s</string>
-    <string name="pref_title_animate_custom_emojis">Özel ayarlanmış emojileri oynat</string>
     <string name="notification_header_report_format">%1$s rapor edilmiş %2$s</string>
     <string name="notification_summary_report_format">%1$s · %2$d ekli gönderiler</string>
     <string name="post_edited">Düzenleme %1$s</string>
@@ -483,7 +467,6 @@
     <string name="duration_180_days">180 gün</string>
     <string name="duration_60_days">60 gün</string>
     <string name="duration_90_days">90 gün</string>
-    <string name="pref_default_post_language">Gönderi dili (sunucu ile eşleşir)</string>
     <string name="notification_report_name">Raporlar</string>
     <string name="notification_report_description">Denetleme raporlarıyla ilgili bildirimler</string>
     <string name="duration_no_change">(değişiklik yok)</string>
@@ -514,7 +497,6 @@
     <string name="report_category_violation">Kural ihlali</string>
     <string name="description_post_language">Gönderi dili</string>
     <string name="confirmation_hashtag_unfollowed">#%1$s takip edilmeyenler</string>
-    <string name="action_subscribe_account">Abone Ol</string>
     <string name="follow_requests_info">Hesabınız kilitli olmasa da, %1$s kadro bu hesaplardan gelen takip isteklerini elle gözden geçirmek isteyebileceğinizi düşündü.</string>
     <string name="notification_report_format">Hakkında yeni rapor %1$s</string>
     <string name="action_add_reaction">tepki ekle</string>
@@ -528,7 +510,6 @@
     <string name="notification_update_description">Etkileşimde bulunduğunuz gönderiler düzenlendiğinde bildirimler</string>
     <string name="duration_indefinite">Tanımsız</string>
     <string name="description_post_edited">Düzenlendi</string>
-    <string name="action_unsubscribe_account">Abonelikten Çık</string>
     <string name="error_following_hashtags_unsupported">Bu sunucu aşağıdaki etiketleri desteklemez.</string>
     <string name="notification_subscription_format">%1$s az önce paylaşım yaptı</string>
     <string name="notification_update_format">%1$s gönderilerini düzenledi</string>
@@ -537,16 +518,12 @@
     <string name="tweet_count_one_plus">1+</string>
     <string name="label_duration">Süre</string>
     <string name="error_status_source_load">Sunucudan kaynak durumu yüklenemedi.</string>
-    <string name="pref_title_http_proxy_port_message">Bağlantı noktası %1$d ile %2$d arasında olmalıdır</string>
     <string name="post_media_alt">Alternatif metin</string>
     <string name="a11y_label_loading_thread">Konu yükleniyor</string>
     <string name="help_empty_home">Bu senin <b>ana ağ akışın</b>. Takip ettiğin hesapların son gönderileri burada yer alacak. \u0020 \n \u0020 \nTakip edebileceğin hesapları diğer ağ akışlarından keşfedebilirsin, örneğin kendi sunucunun yerel zaman tünelinden {{group}}. Veya hesapları adlarıyla arayabilirsin {{search}}, örneğin Warpnet hesabımızı bulmak için Warpnet adıyla araman yeterli.</string>
     <string name="pref_title_reading_order">Okuma sırası</string>
     <string name="pref_reading_order_oldest_first">Önce en eski</string>
     <string name="pref_reading_order_newest_first">Önce en yeni</string>
-    <string name="pref_summary_http_proxy_missing">&lt;ayarlanmadı&gt;</string>
-    <string name="pref_summary_http_proxy_invalid">&lt;geçersiz&gt;</string>
-    <string name="pref_summary_http_proxy_disabled">Etkisizleştirildi</string>
     <string name="tweet_created_info">%1$s oluşturdu</string>
     <string name="dialog_follow_hashtag_title">Etiketi takip et</string>
     <string name="compose_unsaved_changes">Kaydedilmemiş değişikliklerin var.</string>
@@ -660,11 +637,9 @@
     <string name="pref_title_confirm_follows">Takip etmeden önce onayı göster</string>
     <string name="url_copied">Url kopyalandı</string>
     <string name="confirmation_hashtag_copied">\'#%1$s\' kopyalandı</string>
-    <string name="pref_default_reply_privacy">Yanıt gizliliği (sunucu ile eşleştirilmedi)</string>
     <string name="action_follow_hashtag">Yeni bir etiket takip ediniz</string>
     <string name="error_deleting_filter">Süzgeç silinirken hata oluştu \'%1$s\'</string>
     <string name="error_saving_filter">Hata kaydetme süzgeci \'%1$s\'</string>
-    <string name="pref_default_reply_privacy_explanation">Önceden seçilen gizlilik, yanıtladığınız gönderiye bağlı olacak.</string>
     <string name="pref_match_default_post_privacy">Varsayılan gönderi gizliliğini eşleştiriniz</string>
     <string name="post_privacy_direct">Doğrudan</string>
     <string name="label_expires_after">Son kullanma tarihi</string>

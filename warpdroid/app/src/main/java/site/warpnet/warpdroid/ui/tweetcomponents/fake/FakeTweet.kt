@@ -157,7 +157,6 @@ val noopListener = object : TweetActionListener {
     override fun onDelete(viewData: TweetViewData.Concrete) { }
     override fun onRedraft(viewData: TweetViewData.Concrete) { }
     override fun onPin(viewData: TweetViewData.Concrete, pin: Boolean) { }
-    override fun onViewTag(tag: String) { }
     override fun onViewAccount(accountId: String) { }
     override fun onViewUrl(url: String) { }
     override fun onReply(viewData: TweetViewData.Concrete) { }

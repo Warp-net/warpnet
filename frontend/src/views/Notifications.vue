@@ -94,11 +94,11 @@ resulting from the use or misuse of this software.
               {{ $t('All') }}
             </button>
             <button
-              @click="submit('Mentions')"
+              @click="submit('Replies')"
               class="w-full text-dark font-bold border-b-2 p-1 md:px-3 md:py-4 hover:bg-lightblue sm:truncate"
-              :class="`${this.mode === 'Mentions' ? 'border-blue' : ''}`"
+              :class="`${this.mode === 'Replies' ? 'border-blue' : ''}`"
             >
-              {{ $t('Mentions') }}
+              {{ $t('Replies') }}
             </button>
             <button
               v-if="unfamiliar.length > 0 || mode === 'Unfamiliar'"
@@ -122,7 +122,7 @@ resulting from the use or misuse of this software.
 
         <!-- notifications -->
         <Loader :loading="loading" />
-        <div v-if="mode === 'All' || mode === 'Mentions' || mode === 'Unfamiliar'">
+        <div v-if="mode === 'All' || mode === 'Replies' || mode === 'Unfamiliar'">
           <div
             v-if="!loading && groups.length === 0"
             class="flex flex-col items-center justify-center w-full pt-10"
@@ -336,19 +336,17 @@ export default {
     unfamiliarUnread() {
       return this.unfamiliar.filter(n => !n.is_read).length;
     },
-    mentions() {
-      // Warpnet emits "reply" (never "mention") when someone responds to you,
-      // so the Mentions tab keys off replies too.
-      return this.familiar.filter(n => n.type === 'mention' || n.type === 'reply');
+    replies() {
+      return this.familiar.filter(n => n.type === 'reply');
     },
     shown() {
       if (this.mode === 'Unfamiliar') return this.unfamiliar;
-      if (this.mode === 'Mentions') return this.mentions;
+      if (this.mode === 'Replies') return this.replies;
       if (!this.typeFilter) return this.familiar;
       return this.familiar.filter(n => n.type === this.typeFilter);
     },
     emptyTitle() {
-      if (this.mode === 'Mentions') return t('No mentions yet');
+      if (this.mode === 'Replies') return t('No replies yet');
       if (this.mode === 'Unfamiliar') return t('Nothing from unfamiliar people');
       return t('No notifications yet');
     },

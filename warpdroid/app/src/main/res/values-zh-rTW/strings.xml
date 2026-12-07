@@ -171,15 +171,6 @@
     <string name="pref_title_show_retweets">顯示轉嘟</string>
     <string name="pref_title_show_replies">顯示回覆</string>
     <string name="pref_title_show_media_preview">顯示預覽圖</string>
-    <string name="pref_title_proxy_settings">代理伺服器</string>
-    <string name="pref_title_http_proxy_settings">HTTP 代理伺服器</string>
-    <string name="pref_title_http_proxy_enable">啟用 HTTP 代理伺服器</string>
-    <string name="pref_title_http_proxy_server">HTTP 代理伺服器</string>
-    <string name="pref_title_http_proxy_port">HTTP 代理伺服器埠</string>
-    <string name="pref_default_post_privacy">嘟文預設可見範圍</string>
-    <string name="pref_default_media_sensitivity">總是將媒體標示為敏感</string>
-    <string name="pref_publishing">發佈（與伺服器同步）</string>
-    <string name="pref_failed_to_sync">同步設定失敗</string>
     <string name="post_privacy_public">公開</string>
     <string name="post_privacy_unlisted">不公開</string>
     <string name="post_privacy_followers_only">僅關注者</string>
@@ -235,7 +226,6 @@
     <string name="abbreviated_minutes_ago">%1$d 分鐘前</string>
     <string name="abbreviated_seconds_ago">%1$d 秒前</string>
     <string name="follows_you">關注了你</string>
-    <string name="pref_title_alway_show_sensitive_media">總是顯示所有敏感媒體內容</string>
     <string name="title_media">媒體</string>
     <string name="replying_to">回覆 @%1$s</string>
     <string name="load_more_placeholder_text">載入更多</string>
@@ -327,7 +317,6 @@
     <string name="filter_apply">應用</string>
     <string name="compose_shortcut_long_label">發表新嘟文</string>
     <string name="compose_shortcut_short_label">新嘟文</string>
-    <string name="pref_title_bot_overlay">顯示機器人標誌</string>
     <string name="notification_clear_text">你確定要永久清空通知列表嗎？</string>
     <string name="poll_info_format"><!-- 15 votes • 1 hour left --> \u0020%1$s • %2$s</string>
     <plurals name="poll_info_votes">
@@ -390,7 +379,6 @@
     </plurals>
     <string name="notification_subscription_format">%1$s 剛剛發了新嘟文</string>
     <string name="notification_follow_request_format">%1$s 請求關注你</string>
-    <string name="pref_title_animate_custom_emojis">動態自訂表情符號</string>
     <string name="drafts_post_reply_removed">你的草稿欲回覆的原嘟文已被刪除</string>
     <string name="draft_deleted">草稿已刪除</string>
     <string name="drafts_failed_loading_reply">載入回覆資訊失敗</string>
@@ -423,7 +411,6 @@
     <string name="pref_main_nav_position_option_bottom">底端</string>
     <string name="pref_main_nav_position_option_top">頂端</string>
     <string name="pref_main_nav_position">主要導覽列的位置</string>
-    <string name="pref_title_gradient_for_media">在隱藏的媒體上使用漸變色彩</string>
     <string name="add_hashtag_title">加上話題標籤</string>
     <string name="pref_title_confirm_retweets">在轉嘟時提示確認</string>
     <string name="pref_title_show_cards_in_timelines">在時間軸中顯示連結預覽</string>
@@ -433,7 +420,6 @@
     <string name="dialog_block_warning">封鎖 @%1$s？</string>
     <string name="action_unmute_conversation">取消靜音對話</string>
     <string name="action_mute_conversation">靜音對話</string>
-    <string name="warning_scheduling_interval">Warpnet 的最短發文間隔限制為 5 分鐘。</string>
     <string name="no_drafts">你沒有任何草稿。</string>
     <string name="no_scheduled_posts">你沒有任何已排程的嘟文。</string>
     <string name="list">列表</string>
@@ -443,7 +429,6 @@
     <string name="action_bookmark">書籤</string>
     <string name="about_powered_by_tusky">由 Warpnet 提供</string>
     <string name="post_lookup_error_format">尋找嘟文時發生錯誤 %1$s</string>
-    <string name="action_reset_schedule">重設</string>
     <string name="action_schedule_post">排程嘟文</string>
     <string name="action_access_scheduled_posts">排程的嘟文</string>
     <string name="title_scheduled_posts">已排程的嘟文</string>
@@ -452,7 +437,6 @@
     <string name="add_poll_choice">新增選項</string>
     <string name="create_poll_title">投票</string>
     <string name="action_add_poll">新增投票</string>
-    <string name="pref_title_alway_open_spoiler">總是顯示被標注為內容警告的嘟文</string>
     <string name="failed_search">搜尋失敗</string>
     <string name="title_accounts">帳號</string>
     <string name="title_login">登入</string>
@@ -479,8 +463,6 @@
     <string name="notification_update_name">嘟文編輯</string>
     <string name="notification_update_description">當你互動過的嘟文被編輯時發出通知</string>
     <string name="follow_requests_info">雖然您的帳號未上鎖，管理者 %1$s 認為您或許需要手動處理來自這些帳號的追蹤請求。</string>
-    <string name="action_subscribe_account">訂閱</string>
-    <string name="action_unsubscribe_account">取消訂閱</string>
     <string name="saving_draft">正在儲存草稿…</string>
     <string name="action_set_focus">設置關注點</string>
     <string name="error_multimedia_size_limit">影片和音訊檔案大小不能超過 %1$s MB。</string>

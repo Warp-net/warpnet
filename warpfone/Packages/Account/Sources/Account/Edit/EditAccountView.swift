@@ -27,6 +27,7 @@ public struct EditAccountView: View {
           imagesSection
           aboutSection
           websiteSection
+          birthdateSection
         }
       }
       .environment(\.editMode, .constant(.active))
@@ -143,6 +144,23 @@ public struct EditAccountView: View {
         .keyboardType(.URL)
         .textInputAutocapitalization(.never)
         .autocorrectionDisabled()
+    }
+    .listRowBackground(theme.primaryBackgroundColor)
+  }
+
+  private var birthdateSection: some View {
+    Section("warpnet.account.birthdate") {
+      if let birthdate = viewModel.birthdate {
+        DatePicker("warpnet.account.birthdate",
+                   selection: Binding(get: { birthdate }, set: { viewModel.birthdate = $0 }),
+                   in: ...Date(),
+                   displayedComponents: .date)
+          .environment(\.timeZone, TimeZone(secondsFromGMT: 0)!)
+      } else {
+        Button("warpnet.account.birthdate.add") {
+          viewModel.birthdate = Calendar.current.date(byAdding: .year, value: -20, to: Date())
+        }
+      }
     }
     .listRowBackground(theme.primaryBackgroundColor)
   }

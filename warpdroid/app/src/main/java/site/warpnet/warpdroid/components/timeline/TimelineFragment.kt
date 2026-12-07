@@ -72,6 +72,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
@@ -121,6 +122,7 @@ import site.warpnet.warpdroid.viewdata.AttachmentViewData
 import site.warpnet.warpdroid.viewdata.TweetViewData
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.launch
@@ -594,6 +596,17 @@ class TimelineFragment :
                 requireContext().startActivityWithSlideInAnimation(intent)
             }
         }
+        if (kind == TimelineViewModel.Kind.HOME) {
+            // Followed fediverse handles are polled only while the feed is in front.
+            viewLifecycleOwner.lifecycleScope.launch {
+                viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                    while (true) {
+                        delay(BRIDGED_REFRESH_MS)
+                        (viewModel as? NetworkTimelineViewModel)?.refreshBridged()
+                    }
+                }
+            }
+        }
     }
 
     override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
@@ -731,11 +744,6 @@ class TimelineFragment :
         viewModel.quote(viewData.actionable)
     }
 
-    override fun onViewTag(tag: String) {
-        // Warpnet has no hashtag timeline — hashtag spans in tweets stay
-        // decorative.
-    }
-
     override fun onViewAccount(accountId: String) {
         if ((
                 viewModel.kind == TimelineViewModel.Kind.USER ||
@@ -782,6 +790,7 @@ class TimelineFragment :
          *  Filters out LazyColumn prefetches that the user never
          *  actually scrolls to. */
         private const val VIEW_DWELL_MS: Long = 750L
+        private const val BRIDGED_REFRESH_MS = 75_000L
         private const val ARG_ENABLE_SWIPE_TO_REFRESH = "enableSwipeToRefresh"
 
         fun newInstance(

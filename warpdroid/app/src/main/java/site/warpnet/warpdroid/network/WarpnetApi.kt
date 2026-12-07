@@ -268,6 +268,12 @@ class WarpnetApi @Inject constructor(
         warpnet.getHomeTimeline(cursor = maxId.orEmpty(), limit = limit ?: 20)
     }
 
+    val isHomeMerged: Boolean get() = warpnet.isHomeMerged
+
+    suspend fun awaitMergedHomePage(): Pair<List<Tweet>, String>? = warpnet.awaitMergedHomePage()
+
+    suspend fun refreshBridgedHome(): List<Tweet> = warpnet.refreshBridgedHome()
+
     // ---------------------------------------------------------------
     // notifications
     // ---------------------------------------------------------------
@@ -358,16 +364,21 @@ class WarpnetApi @Inject constructor(
         // displayName isn't populated yet.
         val authorName = active.displayName.ifBlank { active.username }
         val untagged = status.mediaIds.map { it to MediaKind.untag(it) }
-        val imageKeys = untagged.filterNot { MediaKind.isVideo(it.first) }.map { it.second }
-        val videoKey = untagged.firstOrNull { MediaKind.isVideo(it.first) }?.second
+        val images = untagged.filterNot { MediaKind.isVideo(it.first) }
+        val video = untagged.firstOrNull { MediaKind.isVideo(it.first) }
+        // The node takes alt text index-aligned with the image keys, "" for none.
+        val alts = status.mediaAttributes.associate { it.id to it.description.orEmpty().trim() }
+        val imageAlts = images.map { alts[it.first].orEmpty() }
         return result {
             warpnet.postStatus(
                 text = status.status,
                 authorUserId = active.accountId,
                 authorUsername = authorName,
                 parentId = status.inReplyToId,
-                imageKeys = imageKeys,
-                videoKey = videoKey,
+                imageKeys = images.map { it.second },
+                imageAlts = imageAlts.takeIf { list -> list.any { it.isNotEmpty() } }.orEmpty(),
+                videoKey = video?.second,
+                videoAlt = video?.let { alts[it.first] }?.ifEmpty { null },
                 poll = status.poll?.toWire(),
             )
         }
@@ -564,7 +575,7 @@ class WarpnetApi @Inject constructor(
                 ownerId = active.accountId,
                 emoji = emoji,
             )
-            warpnet.getStatus(tweetId = statusId, userId = active.accountId)
+            warpnet.getStatus(tweetId = statusId, userId = authorId)
         }
     }
 
@@ -572,7 +583,7 @@ class WarpnetApi @Inject constructor(
         val active = accountManager.activeAccount ?: return stubFailure("unreactStatus")
         return result {
             warpnet.unreactStatus(tweetId = statusId, userId = authorId, ownerId = active.accountId)
-            warpnet.getStatus(tweetId = statusId, userId = active.accountId)
+            warpnet.getStatus(tweetId = statusId, userId = authorId)
         }
     }
 
@@ -682,20 +693,6 @@ class WarpnetApi @Inject constructor(
                 emojis = active.emojis,
             )
         )
-    }
-
-    suspend fun accountUpdateSource(
-        privacy: String?,
-        sensitive: Boolean?,
-        language: String?,
-        quotePolicy: String?,
-    ): NetworkResult<User> = result {
-        val metadata = buildMap {
-            privacy?.let { put("privacy", it) }
-            sensitive?.let { put("sensitive", it.toString()) }
-            language?.let { put("language", it) }
-        }
-        warpnet.updateProfile(UpdateProfileEvent(metadata = metadata.ifEmpty { null }))
     }
 
     suspend fun accountUpdateCredentials(
@@ -876,22 +873,6 @@ class WarpnetApi @Inject constructor(
 
     suspend fun relationships(accountIds: List<String>): NetworkResult<List<Relationship>> = result {
         accountIds.map { warpnet.relationshipFor(it) }
-    }
-
-    suspend fun subscribeAccount(accountId: String): NetworkResult<Relationship> {
-        val active = accountManager.activeAccount ?: return stubFailure("subscribeAccount")
-        return result {
-            warpnet.subscribeUser(selfId = active.accountId, targetId = accountId)
-            warpnet.relationshipFor(accountId).copy(subscribing = true)
-        }
-    }
-
-    suspend fun unsubscribeAccount(accountId: String): NetworkResult<Relationship> {
-        val active = accountManager.activeAccount ?: return stubFailure("unsubscribeAccount")
-        return result {
-            warpnet.unsubscribeUser(selfId = active.accountId, targetId = accountId)
-            warpnet.relationshipFor(accountId).copy(subscribing = false)
-        }
     }
 
     suspend fun blocks(maxId: String? = null): Response<List<TimelineUser>> {

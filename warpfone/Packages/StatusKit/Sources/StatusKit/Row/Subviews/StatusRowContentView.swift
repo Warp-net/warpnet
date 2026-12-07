@@ -11,8 +11,15 @@ struct StatusRowContentView: View {
   @Environment(\.isStatusFocused) private var isFocused
 
   @Environment(Theme.self) private var theme
+  @Environment(UserPreferences.self) private var userPreferences
 
   var viewModel: StatusRowViewModel
+
+  // Media of an author outside the trust circle is not fetched until asked for.
+  private var isMediaWithheld: Bool {
+    viewModel.finalStatus.isFromUnfamiliar == true && !userPreferences.showUnfamiliarMedia
+      && !viewModel.isUnfamiliarMediaRevealed
+  }
 
   var body: some View {
     StatusRowTextView(viewModel: viewModel)
@@ -40,7 +47,22 @@ struct StatusRowContentView: View {
       }
     }
 
-    if !viewModel.finalStatus.mediaAttachments.isEmpty {
+    if !viewModel.finalStatus.mediaAttachments.isEmpty, isMediaWithheld {
+      HStack {
+        Label("warpnet.status.unfamiliar-media", systemImage: "eye.slash")
+          .font(.scaledFootnote)
+          .foregroundStyle(.secondary)
+        Spacer()
+        Button("warpnet.status.unfamiliar-media.show") {
+          viewModel.isUnfamiliarMediaRevealed = true
+        }
+        .buttonStyle(.bordered)
+        .font(.scaledFootnote)
+      }
+      .padding(12)
+      .overlay(RoundedRectangle(cornerRadius: 8).stroke(.gray.opacity(0.35), lineWidth: 1))
+      .padding(.vertical, 4)
+    } else if !viewModel.finalStatus.mediaAttachments.isEmpty {
       HStack {
         StatusRowMediaPreviewView(attachments: viewModel.finalStatus.mediaAttachments)
         if theme.statusDisplayStyle == .compact {

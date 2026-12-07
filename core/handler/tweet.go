@@ -293,8 +293,10 @@ func addTweet(
 		UserId:      teaser.UserId,
 		Username:    teaser.Username,
 		ImageKeys:   teaser.ImageKeys,
+		ImageAlts:   teaser.ImageAlts,
 		ImageHashes: teaser.ImageHashes,
 		VideoKey:    teaser.VideoKey,
+		VideoAlt:    teaser.VideoAlt,
 		Poll:        teaser.Poll,
 		Price:       teaser.Price,
 	}
@@ -326,7 +328,33 @@ func validateTweetEvent(ev event.NewTweetEvent) error {
 			return warpnet.WarpError("sponsored tweet: poll is not allowed")
 		}
 	}
+	if err := validateMediaAlts(ev); err != nil {
+		return err
+	}
 	return validatePoll(ev.Poll)
+}
+
+const altTextRuneLimit = 1500
+
+func validateMediaAlts(ev domain.Tweet) error {
+	if len(ev.ImageAlts) > len(ev.ImageKeys) {
+		return warpnet.WarpError("tweet: more alt texts than images")
+	}
+	for _, alt := range ev.ImageAlts {
+		if utf8.RuneCountInString(alt) > altTextRuneLimit {
+			return warpnet.WarpError("tweet: alt text is too long")
+		}
+	}
+	if ev.VideoAlt == nil {
+		return nil
+	}
+	if ev.VideoKey == nil || *ev.VideoKey == "" {
+		return warpnet.WarpError("tweet: video alt text without a video")
+	}
+	if utf8.RuneCountInString(*ev.VideoAlt) > altTextRuneLimit {
+		return warpnet.WarpError("tweet: alt text is too long")
+	}
+	return nil
 }
 
 const (
@@ -412,7 +440,9 @@ func StreamNewReplyHandler(
 		}
 		if !ratings.IsMediaAllowed(s.Conn().RemotePeer()) {
 			ev.ImageKeys = nil
+			ev.ImageAlts = nil
 			ev.VideoKey = nil
+			ev.VideoAlt = nil
 		}
 
 		return handleNewReply(*ev, tweetRepo, userRepo, notifyRepo, streamer)
@@ -455,7 +485,9 @@ func handleNewReply(
 		UserId:       ev.UserId,
 		Username:     ev.Username,
 		ImageKeys:    ev.ImageKeys,
+		ImageAlts:    ev.ImageAlts,
 		VideoKey:     ev.VideoKey,
+		VideoAlt:     ev.VideoAlt,
 		Poll:         ev.Poll,
 	}, ev.UserId == ownNodeInfo.OwnerId)
 	if err != nil {
@@ -510,7 +542,9 @@ func handleNewReply(
 			UserId:       reply.UserId,
 			Username:     reply.Username,
 			ImageKeys:    reply.ImageKeys,
+			ImageAlts:    reply.ImageAlts,
 			VideoKey:     reply.VideoKey,
+			VideoAlt:     reply.VideoAlt,
 			Poll:         reply.Poll,
 		},
 	)

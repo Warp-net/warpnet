@@ -6,32 +6,9 @@
     <string name="preferences_file_key" translatable="false">site.warpnet.warpdroid.PREFERENCES</string>
 
     <string name="at_symbol" translatable="false">\@</string>
-    <string name="hash_symbol" translatable="false">#</string>
-    <string name="hashtag_format" translatable="false">#%1$s</string>
 
-    <string name="emoji_shortcode_format" translatable="false">:%1$s:</string>
     <string name="metadata_joiner" translatable="false">" • "</string>
     <string name="date_range" translatable="false">%1$s — %2$s</string>
-
-    <string-array name="post_privacy_values">
-        <item>public</item>
-        <item>unlisted</item>
-        <item>private</item>
-    </string-array>
-
-    <string-array name="quote_policy_values">
-        <item>public</item>
-        <item>followers</item>
-        <item>nobody</item>
-    </string-array>
-
-    <string-array name="reply_privacy_values">
-        <item>match_default_post_visibility</item>
-        <item>public</item>
-        <item>unlisted</item>
-        <item>private</item>
-        <item>direct</item>
-    </string-array>
 
     <string-array name="post_text_size_values">
         <item>smallest</item>

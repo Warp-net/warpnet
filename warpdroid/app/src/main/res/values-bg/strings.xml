@@ -153,8 +153,6 @@
     <string name="load_more_placeholder_text">Зареждане на още</string>
     <string name="replying_to">Отговаряне на @%1$s</string>
     <string name="title_media">Мултимедия</string>
-    <string name="pref_title_alway_open_spoiler">Винаги разгъване на публикации означени с предупреждения за съдържание</string>
-    <string name="pref_title_alway_show_sensitive_media">Винаги показване на чувствителна медия</string>
     <string name="follows_you">Следва ви</string>
     <string name="abbreviated_seconds_ago">%1$dс</string>
     <string name="abbreviated_minutes_ago">%1$dм</string>
@@ -200,10 +198,7 @@
     <string name="description_visibility_unlisted">Скрито</string>
     <string name="pref_title_post_tabs">Начална емисия</string>
     <string name="pref_title_post_filter">Филтриране на емисия</string>
-    <string name="pref_title_animate_custom_emojis">Анимиране на персонализирани емоджита</string>
-    <string name="pref_title_gradient_for_media">Показване на цветни градиенти за скрита мултимедия</string>
     <string name="pref_title_animate_gif_avatars">Анимиране на GIF аватари</string>
-    <string name="pref_title_bot_overlay">Показване на индикатор за ботове</string>
     <string name="pref_title_language">Език</string>
     <string name="pref_title_custom_tabs">Използване на персонализирани раздели чрез Chrome</string>
     <string name="pref_title_browser_settings">Браузър</string>
@@ -272,7 +267,6 @@
     <string name="action_open_retweeted_by">Показване на споделяния</string>
     <string name="action_open_retweeter">Отваряне на споделилия автор</string>
     <string name="action_add_tab">Добавяне на раздел</string>
-    <string name="action_reset_schedule">Нулиране</string>
     <string name="action_schedule_post">Планиране на публикация</string>
     <string name="action_emoji_keyboard">Емоджи клавиатура</string>
     <string name="action_content_warning">Предупреждение за съдържание</string>
@@ -411,7 +405,6 @@
     <string name="pref_title_hide_top_toolbar">Скриване на заглавието на горната лента с инструменти</string>
     <string name="pref_title_confirm_retweets">Питане за потвърждение преди споделяне</string>
     <string name="pref_title_show_cards_in_timelines">Показване на визуализации на връзки в емисии</string>
-    <string name="warning_scheduling_interval">Warpnet има минимален интервал за планиране от 5 минути.</string>
     <string name="no_announcements">Няма оповестявания.</string>
     <string name="no_scheduled_posts">Нямате планирани публикации.</string>
     <string name="no_drafts">Нямате чернови.</string>
@@ -443,15 +436,6 @@
     <string name="pref_main_nav_position_option_bottom">Отдолу</string>
     <string name="pref_main_nav_position_option_top">Отгоре</string>
     <string name="pref_main_nav_position">Основна навигационна позиция</string>
-    <string name="pref_failed_to_sync">Синхронизирането на предпочитанията бе неуспешно</string>
-    <string name="pref_publishing">Публикуване (синхр. със сървъра)</string>
-    <string name="pref_default_media_sensitivity">Винаги означаване на медията като чувствителна (синхр. със сървъра)</string>
-    <string name="pref_default_post_privacy">Поверителност на публикация (синхр. със сървъра)</string>
-    <string name="pref_title_http_proxy_port">HTTP прокси порт</string>
-    <string name="pref_title_http_proxy_server">HTTP прокси сървър</string>
-    <string name="pref_title_http_proxy_enable">Включване на HTTP прокси</string>
-    <string name="pref_title_http_proxy_settings">HTTP прокси</string>
-    <string name="pref_title_proxy_settings">Прокси</string>
     <string name="pref_title_show_media_preview">Изтегляне на визуализации за мултимедии</string>
     <string name="pref_title_show_replies">Показване на отговори</string>
     <string name="pref_title_show_retweets">Показване на споделяния</string>
@@ -464,7 +448,6 @@
     <string name="hint_media_description_missing">Мултимедията трябва да има описание.</string>
     <string name="filter_expiration_format">%1$s (%2$s)</string>
     <string name="title_login">Вписване</string>
-    <string name="action_unsubscribe_account">Отписване</string>
     <string name="filter_description_format">%1$s: %2$s</string>
     <string name="tusky_compose_post_quicksetting_label">Композиране на публикация</string>
     <string name="title_edits">Редакции</string>
@@ -479,17 +462,13 @@
     <string name="duration_60_days">60 дни</string>
     <string name="dialog_delete_conversation_warning">Да се изтрие ли този разговор?</string>
     <string name="pref_show_self_username_always">Винаги</string>
-    <string name="pref_default_post_language">Език на публикуване (синхр. със сървъра)</string>
     <string name="pref_show_self_username_never">Никога</string>
-    <string name="pref_summary_http_proxy_invalid">&lt;невалидно&gt;</string>
     <string name="notification_report_name">Докладвания</string>
     <string name="about_account_info_title">Вашият акаунт</string>
     <string name="about_device_info_title">Вашето устройство</string>
     <string name="notification_listenable_worker_description">Известия, когато Warpnet работи във фонов режим</string>
     <string name="error_following_hashtags_unsupported">Тази инстанция не поддържа следване на хаштагове.</string>
     <string name="language_display_name_format">%1$s (%2$s)</string>
-    <string name="action_subscribe_account">Абониране</string>
-    <string name="pref_summary_http_proxy_missing">&lt;не е зададено&gt;</string>
     <string name="instance_rule_info">С вписването вие се съгласявате с правилата на %1$s.</string>
     <string name="error_muting_hashtag_format">Грешка при заглушаване на #%1$s</string>
     <string name="error_unmuting_hashtag_format">Грешка при раззаглушаване на #%1$s</string>
@@ -581,7 +560,6 @@
         <item quantity="other">%1$s дни</item>
     </plurals>
     <string name="scheduled_post_reply">Отговор</string>
-    <string name="pref_default_reply_privacy">Поверителност на отговор (не е синхр. със сървъра)</string>
     <string name="quote_policy_followers">Само последователи</string>
     <string name="tweet_filtered_show_anyway">Покажи въпреки това</string>
     <string name="action_add_or_remove_from_list">Добавяне или премахване от списък</string>
@@ -602,7 +580,6 @@
     <string name="poll">Анкета</string>
     <string name="action_share_account_username">Споделяне на потребителското име</string>
     <string name="action_show_original">Покажи оригинала</string>
-    <string name="pref_summary_http_proxy_disabled">Изключено</string>
     <string name="open_settings">Отваряне на предпочитанията</string>
     <string name="no">Не</string>
     <string name="notification_listenable_worker_name">Фонова дейност</string>

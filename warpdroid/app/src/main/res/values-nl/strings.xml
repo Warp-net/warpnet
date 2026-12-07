@@ -166,15 +166,6 @@
     <string name="pref_title_show_retweets">Retweets tonen</string>
     <string name="pref_title_show_replies">Reacties tonen</string>
     <string name="pref_title_show_media_preview">Media previews downloaden</string>
-    <string name="pref_title_proxy_settings">Proxy</string>
-    <string name="pref_title_http_proxy_settings">HTTP-proxy</string>
-    <string name="pref_title_http_proxy_enable">HTTP-proxy inschakelen</string>
-    <string name="pref_title_http_proxy_server">Serveradres van HTTP-proxy</string>
-    <string name="pref_title_http_proxy_port">Poort van HTTP-proxy</string>
-    <string name="pref_default_post_privacy">Zichtbaarheid van jouw berichten (gesynchroniseerd met de server)</string>
-    <string name="pref_default_media_sensitivity">Media altijd als gevoelig markeren (gesynchroniseerd met de server)</string>
-    <string name="pref_publishing">Standaardinstellingen voor berichten</string>
-    <string name="pref_failed_to_sync">Voorkeuren synchroniseren mislukt</string>
     <string name="post_privacy_public">Openbaar</string>
     <string name="post_privacy_unlisted">Minder openbaar</string>
     <string name="post_privacy_followers_only">Alleen volgers</string>
@@ -230,7 +221,6 @@
     <string name="abbreviated_minutes_ago">%1$dmin</string>
     <string name="abbreviated_seconds_ago">%1$ds</string>
     <string name="follows_you">Volgt jou</string>
-    <string name="pref_title_alway_show_sensitive_media">Gevoelige inhoud altijd tonen</string>
     <string name="title_media">Media</string>
     <string name="replying_to">Aan het reageren op @%1$s</string>
     <string name="load_more_placeholder_text">Meer laden</string>
@@ -328,7 +318,6 @@
     <string name="filter_apply">Toepassen</string>
     <string name="compose_shortcut_long_label">Bericht schrijven</string>
     <string name="compose_shortcut_short_label">Schrijven</string>
-    <string name="pref_title_bot_overlay">Indicator voor bots tonen</string>
     <string name="notification_clear_text">Weet je zeker dat je alle meldingen permanent wilt verwijderen?</string>
     <string name="poll_info_format"><!-- 15 votes • 1 hour left --> \u0020%1$s • %2$s</string>
     <plurals name="poll_info_votes">
@@ -399,9 +388,7 @@
     <string name="action_add_poll">Poll toevoegen</string>
     <string name="action_access_scheduled_posts">Ingeplande berichten</string>
     <string name="action_schedule_post">Bericht inplannen</string>
-    <string name="action_reset_schedule">Opnieuw beginnen</string>
     <string name="about_powered_by_tusky">Mogelijk gemaakt door Warpnet</string>
-    <string name="pref_title_alway_open_spoiler">Berichten met inhoudswaarschuwingen altijd uitklappen</string>
     <string name="description_post_bookmarked">Toegevoegd aan bladwijzers</string>
     <string name="select_list_title">Lijst kiezen</string>
     <string name="list">Lijst</string>
@@ -411,12 +398,9 @@
     <string name="post_lookup_error_format">Fout tijdens het opzoeken van bericht %1$s</string>
     <string name="no_drafts">Je hebt geen concepten.</string>
     <string name="no_scheduled_posts">Je hebt geen ingeplande berichten.</string>
-    <string name="warning_scheduling_interval">Om een bericht in te plannen moet je een tijdstip kiezen dat minstens 5 minuten in de toekomst ligt.</string>
     <string name="notification_follow_request_name">Volgverzoeken</string>
     <string name="hashtags">Hashtags</string>
     <string name="post_media_attachments">Bijlagen</string>
-    <string name="action_unsubscribe_account">Afmelden</string>
-    <string name="action_subscribe_account">Abonneren</string>
     <string name="drafts_post_reply_removed">Het bericht waarvoor jij een reactie had opgesteld, is verwijderd</string>
     <string name="drafts_post_failed_to_send">Het versturen van dit bericht is mislukt!</string>
     <string name="dialog_delete_list_warning">Weet je zeker dat je lijst %1$s wilt verwijderen?</string>
@@ -446,8 +430,6 @@
     <string name="notification_follow_request_description">Meldingen over volgverzoeken</string>
     <string name="pref_main_nav_position_option_bottom">Onderaan</string>
     <string name="pref_main_nav_position_option_top">Bovenaan</string>
-    <string name="pref_title_animate_custom_emojis">Lokale emojis animeren</string>
-    <string name="pref_title_gradient_for_media">Kleurverloop weergeven voor verborgen media</string>
     <string name="dialog_mute_hide_notifications">Meldingen verbergen</string>
     <string name="dialog_mute_warning">\@%1$s negeren?</string>
     <string name="dialog_block_warning">\@%1$s blokkeren?</string>
@@ -512,12 +494,10 @@
     <string name="failed_to_add_to_list">Account aan de lijst toevoegen is mislukt</string>
     <string name="action_add_or_remove_from_list">Toevoegen aan of verwijderen van lijst</string>
     <string name="failed_to_pin">Vastmaken mislukt</string>
-    <string name="pref_summary_http_proxy_disabled">Uitgeschakeld</string>
     <string name="failed_to_remove_from_list">Account van de lijst verwijderen is mislukt</string>
     <string name="compose_unsaved_changes">Er zijn niet opgeslagen wijzigingen.</string>
     <string name="mute_notifications_switch">Meldingen negeren</string>
     <string name="title_edits">Bewerkingen</string>
-    <string name="pref_default_post_language">Taal van je berichten (gesynchroniseerd met de server)</string>
     <string name="notification_report_name">Rapporten</string>
     <string name="description_post_edited">Bewerkt</string>
     <string name="tweet_edit_info">Bewerkt: %1$s</string>
@@ -562,13 +542,10 @@
     <string name="error_following_hashtags_unsupported">Deze server ondersteunt het volgen van hashtags niet.</string>
     <string name="error_status_source_load">Fout bij het laden van de berichtbron van de server.</string>
     <string name="title_public_trending_hashtags">Populaire hashtags</string>
-    <string name="pref_summary_http_proxy_missing">&lt;niet ingesteld&gt;</string>
-    <string name="pref_summary_http_proxy_invalid">&lt;ongeldig&gt;</string>
     <string name="action_refresh">Verversen</string>
     <string name="post_media_image">Afbeelding</string>
     <string name="ui_error_retweet">Bericht retweeten is mislukt: %1$s</string>
     <string name="ui_error_vote">Stemmen in peiling mislukt: %1$s</string>
-    <string name="pref_title_http_proxy_port_message">Poort moet tussen %1$d en %2$d liggen</string>
     <string name="notification_unknown_name">Onbekend</string>
     <string name="ui_error_clear_notifications">Meldingen verwijderen is mislukt: %1$s</string>
     <string name="ui_success_accepted_follow_request">Volgverzoek geaccepteerd</string>
@@ -619,7 +596,6 @@
     <string name="unknown_notification_filter_unsolicited_private_mentions_description">Gefilterd, tenzij het een reactie is op je eigen vermelding, of als je het account volgt</string>
     <string name="help_empty_conversations">Dit zijn je <b>privé berichten</b>, ook wel conversaties of direct messages genoemd (DM). \u0020 \n \u0020 \nPrivé berichten maak je door het zichtbaarheidsinstellingen {{public}} van een bericht op {{mail}} <i>Direct</i> te zetten, en dan één of meerdere accounts te vermelden in je bericht. \u0020 \u0020 \n \u0020 \nBijvoorbeeld: je kan op het profiel van een account op de toot-knop [iconics gmd_edit] klikken en dan de zichtbaarheid veranderen. \u0020</string>
     <string name="post_privacy_direct">Direct</string>
-    <string name="pref_default_reply_privacy_explanation">De gekozen zichtbaarheid hangt af van het bericht waarop je reageert.</string>
     <string name="pref_match_default_post_privacy">Standaardzichtbaarheid overnemen</string>
     <string name="notification_report_description">Meldingen over rapporten ivm moderatie</string>
     <string name="label_translating">Aan het vertalen…</string>
@@ -638,7 +614,6 @@
     <string name="reply_sending">wordt verstuurd…</string>
     <string name="label_image">Afbeelding</string>
     <string name="app_theme_system_black">Systeemthema gebruiken (zwart)</string>
-    <string name="pref_default_reply_privacy">Zichtbaarheid van reacties (niet met de server gesynchroniseerd)</string>
     <string name="ui_error_translate">Fout bij het vertalen: %1$s</string>
     <string name="error_missing_edits">Je server weet dat dit bericht bewerkt is, maar kent de bewerkingsgeschiedenis niet, en kan deze dus niet tonen. \u0020 \n \u0020 \nDit gaat om <a href="https://github.com/Warp-net/warpnet/issues">Warpnet issue #25398</a>.</string>
     <string name="list_reply_policy_list">Leden van de lijst</string>

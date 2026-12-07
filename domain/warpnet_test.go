@@ -88,18 +88,23 @@ func TestPrice_MarshalJSON(t *testing.T) {
 
 func TestTweet_Teaser(t *testing.T) {
 	video := "v1"
+	alt := "a cat"
 	paid := Tweet{
 		Id:        "t1",
 		Text:      "paid",
 		ImageKeys: []string{"i1"},
+		ImageAlts: []string{alt},
 		VideoKey:  &video,
+		VideoAlt:  &alt,
 		Poll:      &Poll{Options: []string{"a", "b"}},
 		Price:     &Price{Amount: "1.5", Units: big.NewInt(1500000)},
 	}
 	teaser := paid.Teaser()
 	assert.Empty(t, teaser.Text)
 	assert.Nil(t, teaser.ImageKeys)
+	assert.Nil(t, teaser.ImageAlts)
 	assert.Nil(t, teaser.VideoKey)
+	assert.Nil(t, teaser.VideoAlt)
 	assert.Nil(t, teaser.Poll)
 	assert.Equal(t, "1.5", teaser.Price.Amount)
 	assert.Equal(t, "paid", paid.Text)

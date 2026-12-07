@@ -118,7 +118,6 @@ class AccountActivity : BottomSheetActivity(), ActionButtonActivity, MenuProvide
     private var blocking: Boolean = false
     private var muting: Boolean = false
     private var showingRetweets: Boolean = false
-    private var subscribing: Boolean = false
     private var loadedAccount: User? = null
 
     private var animateAvatar: Boolean = false
@@ -460,8 +459,17 @@ class AccountActivity : BottomSheetActivity(), ActionButtonActivity, MenuProvide
             }
         }
 
-        val parsedNote = account.note.parseAsWarpnetHtml()
-        setClickableText(binding.accountNoteTextView, parsedNote, emptyList(), null, this)
+        val hiddenReason = account.hiddenReason
+        if (hiddenReason != null) {
+            binding.accountNoteTextView.text = if (hiddenReason.isEmpty()) {
+                getString(R.string.tweet_hidden_by_moderators)
+            } else {
+                getString(R.string.tweet_hidden_by_moderators_reason, hiddenReason)
+            }
+        } else {
+            val parsedNote = account.note.parseAsWarpnetHtml()
+            setClickableText(binding.accountNoteTextView, parsedNote, emptyList(), this)
+        }
 
         accountFieldAdapter.fields = account.fields
         accountFieldAdapter.emojis = account.emojis
@@ -628,7 +636,6 @@ class AccountActivity : BottomSheetActivity(), ActionButtonActivity, MenuProvide
                     }
                 }
                 updateFollowButton()
-                updateSubscribeButton()
             }
         }
     }
@@ -644,23 +651,6 @@ class AccountActivity : BottomSheetActivity(), ActionButtonActivity, MenuProvide
         showingRetweets = relation.showingRetweets
 
         binding.accountFollowsYouTextView.visible(relation.followedBy)
-
-        // because subscribing is Pleroma extension, enable it __only__ when we have non-null subscribing field
-        // it's also now supported in Warpnet 3.3.0rc but called notifying and use different API call
-        if (!viewModel.isSelf &&
-            followState == FollowState.FOLLOWING &&
-            (relation.subscribing != null || relation.notifying != null)
-        ) {
-            binding.accountSubscribeButton.show()
-            binding.accountSubscribeButton.setOnClickListener {
-                viewModel.changeSubscribingState()
-            }
-            if (relation.notifying != null) {
-                subscribing = relation.notifying
-            } else if (relation.subscribing != null) {
-                subscribing = relation.subscribing
-            }
-        }
 
         updateButtons()
     }
@@ -695,26 +685,11 @@ class AccountActivity : BottomSheetActivity(), ActionButtonActivity, MenuProvide
         }
     }
 
-    private fun updateSubscribeButton() {
-        if (followState != FollowState.FOLLOWING) {
-            binding.accountSubscribeButton.hide()
-        }
-
-        if (subscribing) {
-            binding.accountSubscribeButton.setIconResource(R.drawable.ic_notifications_active_24dp)
-            binding.accountSubscribeButton.contentDescription = getString(R.string.action_unsubscribe_account)
-        } else {
-            binding.accountSubscribeButton.setIconResource(R.drawable.ic_notifications_24dp)
-            binding.accountSubscribeButton.contentDescription = getString(R.string.action_subscribe_account)
-        }
-    }
-
     private fun updateButtons() {
         invalidateOptionsMenu()
 
         binding.accountFollowButton.show()
         updateFollowButton()
-        updateSubscribeButton()
 
         if (blocking) {
             binding.accountFloatingActionButton.hide()
@@ -883,8 +858,6 @@ class AccountActivity : BottomSheetActivity(), ActionButtonActivity, MenuProvide
             startActivity(intent)
         }
     }
-
-    override fun onViewTag(tag: String) = Unit
 
     override fun onViewAccount(accountId: String) {
         val intent = Intent(this, AccountActivity::class.java)

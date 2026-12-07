@@ -16,6 +16,8 @@ extension StatusEditor {
     var viewModel: ViewModel
 
     @State private var isErrorDisplayed: Bool = false
+    @State private var describedMediaId: String?
+    @State private var descriptionDraft: String = ""
 
     @Namespace var mediaSpace
     @State private var scrollID: String?
@@ -31,6 +33,20 @@ extension StatusEditor {
         }
       }
       .scrollPosition(id: $scrollID, anchor: .trailing)
+      .alert("status.editor.media.image-description",
+             isPresented: Binding(get: { describedMediaId != nil }, set: { if !$0 { describedMediaId = nil } })) {
+        TextField("warpnet.status.editor.media.alt-text.placeholder", text: $descriptionDraft, axis: .vertical)
+        Button("action.save") {
+          if let describedMediaId {
+            viewModel.mediaDescriptions[describedMediaId] = String(descriptionDraft
+              .trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars.prefix(1500).map(Character.init))
+          }
+          describedMediaId = nil
+        }
+        Button("action.cancel", role: .cancel) {
+          describedMediaId = nil
+        }
+      }
       .scrollClipDisabled()
       .padding(.horizontal, .layoutPadding)
       .frame(height: count > 0 ? containerHeight : 0)
@@ -109,6 +125,16 @@ extension StatusEditor {
       .overlay(alignment: .topTrailing) {
         makeDiscardMarker(container: container)
       }
+      .overlay(alignment: .bottomLeading) {
+        if let id = container.mediaAttachment?.id, !(viewModel.mediaDescriptions[id] ?? "").isEmpty {
+          Text("status.image.alt-text.abbreviation")
+            .font(.caption2.bold())
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(Capsule().fill(.thinMaterial))
+            .padding(8)
+        }
+      }
       .clipShape(RoundedRectangle(cornerRadius: 8))
       .frame(minWidth: count == 1 ? nil : containerWidth, maxWidth: 600)
       .id(container.id)
@@ -161,6 +187,14 @@ extension StatusEditor {
 
     @ViewBuilder
     private func makeImageMenu(container: MediaContainer) -> some View {
+      if let id = container.mediaAttachment?.id {
+        Button {
+          descriptionDraft = viewModel.mediaDescriptions[id] ?? ""
+          describedMediaId = id
+        } label: {
+          Label("status.editor.media.image-description", systemImage: "text.below.photo")
+        }
+      }
       if container.mediaAttachment?.url == nil, container.error != nil {
         Button {
           isErrorDisplayed = true

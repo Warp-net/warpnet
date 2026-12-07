@@ -146,15 +146,6 @@
     <string name="pref_title_show_retweets">Bultzadak erakutsi</string>
     <string name="pref_title_show_replies">Erakutsi erantzunak</string>
     <string name="pref_title_show_media_preview">Jaitsi mediaren aurreikuspenak</string>
-    <string name="pref_title_proxy_settings">Proxya</string>
-    <string name="pref_title_http_proxy_settings">HTTP Proxy-a</string>
-    <string name="pref_title_http_proxy_enable">HTTP Proxy-a gaitu</string>
-    <string name="pref_title_http_proxy_server">HTTP Proxy-aren zerbitzaria</string>
-    <string name="pref_title_http_proxy_port">HTTP Proxy-aren portua</string>
-    <string name="pref_default_post_privacy">Aurrezarritako ikusgarritasuna</string>
-    <string name="pref_default_media_sensitivity">Beti markatu multimedia eduki mingarri gisa</string>
-    <string name="pref_publishing">Bidalketak</string>
-    <string name="pref_failed_to_sync">Aukerak sinkronizatzean akatsa</string>
     <string name="post_privacy_public">Publiko</string>
     <string name="post_privacy_unlisted">Zerrendagabetuta</string>
     <string name="post_privacy_followers_only">Jarraitzaileak soilik</string>
@@ -206,7 +197,6 @@
     <string name="abbreviated_years_ago">%1$du</string>
     <string name="abbreviated_days_ago">%1$de</string>
     <string name="follows_you">Jarraitzen dizu</string>
-    <string name="pref_title_alway_show_sensitive_media">Erakutsi beti eduki hunkigarria</string>
     <string name="title_media">Multimedia</string>
     <string name="replying_to">\@%1$s-(r)i erantzuten</string>
     <string name="load_more_placeholder_text">Kargatu gehiago</string>
@@ -269,7 +259,6 @@
     <string name="action_mute_domain">Mututu %1$s</string>
     <string name="action_access_scheduled_posts">Programatutako tutak</string>
     <string name="action_schedule_post">Programatu tuta</string>
-    <string name="action_reset_schedule">Berrezarri</string>
     <string name="action_add_tab">Gehitu fitxa</string>
     <string name="action_open_retweeted_by">Erakutsi bultzadak</string>
     <string name="action_open_reacted_by">Erakutsi gogokoak</string>
@@ -287,7 +276,6 @@
     <string name="pref_title_timeline_filters">Iragazkiak</string>
     <string name="app_theme_system">Erabili sistemaren diseinua</string>
     <string name="pref_title_language">Hizkuntza</string>
-    <string name="pref_title_bot_overlay">Botentzako erakuslea erakutsi</string>
     <string name="pref_title_animate_gif_avatars">GIF abatarrak animatu</string>
     <string name="notification_poll_name">Galdeketak</string>
     <string name="notification_poll_description">Bukatutako galdeketen jakinarazpenak</string>
@@ -297,7 +285,6 @@
     <string name="abbreviated_hours_ago">%1$dh</string>
     <string name="abbreviated_minutes_ago">%1$dm</string>
     <string name="abbreviated_seconds_ago">%1$ds</string>
-    <string name="pref_title_alway_open_spoiler">Zabaldu beti edukien abisuekin markatutako tutak</string>
     <string name="pref_title_thread_filter_keywords">Elkarrizketak</string>
     <string name="filter_addition_title">Gehitu iragazkia</string>
     <string name="filter_edit_title">Editatu iragazkia</string>
@@ -407,7 +394,6 @@
     <string name="list">Zerrenda</string>
     <string name="no_drafts">Ez duzu zirriborrorik.</string>
     <string name="no_scheduled_posts">Ez duzu tut programaturik.</string>
-    <string name="warning_scheduling_interval">Warpnetek gutxienez 5 minutuko programazio-tartea du.</string>
     <string name="notification_follow_request_name">Eskakizunak</string>
     <string name="notification_follow_request_description">Jarraitzeko eskaereri buruzko jakinarazpenak</string>
     <string name="dialog_mute_warning">\@%1$s isildu?</string>
@@ -429,7 +415,6 @@
     <string name="pref_main_nav_position_option_bottom">Beheran</string>
     <string name="pref_main_nav_position_option_top">Goian</string>
     <string name="pref_main_nav_position">Nabigazio nagusiaren posizioa</string>
-    <string name="pref_title_gradient_for_media">Gradiente koloretsuak erakutsi ezkutuko mediaren lekuan</string>
     <string name="action_unmute_conversation">Desmututu elkarrizketa</string>
     <string name="action_unmute_domain">Desmututu %1$s</string>
     <string name="review_notifications">Berrikusi jakinarazpenak</string>
@@ -438,9 +423,7 @@
     <string name="post_media_attachments">Eranskinak</string>
     <string name="dialog_delete_list_warning">Ziur %1$s zerrenda ezabatu nahi duzula?</string>
     <string name="post_media_audio">Audioa</string>
-    <string name="action_subscribe_account">Harpidetu</string>
     <string name="dialog_delete_conversation_warning">Elkarrizketa ezabatu nahi duzu?</string>
-    <string name="pref_title_animate_custom_emojis">Animatu emoji pertsonalizatuak</string>
     <string name="drafts_failed_loading_reply">Erantzunaren informazioa ezin izan da kargatu</string>
     <string name="wellbeing_hide_stats_profile">Ezkutatu profilen estatistika kuantitatiboak</string>
     <string name="draft_deleted">Zirriborroa ezabatu da</string>
@@ -453,7 +436,6 @@
     <string name="limit_notifications">Mugatu denbora-lerroaren jakinarazpenak</string>
     <string name="label_duration">Iraupena</string>
     <string name="duration_indefinite">Zehaztugabea</string>
-    <string name="action_unsubscribe_account">Kendu harpidetza</string>
     <string name="action_delete_conversation">Elkarrizketa ezabatu</string>
     <string name="no_announcements">Ez daude iragarkirik.</string>
     <string name="notification_subscription_format">%1$s argitaratu berri du</string>
