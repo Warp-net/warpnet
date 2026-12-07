@@ -269,3 +269,15 @@ describe('TweetBlock view tracking', () => {
     expect(counter?.textContent).toBe('8');
   });
 });
+
+describe('TweetBlock text', () => {
+  it('keeps line breaks of a multi-line tweet', async () => {
+    const text = 'Warpnet released!\n\nRecommendations\nYour timeline now shows more.';
+    const { container } = renderTweet({ ...baseTweet, text });
+
+    const p = [...container.querySelectorAll('p.whitespace-pre-line')]
+      .find((el) => el.textContent.includes('Recommendations'));
+    expect(p).toBeTruthy();
+    expect(p.textContent).toBe(text);
+  });
+});
