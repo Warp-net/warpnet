@@ -362,10 +362,11 @@ describe('Profile.vue linked accounts', () => {
     );
     renderProfile('jane');
 
-    const link = await screen.findByText('boosty.to/jane');
-    expect(link.closest('a').getAttribute('href')).toBe('https://boosty.to/jane');
+    const badge = await screen.findByTitle('Confirmed account boosty.to/jane');
+    expect(badge.getAttribute('href')).toBe('https://boosty.to/jane');
+    expect(badge.textContent.trim()).toBe('Boosty');
     await waitFor(() => expect(screen.queryAllByRole('status', { name: 'Loading' })).toHaveLength(0));
-    expect(screen.queryByText('fansly.com/janef')).toBeNull();
+    expect(screen.queryByTitle('Confirmed account fansly.com/janef')).toBeNull();
     expect(warpnetService.checkLinkedAccount).toHaveBeenCalledWith('jane', 'boosty', 'jane');
     expect(warpnetService.checkLinkedAccount).toHaveBeenCalledTimes(2);
   });
@@ -378,6 +379,6 @@ describe('Profile.vue linked accounts', () => {
     await screen.findAllByText('Jane');
     await waitFor(() => expect(warpnetService.checkLinkedAccount).toHaveBeenCalledTimes(2));
     await Promise.resolve();
-    expect(screen.queryByText(/boosty\.to|fansly\.com/)).toBeNull();
+    expect(screen.queryByTitle(/Confirmed account/)).toBeNull();
   });
 });

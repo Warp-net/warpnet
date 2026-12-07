@@ -84,7 +84,7 @@ export default {
   "{platform} asks to wait. Try again in a minute.": "{platform} просит подождать. Попробуйте через минуту.",
   "Couldn't check the account. Please try again.": "Не удалось проверить аккаунт. Попробуйте ещё раз.",
   "Couldn't copy. Select the emoji and copy them by hand.": "Не удалось скопировать. Выделите эмодзи и скопируйте вручную.",
-  "Confirmed: the code is in the profile on {platform}": "Подтверждено: код есть в профиле на {platform}",
+  "Confirmed account {link}": "Подтверждённый аккаунт {link}",
   "Birth date": "Дата рождения",
   "Add your birth date": "Укажите дату рождения",
   "Discard changes?": "Отменить изменения?",
