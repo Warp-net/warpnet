@@ -18,6 +18,7 @@ vi.mock('@/service/service', () => ({
     isUserBlocked: vi.fn(),
     isUserMuted: vi.fn(),
     isTrusted: vi.fn(),
+    checkLinkedAccount: vi.fn(),
   },
 }));
 
@@ -342,5 +343,41 @@ describe('Profile.vue circle medal', () => {
     // The background image is asked for right after the circle would be.
     await waitFor(() => expect(warpnetService.getImage).toHaveBeenCalled());
     expect(warpnetService.isTrusted).not.toHaveBeenCalled();
+  });
+});
+
+describe('Profile.vue linked accounts', () => {
+  const linked = [
+    { platform: 'boosty', username: 'jane' },
+    { platform: 'fansly', username: 'janef' },
+  ];
+  const jane = { id: 'jane', user_id: 'jane', username: 'Jane', created_at: '2025-12-01T10:00:00Z', linked_accounts: linked };
+
+  it('shows only the accounts the own node confirmed, and checks each once', async () => {
+    warpnetService.getProfile.mockResolvedValue(jane);
+    warpnetService.checkLinkedAccount.mockImplementation((userId, platform) =>
+      platform === 'boosty'
+        ? Promise.resolve({ emoji: '🌸', is_verified: true })
+        : Promise.resolve({ emoji: '🍒', is_verified: false })
+    );
+    renderProfile('jane');
+
+    const link = await screen.findByText('boosty.to/jane');
+    expect(link.closest('a').getAttribute('href')).toBe('https://boosty.to/jane');
+    await waitFor(() => expect(screen.queryAllByRole('status', { name: 'Loading' })).toHaveLength(0));
+    expect(screen.queryByText('fansly.com/janef')).toBeNull();
+    expect(warpnetService.checkLinkedAccount).toHaveBeenCalledWith('jane', 'boosty', 'jane');
+    expect(warpnetService.checkLinkedAccount).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows nothing when the check fails', async () => {
+    warpnetService.getProfile.mockResolvedValue(jane);
+    warpnetService.checkLinkedAccount.mockRejectedValue(new Error('linked account: account not found'));
+    renderProfile('jane');
+
+    await screen.findAllByText('Jane');
+    await waitFor(() => expect(warpnetService.checkLinkedAccount).toHaveBeenCalledTimes(2));
+    await Promise.resolve();
+    expect(screen.queryByText(/boosty\.to|fansly\.com/)).toBeNull();
   });
 });
