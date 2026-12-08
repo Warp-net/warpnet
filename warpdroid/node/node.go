@@ -200,6 +200,8 @@ func newClient(
 	}
 	rm, _ := rcmgr.NewResourceManager(limiter)
 
+	// Harmless data race: a re-Initialize after Shutdown writes the same constants
+	// while a session of the old host may still read them.
 	ya := yamux.DefaultTransport
 	ya.KeepAliveInterval = 15 * time.Second
 	ya.ConnectionWriteTimeout = 30 * time.Second
