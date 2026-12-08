@@ -66,7 +66,6 @@ const (
 
 type MediaNodeInformer interface {
 	NodeInfo() warpnet.NodeInfo
-	ObservedIPs() []string
 }
 
 type MediaUserFetcher interface {
@@ -129,7 +128,7 @@ func StreamUploadImageHandler(
 				continue
 			}
 
-			metadata, err := media_meta.BuildMetadata(nodeInfo, privKey, owner, info.ObservedIPs(), file)
+			metadata, err := media_meta.BuildMetadata(nodeInfo, privKey, owner, file)
 			if err != nil {
 				return nil, fmt.Errorf("upload: image%d: %w", i+1, err)
 			}

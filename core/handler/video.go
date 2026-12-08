@@ -70,7 +70,6 @@ type VideoStorer interface {
 
 type VideoNodeInformer interface {
 	NodeInfo() warpnet.NodeInfo
-	ObservedIPs() []string
 }
 
 type VideoUserFetcher interface {
@@ -106,7 +105,7 @@ func StreamUploadVideoHandler(
 			return nil, fmt.Errorf("upload: video: fetching owner: %w", err)
 		}
 
-		metadata, err := media_meta.BuildMetadata(nodeInfo, privKey, owner, info.ObservedIPs(), ev.Video)
+		metadata, err := media_meta.BuildMetadata(nodeInfo, privKey, owner, ev.Video)
 		if err != nil {
 			return nil, err
 		}

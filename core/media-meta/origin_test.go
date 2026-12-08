@@ -133,7 +133,6 @@ func signedUpload(t *testing.T, file string) image.Image {
 		warpnet.NodeInfo{ID: signerID, OwnerId: "alice"},
 		signerKey,
 		domain.User{Id: "alice", NodeId: signerID.String()},
-		[]string{"203.0.113.7"},
 		file,
 	)
 	require.NoError(t, err)
@@ -167,7 +166,6 @@ func TestSignUploadedImage_PosterCarriesTheVideoCountry(t *testing.T) {
 		warpnet.NodeInfo{ID: signerID, OwnerId: "alice"},
 		signerKey,
 		domain.User{Id: "alice", NodeId: signerID.String()},
-		nil,
 		videoFile,
 	)
 	require.NoError(t, err)

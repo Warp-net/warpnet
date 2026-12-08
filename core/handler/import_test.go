@@ -210,5 +210,3 @@ func TestParseArchiveTime(t *testing.T) {
 		t.Fatal("expected zero time on parse failure")
 	}
 }
-
-func (s stubImportInformer) ObservedIPs() []string { return nil }

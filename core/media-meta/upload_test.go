@@ -115,7 +115,6 @@ func uploadImage(t *testing.T, file []byte, mime string) image.Image {
 		warpnet.NodeInfo{ID: signerID, OwnerId: "alice"},
 		signerKey,
 		domain.User{Id: "alice", NodeId: signerID.String()},
-		nil,
 		"",
 	)
 	require.NoError(t, err)

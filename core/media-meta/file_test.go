@@ -22,7 +22,6 @@ func imageFile(t *testing.T, ownerId string) (file, key string) {
 		warpnet.NodeInfo{ID: signerID, OwnerId: ownerId},
 		signerKey,
 		domain.User{Id: ownerId, NodeId: signerID.String()},
-		nil,
 		"",
 	)
 	require.NoError(t, err)

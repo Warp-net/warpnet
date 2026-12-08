@@ -35,7 +35,6 @@ import (
 	"runtime/debug"
 	"slices"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -51,15 +50,11 @@ import (
 	"github.com/Warp-net/warpnet/json"
 	"github.com/libp2p/go-libp2p"
 	"github.com/libp2p/go-libp2p/core/event"
-	"github.com/multiformats/go-multiaddr"
-	manet "github.com/multiformats/go-multiaddr/net"
 	log "github.com/sirupsen/logrus"
 )
 
 const (
 	ErrPrivateKeyRequired warpnet.WarpError = "private key is required"
-
-	maxObservedIPs = 8
 )
 
 type Streamer interface {
@@ -112,8 +107,6 @@ type WarpNode struct {
 	requestsInFlight atomic.Int64
 
 	reachability atomic.Int64
-	observedMx   sync.Mutex
-	observedIPs  []string
 	prioritizer  Prioritizer
 	ratings      PeersRatings
 	events       warpnet.PeerEmitter
@@ -434,7 +427,6 @@ func (n *WarpNode) trackIncomingEvents() {
 					"node: event: peer %s identification completed, observed address: %s",
 					pid, typedEvent.ObservedAddr.String(),
 				)
-				n.observeIP(typedEvent.ObservedAddr)
 			case event.EvtLocalReachabilityChanged:
 				r := typedEvent.Reachability // it's int32 under the hood
 				log.Infof(
@@ -516,29 +508,6 @@ func (n *WarpNode) emitStream(s warpnet.WarpStream, t warpnet.PeerEventType) {
 		Type:   t,
 		Route:  string(s.Protocol()),
 	})
-}
-
-func (n *WarpNode) observeIP(addr multiaddr.Multiaddr) {
-	if addr == nil || !manet.IsPublicAddr(addr) {
-		return
-	}
-	ip, err := manet.ToIP(addr)
-	if err != nil {
-		return
-	}
-	n.observedMx.Lock()
-	defer n.observedMx.Unlock()
-	observed := slices.DeleteFunc(n.observedIPs, func(known string) bool { return known == ip.String() })
-	n.observedIPs = append([]string{ip.String()}, observed[:min(len(observed), maxObservedIPs-1)]...)
-}
-
-func (n *WarpNode) ObservedIPs() []string {
-	if n == nil {
-		return nil
-	}
-	n.observedMx.Lock()
-	defer n.observedMx.Unlock()
-	return slices.Clone(n.observedIPs)
 }
 
 func (n *WarpNode) BaseNodeInfo() warpnet.NodeInfo {

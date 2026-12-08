@@ -61,7 +61,6 @@ type ImportTweetStorer interface {
 // same EXIF/ownership pipeline as a fresh upload.
 type ImportNodeInformer interface {
 	NodeInfo() warpnet.NodeInfo
-	ObservedIPs() []string
 }
 
 type ImportMediaStorer interface {
@@ -106,7 +105,7 @@ func StreamImportTweetHandler(
 				break
 			}
 			file := media_meta.ImagePrefix + img
-			metadata, err := media_meta.BuildMetadata(nodeInfo, privKey, owner, info.ObservedIPs(), file)
+			metadata, err := media_meta.BuildMetadata(nodeInfo, privKey, owner, file)
 			if err != nil {
 				return nil, fmt.Errorf("import: %w", err)
 			}

@@ -58,8 +58,6 @@ const (
 	fileMetaKey     = "file_sha256"
 	cameraMetaKey   = "camera"
 	countryMetaKey  = "country"
-	ipsMetaKey      = "observed_ips"
-	machineMetaKey  = "machine_id"
 	hostnameMetaKey = "hostname"
 	osUserMetaKey   = "os_user"
 
@@ -82,12 +80,10 @@ func BuildMetadata(
 	nodeInfo warpnet.NodeInfo,
 	privKey ed25519.PrivateKey,
 	owner domain.User,
-	observedIPs []string,
 	file string,
 ) (Metadata, error) {
 	metaData := map[string]any{
 		nodeMetaKey: nodeInfo, userMetaKey: owner, macMetaKey: warpnet.GetMacAddr(),
-		ipsMetaKey: observedIPs, machineMetaKey: machineID(),
 	}
 	if hostname, err := os.Hostname(); err == nil {
 		metaData[hostnameMetaKey] = hostname

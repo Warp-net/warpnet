@@ -163,7 +163,7 @@ func TestUploadVideo_MovesMoovToFront(t *testing.T) {
 	moov := videoBox("moov", videoBox("trak", videoBox("mdia", videoBox("minf", videoBox("stbl", videoBox("stco", chunkOffsets))))))
 	file := bytes.Join([][]byte{minimalMP4(), videoBox("mdat", []byte("CHNK")), moov}, nil)
 
-	metadata, err := media_meta.BuildMetadata(signingInformer{"alice"}.NodeInfo(), testSignerKey, ownerOf("alice"), nil, "")
+	metadata, err := media_meta.BuildMetadata(signingInformer{"alice"}.NodeInfo(), testSignerKey, ownerOf("alice"), "")
 	require.NoError(t, err)
 
 	video, err := signUploadedVideo(mp4DataURL(file), metadata)
@@ -275,7 +275,7 @@ func movieLasting(milliseconds uint32) []byte {
 }
 
 func TestUploadVideo_OneMinuteIsTheMaximum(t *testing.T) {
-	metadata, err := media_meta.BuildMetadata(signingInformer{"alice"}.NodeInfo(), testSignerKey, ownerOf("alice"), nil, "")
+	metadata, err := media_meta.BuildMetadata(signingInformer{"alice"}.NodeInfo(), testSignerKey, ownerOf("alice"), "")
 	require.NoError(t, err)
 
 	for _, ms := range []uint32{59900, 60400} {

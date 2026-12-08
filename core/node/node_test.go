@@ -39,7 +39,6 @@ import (
 	"github.com/Warp-net/warpnet/json"
 	"github.com/Warp-net/warpnet/security"
 	"github.com/libp2p/go-libp2p"
-	"github.com/multiformats/go-multiaddr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"io"
@@ -706,27 +705,4 @@ func otherPeerID(t *testing.T) warpnet.WarpPeerID {
 	id, err := warpnet.IDFromPublicKey(pub)
 	require.NoError(t, err)
 	return id
-}
-
-func TestObserveIP_KeepsRecentPublicIPsOnly(t *testing.T) {
-	n := &WarpNode{}
-	for _, addr := range []string{
-		"/ip4/192.168.1.5/tcp/4001",
-		"/ip4/127.0.0.1/tcp/4001",
-		"/ip4/203.0.113.7/tcp/4001",
-		"/ip4/1.1.1.1/tcp/4001",
-		"/ip6/2001:4860::8888/tcp/4001",
-		"/ip4/1.1.1.1/udp/4001/quic-v1",
-	} {
-		n.observeIP(multiaddr.StringCast(addr))
-	}
-	n.observeIP(nil)
-	require.Equal(t, []string{"1.1.1.1", "2001:4860::8888"}, n.ObservedIPs())
-
-	for i := range maxObservedIPs + 3 {
-		n.observeIP(multiaddr.StringCast(fmt.Sprintf("/ip4/8.8.8.%d/tcp/4001", i)))
-	}
-	ips := n.ObservedIPs()
-	require.Len(t, ips, maxObservedIPs)
-	require.Equal(t, fmt.Sprintf("8.8.8.%d", maxObservedIPs+2), ips[0])
 }
