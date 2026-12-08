@@ -28,13 +28,10 @@ resulting from the use or misuse of this software.
 package media_meta
 
 import (
-	"bytes"
-	"compress/gzip"
-	_ "embed"
 	"encoding/binary"
-	"io"
 	"math"
 
+	"github.com/Warp-net/jurisdiction"
 	"github.com/Warp-net/warpnet/core/warpnet"
 )
 
@@ -46,20 +43,13 @@ const (
 	ErrBrokenCountryBorders warpnet.WarpError = "country borders are malformed"
 )
 
-//go:embed countries.bin.gz
-var countryBorders []byte
-
 type borderPoint struct{ x, y int64 }
 
 func countryCode(lat, lon float64) (string, error) {
 	if math.IsNaN(lat) || math.IsNaN(lon) || math.Abs(lat) > 90 || math.Abs(lon) > 180 {
 		return "", nil
 	}
-	zr, err := gzip.NewReader(bytes.NewReader(countryBorders))
-	if err != nil {
-		return "", err
-	}
-	data, err := io.ReadAll(zr)
+	data, err := jurisdiction.GetBorders()
 	if err != nil {
 		return "", err
 	}

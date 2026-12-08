@@ -9,6 +9,7 @@ tool (
 
 require (
 	github.com/Masterminds/semver/v3 v3.5.0
+	github.com/Warp-net/jurisdiction v0.0.0-20261208143708-94d22af7bbb7
 	github.com/Warp-net/keepalive v0.0.0-20261108115934-582f57fecb24
 	github.com/Warp-net/libp2p-camouflage-transport v0.0.4
 	github.com/Warp-net/payment-engine-lib v0.0.10

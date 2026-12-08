@@ -14,6 +14,8 @@ github.com/RaduBerinde/btreemap v0.0.0-20250419174037-3d62b7205d54 h1:bsU8Tzxr/P
 github.com/RaduBerinde/btreemap v0.0.0-20250419174037-3d62b7205d54/go.mod h1:0tr7FllbE9gJkHq7CVeeDDFAFKQVy5RnCSSNBOvdqbc=
 github.com/Warp-net/ffmpeg-stripped v0.1.0 h1:AMsz8qxRepD7WBYJUYodKbRIfbMJlvuB56FGUqiksZc=
 github.com/Warp-net/ffmpeg-stripped v0.1.0/go.mod h1:9KhuqJK8NDzFvgBjHzO/U+G7hpxMEQZxKMq4H8xvPac=
+github.com/Warp-net/jurisdiction v0.0.0-20261208143708-94d22af7bbb7 h1:9ShE/baq71t6xxq/FcCEY1oWetmCzFu+AORJ3CYwJz8=
+github.com/Warp-net/jurisdiction v0.0.0-20261208143708-94d22af7bbb7/go.mod h1:NHWddi/4s3zi9Zm5+az2c3S7wctj6NKo4TAGcWLFb4w=
 github.com/Warp-net/keepalive v0.0.0-20261108115934-582f57fecb24 h1:m8paJWDzvGixT3gzJfT6qBNT8LEnWpzBR20psTn16LA=
 github.com/Warp-net/keepalive v0.0.0-20261108115934-582f57fecb24/go.mod h1:n8euKyIV+7lD9OyqfAoH8Agby51oibOEP7+i80KCKA4=
 github.com/Warp-net/libp2p-camouflage-transport v0.0.4 h1:eigkbIBOpQ+1X0qArICap1YtVKZpz4avXBjRM1Jovxc=
