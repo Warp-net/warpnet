@@ -807,11 +807,18 @@ func StreamGetTweetsHandler(
 			)
 		}
 
+		// Another node gets neither paid content nor a copy this node knows
+		// moderated, a retweet of one included.
 		if warpnet.VerifyAuthorship(s, streamer.NodeInfo().ID.String()) != nil {
-			for i := range tweets {
-				teaser := tweets[i].Teaser()
-				tweets[i] = signOwnTweet(authRepo, teaser)
+			served := tweets[:0]
+			for _, tweet := range tweets {
+				if repo.IsBlocklisted(strings.TrimPrefix(tweet.Id, domain.RetweetPrefix)) {
+					continue
+				}
+				teaser := tweet.Teaser()
+				served = append(served, signOwnTweet(authRepo, teaser))
 			}
+			tweets = served
 		}
 
 		return event.TweetsResponse{
@@ -872,7 +879,7 @@ func refreshTweetsBackground(
 	}
 
 	for _, tweet := range tweetsResp.Tweets {
-		if repo.IsBlocklisted(tweet.Id) {
+		if repo.IsBlocklisted(strings.TrimPrefix(tweet.Id, domain.RetweetPrefix)) {
 			continue
 		}
 		// Cache under the list's owner: a retweet in it carries the source

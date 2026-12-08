@@ -58,6 +58,7 @@ type ModerationNotifier interface {
 
 type ModerationTweetUpdater interface {
 	Update(tweet domain.Tweet) error
+	Blocklist(tweetId string) error
 }
 
 type ModerationUserUpdater interface {
@@ -228,6 +229,11 @@ func StreamModerationResultHandler(
 
 			if err := tweetRepo.Update(tweet); err != nil {
 				log.Errorf("moderation: failed to update tweet: %v", err)
+			}
+			// The sidecar alone is overwritten by the next refresh of the
+			// author's tweets and stops nothing from passing the tweet on.
+			if err := tweetRepo.Blocklist(*ev.ObjectID); err != nil {
+				log.Errorf("moderation: failed to blocklist tweet: %v", err)
 			}
 			if authRepo != nil {
 				if ownerId := authRepo.GetOwner().UserId; ownerId != "" {

@@ -411,6 +411,7 @@ func TestTweetsRefreshBackground(t *testing.T) {
 			return json.Marshal(event.TweetsResponse{Tweets: []domain.Tweet{
 				{Id: "ok", UserId: "other-user"},
 				{Id: "blocked", UserId: "other-user"},
+				{Id: domain.RetweetPrefix + "blocked", UserId: "author-1"},
 			}})
 		}}
 		refreshTweetsBackground(repo, otherNodeRepo, ev, streamer, &stubImageHashes{})
@@ -477,6 +478,35 @@ func TestStreamGetTweetsHandlerRefreshesWhenEmpty(t *testing.T) {
 	resp := out.(event.TweetsResponse)
 	require.Len(t, resp.Tweets, 1)
 	require.Equal(t, "cursor-1", resp.Cursor)
+}
+
+func TestStreamGetTweetsHandlerServesNoModeratedCopyToPeers(t *testing.T) {
+	nodeId, ownStream := nodeIdentity(t)
+	const owner = "owner-1"
+	repo := stubTweetRepo{
+		isBlocklistedFn: func(id string) bool { return id == "banned" },
+		listFn: func(string, *uint64, *string) ([]domain.Tweet, string, error) {
+			return []domain.Tweet{
+				{Id: "ok", UserId: owner},
+				{Id: "banned", UserId: "author-1"},
+				{Id: domain.RetweetPrefix + "banned", UserId: "author-1"},
+			}, "", nil
+		},
+	}
+	h := StreamGetTweetsHandler(repo, stubTweetUserRepo{},
+		stubStreamer{nodeInfo: warpnet.NodeInfo{ID: nodeId, OwnerId: owner}}, &stubImageHashes{})
+	ids := func(s warpnet.WarpStream) []string {
+		out, err := h(marshal(t, event.GetAllTweetsEvent{UserId: owner}), s)
+		require.NoError(t, err)
+		var got []string
+		for _, tw := range out.(event.TweetsResponse).Tweets {
+			got = append(got, tw.Id)
+		}
+		return got
+	}
+
+	require.Equal(t, []string{"ok"}, ids(nil), "another node gets no moderated copy")
+	require.Len(t, ids(ownStream), 3, "the owner still sees what it holds")
 }
 
 func TestStreamGetTweetHandlerFallsBackToLocal(t *testing.T) {

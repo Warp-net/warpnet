@@ -56,7 +56,10 @@ type stubReTweetRepo struct {
 	unRetweetFn     func(retweetedByUserID, tweetId string) error
 	retweetsCountFn func(tweetId string) (uint64, error)
 	retweetersFn    func(tweetId string, limit *uint64, cursor *string) ([]string, string, error)
+	blocklisted     map[string]bool
 }
+
+func (s stubReTweetRepo) IsBlocklisted(tweetId string) bool { return s.blocklisted[tweetId] }
 
 func (s stubReTweetRepo) Get(userID, tweetID string) (domain.Tweet, error) {
 	if s.getFn != nil {
@@ -818,6 +821,36 @@ func TestStreamNewReTweetHandler_SponsoredSourceKeepsOnlyTheTeaser(t *testing.T)
 	}
 	if stored.Text != "" || len(stored.ImageKeys) != 0 || stored.VideoKey != nil || !stored.IsSponsored() {
 		t.Fatalf("a retweet of a sponsored tweet must carry only the teaser, got %+v", stored)
+	}
+}
+
+func TestStreamNewReTweetHandler_ModeratedSourceIsRefused(t *testing.T) {
+	retweeter := "owner-1"
+	_, actorConn := authorStream(t)
+	users := stubRetweetUserRepo{getFn: func(userId string) (domain.User, error) {
+		return domain.User{Id: userId, NodeId: actorConn.Conn().RemotePeer().String()}, nil
+	}}
+	repo := stubReTweetRepo{
+		blocklisted: map[string]bool{"tweet-1": true},
+		newRetweetFn: func(domain.Tweet) (domain.Tweet, error) {
+			t.Fatal("a moderated tweet must not be passed on")
+			return domain.Tweet{}, nil
+		},
+	}
+	h := StreamNewReTweetHandler(users, repo, stubTimelineRepo{}, stubModerationNotifier{}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: retweeter}})
+
+	quoted, quotedAuthor := "tweet-1", "author-1"
+	for name, ev := range map[string]event.NewRetweetEvent{
+		"retweet": {Id: domain.RetweetPrefix + "tweet-1", UserId: "author-1", Text: "banned", RetweetedBy: &retweeter, CreatedAt: time.Now()},
+		"quote": {Id: "quote-1", UserId: retweeter, Text: "look", QuotedTweetId: &quoted, QuotedUserId: &quotedAuthor,
+			RetweetedBy: &retweeter, CreatedAt: time.Now()},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := h(marshal(t, ev), actorConn)
+			if err == nil || err.Error() != "tweet is moderated" {
+				t.Fatalf("expected the moderated tweet to be refused, got: %v", err)
+			}
+		})
 	}
 }
 

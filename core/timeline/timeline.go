@@ -173,7 +173,7 @@ func (tl *Timeline) ShareTweet(reason domain.RecommendationReason, authorId, twe
 	if !reason.IsValid() || authorId == "" || tweetId == "" {
 		return ErrMalformedRecommendation
 	}
-	if authorId == tl.ownerId || !tl.limiter.allowOutgoing(tweetId) {
+	if authorId == tl.ownerId || tl.tweets.IsBlocklisted(tweetId) || !tl.limiter.allowOutgoing(tweetId) {
 		return nil
 	}
 

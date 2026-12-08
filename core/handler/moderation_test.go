@@ -107,7 +107,15 @@ func (s stubModerationNotifier) Add(not domain.Notification) error {
 }
 
 type stubModerationTweetUpdater struct {
-	updateFn func(tweet domain.Tweet) error
+	updateFn    func(tweet domain.Tweet) error
+	blocklistFn func(tweetId string) error
+}
+
+func (s stubModerationTweetUpdater) Blocklist(tweetId string) error {
+	if s.blocklistFn != nil {
+		return s.blocklistFn(tweetId)
+	}
+	return nil
 }
 
 func (s stubModerationTweetUpdater) Update(tweet domain.Tweet) error {
@@ -727,6 +735,34 @@ func TestStreamModerationResultHandler(t *testing.T) {
 		}
 		if !timelineDeleted {
 			t.Fatal("expected timeline entry to be deleted")
+		}
+	})
+
+	t.Run("tweet moderation FAIL - blocklists the tweet", func(t *testing.T) {
+		var blocklisted string
+		h := mkHandler(
+			stubModerationNotifier{},
+			stubModerationTweetUpdater{
+				updateFn: func(domain.Tweet) error { return database.ErrTweetNotFound },
+				blocklistFn: func(id string) error {
+					blocklisted = id
+					return nil
+				},
+			},
+			stubModerationUserUpdater{},
+			stubModerationTimelineDeleter{},
+		)
+		_, err := h(signedResult(t, event.ModerationVerdictEvent{
+			Type:     domain.ModerationTweetType,
+			ObjectID: &tweetId,
+			UserID:   "offender",
+			Verdict:  domain.FAIL,
+		}), nil)
+		if err != nil {
+			t.Fatalf("unexpected err: %v", err)
+		}
+		if blocklisted != tweetId {
+			t.Fatalf("an uncached moderated tweet must still be blocklisted, got %q", blocklisted)
 		}
 	})
 

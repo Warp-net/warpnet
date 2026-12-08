@@ -64,6 +64,7 @@ type OwnerReTweetStorer interface {
 
 type ReTweetsStorer interface {
 	Get(userID, tweetID string) (tweet domain.Tweet, err error)
+	IsBlocklisted(tweetId string) bool
 	NewRetweet(tweet domain.Tweet, isTransitive bool) (_ domain.Tweet, err error)
 	UnRetweet(retweetedByUserID, tweetId string, isTransitive bool) error
 	RetweetsCount(tweetId string) (uint64, error)
@@ -131,6 +132,14 @@ func StreamNewReTweetHandler(
 			sourceAuthorId = *retweetEvent.QuotedUserId
 		}
 		sourceTweetId := strings.TrimPrefix(retweetEvent.Id, domain.RetweetPrefix)
+
+		passedOnId := sourceTweetId
+		if isQuote {
+			passedOnId = strings.TrimPrefix(*retweetEvent.QuotedTweetId, domain.RetweetPrefix)
+		}
+		if tweetRepo.IsBlocklisted(passedOnId) {
+			return nil, warpnet.WarpError("tweet is moderated")
+		}
 
 		// A reply is stored under its parent, so only a root tweet missing from
 		// the owner's partition is a deleted one. The parent id only identifies
