@@ -59,7 +59,7 @@ var (
 	watermarkColor  = color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0x55}
 	watermarkShadow = color.NRGBA{A: 0x44}
 	countryColor    = color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xdd}
-	countryShadow   = color.NRGBA{A: 0x99}
+	countryPlate    = color.NRGBA{A: 0xcc}
 )
 
 func WatermarkPNG(jpegBytes []byte, text string) ([]byte, error) {
@@ -161,8 +161,8 @@ func drawCountryCode(img image.Image, code string) (image.Image, error) {
 	margin := fontSize / 2
 	at := bounds.Max.Sub(mask.Rect.Size()).Sub(image.Pt(margin, margin))
 	place := image.Rectangle{Min: at, Max: at.Add(mask.Rect.Size())}
-	shadow := image.Pt(1, 1).Mul(max(fontSize/16, 1))
-	draw.DrawMask(canvas, place.Add(shadow), image.NewUniform(countryShadow), image.Point{}, mask, image.Point{}, draw.Over)
+	plate := place.Inset(-max(fontSize/4, 1))
+	draw.Draw(canvas, plate, image.NewUniform(countryPlate), image.Point{}, draw.Over)
 	draw.DrawMask(canvas, place, image.NewUniform(countryColor), image.Point{}, mask, image.Point{}, draw.Over)
 	return canvas, nil
 }
