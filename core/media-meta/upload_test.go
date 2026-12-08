@@ -115,6 +115,7 @@ func uploadImage(t *testing.T, file []byte, mime string) image.Image {
 		warpnet.NodeInfo{ID: signerID, OwnerId: "alice"},
 		signerKey,
 		domain.User{Id: "alice", NodeId: signerID.String()},
+		"",
 	)
 	require.NoError(t, err)
 
@@ -433,7 +434,7 @@ func TestSignUploadedImage_LeavesFormatsWithoutExifAlone(t *testing.T) {
 
 func TestTranscodeToJPEG_IgnoresAnUprightTag(t *testing.T) {
 	plain := encodeJPEG(t, patternImage(image.Pt(40, 24)), 90)
-	want, err := transcodeToJPEG(plain)
+	want, err := transcodeToJPEG(plain, "")
 	require.NoError(t, err)
 
 	for _, file := range [][]byte{
@@ -441,7 +442,7 @@ func TestTranscodeToJPEG_IgnoresAnUprightTag(t *testing.T) {
 		insertSegments(plain, exifSegment(buildTIFF(binary.LittleEndian, []tiffEntry{{tag: tiffImageWidth, kind: tiffShort, count: 1, value: 40}}))),
 		jpegWithOrientation(t, plain, 1),
 	} {
-		got, err := transcodeToJPEG(file)
+		got, err := transcodeToJPEG(file, "")
 		require.NoError(t, err)
 		assert.Equal(t, want, got, "an upright or untagged photo is stored exactly as before")
 	}
@@ -451,7 +452,7 @@ func TestTranscodeToJPEG_TurnsOnlyByTheTag(t *testing.T) {
 	stored := quadrantImage(image.Pt(48, 32))
 	plain := encodeJPEG(t, stored, 100)
 	for _, orientation := range allOrientations {
-		out, err := transcodeToJPEG(insertSegments(plain, exifSegment(orientationTIFF(binary.BigEndian, orientation))))
+		out, err := transcodeToJPEG(insertSegments(plain, exifSegment(orientationTIFF(binary.BigEndian, orientation))), "")
 		require.NoError(t, err)
 		upright := decodeJPEG(t, out)
 		require.Equal(t, image.Rectangle{Max: uprightSize(orientation, stored.Rect.Size())}, upright.Bounds())

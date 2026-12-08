@@ -557,12 +557,14 @@ type GetImageResponse struct {
 
 // UploadVideoEvent defines model for UploadVideoEvent.
 type UploadVideoEvent struct {
-	Video string `json:"video"`
+	Video     string `json:"video"`
+	Thumbnail string `json:"thumbnail,omitempty"`
 }
 
 // UploadVideoResponse defines model for UploadVideoResponse.
 type UploadVideoResponse struct {
-	Key string `json:"key"`
+	Key          string `json:"key"`
+	ThumbnailKey string `json:"thumbnail_key,omitempty"`
 }
 
 // GetVideoEvent defines model for GetVideoEvent.

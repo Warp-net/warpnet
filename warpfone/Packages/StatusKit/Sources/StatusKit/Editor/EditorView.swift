@@ -56,6 +56,10 @@ extension StatusEditor {
       .background(theme.primaryBackgroundColor)
       .focused($editorFocusState, equals: assignedFocusState)
       .onAppear { setupViewModel() }
+      .sheet(isPresented: $viewModel.isMediaNoticePresented,
+             onDismiss: { viewModel.answerMediaNotice(isAccepted: false) }) {
+        MediaNoticeView(viewModel: viewModel)
+      }
     }
 
     @ViewBuilder

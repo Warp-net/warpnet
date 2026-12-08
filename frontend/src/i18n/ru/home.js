@@ -43,8 +43,6 @@ export default {
   "This is the best place to see what's happening in your world. Find some people and topics to follow now.": "Здесь лучше всего следить за тем, что происходит в вашем мире. Найдите людей и темы, на которые стоит подписаться.",
   "Loading more": "Загружаем ещё",
   "You're all caught up.": "Вы всё просмотрели.",
-  "Media on Warpnet can be traced back to you": "Медиа в Warpnet можно отследить до вас",
-  "Warpnet doesn't hide who uploaded a file, so anyone, including the police, can find out who posted it. Never upload illegal content, such as child sexual abuse material (CSAM).": "Warpnet не скрывает, кто загрузил файл, поэтому кто угодно, включая полицию, может узнать, кто его опубликовал. Никогда не загружайте незаконный контент, например материалы сексуального насилия над детьми (CSAM).",
   "Readers pay for a sponsored tweet into your wallet, so it cannot be published while the wallet is off.": "Читатели платят за спонсорский твит на ваш кошелёк, поэтому его нельзя опубликовать, пока кошелёк выключен.",
   "Remove the video to attach images": "Уберите видео, чтобы прикрепить изображения",
   "Maximum 4 images": "Не больше 4 изображений",
