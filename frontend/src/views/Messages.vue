@@ -343,6 +343,8 @@ resulting from the use or misuse of this software.
       @cancel="showDeleteMessageConfirm = false; messagePendingDelete = null"
       @confirm="deleteMessage"
     />
+
+    <MediaTraceDialog ref="mediaNotice" />
   </div>
 </template>
 
@@ -354,6 +356,7 @@ import {toast} from "@/lib/toast";
 import {t, tn} from "@/i18n";
 import {isBridgedUser} from "@/lib/network";
 import UserStatusDot from "@/components/UserStatusDot.vue";
+import MediaTraceDialog from "@/components/MediaTraceDialog.vue";
 import chatRequests from "@/lib/chat-requests.mixin";
 import {clampRunes, focusCaret, insertEmoji} from "@/lib/emoji";
 import {pastedFiles} from "@/lib/clipboard";
@@ -370,6 +373,7 @@ export default {
   mixins: [chatRequests],
   components: {
     UserStatusDot,
+    MediaTraceDialog,
     SideNav: defineAsyncComponent(() => import('@/components/SideNav.vue')),
     Loader: defineAsyncComponent(() => import('@/components/Loader.vue')),
     NewMessageOverlay: defineAsyncComponent(() => import('@/components/NewMessageOverlay.vue')),
@@ -493,7 +497,8 @@ export default {
       this.addImageFiles(images);
     },
     // Upload as they are picked, so send only has to hand over the keys.
-    addImageFiles(files) {
+    async addImageFiles(files) {
+      if (!await this.$refs.mediaNotice.ask()) return;
       for (const file of files.slice(0, maxMessageImages - this.imageAttachments.length)) {
         const reader = new FileReader();
         reader.onload = async () => {
@@ -547,6 +552,7 @@ export default {
         toast.error(problem);
         return;
       }
+      if (!await this.$refs.mediaNotice.ask()) return;
 
       this.removeVideoAttachment();
       // The blob URL identifies this attachment: if the user removes the clip

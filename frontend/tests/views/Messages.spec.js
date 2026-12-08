@@ -24,6 +24,11 @@ vi.mock('@/service/service', () => ({
   },
 }));
 
+const { askMediaNotice } = vi.hoisted(() => ({ askMediaNotice: vi.fn(() => Promise.resolve(true)) }));
+vi.mock('@/components/MediaTraceDialog.vue', () => ({
+  default: { name: 'MediaTraceDialog', template: '<i />', methods: { ask: () => askMediaNotice() } },
+}));
+
 vi.mock('@/lib/video', async (importOriginal) => ({
   ...(await importOriginal()),
   captureVideoPoster: vi.fn().mockResolvedValue(null),
@@ -181,6 +186,10 @@ describe('Messages.vue', () => {
       const clip = new File(['mp4'], 'clip.mp4', { type: 'video/mp4' });
       Object.defineProperty(input, 'files', { value: [clip], configurable: true });
       await fireEvent.change(input);
+    };
+
+    const attachDecodedClip = async () => {
+      await attachClip();
       await waitFor(() => expect(captureVideoPoster).toHaveBeenCalled());
     };
 
@@ -188,7 +197,7 @@ describe('Messages.vue', () => {
       captureVideoPoster.mockResolvedValueOnce('data:image/jpeg;base64,BBBB');
       warpnetService.uploadChatVideo.mockResolvedValue({ key: 'video-key', posterKey: 'poster-key' });
       warpnetService.sendDirectMessage.mockResolvedValue({ id: 'm1' });
-      await attachClip();
+      await attachDecodedClip();
 
       expect(warpnetService.uploadChatVideo).not.toHaveBeenCalled();
       expect(warpnetService.uploadChatImages).not.toHaveBeenCalled();
@@ -202,8 +211,17 @@ describe('Messages.vue', () => {
       expect(warpnetService.uploadChatImages).not.toHaveBeenCalled();
     });
 
-    it('warns when the browser cannot decode the picked video', async () => {
+    it('drops the picked video when the trace notice is declined', async () => {
+      askMediaNotice.mockResolvedValueOnce(false);
       await attachClip();
+
+      await waitFor(() => expect(askMediaNotice).toHaveBeenCalled());
+      expect(captureVideoPoster).not.toHaveBeenCalled();
+      expect(screen.queryByTitle('Remove video')).toBeNull();
+    });
+
+    it('warns when the browser cannot decode the picked video', async () => {
+      await attachDecodedClip();
 
       expect(await screen.findByText(/can't play this video/)).toBeInTheDocument();
     });
@@ -211,7 +229,7 @@ describe('Messages.vue', () => {
     it('keeps the uploaded video for the retry when the send fails', async () => {
       warpnetService.uploadChatVideo.mockResolvedValue({ key: 'video-key', posterKey: '' });
       warpnetService.sendDirectMessage.mockRejectedValueOnce(new Error('node is busy'));
-      await attachClip();
+      await attachDecodedClip();
 
       await fireEvent.click(screen.getByLabelText('Send message'));
       await waitFor(() => expect(warpnetService.sendDirectMessage).toHaveBeenCalledTimes(1));

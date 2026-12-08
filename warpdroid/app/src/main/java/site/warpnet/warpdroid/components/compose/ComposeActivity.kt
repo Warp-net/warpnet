@@ -86,6 +86,7 @@ import site.warpnet.warpdroid.entity.Tweet
 import site.warpnet.warpdroid.settings.AppTheme
 import site.warpnet.warpdroid.settings.PrefKeys
 import site.warpnet.warpdroid.settings.PrefKeys.APP_THEME
+import site.warpnet.warpdroid.util.MediaTraceNotice
 import site.warpnet.warpdroid.util.PickMediaFiles
 import site.warpnet.warpdroid.util.defaultFinders
 import site.warpnet.warpdroid.util.getInitialLanguages
@@ -161,7 +162,7 @@ class ComposeActivity :
     private val takePictureLauncher =
         registerForActivityResult(ActivityResultContracts.TakePicture()) { success ->
             if (success) {
-                viewModel.pickMedia(photoUploadUri!!)
+                attachMedia(listOf(ComposeViewModel.MediaData(photoUploadUri!!)))
             }
         }
     private val pickMediaFilePermissionLauncher =
@@ -193,7 +194,7 @@ class ComposeActivity :
                 Toast.LENGTH_SHORT
             ).show()
         } else {
-            viewModel.pickMedia(
+            attachMedia(
                 uris.map { uri ->
                     ComposeViewModel.MediaData(uri)
                 }
@@ -341,14 +342,14 @@ class ComposeActivity :
                     when (intent.action) {
                         Intent.ACTION_SEND -> {
                             intent.getParcelableExtraCompat<Uri>(Intent.EXTRA_STREAM)?.let { uri ->
-                                viewModel.pickMedia(uri)
+                                attachMedia(listOf(ComposeViewModel.MediaData(uri)))
                             }
                         }
                         Intent.ACTION_SEND_MULTIPLE -> {
                             intent.getParcelableArrayListExtraCompat<Uri>(Intent.EXTRA_STREAM)
                                 ?.map { uri ->
                                     ComposeViewModel.MediaData(uri)
-                                }?.let(viewModel::pickMedia)
+                                }?.let(::attachMedia)
                         }
                     }
                 }
@@ -814,6 +815,10 @@ class ComposeActivity :
         }
     }
 
+    private fun attachMedia(media: List<ComposeViewModel.MediaData>) {
+        MediaTraceNotice.ask(this) { viewModel.pickMedia(media) }
+    }
+
     private fun onMediaPick() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             pickMediaFilePermissionLauncher.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
@@ -880,7 +885,7 @@ class ComposeActivity :
                     }
                 }
 
-                viewModel.pickMedia(
+                attachMedia(
                     content.clip.map { clipItem ->
                         ComposeViewModel.MediaData(
                             uri = clipItem.uri,

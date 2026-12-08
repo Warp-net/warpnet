@@ -3053,6 +3053,50 @@
         }
       }
     },
+    "status.editor.media-notice.body" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Every photo and video you post or send carries a sealed record of who uploaded it: your account and node, the device, its internet addresses, the camera and the original file.\n\nWarpnet adds it to fight illegal content. Other users can't open it, but anyone with enough computing power, such as the police, can.\n\nIf a photo or video has a location, the country where it was taken is shown in its corner for everyone. The exact place is removed.\n\nIf you want to stay anonymous, don't post photos or videos. Never upload illegal content, such as child sexual abuse material (CSAM)."
+          }
+        }
+      }
+    },
+    "status.editor.media-notice.continue" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue"
+          }
+        }
+      }
+    },
+    "status.editor.media-notice.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photos and videos can be traced back to you"
+          }
+        }
+      }
+    },
+    "status.editor.media-notice.understood" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I understand that photos and videos I post can be traced back to me"
+          }
+        }
+      }
+    },
     "status.editor.media.image-description" : {
       "extractionState" : "manual",
       "localizations" : {
