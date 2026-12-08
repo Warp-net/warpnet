@@ -578,7 +578,7 @@ export default {
       this.videoUploading = true;
       try {
         const dataUrl = normalizeVideoDataUrl(await this.readFileAsDataURL(file), file);
-        const {key: videoKey, posterKey} = await warpnetService.uploadChatVideo(dataUrl, poster || '');
+        const {key: videoKey, thumbnailKey: posterKey} = await warpnetService.uploadChatVideo(dataUrl, poster || '');
         if (!videoKey) {
           throw new Error(t('node returned an empty video key'));
         }

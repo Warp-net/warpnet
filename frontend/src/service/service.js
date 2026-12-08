@@ -699,9 +699,9 @@ export const warpnetService = {
         return result.file;
     },
 
-    async uploadChatVideo(videoFile, poster = '') {
+    async uploadChatVideo(videoFile, thumbnail = '') {
         if (!videoFile) {
-            return {key: '', posterKey: ''}
+            return {key: '', thumbnailKey: ''}
         }
 
         const request = {
@@ -709,7 +709,7 @@ export const warpnetService = {
             timestamp: new Date().toISOString(),
             body: {
                 video: videoFile,
-                poster: poster,
+                thumbnail: thumbnail,
             },
         }
 
@@ -717,7 +717,7 @@ export const warpnetService = {
         if (result && !result.key && result.message) {
             throw new Error(result.message);
         }
-        return {key: result?.key || '', posterKey: result?.poster_key || ''};
+        return {key: result?.key || '', thumbnailKey: result?.thumbnail_key || ''};
     },
 
     async getChatVideo({userId, key, deferred = false}) {
@@ -795,9 +795,9 @@ export const warpnetService = {
         };
     },
 
-    async uploadVideo(videoFile, poster = '') {
+    async uploadVideo(videoFile, thumbnail = '') {
         if (!videoFile) {
-            return {key: '', posterKey: ''}
+            return {key: '', thumbnailKey: ''}
         }
 
         const request = {
@@ -805,7 +805,7 @@ export const warpnetService = {
             timestamp: new Date().toISOString(),
             body: {
                 video: videoFile,
-                poster: poster,
+                thumbnail: thumbnail,
             },
         }
 
@@ -813,7 +813,7 @@ export const warpnetService = {
         if (result && !result.key && result.message) {
             throw new Error(result.message);
         }
-        return {key: result?.key || '', posterKey: result?.poster_key || ''};
+        return {key: result?.key || '', thumbnailKey: result?.thumbnail_key || ''};
     },
 
     async getVideo({userId, key, deferred = false}) {

@@ -160,7 +160,7 @@ func TestSignUploadedImage_NoGPSNoStamp(t *testing.T) {
 	assert.Zero(t, brightPixels(img, img.Bounds()))
 }
 
-func TestSignUploadedImage_PosterCarriesTheVideoCountry(t *testing.T) {
+func TestSignUploadedImage_ThumbnailCarriesTheVideoCountry(t *testing.T) {
 	videoFile := "data:video/mp4;base64," + base64.StdEncoding.EncodeToString(geotaggedMP4("+41.7151+044.8271/"))
 	meta, err := BuildMetadata(
 		warpnet.NodeInfo{ID: signerID, OwnerId: "alice"},
@@ -170,9 +170,9 @@ func TestSignUploadedImage_PosterCarriesTheVideoCountry(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	poster, err := SignUploadedImage(ImagePrefix+base64.StdEncoding.EncodeToString(darkJPEG(t)), meta)
+	thumbnail, err := SignUploadedImage(ImagePrefix+base64.StdEncoding.EncodeToString(darkJPEG(t)), meta)
 	require.NoError(t, err)
-	_, raw, err := SplitDataURI(string(poster))
+	_, raw, err := SplitDataURI(string(thumbnail))
 	require.NoError(t, err)
 	img, err := jpeg.Decode(bytes.NewReader(raw))
 	require.NoError(t, err)

@@ -361,7 +361,7 @@ describe('Home composer watchers', () => {
     };
 
     it('attaches a pasted video but uploads it only when the tweet is posted', async () => {
-      warpnetService.uploadVideo.mockResolvedValue({ key: 'video-key', posterKey: '' });
+      warpnetService.uploadVideo.mockResolvedValue({ key: 'video-key', thumbnailKey: '' });
       warpnetService.createTweet.mockResolvedValue({ id: 't1' });
       const box = await pasteClip();
 
@@ -378,7 +378,7 @@ describe('Home composer watchers', () => {
 
     it('sends the captured frame along with the video when posting', async () => {
       captureVideoPoster.mockResolvedValueOnce('data:image/jpeg;base64,BBBB');
-      warpnetService.uploadVideo.mockResolvedValue({ key: 'video-key', posterKey: 'poster-key' });
+      warpnetService.uploadVideo.mockResolvedValue({ key: 'video-key', thumbnailKey: 'poster-key' });
       warpnetService.createTweet.mockResolvedValue({ id: 't1' });
       const box = await pasteClip();
 

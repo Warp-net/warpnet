@@ -33,8 +33,8 @@ import (
 	"testing"
 
 	"github.com/Warp-net/warpnet/core/media-meta"
-	"github.com/Warp-net/warpnet/core/video"
 	"github.com/Warp-net/warpnet/core/stream"
+	"github.com/Warp-net/warpnet/core/video"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
@@ -60,13 +60,13 @@ func mp4DataURL(raw []byte) string {
 
 type videoRepoStub struct {
 	stored domain.Base64Video
-	poster domain.Base64Image
+	thumbnail domain.Base64Image
 	getErr error
 }
 
 func (v *videoRepoStub) SetImage(userId string, img domain.Base64Image) (domain.ImageKey, error) {
-	v.poster = img
-	return "poster-key", nil
+	v.thumbnail = img
+	return "thumbnail-key", nil
 }
 
 func (v *videoRepoStub) GetVideo(userId, key string) (domain.Base64Video, error) {
@@ -99,11 +99,11 @@ func TestUploadVideo_Success(t *testing.T) {
 	assert.True(t, strings.HasPrefix(string(repo.stored), "data:video/mp4;base64,"))
 }
 
-func TestUploadVideo_StoresThePosterSentAlong(t *testing.T) {
+func TestUploadVideo_StoresTheThumbnailSentAlong(t *testing.T) {
 	repo := &videoRepoStub{}
 	h := StreamUploadVideoHandler(n{}, testSignerKey, repo, u{})
 
-	bt, err := json.Marshal(event.UploadVideoEvent{Video: mp4DataURL(minimalMP4()), Poster: testImagePNG})
+	bt, err := json.Marshal(event.UploadVideoEvent{Video: mp4DataURL(minimalMP4()), Thumbnail: testImagePNG})
 	require.NoError(t, err)
 
 	out, err := h(bt, s{})
@@ -111,8 +111,8 @@ func TestUploadVideo_StoresThePosterSentAlong(t *testing.T) {
 
 	resp := out.(event.UploadVideoResponse)
 	assert.Equal(t, "video-key", resp.Key)
-	assert.Equal(t, "poster-key", resp.PosterKey)
-	assert.True(t, strings.HasPrefix(string(repo.poster), media_meta.ImagePrefix))
+	assert.Equal(t, "thumbnail-key", resp.ThumbnailKey)
+	assert.True(t, strings.HasPrefix(string(repo.thumbnail), media_meta.ImagePrefix))
 }
 
 func TestUploadVideo_HidesTheLocation(t *testing.T) {
@@ -137,11 +137,11 @@ func TestUploadVideo_HidesTheLocation(t *testing.T) {
 	require.NoError(t, media_meta.VerifyVideo(stored, n{}.NodeInfo().ID.String(), n{}.NodeInfo().OwnerId))
 }
 
-func TestUploadVideo_BrokenPosterKeepsTheVideo(t *testing.T) {
+func TestUploadVideo_BrokenThumbnailKeepsTheVideo(t *testing.T) {
 	repo := &videoRepoStub{}
 	h := StreamUploadVideoHandler(n{}, testSignerKey, repo, u{})
 
-	bt, err := json.Marshal(event.UploadVideoEvent{Video: mp4DataURL(minimalMP4()), Poster: "data:image/jpeg;base64,AAAA"})
+	bt, err := json.Marshal(event.UploadVideoEvent{Video: mp4DataURL(minimalMP4()), Thumbnail: "data:image/jpeg;base64,AAAA"})
 	require.NoError(t, err)
 
 	out, err := h(bt, s{})
@@ -149,8 +149,8 @@ func TestUploadVideo_BrokenPosterKeepsTheVideo(t *testing.T) {
 
 	resp := out.(event.UploadVideoResponse)
 	assert.Equal(t, "video-key", resp.Key)
-	assert.Empty(t, resp.PosterKey)
-	assert.Empty(t, repo.poster)
+	assert.Empty(t, resp.ThumbnailKey)
+	assert.Empty(t, repo.thumbnail)
 }
 
 func videoBox(boxType string, payloads ...[]byte) []byte {

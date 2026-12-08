@@ -195,7 +195,7 @@ describe('Messages.vue', () => {
 
     it('uploads the video and its frame only when the message is sent', async () => {
       captureVideoPoster.mockResolvedValueOnce('data:image/jpeg;base64,BBBB');
-      warpnetService.uploadChatVideo.mockResolvedValue({ key: 'video-key', posterKey: 'poster-key' });
+      warpnetService.uploadChatVideo.mockResolvedValue({ key: 'video-key', thumbnailKey: 'poster-key' });
       warpnetService.sendDirectMessage.mockResolvedValue({ id: 'm1' });
       await attachDecodedClip();
 
@@ -227,7 +227,7 @@ describe('Messages.vue', () => {
     });
 
     it('keeps the uploaded video for the retry when the send fails', async () => {
-      warpnetService.uploadChatVideo.mockResolvedValue({ key: 'video-key', posterKey: '' });
+      warpnetService.uploadChatVideo.mockResolvedValue({ key: 'video-key', thumbnailKey: '' });
       warpnetService.sendDirectMessage.mockRejectedValueOnce(new Error('node is busy'));
       await attachDecodedClip();
 

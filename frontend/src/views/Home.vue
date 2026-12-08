@@ -674,12 +674,12 @@ export default {
       this.videoUploading = true;
       try {
         const dataUrl = normalizeVideoDataUrl(await this.readFileAsDataURL(file), file);
-        const {key, posterKey} = await warpnetService.uploadVideo(dataUrl, await this._videoPoster || '');
+        const {key, thumbnailKey} = await warpnetService.uploadVideo(dataUrl, await this._videoPoster || '');
         if (!key) {
           throw new Error(t('node returned an empty video key'));
         }
         this.videoKey = key;
-        this.videoPosterKey = posterKey;
+        this.videoPosterKey = thumbnailKey;
       } finally {
         this.videoUploading = false;
       }

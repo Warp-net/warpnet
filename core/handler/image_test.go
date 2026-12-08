@@ -509,7 +509,7 @@ func (r *videoRepoDouble) SetVideo(userId string, video domain.Base64Video) (dom
 }
 
 func (r *videoRepoDouble) SetImage(string, domain.Base64Image) (domain.ImageKey, error) {
-	return "poster-key", nil
+	return "thumbnail-key", nil
 }
 
 func (r *videoRepoDouble) SetForeignVideoWithTTL(userId, key string, video domain.Base64Video) error {

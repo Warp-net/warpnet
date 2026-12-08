@@ -121,20 +121,20 @@ func StreamUploadVideoHandler(
 		}
 
 		resp := event.UploadVideoResponse{Key: string(key)}
-		if ev.Poster == "" {
+		if ev.Thumbnail == "" {
 			return resp, nil
 		}
-		poster, err := media_meta.SignUploadedImage(ev.Poster, metadata)
+		thumbnail, err := media_meta.SignUploadedImage(ev.Thumbnail, metadata)
 		if err != nil {
-			log.Warnf("upload: video: poster: %v", err)
+			log.Warnf("upload: video: thumbnail: %v", err)
 			return resp, nil
 		}
-		posterKey, err := mediaRepo.SetImage(metadata.OwnerId, poster)
+		thumbnailKey, err := mediaRepo.SetImage(metadata.OwnerId, thumbnail)
 		if err != nil {
-			log.Warnf("upload: video: storing poster: %v", err)
+			log.Warnf("upload: video: storing thumbnail: %v", err)
 			return resp, nil
 		}
-		resp.PosterKey = string(posterKey)
+		resp.ThumbnailKey = string(thumbnailKey)
 		return resp, nil
 	}
 }
