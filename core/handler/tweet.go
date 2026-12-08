@@ -807,19 +807,25 @@ func StreamGetTweetsHandler(
 			)
 		}
 
-		// Another node gets neither paid content nor a copy this node knows
-		// moderated, a retweet of one included.
-		if warpnet.VerifyAuthorship(s, streamer.NodeInfo().ID.String()) != nil {
-			served := tweets[:0]
-			for _, tweet := range tweets {
-				if repo.IsBlocklisted(strings.TrimPrefix(tweet.Id, domain.RetweetPrefix)) {
-					continue
-				}
-				teaser := tweet.Teaser()
-				served = append(served, signOwnTweet(authRepo, teaser))
+		// A copy this node knows moderated, a retweet of one included, goes
+		// to no other node; the owner gets only one marked revealable.
+		// Another node gets no paid content either.
+		isPeer := warpnet.VerifyAuthorship(s, streamer.NodeInfo().ID.String()) != nil
+		served := tweets[:0]
+		for _, tweet := range tweets {
+			isHidden := repo.IsBlocklisted(strings.TrimPrefix(tweet.Id, domain.RetweetPrefix)) ||
+				(tweet.Moderation != nil && !bool(tweet.Moderation.IsOk))
+			isRevealable := tweet.Moderation != nil && tweet.Moderation.IsRevealable()
+			if isHidden && (isPeer || !isRevealable) {
+				continue
 			}
-			tweets = served
+			if isPeer {
+				teaser := tweet.Teaser()
+				tweet = signOwnTweet(authRepo, teaser)
+			}
+			served = append(served, tweet)
 		}
+		tweets = served
 
 		return event.TweetsResponse{
 			Cursor: cursor,

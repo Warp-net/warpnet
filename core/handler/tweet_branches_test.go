@@ -483,13 +483,19 @@ func TestStreamGetTweetsHandlerRefreshesWhenEmpty(t *testing.T) {
 func TestStreamGetTweetsHandlerServesNoModeratedCopyToPeers(t *testing.T) {
 	nodeId, ownStream := nodeIdentity(t)
 	const owner = "owner-1"
+	hate, csam := "Hate", "Child Exploitation"
+	hidden := func(reason *string) *domain.TweetModeration {
+		return &domain.TweetModeration{IsOk: domain.FAIL, Reason: reason}
+	}
 	repo := stubTweetRepo{
-		isBlocklistedFn: func(id string) bool { return id == "banned" },
+		isBlocklistedFn: func(id string) bool { return id != "ok" },
 		listFn: func(string, *uint64, *string) ([]domain.Tweet, string, error) {
 			return []domain.Tweet{
 				{Id: "ok", UserId: owner},
-				{Id: "banned", UserId: "author-1"},
-				{Id: domain.RetweetPrefix + "banned", UserId: "author-1"},
+				{Id: "hate", UserId: "author-1", Moderation: hidden(&hate)},
+				{Id: "csam", UserId: "author-1", Moderation: hidden(&csam)},
+				{Id: "unnamed", UserId: "author-1", Moderation: hidden(nil)},
+				{Id: domain.RetweetPrefix + "hate", UserId: "author-1"},
 			}, "", nil
 		},
 	}
@@ -506,7 +512,7 @@ func TestStreamGetTweetsHandlerServesNoModeratedCopyToPeers(t *testing.T) {
 	}
 
 	require.Equal(t, []string{"ok"}, ids(nil), "another node gets no moderated copy")
-	require.Len(t, ids(ownStream), 3, "the owner still sees what it holds")
+	require.Equal(t, []string{"ok", "hate"}, ids(ownStream), "the owner gets only a copy marked revealable")
 }
 
 func TestStreamGetTweetHandlerFallsBackToLocal(t *testing.T) {

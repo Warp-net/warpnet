@@ -224,19 +224,33 @@ resulting from the use or misuse of this software.
           </template>
         </ConfirmDialog>
       </template>
-      <p v-else-if="!tweet.moderation || tweet.moderation?.is_ok" :key="tweet.text" class="pb-2 break-words whitespace-pre-line" v-linkify>{{ displayText }}</p>
-      <p v-else class="pb-2 bg-red-300">
-        {{ $t('Moderated: {reason}.', { reason: tweet.moderation.reason }) }}
-      </p>
+      <p v-else-if="!isModerated" :key="tweet.text" class="pb-2 break-words whitespace-pre-line" v-linkify>{{ displayText }}</p>
+      <!-- A hidden tweet opens from this node's own copy only: no request,
+           no stored state, links left as plain text. -->
+      <div v-else class="pb-2">
+        <p class="bg-red-300">
+          {{ $t('Moderated: {reason}.', { reason: tweet.moderation.reason }) }}
+          <button
+              v-if="tweet.text"
+              @click.stop="isModerationRevealed = !isModerationRevealed"
+              type="button"
+              class="ml-2 underline"
+          >{{ isModerationRevealed ? $t('Hide') : $t('Show') }}</button>
+        </p>
+        <template v-if="isModerationRevealed">
+          <p class="mt-1 break-words whitespace-pre-line">{{ displayText }}</p>
+          <p class="mt-1 text-xs text-dark">{{ $t('Shown on this device only. Links stay inactive.') }}</p>
+        </template>
+      </div>
       <AttachedVoices
-          v-if="!tweet.price && (!tweet.moderation || tweet.moderation.is_ok)"
+          v-if="!tweet.price && !isModerated"
           :voices="attachedVoices(tweet)"
           :list-id="`tweet:${tweet.id}`"
           @click.stop
       />
-      <PollWidget v-if="hasPoll" :tweet="tweet" />
+      <PollWidget v-if="hasPoll && !isModerated" :tweet="tweet" />
       <div
-        v-if="tweet.quoted_tweet_id"
+        v-if="tweet.quoted_tweet_id && !isModerated"
         class="mb-2 border border-lighter rounded p-3 bg-lightest text-sm"
         :class="quotedUnavailable ? 'opacity-60' : 'hover:bg-lighter cursor-pointer'"
         @click.stop="onQuotedClick"
@@ -283,7 +297,7 @@ resulting from the use or misuse of this software.
         <TweetImage v-for="(img, i) in galleryImages.slice(0, 4)" :key="i" :src="img" class="w-full h-36 object-cover" @open="openImageView(img)" @retry="loadImage(i)" />
       </div>
       <YoutubeEmbed v-if="youtubeId" :videoId="youtubeId" />
-      <div v-if="hasVideo && !isStrangerMedia" class="mt-2">
+      <div v-if="hasVideo && !isStrangerMedia && !isModerated" class="mt-2">
         <video
             v-if="videoSrc"
             :src="videoSrc"
@@ -373,7 +387,7 @@ resulting from the use or misuse of this software.
           <span class="text-xs">{{ chip.count }}</span>
         </button>
       </div>
-      <div class="flex w-full mt-1">
+      <div v-if="!isModerated" class="flex w-full mt-1">
         <div class="flex items-center text-sm text-dark w-1/4">
           <button
             @click.stop="replyToTweet()"
@@ -602,6 +616,7 @@ export default {
       viewsCount: new Map(),
       tweetImages: [],
       isStrangerMedia: false,
+      isModerationRevealed: false,
       videoSrc: '',
       videoLoading: false,
       videoError: '',
@@ -723,12 +738,15 @@ export default {
     isShortOfTrx() {
       return !!this.quote && bigUnits(this.quote.trx) < bigUnits(this.quote.network_fee);
     },
+    isModerated() {
+      return !!(this.tweet && this.tweet.moderation) && !this.tweet.moderation.is_ok;
+    },
     displayText() {
       const text = (this.tweet && this.tweet.text) || '';
       return this.isBridged ? decodeHtmlEntities(text) : text;
     },
     youtubeId() {
-      if (this.hasVideo) return null;
+      if (this.hasVideo || this.isModerated) return null;
       return extractYoutubeId(this.tweet && this.tweet.text);
     },
     hasVideo() {
@@ -878,6 +896,7 @@ export default {
     // never lands on this node uninvited. An unanswered trust question
     // blurs nothing.
     async loadMedia() {
+      if (this.isModerated) return;
       const isTrusted = this.isOwner ? null : await warpnetService.isTrusted(this.tweet.user_id);
       const hasMedia = (this.tweet.image_keys || []).length > 0 || this.hasVideo;
       if (hasMedia && isTrusted === false && !warpnetService.isStrangerMediaShown()) {
@@ -1513,6 +1532,8 @@ export default {
       }
     },
     setupViewObserver() {
+      // Nothing tells the author's node a hidden tweet was looked at.
+      if (this.isModerated) return;
       if (typeof window === 'undefined' || typeof window.IntersectionObserver === 'undefined') {
         // Without IntersectionObserver fall back to recording immediately.
         this.recordView();
@@ -1596,7 +1617,7 @@ export default {
         .then(() => this.refreshInteractionState())
         .catch(err => console.error(`failed to load tweet stats [${this.tweet.id}]`, err));
 
-    if (this.tweet.quoted_tweet_id) {
+    if (this.tweet.quoted_tweet_id && !this.isModerated) {
       this.loadQuotedSource();
     }
   },

@@ -44,6 +44,8 @@ export default {
   "You have {amount} USDT, not enough to pay.": "У вас {amount} USDT — недостаточно для оплаты.",
   "You have {amount} TRX, not enough for the transfer cost.": "У вас {amount} TRX — недостаточно для платы за перевод.",
   "Moderated: {reason}.": "Скрыто модерацией: {reason}.",
+  "Hide": "Скрыть",
+  "Shown on this device only. Links stay inactive.": "Показано только на этом устройстве. Ссылки не активны.",
   "Quoted tweet unavailable": "Цитируемый твит недоступен",
   "The original tweet was edited after this quote was posted.": "Исходный твит изменили после публикации этой цитаты.",
   "Quoted tweet": "Цитируемый твит",

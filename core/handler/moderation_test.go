@@ -108,7 +108,15 @@ func (s stubModerationNotifier) Add(not domain.Notification) error {
 
 type stubModerationTweetUpdater struct {
 	updateFn    func(tweet domain.Tweet) error
+	deleteFn    func(userID, tweetID string) error
 	blocklistFn func(tweetId string) error
+}
+
+func (s stubModerationTweetUpdater) Delete(userID, tweetID string) error {
+	if s.deleteFn != nil {
+		return s.deleteFn(userID, tweetID)
+	}
+	return nil
 }
 
 func (s stubModerationTweetUpdater) Blocklist(tweetId string) error {
@@ -159,6 +167,7 @@ func TestStreamModerationResultHandler(t *testing.T) {
 	owner := "owner-1"
 	tweetId := "tweet-1"
 	target := "target-1"
+	hate := "Hate"
 
 	mkHandler := func(
 		notifier stubModerationNotifier,
@@ -336,6 +345,7 @@ func TestStreamModerationResultHandler(t *testing.T) {
 			UserID:     "offender",
 			Verdict:    domain.FAIL,
 			ReporterID: owner,
+			Reason:     &hate,
 		}
 	}
 	expectNoQuorum := func(t *testing.T, buf []byte) {
@@ -723,6 +733,7 @@ func TestStreamModerationResultHandler(t *testing.T) {
 			ObjectID: &tweetId,
 			UserID:   owner,
 			Verdict:  domain.FAIL,
+			Reason:   &hate,
 		}), nil)
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)
@@ -763,6 +774,46 @@ func TestStreamModerationResultHandler(t *testing.T) {
 		}
 		if blocklisted != tweetId {
 			t.Fatalf("an uncached moderated tweet must still be blocklisted, got %q", blocklisted)
+		}
+	})
+
+	t.Run("tweet moderation FAIL - a copy that must never be opened is not kept", func(t *testing.T) {
+		csam := "Hate, Child Exploitation"
+		for name, reason := range map[string]*string{
+			"child exploitation": &csam,
+			"no class named":     nil,
+		} {
+			t.Run(name, func(t *testing.T) {
+				var deleted string
+				h := mkHandler(
+					stubModerationNotifier{},
+					stubModerationTweetUpdater{
+						updateFn: func(domain.Tweet) error {
+							t.Fatal("the copy must not be kept with the verdict")
+							return nil
+						},
+						deleteFn: func(userID, id string) error {
+							deleted = userID + "/" + id
+							return nil
+						},
+					},
+					stubModerationUserUpdater{},
+					stubModerationTimelineDeleter{},
+				)
+				_, err := h(signedResult(t, event.ModerationVerdictEvent{
+					Type:     domain.ModerationTweetType,
+					ObjectID: &tweetId,
+					UserID:   "offender",
+					Verdict:  domain.FAIL,
+					Reason:   reason,
+				}), nil)
+				if err != nil {
+					t.Fatalf("unexpected err: %v", err)
+				}
+				if deleted != "offender/"+tweetId {
+					t.Fatalf("expected the cached copy to be deleted, got %q", deleted)
+				}
+			})
 		}
 	})
 

@@ -58,6 +58,7 @@ type ModerationNotifier interface {
 
 type ModerationTweetUpdater interface {
 	Update(tweet domain.Tweet) error
+	Delete(userID, tweetID string) error
 	Blocklist(tweetId string) error
 }
 
@@ -227,8 +228,14 @@ func StreamModerationResultHandler(
 				},
 			}
 
-			if err := tweetRepo.Update(tweet); err != nil {
-				log.Errorf("moderation: failed to update tweet: %v", err)
+			// The owner may open a hidden tweet on this device, so its copy is
+			// kept, unless its class must never be opened or even held.
+			if tweet.Moderation.IsRevealable() {
+				if err := tweetRepo.Update(tweet); err != nil {
+					log.Errorf("moderation: failed to update tweet: %v", err)
+				}
+			} else if err := tweetRepo.Delete(ev.UserID, *ev.ObjectID); err != nil && !errors.Is(err, database.ErrTweetNotFound) {
+				log.Errorf("moderation: failed to delete tweet: %v", err)
 			}
 			// The sidecar alone is overwritten by the next refresh of the
 			// author's tweets and stops nothing from passing the tweet on.
