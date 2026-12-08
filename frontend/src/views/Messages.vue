@@ -571,18 +571,8 @@ export default {
     async uploadVideoAttachment(file, poster) {
       this.videoUploading = true;
       try {
-        // Best effort: a clip the browser cannot decode must still send
-        // without a preview frame.
-        let posterKey = '';
-        if (poster) {
-          try {
-            posterKey = await this.uploadAttachment(poster) || '';
-          } catch (err) {
-            console.error('Failed to upload video poster:', err);
-          }
-        }
         const dataUrl = normalizeVideoDataUrl(await this.readFileAsDataURL(file), file);
-        const videoKey = await warpnetService.uploadChatVideo(dataUrl);
+        const {key: videoKey, posterKey} = await warpnetService.uploadChatVideo(dataUrl, poster || '');
         if (!videoKey) {
           throw new Error(t('node returned an empty video key'));
         }

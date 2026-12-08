@@ -699,9 +699,9 @@ export const warpnetService = {
         return result.file;
     },
 
-    async uploadChatVideo(videoFile) {
+    async uploadChatVideo(videoFile, poster = '') {
         if (!videoFile) {
-            return ''
+            return {key: '', posterKey: ''}
         }
 
         const request = {
@@ -709,6 +709,7 @@ export const warpnetService = {
             timestamp: new Date().toISOString(),
             body: {
                 video: videoFile,
+                poster: poster,
             },
         }
 
@@ -716,7 +717,7 @@ export const warpnetService = {
         if (result && !result.key && result.message) {
             throw new Error(result.message);
         }
-        return result && result.key ? result.key : '';
+        return {key: result?.key || '', posterKey: result?.poster_key || ''};
     },
 
     async getChatVideo({userId, key, deferred = false}) {
