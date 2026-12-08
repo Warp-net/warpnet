@@ -310,10 +310,7 @@ func isRelayAddr(addr multiaddr.Multiaddr) bool {
 // request goes to.
 func (c *clientNode) connect(peerInfo string) error {
 	c.flushEvents()
-	go func() {
-		_ = c.dht.Bootstrap(c.ctx)
-		c.dht.RefreshRoutingTable()
-	}()
+	_ = c.dht.Bootstrap(c.ctx)
 
 	if peerInfo == "" {
 		return fmt.Errorf("not connected to desktop node")
