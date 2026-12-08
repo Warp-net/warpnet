@@ -311,6 +311,7 @@ func isRelayAddr(addr multiaddr.Multiaddr) bool {
 func (c *clientNode) connect(peerInfo string) error {
 	c.flushEvents()
 	_ = c.dht.Bootstrap(c.ctx)
+	c.dht.RefreshRoutingTable()
 
 	if peerInfo == "" {
 		return fmt.Errorf("not connected to desktop node")
