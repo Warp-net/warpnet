@@ -33,6 +33,7 @@ import (
 	"testing"
 
 	"github.com/Warp-net/warpnet/core/media-meta"
+	"github.com/Warp-net/warpnet/core/video"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/domain"
@@ -112,6 +113,28 @@ func TestUploadVideo_StoresThePosterSentAlong(t *testing.T) {
 	assert.Equal(t, "video-key", resp.Key)
 	assert.Equal(t, "poster-key", resp.PosterKey)
 	assert.True(t, strings.HasPrefix(string(repo.poster), media_meta.ImagePrefix))
+}
+
+func TestUploadVideo_HidesTheLocation(t *testing.T) {
+	repo := &videoRepoStub{}
+	h := StreamUploadVideoHandler(n{}, testSignerKey, repo, u{})
+
+	location := "+41.7151+044.8271/"
+	xyz := videoBox("\xa9xyz", []byte{0, byte(len(location)), 0x15, 0xc7}, []byte(location))
+	file := bytes.Join([][]byte{minimalMP4(), videoBox("moov", videoBox("udta", xyz))}, nil)
+	_, _, err := video.Location(file)
+	require.NoError(t, err)
+
+	bt, err := json.Marshal(event.UploadVideoEvent{Video: mp4DataURL(file)})
+	require.NoError(t, err)
+	_, err = h(bt, s{})
+	require.NoError(t, err)
+
+	stored := rawOf(t, string(repo.stored))
+	_, _, err = video.Location(stored)
+	require.ErrorIs(t, err, video.ErrNoLocation)
+	assert.NotContains(t, string(stored), location)
+	require.NoError(t, media_meta.VerifyVideo(stored, n{}.NodeInfo().ID.String(), n{}.NodeInfo().OwnerId))
 }
 
 func TestUploadVideo_BrokenPosterKeepsTheVideo(t *testing.T) {

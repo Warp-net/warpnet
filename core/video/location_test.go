@@ -53,3 +53,27 @@ func TestLocation(t *testing.T) {
 		})
 	}
 }
+
+func TestHideLocation(t *testing.T) {
+	mdat := buildBox("mdat", []byte("CHNK"))
+	file := concatBoxes(minimalMP4(), buildBox("moov",
+		buildBox("mvhd", make([]byte, 12)),
+		buildBox("udta", xyzBox("+41.7151+044.8271/"), buildBox("loci", []byte("Tbilisi")), buildBox("\xa9too", []byte("Lavf"))),
+		appleMetaBox("com.apple.quicktime.location.ISO6709", "-33.8688+151.2093+012.000/"),
+	), mdat)
+	size := len(file)
+
+	require.NoError(t, HideLocation(file))
+
+	require.Len(t, file, size)
+	_, _, err := Location(file)
+	require.ErrorIs(t, err, ErrNoLocation)
+	require.NotContains(t, string(file), "+41.7151")
+	require.NotContains(t, string(file), "151.2093")
+	require.NotContains(t, string(file), "Tbilisi")
+	require.Contains(t, string(file), "\xa9tooLavf")
+	require.Equal(t, mdat, file[size-len(mdat):])
+
+	_, err = walkBoxes(childPayload(childPayload(file, moovType), udtaType))
+	require.NoError(t, err)
+}

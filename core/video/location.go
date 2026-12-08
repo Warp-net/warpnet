@@ -44,6 +44,8 @@ const (
 	ilstType = "ilst"
 	dataType = "data"
 	hdlrType = "hdlr"
+	lociType = "loci"
+	freeType = "free"
 
 	appleLocationKey = "com.apple.quicktime.location.ISO6709"
 
@@ -64,6 +66,44 @@ func Location(b []byte) (lat, lon float64, err error) {
 		return parseISO6709(value)
 	}
 	return 0, 0, ErrNoLocation
+}
+
+func HideLocation(b []byte) error {
+	boxes, err := walkBoxes(b)
+	if err != nil {
+		return err
+	}
+	for _, moov := range boxes {
+		if moov.boxType != moovType {
+			continue
+		}
+		children, err := walkBoxes(moov.payload)
+		if err != nil {
+			return err
+		}
+		for _, child := range children {
+			switch child.boxType {
+			case metaType:
+				blankBox(moov.payload, child)
+			case udtaType:
+				items, err := walkBoxes(child.payload)
+				if err != nil {
+					return err
+				}
+				for _, item := range items {
+					if item.boxType == xyzType || item.boxType == lociType {
+						blankBox(child.payload, item)
+					}
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func blankBox(within []byte, box isoBox) {
+	copy(within[box.offset+4:], freeType)
+	clear(box.payload)
 }
 
 func childPayload(b []byte, boxType string) []byte {

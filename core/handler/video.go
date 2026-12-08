@@ -301,6 +301,10 @@ func signVideo(videoBytes []byte, metadata media_meta.Metadata) ([]byte, error) 
 		return nil, fmt.Errorf("moov moving: %w", err)
 	}
 
+	if err := video.HideLocation(raw); err != nil {
+		return nil, fmt.Errorf("location hiding: %w", err)
+	}
+
 	metadataBytes, err := metadata.Sign(security.ConvertToSHA256(raw))
 	if err != nil {
 		return nil, fmt.Errorf("meta data signing: %w", err)
