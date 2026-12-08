@@ -50,14 +50,14 @@ var cameraTagNames = []string{
 	"DateTimeOriginal", "OffsetTimeOriginal",
 }
 
-func readOrigin(original []byte) (camera map[string]string, country string) {
+func readOrigin(original []byte) (camera map[string]string, jurisdiction string) {
 	if video.IsISOBaseMediaFile(original) {
 		lat, lon, err := video.Location(original)
 		if err != nil {
 			return nil, ""
 		}
-		country, _ = countryCode(lat, lon)
-		return nil, country
+		jurisdiction, _ = findJurisdiction(lat, lon)
+		return nil, jurisdiction
 	}
 
 	rawExif, err := exif.SearchAndExtractExif(original)
@@ -88,8 +88,8 @@ func readOrigin(original []byte) (camera map[string]string, country string) {
 	if !isLatitude || !isLongitude {
 		return camera, ""
 	}
-	country, _ = countryCode(lat, lon)
-	return camera, country
+	jurisdiction, _ = findJurisdiction(lat, lon)
+	return camera, jurisdiction
 }
 
 func degrees(value any, ref, negativeRef string) (float64, bool) {

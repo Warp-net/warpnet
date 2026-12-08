@@ -52,14 +52,14 @@ import (
 )
 
 const (
-	nodeMetaKey     = "node"
-	userMetaKey     = "user"
-	macMetaKey      = "MAC"
-	fileMetaKey     = "file_sha256"
-	cameraMetaKey   = "camera"
-	countryMetaKey  = "country"
-	hostnameMetaKey = "hostname"
-	osUserMetaKey   = "os_user"
+	nodeMetaKey         = "node"
+	userMetaKey         = "user"
+	macMetaKey          = "MAC"
+	fileMetaKey         = "file_sha256"
+	cameraMetaKey       = "camera"
+	jurisdictionMetaKey = "jurisdiction"
+	hostnameMetaKey     = "hostname"
+	osUserMetaKey       = "os_user"
 
 	ImagePrefix = "data:image/jpeg;base64,"
 
@@ -92,11 +92,11 @@ func BuildMetadata(
 		metaData[osUserMetaKey] = osUser.Username
 	}
 
-	var country string
+	var jurisdiction string
 	if _, original, err := SplitDataURI(file); err == nil {
 		metaData[fileMetaKey] = hex.EncodeToString(security.ConvertToSHA256(original))
 		camera, code := readOrigin(original)
-		metaData[cameraMetaKey], metaData[countryMetaKey], country = camera, code, code
+		metaData[cameraMetaKey], metaData[jurisdictionMetaKey], jurisdiction = camera, code, code
 	}
 	metaBytes, err := json.Marshal(metaData)
 	if err != nil {
@@ -119,7 +119,7 @@ func BuildMetadata(
 		NodeId:        nodeInfo.ID.String(),
 		OwnerId:       owner.Id,
 		EncryptedMeta: encryptedMeta,
-		countryCode:   country,
+		jurisdiction:  jurisdiction,
 	}, nil
 }
 
@@ -129,7 +129,7 @@ func SignUploadedImage(file string, metadata Metadata) (domain.Base64Image, erro
 		return "", err
 	}
 
-	jpegBytes, err := transcodeToJPEG(imgBytes, metadata.countryCode)
+	jpegBytes, err := transcodeToJPEG(imgBytes, metadata.jurisdiction)
 	if err != nil {
 		return "", err
 	}
@@ -143,7 +143,7 @@ func SignUploadedImage(file string, metadata Metadata) (domain.Base64Image, erro
 	return domain.Base64Image(ImagePrefix + encoded), nil
 }
 
-func transcodeToJPEG(imgBytes []byte, countryCode string) ([]byte, error) {
+func transcodeToJPEG(imgBytes []byte, jurisdiction string) ([]byte, error) {
 	if size := binary.Size(imgBytes); size > units.MiB*50 {
 		return nil, ErrTooLargeImage
 	}
@@ -158,9 +158,9 @@ func transcodeToJPEG(imgBytes []byte, countryCode string) ([]byte, error) {
 		return nil, fmt.Errorf("image decoding: %w", err)
 	}
 	img = applyOrientation(img, extractOrientation(imgBytes))
-	if countryCode != "" {
-		if img, err = drawCountryCode(img, countryCode); err != nil {
-			return nil, fmt.Errorf("drawing country code: %w", err)
+	if jurisdiction != "" {
+		if img, err = drawJurisdiction(img, jurisdiction); err != nil {
+			return nil, fmt.Errorf("drawing jurisdiction: %w", err)
 		}
 	}
 

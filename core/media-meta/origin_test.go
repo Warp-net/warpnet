@@ -87,31 +87,31 @@ func geotaggedMP4(location string) []byte {
 }
 
 func TestReadOrigin_Photo(t *testing.T) {
-	camera, country := readOrigin(cameraJPEG(t, true))
-	assert.Equal(t, "GE", country)
+	camera, jurisdiction := readOrigin(cameraJPEG(t, true))
+	assert.Equal(t, "GE", jurisdiction)
 	assert.Equal(t, "Fujifilm", camera["Make"])
 	assert.Equal(t, "X-T5", camera["Model"])
 	assert.Equal(t, "1234567", camera["BodySerialNumber"])
 }
 
 func TestReadOrigin_PhotoWithoutGPS(t *testing.T) {
-	camera, country := readOrigin(cameraJPEG(t, false))
-	assert.Empty(t, country)
+	camera, jurisdiction := readOrigin(cameraJPEG(t, false))
+	assert.Empty(t, jurisdiction)
 	assert.Equal(t, "Fujifilm", camera["Make"])
 }
 
 func TestReadOrigin_Video(t *testing.T) {
-	_, country := readOrigin(geotaggedMP4("-33.8688+151.2093+012.000/"))
-	assert.Equal(t, "AU", country)
+	_, jurisdiction := readOrigin(geotaggedMP4("-33.8688+151.2093+012.000/"))
+	assert.Equal(t, "AU", jurisdiction)
 
-	_, country = readOrigin(minimalMP4())
-	assert.Empty(t, country)
+	_, jurisdiction = readOrigin(minimalMP4())
+	assert.Empty(t, jurisdiction)
 }
 
 func TestReadOrigin_NoExif(t *testing.T) {
-	camera, country := readOrigin(darkJPEG(t))
+	camera, jurisdiction := readOrigin(darkJPEG(t))
 	assert.Empty(t, camera)
-	assert.Empty(t, country)
+	assert.Empty(t, jurisdiction)
 }
 
 func brightPixels(img image.Image, area image.Rectangle) int {
@@ -147,7 +147,7 @@ func signedUpload(t *testing.T, file string) image.Image {
 	return img
 }
 
-func TestSignUploadedImage_StampsTheCountryInTheCorner(t *testing.T) {
+func TestSignUploadedImage_StampsTheJurisdictionInTheCorner(t *testing.T) {
 	img := signedUpload(t, ImagePrefix+base64.StdEncoding.EncodeToString(cameraJPEG(t, true)))
 	b := img.Bounds()
 
@@ -160,7 +160,7 @@ func TestSignUploadedImage_NoGPSNoStamp(t *testing.T) {
 	assert.Zero(t, brightPixels(img, img.Bounds()))
 }
 
-func TestSignUploadedImage_ThumbnailCarriesTheVideoCountry(t *testing.T) {
+func TestSignUploadedImage_ThumbnailCarriesTheVideoJurisdiction(t *testing.T) {
 	videoFile := "data:video/mp4;base64," + base64.StdEncoding.EncodeToString(geotaggedMP4("+41.7151+044.8271/"))
 	meta, err := BuildMetadata(
 		warpnet.NodeInfo{ID: signerID, OwnerId: "alice"},

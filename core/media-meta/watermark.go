@@ -46,8 +46,8 @@ const (
 	// The opacity lives in the stored mask, not in the colours, so copies sold earlier keep their bytes.
 	watermarkOpacity = 0x26
 
-	countryFontDivisor = 40
-	countryMinFontSize = 10
+	jurisdictionFontDivisor = 40
+	jurisdictionMinFontSize = 10
 
 	rotateCos = 58618
 	rotateSin = 29309
@@ -56,10 +56,10 @@ const (
 )
 
 var (
-	watermarkColor  = color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0x55}
-	watermarkShadow = color.NRGBA{A: 0x44}
-	countryColor    = color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xdd}
-	countryPlate    = color.NRGBA{A: 0xcc}
+	watermarkColor    = color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0x55}
+	watermarkShadow   = color.NRGBA{A: 0x44}
+	jurisdictionColor = color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xdd}
+	jurisdictionPlate = color.NRGBA{A: 0xcc}
 )
 
 func WatermarkPNG(jpegBytes []byte, text string) ([]byte, error) {
@@ -148,9 +148,9 @@ func drawWatermarkTiles(canvas draw.Image, mask *image.Alpha, fontSize int) {
 	}
 }
 
-func drawCountryCode(img image.Image, code string) (image.Image, error) {
+func drawJurisdiction(img image.Image, code string) (image.Image, error) {
 	bounds := img.Bounds()
-	fontSize := max(min(bounds.Dx(), bounds.Dy())/countryFontDivisor, countryMinFontSize)
+	fontSize := max(min(bounds.Dx(), bounds.Dy())/jurisdictionFontDivisor, jurisdictionMinFontSize)
 	mask, err := textMask(code, fontSize)
 	if err != nil {
 		return nil, err
@@ -162,8 +162,8 @@ func drawCountryCode(img image.Image, code string) (image.Image, error) {
 	at := bounds.Max.Sub(mask.Rect.Size()).Sub(image.Pt(margin, margin))
 	place := image.Rectangle{Min: at, Max: at.Add(mask.Rect.Size())}
 	plate := place.Inset(-max(fontSize/4, 1))
-	draw.Draw(canvas, plate, image.NewUniform(countryPlate), image.Point{}, draw.Over)
-	draw.DrawMask(canvas, place, image.NewUniform(countryColor), image.Point{}, mask, image.Point{}, draw.Over)
+	draw.Draw(canvas, plate, image.NewUniform(jurisdictionPlate), image.Point{}, draw.Over)
+	draw.DrawMask(canvas, place, image.NewUniform(jurisdictionColor), image.Point{}, mask, image.Point{}, draw.Over)
 	return canvas, nil
 }
 

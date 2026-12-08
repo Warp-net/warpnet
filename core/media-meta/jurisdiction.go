@@ -36,16 +36,16 @@ import (
 )
 
 const (
-	countryGridScale = 1000
+	gridScale        = 1000
 	territorialSeaKm = 22.224
 	kmPerDegree      = 111.32
 
-	ErrBrokenCountryBorders warpnet.WarpError = "country borders are malformed"
+	ErrBrokenBorders warpnet.WarpError = "jurisdiction borders are malformed"
 )
 
 type borderPoint struct{ x, y int64 }
 
-func countryCode(lat, lon float64) (string, error) {
+func findJurisdiction(lat, lon float64) (string, error) {
 	if math.IsNaN(lat) || math.IsNaN(lon) || math.Abs(lat) > 90 || math.Abs(lon) > 180 {
 		return "", nil
 	}
@@ -54,15 +54,15 @@ func countryCode(lat, lon float64) (string, error) {
 		return "", err
 	}
 
-	at := borderPoint{x: int64(math.Round(lon * countryGridScale)), y: int64(math.Round(lat * countryGridScale))}
+	at := borderPoint{x: int64(math.Round(lon * gridScale)), y: int64(math.Round(lat * gridScale))}
 	lonKm := kmPerDegree * math.Max(math.Cos(lat*math.Pi/180), 0.01)
-	marginY := int64(math.Ceil(territorialSeaKm / kmPerDegree * countryGridScale))
-	marginX := int64(math.Ceil(territorialSeaKm / lonKm * countryGridScale))
+	marginY := int64(math.Ceil(territorialSeaKm / kmPerDegree * gridScale))
+	marginX := int64(math.Ceil(territorialSeaKm / lonKm * gridScale))
 
 	nearestCode, nearestKm := "", territorialSeaKm
 	for len(data) > 0 {
 		if len(data) < 2 {
-			return "", ErrBrokenCountryBorders
+			return "", ErrBrokenBorders
 		}
 		code := string(data[:2])
 		data = data[2:]
@@ -71,17 +71,17 @@ func countryCode(lat, lon float64) (string, error) {
 		for i := range box {
 			v, n := binary.Varint(data)
 			if n <= 0 {
-				return "", ErrBrokenCountryBorders
+				return "", ErrBrokenBorders
 			}
 			box[i], data = v, data[n:]
 		}
 		size, n := binary.Uvarint(data)
 		if n <= 0 || size > math.MaxInt32 {
-			return "", ErrBrokenCountryBorders
+			return "", ErrBrokenBorders
 		}
 		end := n + int(size)
 		if end > len(data) {
-			return "", ErrBrokenCountryBorders
+			return "", ErrBrokenBorders
 		}
 		body := data[n:end]
 		data = data[end:]
@@ -106,7 +106,7 @@ func countryCode(lat, lon float64) (string, error) {
 func measureRings(body []byte, at borderPoint, lonKm float64) (isInside bool, distanceKm float64, err error) {
 	rings, n := binary.Uvarint(body)
 	if n <= 0 {
-		return false, 0, ErrBrokenCountryBorders
+		return false, 0, ErrBrokenBorders
 	}
 	body = body[n:]
 
@@ -115,7 +115,7 @@ func measureRings(body []byte, at borderPoint, lonKm float64) (isInside bool, di
 	for range rings {
 		count, n := binary.Uvarint(body)
 		if n <= 0 || count > uint64(len(body)) {
-			return false, 0, ErrBrokenCountryBorders
+			return false, 0, ErrBrokenBorders
 		}
 		body = body[n:]
 
@@ -124,11 +124,11 @@ func measureRings(body []byte, at borderPoint, lonKm float64) (isInside bool, di
 		for range count {
 			dx, nx := binary.Varint(body)
 			if nx <= 0 {
-				return false, 0, ErrBrokenCountryBorders
+				return false, 0, ErrBrokenBorders
 			}
 			dy, ny := binary.Varint(body[nx:])
 			if ny <= 0 {
-				return false, 0, ErrBrokenCountryBorders
+				return false, 0, ErrBrokenBorders
 			}
 			body = body[nx+ny:]
 			p = borderPoint{x: p.x + dx, y: p.y + dy}
@@ -151,7 +151,7 @@ func measureRings(body []byte, at borderPoint, lonKm float64) (isInside bool, di
 }
 
 func segmentDistanceKm(at, a, b borderPoint, lonKm float64) float64 {
-	scaleX, scaleY := lonKm/countryGridScale, kmPerDegree/countryGridScale
+	scaleX, scaleY := lonKm/gridScale, kmPerDegree/gridScale
 	px, py := float64(at.x-a.x)*scaleX, float64(at.y-a.y)*scaleY
 	sx, sy := float64(b.x-a.x)*scaleX, float64(b.y-a.y)*scaleY
 	t := 0.0

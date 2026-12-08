@@ -48,7 +48,7 @@ import (
 	The system embeds encrypted metadata (node and user information) into the EXIF segment of media files
 	during upload.
 	A weak password is randomly generated for each upload, used for encryption via Argon2id + AES-256-GCM,
-	and immediately discarded. Each file gets its own blob: it carries the file's own hash, camera and country.
+	and immediately discarded. Each file gets its own blob: it carries the file's own hash, camera and jurisdiction.
 	The password is never stored or logged.
 	Decryption is only possible through brute-force attacks, requiring massive computational resources.
 	Ordinary users cannot recover the metadata; only powerful entities (e.g., government data centers) can.

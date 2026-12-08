@@ -33,7 +33,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestCountryCode(t *testing.T) {
+func TestFindJurisdiction(t *testing.T) {
 	for name, tc := range map[string]struct {
 		lat, lon float64
 		code     string
@@ -57,7 +57,7 @@ func TestCountryCode(t *testing.T) {
 		"out of range":         {91, 0, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
-			code, err := countryCode(tc.lat, tc.lon)
+			code, err := findJurisdiction(tc.lat, tc.lon)
 			require.NoError(t, err)
 			require.Equal(t, tc.code, code)
 		})
