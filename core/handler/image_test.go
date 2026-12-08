@@ -344,7 +344,7 @@ func readExifMeta(t *testing.T, data []byte) []byte {
 }
 
 func TestMediaMeta_EmbeddedInExifStaysSealed(t *testing.T) {
-	metadata, err := media_meta.BuildMetadata(n{}.NodeInfo(), testSignerKey, ownerOf(ownerID))
+	metadata, err := media_meta.BuildMetadata(n{}.NodeInfo(), testSignerKey, ownerOf(ownerID), nil, "")
 	assert.NoError(t, err)
 	meta := metadata.EncryptedMeta
 
@@ -370,11 +370,11 @@ func TestMediaMeta_EmbeddedInExifStaysSealed(t *testing.T) {
 }
 
 func TestMediaMeta_EachUploadSealsAfresh(t *testing.T) {
-	firstMetadata, err := media_meta.BuildMetadata(n{}.NodeInfo(), testSignerKey, ownerOf(ownerID))
+	firstMetadata, err := media_meta.BuildMetadata(n{}.NodeInfo(), testSignerKey, ownerOf(ownerID), nil, "")
 	assert.NoError(t, err)
 	first := firstMetadata.EncryptedMeta
 
-	secondMetadata, err := media_meta.BuildMetadata(n{}.NodeInfo(), testSignerKey, ownerOf(ownerID))
+	secondMetadata, err := media_meta.BuildMetadata(n{}.NodeInfo(), testSignerKey, ownerOf(ownerID), nil, "")
 	assert.NoError(t, err)
 	second := secondMetadata.EncryptedMeta
 
@@ -506,6 +506,10 @@ func (r *videoRepoDouble) GetVideo(userId, key string) (domain.Base64Video, erro
 func (r *videoRepoDouble) SetVideo(userId string, video domain.Base64Video) (domain.VideoKey, error) {
 	r.videos[userId+"/key"] = video
 	return "key", nil
+}
+
+func (r *videoRepoDouble) SetImage(string, domain.Base64Image) (domain.ImageKey, error) {
+	return "poster-key", nil
 }
 
 func (r *videoRepoDouble) SetForeignVideoWithTTL(userId, key string, video domain.Base64Video) error {
@@ -789,7 +793,7 @@ func smoothPhoto(t *testing.T, mirrored bool) string {
 
 func signedPhoto(t *testing.T, ownerId, file string) (signed, key string) {
 	t.Helper()
-	metadata, err := media_meta.BuildMetadata(signingInformer{ownerId}.NodeInfo(), testSignerKey, ownerOf(ownerId))
+	metadata, err := media_meta.BuildMetadata(signingInformer{ownerId}.NodeInfo(), testSignerKey, ownerOf(ownerId), nil, "")
 	require.NoError(t, err)
 	img, err := media_meta.SignUploadedImage(file, metadata)
 	require.NoError(t, err)
@@ -842,3 +846,5 @@ func TestUploadImage_RefusesAnotherAuthorsSponsoredPhoto(t *testing.T) {
 	_, err = StreamUploadImageHandler(n{}, testSignerKey, m{}, u{}, sponsoredHashOf(t, ownerID, photo))(upload, s{})
 	assert.NoError(t, err, "an author may post their own sponsored photo again")
 }
+
+func (n n) ObservedIPs() []string { return nil }

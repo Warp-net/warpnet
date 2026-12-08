@@ -370,6 +370,10 @@ func (m *MemberNode) Connect(p warpnet.WarpAddrInfo) error {
 	return m.node.Connect(p)
 }
 
+func (m *MemberNode) ObservedIPs() []string {
+	return m.node.ObservedIPs()
+}
+
 func (m *MemberNode) NodeInfo() warpnet.NodeInfo {
 	bi := m.node.BaseNodeInfo()
 	bi.OwnerId = m.ownerId

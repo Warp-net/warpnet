@@ -674,28 +674,15 @@ export default {
       const {file} = this.videoAttachment;
       this.videoUploading = true;
       try {
-        if (!this.videoPosterKey) {
-          this.videoPosterKey = await this.uploadVideoPoster(await this._videoPoster);
-        }
         const dataUrl = normalizeVideoDataUrl(await this.readFileAsDataURL(file), file);
-        const key = await warpnetService.uploadVideo(dataUrl);
+        const {key, posterKey} = await warpnetService.uploadVideo(dataUrl, await this._videoPoster || '');
         if (!key) {
           throw new Error(t('node returned an empty video key'));
         }
         this.videoKey = key;
+        this.videoPosterKey = posterKey;
       } finally {
         this.videoUploading = false;
-      }
-    },
-    // Best effort: a still beats an empty placeholder in the feed, but a clip
-    // the browser cannot decode must still post without one.
-    async uploadVideoPoster(poster) {
-      if (!poster) return '';
-      try {
-        return await warpnetService.uploadImage(poster) || '';
-      } catch (err) {
-        console.error('Failed to upload video poster:', err);
-        return '';
       }
     },
     readFileAsDataURL(file) {

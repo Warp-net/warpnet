@@ -1283,7 +1283,7 @@ func TestSponsoredCopy_NamesItsBuyer(t *testing.T) {
 func TestSponsoredVideoCopy_FramesNameTheBuyer(t *testing.T) {
 	clip := buildTestClip(t)
 	editor := video.NewFFmpeg(ratelimit.NewSemaphore(1))
-	metadata, err := media_meta.BuildMetadata(signingInformer{"author-1"}.NodeInfo(), testSignerKey, ownerOf("author-1"))
+	metadata, err := media_meta.BuildMetadata(signingInformer{"author-1"}.NodeInfo(), testSignerKey, ownerOf("author-1"), nil, "")
 	require.NoError(t, err)
 	original, err := signUploadedVideo(mp4DataURL(clip), metadata)
 	require.NoError(t, err)
@@ -1539,7 +1539,7 @@ func photoWithMetadata(t *testing.T, ownerId string) (file, key string) {
 	var buf bytes.Buffer
 	require.NoError(t, png.Encode(&buf, img))
 
-	metadata, err := media_meta.BuildMetadata(signingInformer{ownerId}.NodeInfo(), testSignerKey, ownerOf(ownerId))
+	metadata, err := media_meta.BuildMetadata(signingInformer{ownerId}.NodeInfo(), testSignerKey, ownerOf(ownerId), nil, "")
 	require.NoError(t, err)
 	signed, err := media_meta.SignUploadedImage("data:image/png;base64,"+base64.StdEncoding.EncodeToString(buf.Bytes()), metadata)
 	require.NoError(t, err)

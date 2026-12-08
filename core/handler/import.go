@@ -61,6 +61,7 @@ type ImportTweetStorer interface {
 // same EXIF/ownership pipeline as a fresh upload.
 type ImportNodeInformer interface {
 	NodeInfo() warpnet.NodeInfo
+	ObservedIPs() []string
 }
 
 type ImportMediaStorer interface {
@@ -98,18 +99,18 @@ func StreamImportTweetHandler(
 			return nil, fmt.Errorf("import: fetching owner: %w", err)
 		}
 
-		metadata, err := media_meta.BuildMetadata(nodeInfo, privKey, owner)
-		if err != nil {
-			return nil, fmt.Errorf("import: %w", err)
-		}
-
 		var resp event.ImportTwitterArchiveResponse
 		imageKeys := make([]string, 0, len(ev.Images))
 		for i, img := range ev.Images {
 			if i >= maxTweetImages {
 				break
 			}
-			photo, err := media_meta.SignUploadedImage(media_meta.ImagePrefix+img, metadata)
+			file := media_meta.ImagePrefix + img
+			metadata, err := media_meta.BuildMetadata(nodeInfo, privKey, owner, info.ObservedIPs(), file)
+			if err != nil {
+				return nil, fmt.Errorf("import: %w", err)
+			}
+			photo, err := media_meta.SignUploadedImage(file, metadata)
 			if err != nil {
 				log.Warnf("import: processing photo for tweet %s: %v", ev.Id, err)
 				continue

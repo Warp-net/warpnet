@@ -59,7 +59,13 @@ func mp4DataURL(raw []byte) string {
 
 type videoRepoStub struct {
 	stored domain.Base64Video
+	poster domain.Base64Image
 	getErr error
+}
+
+func (v *videoRepoStub) SetImage(userId string, img domain.Base64Image) (domain.ImageKey, error) {
+	v.poster = img
+	return "poster-key", nil
 }
 
 func (v *videoRepoStub) GetVideo(userId, key string) (domain.Base64Video, error) {
@@ -92,6 +98,38 @@ func TestUploadVideo_Success(t *testing.T) {
 	assert.True(t, strings.HasPrefix(string(repo.stored), "data:video/mp4;base64,"))
 }
 
+func TestUploadVideo_StoresThePosterSentAlong(t *testing.T) {
+	repo := &videoRepoStub{}
+	h := StreamUploadVideoHandler(n{}, testSignerKey, repo, u{})
+
+	bt, err := json.Marshal(event.UploadVideoEvent{Video: mp4DataURL(minimalMP4()), Poster: testImagePNG})
+	require.NoError(t, err)
+
+	out, err := h(bt, s{})
+	require.NoError(t, err)
+
+	resp := out.(event.UploadVideoResponse)
+	assert.Equal(t, "video-key", resp.Key)
+	assert.Equal(t, "poster-key", resp.PosterKey)
+	assert.True(t, strings.HasPrefix(string(repo.poster), media_meta.ImagePrefix))
+}
+
+func TestUploadVideo_BrokenPosterKeepsTheVideo(t *testing.T) {
+	repo := &videoRepoStub{}
+	h := StreamUploadVideoHandler(n{}, testSignerKey, repo, u{})
+
+	bt, err := json.Marshal(event.UploadVideoEvent{Video: mp4DataURL(minimalMP4()), Poster: "data:image/jpeg;base64,AAAA"})
+	require.NoError(t, err)
+
+	out, err := h(bt, s{})
+	require.NoError(t, err)
+
+	resp := out.(event.UploadVideoResponse)
+	assert.Equal(t, "video-key", resp.Key)
+	assert.Empty(t, resp.PosterKey)
+	assert.Empty(t, repo.poster)
+}
+
 func videoBox(boxType string, payloads ...[]byte) []byte {
 	box := binary.BigEndian.AppendUint32(nil, uint32(8+len(bytes.Join(payloads, nil))))
 	return append(append(box, boxType...), bytes.Join(payloads, nil)...)
@@ -102,7 +140,7 @@ func TestUploadVideo_MovesMoovToFront(t *testing.T) {
 	moov := videoBox("moov", videoBox("trak", videoBox("mdia", videoBox("minf", videoBox("stbl", videoBox("stco", chunkOffsets))))))
 	file := bytes.Join([][]byte{minimalMP4(), videoBox("mdat", []byte("CHNK")), moov}, nil)
 
-	metadata, err := media_meta.BuildMetadata(signingInformer{"alice"}.NodeInfo(), testSignerKey, ownerOf("alice"))
+	metadata, err := media_meta.BuildMetadata(signingInformer{"alice"}.NodeInfo(), testSignerKey, ownerOf("alice"), nil, "")
 	require.NoError(t, err)
 
 	video, err := signUploadedVideo(mp4DataURL(file), metadata)
@@ -214,7 +252,7 @@ func movieLasting(milliseconds uint32) []byte {
 }
 
 func TestUploadVideo_OneMinuteIsTheMaximum(t *testing.T) {
-	metadata, err := media_meta.BuildMetadata(signingInformer{"alice"}.NodeInfo(), testSignerKey, ownerOf("alice"))
+	metadata, err := media_meta.BuildMetadata(signingInformer{"alice"}.NodeInfo(), testSignerKey, ownerOf("alice"), nil, "")
 	require.NoError(t, err)
 
 	for _, ms := range []uint32{59900, 60400} {

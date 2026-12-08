@@ -48,8 +48,7 @@ import (
 	The system embeds encrypted metadata (node and user information) into the EXIF segment of media files
 	during upload.
 	A weak password is randomly generated for each upload, used for encryption via Argon2id + AES-256-GCM,
-	and immediately discarded. Files uploaded together share one blob: they carry identical metadata,
-	so a per-file password would not raise the cost of recovering it.
+	and immediately discarded. Each file gets its own blob: it carries the file's own hash, camera and country.
 	The password is never stored or logged.
 	Decryption is only possible through brute-force attacks, requiring massive computational resources.
 	Ordinary users cannot recover the metadata; only powerful entities (e.g., government data centers) can.
@@ -67,6 +66,7 @@ const (
 
 type MediaNodeInformer interface {
 	NodeInfo() warpnet.NodeInfo
+	ObservedIPs() []string
 }
 
 type MediaUserFetcher interface {
@@ -123,15 +123,15 @@ func StreamUploadImageHandler(
 			return nil, fmt.Errorf("upload: image: fetching owner: %w", err)
 		}
 
-		metadata, err := media_meta.BuildMetadata(nodeInfo, privKey, owner)
-		if err != nil {
-			return nil, err
-		}
-
 		var keys [4]string
 		for i, file := range images {
 			if file == "" {
 				continue
+			}
+
+			metadata, err := media_meta.BuildMetadata(nodeInfo, privKey, owner, info.ObservedIPs(), file)
+			if err != nil {
+				return nil, fmt.Errorf("upload: image%d: %w", i+1, err)
 			}
 
 			authorId, err := findSponsoredAuthor(copyRepo, metadata.OwnerId, file)

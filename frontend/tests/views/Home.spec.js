@@ -355,7 +355,7 @@ describe('Home composer watchers', () => {
     };
 
     it('attaches a pasted video but uploads it only when the tweet is posted', async () => {
-      warpnetService.uploadVideo.mockResolvedValue('video-key');
+      warpnetService.uploadVideo.mockResolvedValue({ key: 'video-key', posterKey: '' });
       warpnetService.createTweet.mockResolvedValue({ id: 't1' });
       const box = await pasteClip();
 
@@ -366,14 +366,13 @@ describe('Home composer watchers', () => {
       await waitFor(() => expect(warpnetService.createTweet).toHaveBeenCalledWith(
         expect.objectContaining({ text: 'watch this', videoKey: 'video-key' }),
       ));
-      expect(warpnetService.uploadVideo).toHaveBeenCalledWith(expect.stringMatching(/^data:video\/mp4;base64,/));
+      expect(warpnetService.uploadVideo).toHaveBeenCalledWith(expect.stringMatching(/^data:video\/mp4;base64,/), '');
       expect(warpnetService.uploadImage).not.toHaveBeenCalled();
     });
 
     it('sends the captured frame along with the video when posting', async () => {
       captureVideoPoster.mockResolvedValueOnce('data:image/jpeg;base64,BBBB');
-      warpnetService.uploadImage.mockResolvedValue('poster-key');
-      warpnetService.uploadVideo.mockResolvedValue('video-key');
+      warpnetService.uploadVideo.mockResolvedValue({ key: 'video-key', posterKey: 'poster-key' });
       warpnetService.createTweet.mockResolvedValue({ id: 't1' });
       const box = await pasteClip();
 
@@ -385,7 +384,8 @@ describe('Home composer watchers', () => {
       await waitFor(() => expect(warpnetService.createTweet).toHaveBeenCalledWith(
         expect.objectContaining({ imageKeys: ['poster-key'], videoKey: 'video-key' }),
       ));
-      expect(warpnetService.uploadImage).toHaveBeenCalledWith('data:image/jpeg;base64,BBBB');
+      expect(warpnetService.uploadVideo).toHaveBeenCalledWith(expect.stringMatching(/^data:video\/mp4;base64,/), 'data:image/jpeg;base64,BBBB');
+      expect(warpnetService.uploadImage).not.toHaveBeenCalled();
     });
 
     it('warns when the browser cannot decode the picked video', async () => {

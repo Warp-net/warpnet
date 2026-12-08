@@ -62,6 +62,7 @@ var acceptedVideoPrefixes = map[string]string{
 }
 
 type VideoStorer interface {
+	SetImage(userId string, image domain.Base64Image) (_ domain.ImageKey, err error)
 	GetVideo(userId, key string) (domain.Base64Video, error)
 	SetVideo(userId string, video domain.Base64Video) (_ domain.VideoKey, err error)
 	SetForeignVideoWithTTL(userId, key string, video domain.Base64Video) error
@@ -69,6 +70,7 @@ type VideoStorer interface {
 
 type VideoNodeInformer interface {
 	NodeInfo() warpnet.NodeInfo
+	ObservedIPs() []string
 }
 
 type VideoUserFetcher interface {
@@ -104,7 +106,7 @@ func StreamUploadVideoHandler(
 			return nil, fmt.Errorf("upload: video: fetching owner: %w", err)
 		}
 
-		metadata, err := media_meta.BuildMetadata(nodeInfo, privKey, owner)
+		metadata, err := media_meta.BuildMetadata(nodeInfo, privKey, owner, info.ObservedIPs(), ev.Video)
 		if err != nil {
 			return nil, err
 		}
@@ -119,7 +121,22 @@ func StreamUploadVideoHandler(
 			return nil, fmt.Errorf("upload: video: storing media: %w", err)
 		}
 
-		return event.UploadVideoResponse{Key: string(key)}, nil
+		resp := event.UploadVideoResponse{Key: string(key)}
+		if ev.Poster == "" {
+			return resp, nil
+		}
+		poster, err := media_meta.SignUploadedImage(ev.Poster, metadata)
+		if err != nil {
+			log.Warnf("upload: video: poster: %v", err)
+			return resp, nil
+		}
+		posterKey, err := mediaRepo.SetImage(metadata.OwnerId, poster)
+		if err != nil {
+			log.Warnf("upload: video: storing poster: %v", err)
+			return resp, nil
+		}
+		resp.PosterKey = string(posterKey)
+		return resp, nil
 	}
 }
 

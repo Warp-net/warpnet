@@ -46,6 +46,9 @@ const (
 	// The opacity lives in the stored mask, not in the colours, so copies sold earlier keep their bytes.
 	watermarkOpacity = 0x26
 
+	countryFontDivisor = 40
+	countryMinFontSize = 10
+
 	rotateCos = 58618
 	rotateSin = 29309
 
@@ -55,6 +58,8 @@ const (
 var (
 	watermarkColor  = color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0x55}
 	watermarkShadow = color.NRGBA{A: 0x44}
+	countryColor    = color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xdd}
+	countryShadow   = color.NRGBA{A: 0x99}
 )
 
 func WatermarkPNG(jpegBytes []byte, text string) ([]byte, error) {
@@ -141,6 +146,25 @@ func drawWatermarkTiles(canvas draw.Image, mask *image.Alpha, fontSize int) {
 			draw.DrawMask(canvas, place, image.NewUniform(watermarkColor), image.Point{}, mask, image.Point{}, draw.Over)
 		}
 	}
+}
+
+func drawCountryCode(img image.Image, code string) (image.Image, error) {
+	bounds := img.Bounds()
+	fontSize := max(min(bounds.Dx(), bounds.Dy())/countryFontDivisor, countryMinFontSize)
+	mask, err := textMask(code, fontSize)
+	if err != nil {
+		return nil, err
+	}
+	canvas := image.NewRGBA(bounds)
+	draw.Draw(canvas, bounds, img, bounds.Min, draw.Src)
+
+	margin := fontSize / 2
+	at := bounds.Max.Sub(mask.Rect.Size()).Sub(image.Pt(margin, margin))
+	place := image.Rectangle{Min: at, Max: at.Add(mask.Rect.Size())}
+	shadow := image.Pt(1, 1).Mul(max(fontSize/16, 1))
+	draw.DrawMask(canvas, place.Add(shadow), image.NewUniform(countryShadow), image.Point{}, mask, image.Point{}, draw.Over)
+	draw.DrawMask(canvas, place, image.NewUniform(countryColor), image.Point{}, mask, image.Point{}, draw.Over)
+	return canvas, nil
 }
 
 func watermarkFontSize(size image.Point) int {
