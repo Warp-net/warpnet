@@ -545,15 +545,15 @@ class WarpnetApi @Inject constructor(
                 sourceUsername = sourceUsername.orEmpty(),
                 comment = comment,
             )
-            warpnet.getStatus(tweetId = statusId, userId = active.accountId)
+            warpnet.getStatus(tweetId = statusId, userId = sourceAuthorId ?: active.accountId)
         }
     }
 
-    suspend fun unretweetStatus(statusId: String): NetworkResult<Tweet> {
+    suspend fun unretweetStatus(statusId: String, authorId: String): NetworkResult<Tweet> {
         val active = accountManager.activeAccount ?: return stubFailure("unretweetStatus")
         return result {
             warpnet.unretweetStatus(tweetId = statusId, retweeterId = active.accountId)
-            warpnet.getStatus(tweetId = statusId, userId = active.accountId)
+            warpnet.getStatus(tweetId = statusId, userId = authorId)
         }
     }
 
