@@ -135,8 +135,6 @@ extension StatusEditor {
 
     private var mentionString: String?
 
-    /// Alt text by uploaded media id.
-    var mediaDescriptions: [String: String] = [:]
 
     init(mode: Mode) {
       self.mode = mode
@@ -164,14 +162,11 @@ extension StatusEditor {
         if let pollOptions = getPollOptionsForAPI() {
           pollData = .init(options: pollOptions, expires_in: pollDuration.rawValue)
         }
-        let mediaIds = mediaContainers.compactMap { $0.mediaAttachment?.id }
-        let descriptions = mediaDescriptions.filter { mediaIds.contains($0.key) && !$0.value.isEmpty }
         let data = StatusData(status: statusText.string,
                               inReplyToId: mode.inReplyToId,
-                              mediaIds: mediaIds,
+                              mediaIds: mediaContainers.compactMap { $0.mediaAttachment?.id },
                               poll: pollData,
-                              quotedStatusId: quotedStatusId,
-                              mediaDescriptions: descriptions.isEmpty ? nil : descriptions)
+                              quotedStatusId: quotedStatusId)
         switch mode {
         case .new, .replyTo, .quote, .mention, .redraft:
           postStatus = try await client.post(endpoint: Statuses.postStatus(json: data))

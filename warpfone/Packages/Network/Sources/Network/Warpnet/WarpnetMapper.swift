@@ -286,21 +286,14 @@ enum WarpnetMapper {
   }
 
   private static func attachments(_ tweet: WarpnetTweet) -> [MastodonMediaAttachment] {
-    let alts = tweet.imageAlts ?? []
-    var media: [MastodonMediaAttachment] = (tweet.imageKeys ?? []).enumerated().compactMap { index, key in
+    var media: [MastodonMediaAttachment] = (tweet.imageKeys ?? []).compactMap { key in
       guard let url = WarpnetFormat.imageURL(userId: tweet.userId, key: key) else { return nil }
-      return MastodonMediaAttachment(id: key, type: "image", url: url, previewUrl: url,
-                                     description: altText(index < alts.count ? alts[index] : nil))
+      return MastodonMediaAttachment(id: key, type: "image", url: url, previewUrl: url, description: nil)
     }
     if let url = WarpnetFormat.videoURL(userId: tweet.userId, key: tweet.videoKey), let key = tweet.videoKey {
-      media.append(MastodonMediaAttachment(id: key, type: "video", url: url, previewUrl: nil, description: altText(tweet.videoAlt)))
+      media.append(MastodonMediaAttachment(id: key, type: "video", url: url, previewUrl: nil, description: nil))
     }
     return media
-  }
-
-  private static func altText(_ alt: String?) -> String? {
-    let trimmed = alt?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-    return trimmed.isEmpty ? nil : trimmed
   }
 
   // Chat media lives on the sender's node, behind the chat media routes.

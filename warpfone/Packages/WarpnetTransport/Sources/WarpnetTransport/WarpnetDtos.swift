@@ -13,9 +13,7 @@ public struct WarpnetTweet: Codable, Equatable, Sendable {
   public var username: String
   public var imageKeys: [String]?
   /// Index-aligned with `imageKeys`; "" means an image has none.
-  public var imageAlts: [String]?
   public var videoKey: String?
-  public var videoAlt: String?
   public var network: String
   public var pinned: Bool
   public var quotedTweetId: String?
@@ -36,9 +34,7 @@ public struct WarpnetTweet: Codable, Equatable, Sendable {
     case userId = "user_id"
     case username
     case imageKeys = "image_keys"
-    case imageAlts = "image_alts"
     case videoKey = "video_key"
-    case videoAlt = "video_alt"
     case network
     case pinned
     case quotedTweetId = "quoted_tweet_id"
@@ -59,9 +55,7 @@ public struct WarpnetTweet: Codable, Equatable, Sendable {
               userId: String,
               username: String,
               imageKeys: [String]? = nil,
-              imageAlts: [String]? = nil,
               videoKey: String? = nil,
-              videoAlt: String? = nil,
               network: String = "",
               pinned: Bool = false,
               quotedTweetId: String? = nil,
@@ -81,9 +75,7 @@ public struct WarpnetTweet: Codable, Equatable, Sendable {
     self.userId = userId
     self.username = username
     self.imageKeys = imageKeys
-    self.imageAlts = imageAlts
     self.videoKey = videoKey
-    self.videoAlt = videoAlt
     self.network = network
     self.pinned = pinned
     self.quotedTweetId = quotedTweetId
@@ -106,9 +98,7 @@ public struct WarpnetTweet: Codable, Equatable, Sendable {
     userId = try c.value(.userId, "")
     username = try c.value(.username, "")
     imageKeys = try c.decodeIfPresent([String].self, forKey: .imageKeys)
-    imageAlts = try c.decodeIfPresent([String].self, forKey: .imageAlts)
     videoKey = try c.decodeIfPresent(String.self, forKey: .videoKey)
-    videoAlt = try c.decodeIfPresent(String.self, forKey: .videoAlt)
     network = try c.value(.network, "")
     pinned = try c.value(.pinned, false)
     quotedTweetId = try c.decodeIfPresent(String.self, forKey: .quotedTweetId)

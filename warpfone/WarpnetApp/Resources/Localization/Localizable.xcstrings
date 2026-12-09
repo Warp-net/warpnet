@@ -4745,17 +4745,6 @@
         }
       }
     },
-    "warpnet.status.editor.media.alt-text.placeholder" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Describe this for people who can't see it"
-          }
-        }
-      }
-    },
     "warpnet.status.reactions-%lld-%@" : {
       "localizations" : {
         "en" : {

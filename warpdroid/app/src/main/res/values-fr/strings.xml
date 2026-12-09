@@ -249,8 +249,6 @@
     <string name="action_add_to_list">Ajouter un compte à la liste</string>
     <string name="action_remove_from_list">Supprimer un compte de la liste</string>
     <string name="compose_active_account_description">Publier en tant que %1$s</string>
-    <string name="hint_describe_for_visually_impaired">Décrire pour les malvoyants</string>
-    <string name="action_set_caption">Mettre une légende</string>
     <string name="action_remove">Supprimer le média</string>
     <string name="lock_account_label">Verrouiller le compte</string>
     <string name="lock_account_label_description">Vous devez approuver manuellement les abonnements</string>
@@ -502,7 +500,6 @@
     <string name="failed_to_remove_from_list">Le compte n\'a pas pu être retiré de la liste</string>
     <string name="failed_to_add_to_list">Le compte n\'a pas pu être ajouté à la liste</string>
     <string name="dialog_follow_hashtag_title">Suivre un hashtag</string>
-    <string name="hint_media_description_missing">Le contenu média devrait être décrit.</string>
     <string name="title_edits">Modifications</string>
     <string name="error_multimedia_size_limit">Les fichiers vidéo et audio ne peuvent pas dépasser %1$s Mo.</string>
     <string name="action_set_focus">Définir le point focal</string>

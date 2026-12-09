@@ -363,14 +363,12 @@ func TestIngestTweet(t *testing.T) {
 		e.publish("t1")
 		tweet := e.net.tweets["t1"]
 		tweet.ImageKeys = []string{"image-1"}
-		tweet.ImageAlts = []string{"a cat"}
 		e.net.tweets["t1"] = tweet
 
 		require.NoError(t, e.tl.IngestTweet(friend, recommendation("t1"), false))
 
 		stored, _ := e.store.get("t1")
 		assert.Empty(t, stored.ImageKeys)
-		assert.Empty(t, stored.ImageAlts)
 	})
 
 	t.Run("malformed", func(t *testing.T) {

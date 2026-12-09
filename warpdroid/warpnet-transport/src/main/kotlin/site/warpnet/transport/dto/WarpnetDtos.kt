@@ -49,9 +49,6 @@ data class WarpnetTweet(
     @Json(name = "quoted_tweet_id") val quotedTweetId: String? = null,
     @Json(name = "quoted_user_id") val quotedUserId: String? = null,
     val poll: WarpnetPoll? = null,
-    // Index-aligned with imageKeys, "" for an image without one.
-    @Json(name = "image_alts") val imageAlts: List<String>? = null,
-    @Json(name = "video_alt") val videoAlt: String? = null,
     val moderation: WarpnetModeration? = null,
     // Set on a sponsored tweet; other viewers get its teaser, without content.
     val price: WarpnetPrice? = null,

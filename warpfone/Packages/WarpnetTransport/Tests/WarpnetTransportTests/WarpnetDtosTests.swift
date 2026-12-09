@@ -79,17 +79,6 @@ final class WarpnetDtosTests: XCTestCase {
     }
   }
 
-  func testTweetCarriesAltTextOnlyWhenSet() throws {
-    let tweet = try WarpnetJSON.decode(WarpnetTweet.self,
-                                       from: #"{"id":"t1","image_keys":["a","b"],"image_alts":["","a cat"],"video_key":"v","video_alt":"clip"}"#)
-    XCTAssertEqual(tweet.imageAlts, ["", "a cat"])
-    XCTAssertEqual(tweet.videoAlt, "clip")
-    let draft = WarpnetTweet(id: "", text: "hi", userId: "u1", username: "alice", imageKeys: ["a"])
-    let json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(WarpnetJSON.encode(draft).utf8)) as? [String: Any])
-    XCTAssertNil(json["image_alts"])
-    XCTAssertNil(json["video_alt"])
-  }
-
   func testTrustAndStatusReadTheNodeAnswers() throws {
     let trust = try WarpnetJSON.decode(GetTrustResponse.self,
                                        from: #"{"users":{"u1":{"is_trusted":true,"score":0.5,"vouchers":2},"u2":{"is_trusted":false}}}"#)

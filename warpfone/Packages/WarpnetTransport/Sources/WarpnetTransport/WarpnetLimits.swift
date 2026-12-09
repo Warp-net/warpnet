@@ -8,7 +8,6 @@ public enum WarpnetLimits {
   public static let maxVideoSeconds = 60.5
   public static let maxMessageChars = 5000
   public static let maxImagesPerMessage = 4
-  public static let maxAltTextRunes = 1500
   public static let maxReportReasonRunes = 256
   public static let acceptedVideoMimeTypes: Set<String> = [
     "video/mp4",

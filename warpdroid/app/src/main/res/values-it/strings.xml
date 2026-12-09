@@ -247,8 +247,6 @@
     <string name="action_add_to_list">Aggiungi un account alla lista</string>
     <string name="action_remove_from_list">Rimuovi un account dalla lista</string>
     <string name="compose_active_account_description">Pubblicando come %1$s</string>
-    <string name="hint_describe_for_visually_impaired">Descrivi i contenuti per gli ipovedenti</string>
-    <string name="action_set_caption">Inserisci descrizione</string>
     <string name="action_remove">Rimuovi</string>
     <string name="lock_account_label">Blocca account</string>
     <string name="lock_account_label_description">Richiedi una tua approvazione manuale per seguirti</string>
@@ -505,7 +503,6 @@
     <string name="failed_to_remove_from_list">Rimozione dell\'account dalla lista fallita</string>
     <string name="compose_save_draft_loses_media">Salvare bozza? (gli allegati verranno ricaricati quando ripristini la bozza.)</string>
     <string name="failed_to_pin">Fissaggio fallito</string>
-    <string name="hint_media_description_missing">I media dovrebbero avere una descrizione.</string>
     <string name="no_lists">Non hai alcuna lista.</string>
     <string name="language_display_name_format">%1$s (%2$s)</string>
     <string name="notification_report_description">Notifiche sulle segnalazioni da moderare</string>
@@ -726,7 +723,6 @@
     <string name="no">No</string>
     <string name="poll_show_results">Mostra risultati</string>
     <string name="yes">Sì</string>
-    <string name="confirm_dismiss_caption">Scartare le modifiche alla didascalia?</string>
     <string name="mute_failure">Silenziamento di %1$s fallito: %2$s</string>
     <string name="unblock_failure">Sblocco di %1$s fallito: %2$s</string>
     <string name="unmute_failure">Riattivazione di %1$s fallita: %2$s</string>

@@ -86,14 +86,6 @@ resulting from the use or misuse of this software.
               >
                 <i class="fas fa-times text-red-600 hover:text-white"></i>
               </button>
-              <input
-                  v-model="imageAlts[index]"
-                  type="text"
-                  :maxlength="altTextLimit"
-                  :placeholder="$t('Describe this image')"
-                  :aria-label="$t('Alt text for image {n}', { n: index + 1 })"
-                  class="block w-32 mt-1 px-1 py-0.5 text-xs border border-lighter rounded focus:outline-none"
-              />
             </div>
           </div>
           <div v-if="videoAttachment" class="relative inline-block mt-2 mb-2">
@@ -111,14 +103,6 @@ resulting from the use or misuse of this software.
             >
               <i class="fas fa-times text-red-600 hover:text-white"></i>
             </button>
-            <input
-                v-model="videoAlt"
-                type="text"
-                :maxlength="altTextLimit"
-                :placeholder="$t('Describe this video')"
-                :aria-label="$t('Alt text for the video')"
-                class="block w-full mt-1 px-2 py-1 text-xs border border-lighter rounded focus:outline-none"
-            />
             <div v-if="videoUploading" class="text-xs text-dark mt-1">{{ $t('Uploading video…') }}</div>
             <p v-if="isVideoUndecodable" class="text-xs text-red-600 mt-1">{{ $t('This browser can\'t play this video, so most readers won\'t either. Try an H.264 MP4.') }}</p>
             <p v-if="sponsored && videoMarkWarning" class="text-xs text-red-600 mt-1">{{ videoMarkWarning }}</p>
@@ -383,8 +367,6 @@ const bridgedRefreshMs = 75000;
 const pollMinOptions = 2;
 const pollMaxOptions = 4;
 const pollOptionCharLimit = 25;
-// Mirrors altTextRuneLimit in core/handler/tweet.go.
-const altTextLimit = 1500;
 const pollDurations = [
   {hours: 1, label: '1 hour'},
   {hours: 6, label: '6 hours'},
@@ -436,11 +418,9 @@ export default {
       infoPosition: { top: '0px', left: '0px' },
       imageAttachments: [],
       imageKeys: [],
-      imageAlts: [],
       pendingReads: 0,
       videoAttachment: null,
       videoKey: '',
-      videoAlt: '',
       videoPosterKey: '',
       isVideoUndecodable: false,
       videoMarkWarning: '',
@@ -515,9 +495,6 @@ export default {
     },
     pollOptionCharLimit() {
       return pollOptionCharLimit;
-    },
-    altTextLimit() {
-      return altTextLimit;
     },
     pollDurations() {
       return pollDurations;
@@ -641,7 +618,6 @@ export default {
             const slot = this.imageAttachments.length;
             this.imageAttachments.push(reader.result);
             this.imageKeys.push('');
-            this.imageAlts.push('');
             try {
               const key = await warpnetService.uploadImage(reader.result);
               if (key) this.imageKeys[slot] = key;
@@ -662,7 +638,6 @@ export default {
     removeImageAttachment(index) {
       this.imageAttachments.splice(index, 1);
       this.imageKeys.splice(index, 1);
-      this.imageAlts.splice(index, 1);
     },
     async videoFileChange() {
       const input = this.$refs.videoFileInput;
@@ -738,7 +713,6 @@ export default {
       this.videoAttachment = null;
       this.videoMarkWarning = '';
       this.videoKey = '';
-      this.videoAlt = '';
       this.videoPosterKey = '';
       this.isVideoUndecodable = false;
       this._videoPoster = null;
@@ -799,33 +773,25 @@ export default {
         // Use pre-uploaded keys when available (fresh attachments). Fall
         // back to a bulk upload for any slots that haven't been uploaded
         // yet (e.g. attached while offline, retried).
-        // Alt texts follow their images into the same order as the keys.
-        const draftAlts = draftImages.map((_, i) => (this.imageAlts[i] || '').trim());
         let imageKeys = this.imageKeys.filter(k => k);
-        let imageAlts = draftAlts.filter((_, i) => this.imageKeys[i]);
         const missing = draftImages.filter((_, i) => !this.imageKeys[i]);
-        const missingAlts = draftAlts.filter((_, i) => !this.imageKeys[i]);
         if (missing.length > 0) {
           const extra = await warpnetService.uploadImages(missing);
           imageKeys = imageKeys.concat(extra);
-          imageAlts = imageAlts.concat(extra.map((_, i) => missingAlts[i] || ''));
         }
         if (this.videoKey && this.videoPosterKey) {
           // The captured frame rides along as the first image so readers can
           // see a still without fetching the clip. The composer never mixes
           // images and video, so it stays unambiguous on the other side.
           imageKeys = [this.videoPosterKey, ...imageKeys];
-          imageAlts = ['', ...imageAlts];
         }
         await warpnetService.createTweet({
-          text: draftText, imageKeys, imageAlts, videoKey: this.videoKey, videoAlt: this.videoAlt.trim(),
-          poll: this.pollPayload(), price,
+          text: draftText, imageKeys, videoKey: this.videoKey, poll: this.pollPayload(), price,
         });
 
         this.tweet.text = "";
         this.imageAttachments = [];
         this.imageKeys = [];
-        this.imageAlts = [];
         this.poll = null;
         this.sponsored = null;
         this.removeVideoAttachment();

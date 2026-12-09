@@ -94,8 +94,6 @@ public struct StatusData: Encodable, Sendable {
   public let mediaIds: [String]?
   public let poll: PollData?
   public let quotedStatusId: String?
-  /// Alt text by media id; a media id without one has no description.
-  public let mediaDescriptions: [String: String]?
 
   public struct PollData: Encodable, Sendable {
     public let options: [String]
@@ -111,14 +109,12 @@ public struct StatusData: Encodable, Sendable {
               inReplyToId: String? = nil,
               mediaIds: [String]? = nil,
               poll: PollData? = nil,
-              quotedStatusId: String? = nil,
-              mediaDescriptions: [String: String]? = nil)
+              quotedStatusId: String? = nil)
   {
     self.status = status
     self.inReplyToId = inReplyToId
     self.mediaIds = mediaIds
     self.poll = poll
     self.quotedStatusId = quotedStatusId
-    self.mediaDescriptions = mediaDescriptions
   }
 }

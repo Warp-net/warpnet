@@ -118,13 +118,11 @@ object WarpnetMapper {
     fun warpnetChatVideoUrl(userId: String, key: String): String = "warpnet://chatvideo/$userId/$key"
 
     private fun WarpnetTweet.toAttachments(): List<Attachment> {
-        val images = imageKeys.orEmpty().mapIndexedNotNull { i, key ->
-            if (key.isBlank()) return@mapIndexedNotNull null
+        val images = imageKeys.orEmpty().filter { it.isNotBlank() }.map { key ->
             Attachment(
                 id = key,
                 url = warpnetImageUrl(userId, key),
                 previewUrl = warpnetImageUrl(userId, key),
-                description = imageAlts?.getOrNull(i)?.ifBlank { null },
                 type = Attachment.Type.IMAGE,
             )
         }
@@ -133,7 +131,6 @@ object WarpnetMapper {
                 id = key,
                 url = warpnetVideoUrl(userId, key),
                 previewUrl = null,
-                description = videoAlt?.ifBlank { null },
                 type = Attachment.Type.VIDEO,
             )
         }

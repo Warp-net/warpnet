@@ -126,7 +126,6 @@
     <string name="notification_header_report_format">%1$s nahlásené %2$s</string>
     <string name="reply_sending">Posielanie…</string>
     <string name="send_account_link_to">Zdieľať odkaz na účet s…</string>
-    <string name="hint_media_description_missing">Médiá by mali mať popis.</string>
     <string name="post_replied_self">Pokračovanie vlákna</string>
     <string name="post_edited">Upravené %1$s</string>
     <string name="message_empty">Nič tu nie je.</string>
@@ -331,7 +330,6 @@
     <string name="pref_title_show_retweets">Zobraziť retweety</string>
     <string name="pref_title_show_replies">Zobraziť odpovede</string>
     <string name="pref_title_show_media_preview">Sťahovať náhľady médií</string>
-    <string name="hint_describe_for_visually_impaired">Popis pre zrakovo postihnutých</string>
     <string name="post_privacy_followers_only">Len pre sledovateľov</string>
     <string name="pref_main_nav_position_option_top">Hore</string>
     <string name="pref_main_nav_position_option_bottom">Dole</string>
@@ -396,7 +394,6 @@
     <string name="failed_to_add_to_list">Zlyhalo pridanie účtu do zoznamu</string>
     <string name="failed_to_remove_from_list">Zlyhalo odstránenie účtu zo zoznamu</string>
     <string name="set_focus_description">Klepnutím alebo potiahnutím kruhu vyberte ohnisko, ktoré bude vždy viditeľné v miniatúrach.</string>
-    <string name="action_set_caption">Zadať popis</string>
     <string name="action_set_focus">Nastaviť bod zaostrenia</string>
     <string name="action_edit_image">Upraviť obrázok</string>
     <string name="compose_delete_draft">Zmazať koncept?</string>

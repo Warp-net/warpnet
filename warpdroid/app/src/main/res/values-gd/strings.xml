@@ -222,8 +222,6 @@
     <string name="compose_save_draft">A bheil thu airson a shàbhaladh ’na dhreachd?</string>
     <string name="lock_account_label_description">Feumaidh tu gabhail ri luchd-leantainn ùr a làimh</string>
     <string name="lock_account_label">Glais an cunntas</string>
-    <string name="action_set_caption">Suidhich am fo-thiotal</string>
-    <string name="hint_describe_for_visually_impaired">Mìnich an t-susbaint dhan fheadhainn air a bheil cion-lèirsinn</string>
     <string name="compose_active_account_description">A’ postadh mar %1$s</string>
     <string name="action_remove_from_list">Thoir an cunntas air falbh on liosta</string>
     <string name="action_add_to_list">Cuir cunntas ris an liosta</string>
@@ -513,7 +511,6 @@
     <string name="pref_reading_order_newest_first">As ùire an toiseach</string>
     <string name="action_unfollow_hashtag_format">A bheil thu airson sgur de #%1$s a leantainn?</string>
     <string name="mute_notifications_switch">Mùch na brathan</string>
-    <string name="hint_media_description_missing">Bu chòir do thuairisgeul a bhith aig a’ mheadhan.</string>
     <string name="report_category_violation">Briseadh riaghailte</string>
     <string name="report_category_spam">Spama</string>
     <string name="report_category_other">Eile</string>

@@ -125,8 +125,6 @@
     <string name="lock_account_label_description">Изисква ръчно одобряване на последователи</string>
     <string name="lock_account_label">Заключване на акаунт</string>
     <string name="action_remove">Премахване</string>
-    <string name="action_set_caption">Задаване на надпис</string>
-    <string name="hint_describe_for_visually_impaired">Опишете за хора със зрителни увреждания</string>
     <string name="compose_active_account_description">Публикуване като %1$s</string>
     <string name="action_remove_from_list">Премахване на акаунт от списъка</string>
     <string name="action_add_to_list">Добавяне на акаунт към списъка</string>
@@ -445,7 +443,6 @@
     <string name="pref_ui_text_size">Размер на текста на интерфейса</string>
     <string name="dialog_follow_hashtag_title">Последване на хаштага</string>
     <string name="label_image">Изображение</string>
-    <string name="hint_media_description_missing">Мултимедията трябва да има описание.</string>
     <string name="filter_expiration_format">%1$s (%2$s)</string>
     <string name="title_login">Вписване</string>
     <string name="filter_description_format">%1$s: %2$s</string>

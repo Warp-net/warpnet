@@ -483,12 +483,6 @@ class ComposeViewModel @AssistedInject constructor(
         }
     }
 
-    fun updateDescription(localId: Int, description: String) {
-        updateMediaItem(localId) { mediaItem ->
-            mediaItem.copy(description = description)
-        }
-    }
-
     fun updateFocus(localId: Int, focus: Attachment.Focus) {
         updateMediaItem(localId) { mediaItem ->
             mediaItem.copy(focus = focus)

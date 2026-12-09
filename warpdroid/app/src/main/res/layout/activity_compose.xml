@@ -50,18 +50,6 @@
                 android:padding="8dp"
                 app:srcCompat="@drawable/ic_email_alternate_24dp" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/descriptionMissingWarningButton"
-                style="@style/WarpdroidImageButton"
-                android:layout_width="40dp"
-                android:layout_height="wrap_content"
-                android:layout_gravity="end"
-                android:contentDescription="@string/hint_media_description_missing"
-                android:padding="8dp"
-                app:icon="@drawable/ic_comments_disabled_24dp"
-                app:iconTint="@color/warpdroid_orange_light"
-                app:tooltipText="@string/hint_media_description_missing" />
-
         </com.google.android.material.appbar.MaterialToolbar>
 
     </com.google.android.material.appbar.AppBarLayout>

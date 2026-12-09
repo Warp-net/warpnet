@@ -338,8 +338,6 @@
     <string name="lock_account_label_description">داوات لێدەکات کە بە دەستی شوێنکەوتوانی پەسەند بکە</string>
     <string name="lock_account_label">داخستنی ئەژمێر</string>
     <string name="action_remove">لابردن</string>
-    <string name="action_set_caption">دانانی سەردێڕ</string>
-    <string name="hint_describe_for_visually_impaired">وەسف بکە بۆ بینایی داڕماو</string>
     <string name="compose_active_account_description">بڵاوکردنەوە بە هەژماری %1$s</string>
     <string name="action_remove_from_list">لابردنی ئەژمێر لە لیستەکە</string>
     <string name="action_add_to_list">زیادکردنی ئەژمێر بۆ لیستەکە</string>

@@ -45,40 +45,6 @@ final class WarpnetParityTests: XCTestCase {
     try await decoder.decode([Status].self, from: router.route(endpoint, method: .get).body)
   }
 
-  // MARK: - Alt text
-
-  func testPostSendsAltTextAlignedWithItsMedia() async throws {
-    let (router, binding) = await makeRouter { Self.standardNode($0, $1) }
-    let long = String(repeating: "a", count: WarpnetLimits.maxAltTextRunes + 10)
-    let data = StatusData(status: "look",
-                          mediaIds: ["img:k1", "img:k2", "vid:v1"],
-                          mediaDescriptions: ["img:k2": "  a cat  ", "vid:v1": long])
-    let status = try await decoder.decode(Status.self, from: router.route(Statuses.postStatus(json: data), method: .post).body)
-
-    let sent = try XCTUnwrap(binding.calls(to: ProtocolIds.PRIVATE_POST_TWEET).first)
-    XCTAssertEqual(sent["image_keys"] as? [String], ["k1", "k2"])
-    XCTAssertEqual(sent["image_alts"] as? [String], ["", "a cat"])
-    XCTAssertEqual((sent["video_alt"] as? String)?.count, WarpnetLimits.maxAltTextRunes)
-    XCTAssertEqual(status.mediaAttachments.map(\.description), [nil, "a cat", String(long.prefix(WarpnetLimits.maxAltTextRunes))])
-
-    _ = try await router.route(Statuses.postStatus(json: StatusData(status: "plain", mediaIds: ["img:k3"])), method: .post)
-    let plain = try XCTUnwrap(binding.calls(to: ProtocolIds.PRIVATE_POST_TWEET).last)
-    XCTAssertNil(plain["image_alts"])
-    XCTAssertNil(plain["video_alt"])
-  }
-
-  func testRetweetKeepsTheAltText() async throws {
-    let (router, binding) = await makeRouter { route, body in
-      if route == ProtocolIds.PUBLIC_GET_TWEET {
-        return ScriptedNode.json(ScriptedNode.tweet("01SRC", by: "01BOB", extra: ["image_keys": ["k1"], "image_alts": ["a dog"]]))
-      }
-      return Self.standardNode(route, body)
-    }
-    _ = try await router.route(Statuses.reblog(id: "01SRC|01BOB"), method: .post)
-    let sent = try XCTUnwrap(binding.calls(to: ProtocolIds.PUBLIC_POST_RETWEET).first)
-    XCTAssertEqual(sent["image_alts"] as? [String], ["a dog"])
-  }
-
   // MARK: - Chats
 
   func testChatMediaGoesUpThroughTheChatRoutes() async throws {

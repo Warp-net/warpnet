@@ -249,8 +249,6 @@
     <string name="action_add_to_list">Přidat účet na seznam</string>
     <string name="action_remove_from_list">Odstranit účet ze seznamu</string>
     <string name="compose_active_account_description">Píšete jako %1$s</string>
-    <string name="hint_describe_for_visually_impaired">Popis pro zrakově postižené \n(limit %1$d znak)</string>
-    <string name="action_set_caption">Nastavit popisek</string>
     <string name="action_remove">Odstranit</string>
     <string name="lock_account_label">Uzamknout účet</string>
     <string name="lock_account_label_description">Vyžaduje, abyste ručně schvaloval/a sledující</string>
@@ -514,7 +512,6 @@
     <string name="confirmation_hashtag_copied">\'#%1$s\' zkopírováno</string>
     <string name="reply_sending">Posílání…</string>
     <string name="reply_sending_long">Tvá odpověď se posílá.</string>
-    <string name="hint_media_description_missing">Média by měla mít popisek.</string>
     <string name="label_image">Obrázek</string>
     <string name="pref_ui_text_size">Velikost textu v UI</string>
     <string name="notification_notification_worker">Získávám upozornění…</string>

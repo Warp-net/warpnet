@@ -204,7 +204,6 @@
     <string name="action_lists">Listy</string>
     <string name="title_lists">Listy</string>
     <string name="compose_active_account_description">Publikowanie jako %1$s</string>
-    <string name="action_set_caption">Ustaw podpis</string>
     <string name="action_remove">Usuń</string>
     <string name="lock_account_label">Zablokuj konto</string>
     <string name="lock_account_label_description">Wymaga od Ciebie ręcznej akceptacji próśb o obserwacje</string>
@@ -295,7 +294,6 @@
     <string name="hint_search_people_list">Szukaj osób, których obserwujesz</string>
     <string name="action_add_to_list">Dodaj konto do listy</string>
     <string name="action_remove_from_list">Usuń konto z listy</string>
-    <string name="hint_describe_for_visually_impaired">Wprowadź opis dla niewidomych i niedowidzących</string>
     <string name="caption_notoemoji">Aktualny zestaw emoji Google</string>
     <string name="profile_badge_bot_text">Bot</string>
     <string name="license_cc_by_4">CC-BY 4.0</string>
@@ -563,7 +561,6 @@
     <string name="failed_to_unpin">Błąd podczas odpinania</string>
     <string name="error_status_source_load">Błąd ładowania źródła statusu z serwera.</string>
     <string name="pref_title_show_self_username">Wyświetl nazwy użytkowników w pasku narzędzi</string>
-    <string name="hint_media_description_missing">Media powinny mieć opis.</string>
     <string name="action_discard">Odrzuć zmiany</string>
     <string name="action_share_account_username">Udostępnij nazwę użytkownika</string>
     <string name="action_share_account_link">Udostępnij link do konta</string>

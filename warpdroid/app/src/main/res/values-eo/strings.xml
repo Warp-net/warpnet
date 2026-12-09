@@ -248,8 +248,6 @@
     <string name="action_add_to_list">Aldoni konton al la listo</string>
     <string name="action_remove_from_list">Forigi konton el la listo</string>
     <string name="compose_active_account_description">Afiŝi per konto %1$s</string>
-    <string name="hint_describe_for_visually_impaired">Priskribi por vide handikapitaj homoj</string>
-    <string name="action_set_caption">Redakti apudskribon</string>
     <string name="action_remove">Forigi</string>
     <string name="lock_account_label">Ŝlosi konton</string>
     <string name="lock_account_label_description">Vi devas permane rajtigi sekvantojn</string>

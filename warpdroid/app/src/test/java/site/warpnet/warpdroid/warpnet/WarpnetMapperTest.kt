@@ -26,9 +26,7 @@ class WarpnetMapperTest {
         text: String = "hello",
         userId: String = author,
         imageKeys: List<String>? = null,
-        imageAlts: List<String>? = null,
         videoKey: String? = null,
-        videoAlt: String? = null,
         moderation: WarpnetModeration? = null,
         price: WarpnetPrice? = null,
     ) = WarpnetTweet(
@@ -38,9 +36,7 @@ class WarpnetMapperTest {
         userId = userId,
         username = "alice",
         imageKeys = imageKeys,
-        imageAlts = imageAlts,
         videoKey = videoKey,
-        videoAlt = videoAlt,
         moderation = moderation,
         price = price,
     )
@@ -55,18 +51,6 @@ class WarpnetMapperTest {
         assertEquals("", tweet(moderation = WarpnetModeration(isOk = false)).toTweet(null).hiddenReason)
         assertNull(tweet(moderation = WarpnetModeration(isOk = true, reason = "fine")).toTweet(null).hiddenReason)
         assertNull(tweet().toTweet(null).hiddenReason)
-    }
-
-    @Test
-    fun `alt text stays with its image when a key is blank`() {
-        val mapped = tweet(
-            imageKeys = listOf("a", "", "b", "c"),
-            imageAlts = listOf("first", "skipped", " "),
-            videoKey = "v",
-            videoAlt = "clip",
-        ).toTweet(null)
-        assertEquals(listOf("a", "b", "c", "v"), mapped.attachments.map { it.id })
-        assertEquals(listOf("first", null, null, "clip"), mapped.attachments.map { it.description })
     }
 
     @Test

@@ -1909,7 +1909,7 @@ export const warpnetService = {
     },
 
     // price is in the wallet token's base units.
-    async createTweet({text, imageKeys, imageAlts, videoKey, videoAlt, poll, price}) {
+    async createTweet({text, imageKeys, videoKey, poll, price}) {
         const owner = this.getOwnerProfile()
 
         const request ={
@@ -1922,14 +1922,8 @@ export const warpnetService = {
                 created_at: new Date().toISOString(),
             },
         }
-        if (imageAlts && imageAlts.some(Boolean)) {
-            request.body.image_alts = imageAlts;
-        }
         if (videoKey) {
             request.body.video_key = videoKey;
-            if (videoAlt) {
-                request.body.video_alt = videoAlt;
-            }
         }
         if (poll) {
             request.body.poll = {

@@ -210,7 +210,6 @@
     <string name="action_lists">Rhestrau</string>
     <string name="title_lists">Rhestrau</string>
     <string name="compose_active_account_description">Yn postio fel %1$s</string>
-    <string name="action_set_caption">Gosod pennawd</string>
     <string name="action_remove">Dileu</string>
     <string name="lock_account_label">Cloi cyfrif</string>
     <string name="lock_account_label_description">Bydd angen i chi cymeradwyo eich dilynwyr eich hunan</string>
@@ -427,7 +426,6 @@
     <string name="compose_save_draft_loses_media">Cadw drafft? (Bydd atodiadau\'n cael eu llwytho i fyny eto pan fyddwch chi\'n adfer y drafft.)</string>
     <string name="description_post_retweeted">Ailflogiwyd</string>
     <string name="poll_info_format">%1$s • %2$s</string>
-    <string name="hint_media_description_missing">Dylai fod gan y cyfryngau ddisgrifiad.</string>
     <string name="description_post_cw">Rhybudd cynnwys: %1$s</string>
     <string name="pref_title_confirm_retweets">Dangos cadarnhad cyn hybu</string>
     <string name="review_notifications">Adolygu hysbysiadau</string>
@@ -557,7 +555,6 @@
         <item quantity="many">Nid oes modd i ti lanlwytho mwy na %1$d atodiad cyfryngau.</item>
         <item quantity="other">Nid oes modd i ti lanlwytho mwy na %1$d atodiad cyfryngau.</item>
     </plurals>
-    <string name="hint_describe_for_visually_impaired">Disgrifiwch y cynnwys ar gyfer pobl â nam ar eu golwg</string>
     <string name="action_continue_edit">Parhau i olygu</string>
     <string name="tweet_edit_info">Golygwyd: %1$s</string>
     <string name="tweet_created_info">Crëwyd: %1$s</string>
@@ -773,7 +770,6 @@
     <string name="poll_show_results">Dangos canlyniadau</string>
     <string name="yes">Iawn</string>
     <string name="no">Na</string>
-    <string name="confirm_dismiss_caption">Cael gwared ar newidiadau\'r capsiwn?</string>
     <string name="filter_action_blur">Anegluro</string>
     <string name="filter_description_blur">Cuddio cyfryngau gyda rhybudd</string>
     <string name="retweet_privacy_public_description">Gall pawb weld eich hybu</string>

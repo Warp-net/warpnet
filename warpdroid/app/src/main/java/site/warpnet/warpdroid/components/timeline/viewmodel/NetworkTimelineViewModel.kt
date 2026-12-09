@@ -48,9 +48,12 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.asExecutor
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import retrofit2.HttpException
 import retrofit2.Response
 import timber.log.Timber
@@ -74,6 +77,9 @@ class NetworkTimelineViewModel @Inject constructor(
     var currentSource: NetworkTimelinePagingSource? = null
 
     val statusData: MutableList<TweetViewData> = mutableListOf()
+
+    /** Serialises the remote mediator's page loads with the merged home swap and the bridged refresh. */
+    val statusDataLock = Mutex()
 
     var nextKey: String? = null
 
@@ -337,11 +343,14 @@ class NetworkTimelineViewModel @Inject constructor(
             }
             val (tweets, next) = merged ?: return@launch
             val account = activeAccountFlow.value ?: accountManager.activeAccount ?: return@launch
-            val shown = statusData.mapNotNull { it.asStatusOrNull() }.associateBy { it.id }
-            statusData.clear()
-            statusData.addAll(tweets.map { shown[it.id] ?: it.toFreshViewData(account) })
-            nextKey = next.ifEmpty { null }
-            currentSource?.invalidate()
+            statusDataLock.withLock {
+                ensureActive()
+                val shown = statusData.mapNotNull { it.asStatusOrNull() }.associateBy { it.id }
+                statusData.clear()
+                statusData.addAll(tweets.map { shown[it.id] ?: it.toFreshViewData(account) })
+                nextKey = next.ifEmpty { null }
+                currentSource?.invalidate()
+            }
         }
     }
 
@@ -354,22 +363,24 @@ class NetworkTimelineViewModel @Inject constructor(
             ifExpected(e) { Timber.w(e, "bridged refresh failed") }
             return
         }
-        val known = statusData.mapNotNullTo(HashSet()) { it.asStatusOrNull()?.id }
-        val add = fresh.filter { it.id !in known }
-        val account = activeAccountFlow.value ?: accountManager.activeAccount
-        if (add.isEmpty() || account == null) return
-        statusData.addAll(0, add.map { it.toFreshViewData(account) })
-        currentSource?.invalidate()
+        val account = activeAccountFlow.value ?: accountManager.activeAccount ?: return
+        statusDataLock.withLock {
+            val known = statusData.mapNotNullTo(HashSet()) { it.asStatusOrNull()?.id }
+            val add = fresh.filter { it.id !in known }
+            if (add.isEmpty()) return
+            statusData.addAll(0, add.map { it.toFreshViewData(account) })
+            currentSource?.invalidate()
+        }
     }
 
     private fun Tweet.toFreshViewData(account: AccountEntity) = toViewData(
         isShowingContent = shouldShowContent(account.alwaysShowSensitiveMedia, kind.toFilterKind()),
-        isExpanded = account.alwaysOpenSpoiler,
+        isExpanded = true,
         isCollapsed = true,
         filterKind = kind.toFilterKind(),
         filterActive = true,
         isQuoteShowingContent = account.alwaysShowSensitiveMedia,
-        isQuoteExpanded = account.alwaysOpenSpoiler,
+        isQuoteExpanded = true,
         isQuoteCollapsed = true,
         isQuoteShown = false
     )

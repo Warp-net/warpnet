@@ -270,7 +270,6 @@
     <string name="hint_display_name">Display name</string>
     <string name="hint_note">Bio</string>
     <string name="hint_search">Search…</string>
-    <string name="hint_media_description_missing">Media should have a description.</string>
 
     <string name="search_no_results">No results</string>
 
@@ -532,9 +531,7 @@
 
     <string name="compose_active_account_description">Posting as %1$s</string>
 
-    <string name="hint_describe_for_visually_impaired">Describe contents for visually impaired</string>
     <string name="set_focus_description">Tap or drag the circle to choose the focal point which will always be visible in thumbnails.</string>
-    <string name="action_set_caption">Set caption</string>
     <string name="action_set_focus">Set focus point</string>
     <string name="action_edit_image">Edit image</string>
     <string name="action_remove">Remove</string>
@@ -955,7 +952,6 @@
 
     <string name="yes">Yes</string>
     <string name="no">No</string>
-    <string name="confirm_dismiss_caption">Discard caption changes?</string>
     <string name="confirm_dismiss_poll">Discard poll changes?</string>
 
     <string name="unblock_success">Unblocked %1$s</string>

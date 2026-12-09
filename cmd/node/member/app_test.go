@@ -162,12 +162,48 @@ func TestDeepLinkPlumbing(t *testing.T) {
 	})
 }
 
-func TestShowNotificationBeforeInitIsInert(t *testing.T) {
-	var nilApp *App
-	require.NoError(t, nilApp.ShowNotification("n1", "Warpnet", "bob sent you a message", "/messages"))
+type stubNotifier struct {
+	shown  []string
+	err    error
+	closed bool
+}
 
-	a := liveApp(t, &stubAuthService{}, nil)
-	require.NoError(t, a.ShowNotification("n1", "Warpnet", "bob sent you a message", "/messages"))
+func (s *stubNotifier) Show(id, _, _, link string) error {
+	s.shown = append(s.shown, id+" "+link)
+	return s.err
+}
+
+func (s *stubNotifier) Close() { s.closed = true }
+
+func TestShowNotification(t *testing.T) {
+	t.Run("inert before the notifier is up", func(t *testing.T) {
+		var nilApp *App
+		require.NoError(t, nilApp.ShowNotification("n1", "Warpnet", "bob replied", "/tweet/1"))
+
+		a := liveApp(t, &stubAuthService{}, nil)
+		require.NoError(t, a.ShowNotification("n1", "Warpnet", "bob replied", "/tweet/1"))
+	})
+
+	t.Run("delegates to the notifier", func(t *testing.T) {
+		notifier := &stubNotifier{}
+		a := liveApp(t, &stubAuthService{}, nil)
+		a.notifier = notifier
+		require.NoError(t, a.ShowNotification("n1", "Warpnet", "bob replied", "/tweet/1"))
+		require.Equal(t, []string{"n1 /tweet/1"}, notifier.shown)
+
+		notifier.err = errors.New("dbus down")
+		require.ErrorIs(t, a.ShowNotification("n2", "Warpnet", "bob replied", "/tweet/1"), notifier.err)
+	})
+
+	t.Run("shutdown closes the notifier", func(t *testing.T) {
+		notifier := &stubNotifier{}
+		a := liveApp(t, &stubAuthService{}, &stubNodeServer{})
+		a.notifier = notifier
+		a.shutdown()
+		require.True(t, notifier.closed)
+		require.NoError(t, a.ShowNotification("n1", "Warpnet", "bob replied", "/tweet/1"))
+		require.Len(t, notifier.shown, 0, "a closed notifier is detached")
+	})
 }
 
 func TestNewErrorResp(t *testing.T) {

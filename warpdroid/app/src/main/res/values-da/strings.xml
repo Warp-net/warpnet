@@ -309,8 +309,6 @@
     <string name="action_add_or_remove_from_list">Føj til eller fjern fra liste</string>
     <string name="failed_to_add_to_list">Det lykkedes ikke at tilføje kontoen til listen</string>
     <string name="compose_active_account_description">Laver indlæg som %1$s</string>
-    <string name="hint_describe_for_visually_impaired">Beskriv indholdet for synshæmmede</string>
-    <string name="action_set_caption">Angiv billedtekst</string>
     <string name="action_set_focus">Indstil fokuspunkt</string>
     <string name="action_edit_image">Rediger billede</string>
     <string name="action_remove">Fjern</string>
@@ -580,7 +578,6 @@
     <string name="notification_info_private_reply">Privat svar</string>
     <string name="yes">Ja</string>
     <string name="no">Nej</string>
-    <string name="confirm_dismiss_caption">Kassér ændringer i billedtekst?</string>
     <string name="confirm_dismiss_poll">Kassér afstemningsændringer?</string>
     <string name="unblock_success">Fjernede blokering af %1$s</string>
     <string name="unmute_success">Skjuler ikke længere %1$s</string>
@@ -701,7 +698,6 @@
     <string name="hint_content_warning">Indholdsadvarsel</string>
     <string name="hint_display_name">Vist navn</string>
     <string name="hint_note">Bio</string>
-    <string name="hint_media_description_missing">Medier bør have en beskrivelse.</string>
     <string name="search_no_results">Ingen resultater</string>
     <string name="label_quick_reply">Svar…</string>
     <string name="label_image">Billede</string>

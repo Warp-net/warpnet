@@ -228,8 +228,6 @@
     <string name="about_project_site">Hjemmeside: \n https://warpnet.site</string>
     <string name="abbreviated_in_years">om %1$dy</string>
     <string name="compose_active_account_description">Poster som %1$s</string>
-    <string name="hint_describe_for_visually_impaired">Beskriv innhold for de med nedsatt synsevne</string>
-    <string name="action_set_caption">Sett bildetekst</string>
     <string name="action_remove">Slett</string>
     <string name="lock_account_label">Lås konto</string>
     <string name="lock_account_label_description">Krever at du manuelt godkjenner nye følgere</string>
@@ -525,7 +523,6 @@
     <string name="title_edits">Endringer</string>
     <string name="tweet_created_info">Skapt: %1$s</string>
     <string name="tweet_edit_info">Endret: %1$s</string>
-    <string name="hint_media_description_missing">Media bør ha en beskrivelse.</string>
     <string name="action_refresh">Oppdater</string>
     <string name="post_media_image">Bilde</string>
     <string name="ui_error_bookmark">Å bokmerke innlegget misslyktes: %1$s</string>

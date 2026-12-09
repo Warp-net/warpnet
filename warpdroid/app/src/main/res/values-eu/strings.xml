@@ -205,8 +205,6 @@
     <string name="action_lists">Zerrendak</string>
     <string name="title_lists">Zerrendak</string>
     <string name="compose_active_account_description">%1$s kontuarekin tut egiten</string>
-    <string name="hint_describe_for_visually_impaired">Ikusmen urritasuna dutenentzat deskribapena</string>
-    <string name="action_set_caption">Gehitu deskribapena</string>
     <string name="action_remove">Ezabatu</string>
     <string name="lock_account_label">Blokeatu kontua</string>
     <string name="lock_account_label_description">Jarraitzaileak eskuz onartu beharko dituzu</string>

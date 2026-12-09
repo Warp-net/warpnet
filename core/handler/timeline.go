@@ -214,9 +214,6 @@ func validateTimelineTweet(ev event.NewTweetEvent) error {
 			return warpnet.WarpError("sponsored tweet: poll is not allowed")
 		}
 	}
-	if err := validateMediaAlts(ev); err != nil {
-		return err
-	}
 	return validateTimelinePoll(ev.Poll)
 }
 

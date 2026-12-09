@@ -151,10 +151,8 @@ type Tweet struct {
 	UserId        string           `json:"user_id"`
 	Username      string           `json:"username"`
 	ImageKeys     []string         `json:"image_keys,omitempty"`
-	ImageAlts     []string         `json:"image_alts,omitempty"` // index-aligned with ImageKeys
 	ImageHashes   []string         `json:"image_hashes,omitempty"`
 	VideoKey      *string          `json:"video_key,omitempty"`
-	VideoAlt      *string          `json:"video_alt,omitempty"`
 	Network       string           `json:"network"`
 	Moderation    *TweetModeration `json:"moderation,omitempty"`
 	Pinned        bool             `json:"pinned,omitempty"`
@@ -207,9 +205,7 @@ func (t *Tweet) Teaser() Tweet {
 	}
 	teaser.Text = ""
 	teaser.ImageKeys = nil
-	teaser.ImageAlts = nil
 	teaser.VideoKey = nil
-	teaser.VideoAlt = nil
 	teaser.Poll = nil
 	return teaser
 }

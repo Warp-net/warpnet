@@ -119,8 +119,6 @@
     <string name="lock_account_label_description">ต้องอนุมัติผู้ติดตามด้วยตัวเอง</string>
     <string name="lock_account_label">ล็อกบัญชี</string>
     <string name="action_remove">ลบ</string>
-    <string name="action_set_caption">ตั้งคำอธิบาย</string>
-    <string name="hint_describe_for_visually_impaired">อธิบายเพื่อผู้บกพร่องทางสายตา</string>
     <string name="compose_active_account_description">โพสต์ด้วยบัญชี %1$s</string>
     <string name="action_remove_from_list">ลบบัญชีออกจากรายการ</string>
     <string name="action_add_to_list">เพิ่มบัญชีไปใส่รายการ</string>

@@ -527,9 +527,7 @@ class WarpnetRepository @Inject constructor(
         authorUsername: String,
         parentId: String? = null,
         imageKeys: List<String> = emptyList(),
-        imageAlts: List<String> = emptyList(),
         videoKey: String? = null,
-        videoAlt: String? = null,
         poll: site.warpnet.transport.dto.WarpnetPoll? = null,
     ): Tweet {
         // createdAt is left null so the backend stamps the creation time
@@ -546,9 +544,7 @@ class WarpnetRepository @Inject constructor(
             parentId = parentId,
             parentUserId = parent?.userId,
             imageKeys = imageKeys.ifEmpty { null },
-            imageAlts = imageAlts.ifEmpty { null },
             videoKey = videoKey?.takeIf { it.isNotBlank() },
-            videoAlt = videoAlt?.takeIf { !videoKey.isNullOrBlank() },
             poll = poll,
         )
         val raw = client.request(ProtocolIds.PRIVATE_POST_TWEET, newTweetAdapter.toJson(draft))

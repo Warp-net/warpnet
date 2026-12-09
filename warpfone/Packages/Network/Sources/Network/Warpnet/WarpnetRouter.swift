@@ -241,9 +241,7 @@ struct WarpnetRouter: Sendable {
                                              userId: address.userId,
                                              username: author?.username ?? tweet.username,
                                              imageKeys: tweet.imageKeys,
-                                             imageAlts: tweet.imageAlts,
-                                             videoKey: tweet.videoKey,
-                                             videoAlt: tweet.videoAlt))
+                                             videoKey: tweet.videoKey))
       await repository.setRetweeted(true, tweetId: address.tweetId)
       await adjustStats(address.tweetId) { $0.retweetsCount += 1 }
       return try await response(repository.status(at: address))
@@ -309,10 +307,10 @@ struct WarpnetRouter: Sendable {
       parent = try await repository.address(of: inReplyToId).original
     }
     let media = json.mediaIds ?? []
-    let imageIds = media.filter { $0.hasPrefix(WarpnetRepository.imagePrefix) }
-    let images = Self.keys(imageIds, prefix: WarpnetRepository.imagePrefix)
-    let videoId = media.first { $0.hasPrefix(WarpnetRepository.videoPrefix) }
-    let video = videoId.map { String($0.dropFirst(WarpnetRepository.videoPrefix.count)) }
+    let images = media.filter { $0.hasPrefix(WarpnetRepository.imagePrefix) }
+      .map { String($0.dropFirst(WarpnetRepository.imagePrefix.count)) }
+    let video = media.first { $0.hasPrefix(WarpnetRepository.videoPrefix) }
+      .map { String($0.dropFirst(WarpnetRepository.videoPrefix.count)) }
     let poll = json.poll.map { poll in
       WarpnetPoll(options: poll.options,
                   expiresAt: WarpnetTimestamp.rfc3339(nanos: (Int64(Date().timeIntervalSince1970) + Int64(poll.expires_in)) * 1_000_000_000))
@@ -325,9 +323,7 @@ struct WarpnetRouter: Sendable {
                              userId: viewer.userId,
                              username: author.username,
                              imageKeys: images.isEmpty ? nil : images,
-                             imageAlts: Self.altTexts(imageIds, json.mediaDescriptions),
                              videoKey: video,
-                             videoAlt: videoId.flatMap { Self.altText(json.mediaDescriptions?[$0]) },
                              poll: poll)
     let created: WarpnetTweet = try await repository.call(ProtocolIds.PRIVATE_POST_TWEET, draft)
     await repository.forgetUser(viewer.userId)
@@ -337,8 +333,9 @@ struct WarpnetRouter: Sendable {
 
   private func quote(_ id: String, json: StatusData, viewer: AuthNodeInfo, username: String) async throws -> MastodonStatus {
     let source = try await repository.address(of: id).original
-    let imageIds = (json.mediaIds ?? []).filter { $0.hasPrefix(WarpnetRepository.imagePrefix) }
-    let images = Self.keys(imageIds, prefix: WarpnetRepository.imagePrefix)
+    let media = json.mediaIds ?? []
+    let images = media.filter { $0.hasPrefix(WarpnetRepository.imagePrefix) }
+      .map { String($0.dropFirst(WarpnetRepository.imagePrefix.count)) }
     let draft = WarpnetTweet(id: source.tweetId,
                              createdAt: WarpnetTimestamp.rfc3339(nanos: WarpnetTimestamp.nowNanos()),
                              retweetedBy: viewer.userId,
@@ -346,7 +343,6 @@ struct WarpnetRouter: Sendable {
                              userId: viewer.userId,
                              username: username,
                              imageKeys: images.isEmpty ? nil : images,
-                             imageAlts: Self.altTexts(imageIds, json.mediaDescriptions),
                              quotedTweetId: source.tweetId,
                              quotedUserId: source.userId)
     let created: WarpnetTweet = try await repository.call(ProtocolIds.PUBLIC_POST_RETWEET, draft)
@@ -357,18 +353,6 @@ struct WarpnetRouter: Sendable {
 
   static func keys(_ mediaIds: [String], prefix: String) -> [String] {
     mediaIds.filter { $0.hasPrefix(prefix) }.map { String($0.dropFirst(prefix.count)) }
-  }
-
-  /// Index-aligned with the images; nil when none of them has a description.
-  static func altTexts(_ mediaIds: [String], _ descriptions: [String: String]?) -> [String]? {
-    let alts = mediaIds.map { altText(descriptions?[$0]) ?? "" }
-    return alts.contains { !$0.isEmpty } ? alts : nil
-  }
-
-  static func altText(_ raw: String?) -> String? {
-    let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-    guard !trimmed.isEmpty else { return nil }
-    return String(String.UnicodeScalarView(trimmed.unicodeScalars.prefix(WarpnetLimits.maxAltTextRunes)))
   }
 
   private func pin(_ id: String, route: String, viewerId: String) async throws -> Response {

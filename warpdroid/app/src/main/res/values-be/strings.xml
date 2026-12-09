@@ -226,7 +226,6 @@
     <string name="confirmation_hashtag_unfollowed">адпісаны(-ая) ад #%1$s</string>
     <string name="hint_note">Пра сябе</string>
     <string name="hint_search">Пошук…</string>
-    <string name="hint_media_description_missing">Медыя павінна мець апісанне.</string>
     <string name="search_no_results">Няма рэзультатаў</string>
     <string name="label_quick_reply">Адказаць…</string>
     <string name="label_avatar">Аватар</string>
@@ -314,7 +313,6 @@
     <string name="license_cc_by_sa_4">CC-BY-SA 4.0</string>
     <string name="filter_expiration_format">%1$s (%2$s)</string>
     <string name="action_add_to_list">Дадаць уліковы запіс у спіс</string>
-    <string name="hint_describe_for_visually_impaired">Апісанне змесціва для людзей з дэфектам зроку</string>
     <string name="compose_save_draft_loses_media">Захаваць чарнавік? (Далучэнні будуць запампаваныя зноў, калі Вы аднавіце чарнавік.)</string>
     <string name="performing_lookup_title">Выконваю пошук…</string>
     <string name="caption_notoemoji">Бягучы набор эмодзі ад Google</string>
@@ -334,7 +332,6 @@
     <string name="action_remove_from_list">Выдаліць уліковы запіс са спіса</string>
     <string name="compose_active_account_description">Публікаваць як %1$s</string>
     <string name="set_focus_description">Націсніце або перацягніце кола каб абраць пункт фокусу, які будзе заўсёды бачны на паменшаных выявах.</string>
-    <string name="action_set_caption">Задаць подпіс</string>
     <string name="action_set_focus">Задаць пункт фокуса</string>
     <string name="action_edit_image">Рэдагаваць выяву</string>
     <string name="failed_to_remove_from_list">Не атрымалася выдаліць уліковы запіс са спіса</string>

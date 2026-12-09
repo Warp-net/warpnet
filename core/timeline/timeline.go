@@ -112,9 +112,7 @@ func (tl *Timeline) AddTweet(tweet domain.Tweet, isMediaAllowed bool) (domain.Tw
 	}
 	if !isMediaAllowed {
 		tweet.ImageKeys = nil
-		tweet.ImageAlts = nil
 		tweet.VideoKey = nil
-		tweet.VideoAlt = nil
 	}
 	tweet.Recommendation = nil
 
@@ -198,9 +196,7 @@ func (tl *Timeline) IngestTweet(recommenderId string, ref domain.Tweet, isMediaA
 	}
 	if !isMediaAllowed {
 		tweet.ImageKeys = nil
-		tweet.ImageAlts = nil
 		tweet.VideoKey = nil
-		tweet.VideoAlt = nil
 	}
 	tweet.Recommendation = &domain.TweetRecommendation{Reason: ref.Recommendation.Reason, At: time.Now()}
 	return tl.repo.AddTweetToTimeline(tl.ownerId, tweet)

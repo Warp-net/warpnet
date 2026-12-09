@@ -292,13 +292,6 @@ final class WarpnetMappingTests: XCTestCase {
     XCTAssertFalse(WarpnetMapper.isOwnTweetEcho(tweet("6", by: "01OTHER", boostedBy: "bob@mastodon.social"), ownerId: "01ME"))
   }
 
-  func testAltTextBecomesTheAttachmentDescription() throws {
-    let tweet = WarpnetTweet(id: "01TWEET", text: "", userId: "01AUTHOR", username: "Alice",
-                             imageKeys: ["k1", "k2", "k3"], imageAlts: ["", " a cat "], videoKey: "v1", videoAlt: "a clip")
-    let status = try decode(Status.self, WarpnetMapper.status(tweet, author: nil, viewer: ViewerState()))
-    XCTAssertEqual(status.mediaAttachments.map(\.description), [nil, "a cat", nil, "a clip"])
-  }
-
   func testBirthdateIsAProfileFieldNextToTheWebsite() throws {
     var user = author
     user.birthdate = "1990-02-03"

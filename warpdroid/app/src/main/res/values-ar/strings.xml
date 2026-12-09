@@ -248,8 +248,6 @@
     <string name="action_add_to_list">إضافة حساب إلى القائمة</string>
     <string name="action_remove_from_list">إزالة حساب من القائمة</string>
     <string name="compose_active_account_description">تنشر كـ %1$s</string>
-    <string name="hint_describe_for_visually_impaired">وصف المحتويات لضعاف البصر</string>
-    <string name="action_set_caption">تعيين وصف</string>
     <string name="action_remove">إزالة</string>
     <string name="lock_account_label">قفل الحساب</string>
     <string name="lock_account_label_description">يتطلب منك الموافقة يدوياً على المتابعين</string>
@@ -493,7 +491,6 @@
     <string name="notification_update_name">تعديلات المنشورات</string>
     <string name="notification_update_format">عدّل %1$s منشوره</string>
     <string name="a11y_label_loading_thread">جارٍ تحميل المحادثة</string>
-    <string name="hint_media_description_missing">يجب أن تحتوي الوسائط على وصف.</string>
     <string name="error_multimedia_size_limit">لا يمكن أن يتجاوز حجم ملفات الفيديو والصوت %1$s ميغابايت.</string>
     <string name="error_image_edit_failed">تعذر تعديل الصورة.</string>
     <string name="title_edits">التعديلات</string>
@@ -731,7 +728,6 @@
     <string name="unknown_notification_type_explanation">لا يتعرف Warpnet على نوع الإشعار هذا ولا يمكن عرضه لك. قد تتمكن واجهة الويب لخادمك من ذلك. يرجى أيضاً إبلاغ مطوري Warpnet حتى يتمكنوا من إضافة دعم لهذا النوع!</string>
     <string name="notification_info_private_mention">إشارة خاصة</string>
     <string name="notification_info_private_reply">رد خاص</string>
-    <string name="confirm_dismiss_caption">تجاهل تغييرات الوصف؟</string>
     <string name="confirm_dismiss_poll">تجاهل تغييرات الاستطلاع؟</string>
     <string name="unblock_success">تم إلغاء حظر %1$s</string>
     <string name="unmute_success">تم إلغاء كتم %1$s</string>

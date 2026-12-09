@@ -287,8 +287,6 @@
     <string name="action_add_to_list">Adicionar conta à lista</string>
     <string name="action_remove_from_list">Remover conta da lista</string>
     <string name="compose_active_account_description">Publicar com a conta %1$s</string>
-    <string name="hint_describe_for_visually_impaired">Descrição para deficientes visuais</string>
-    <string name="action_set_caption">Escrever descrição</string>
     <string name="action_remove">Remover</string>
     <string name="lock_account_label">Proteger conta</string>
     <string name="send_post_notification_title">A enviar a publicação…</string>
@@ -494,7 +492,6 @@
     <string name="action_add_reaction">adicionar reação</string>
     <string name="dialog_follow_hashtag_title">Seguir hashtag</string>
     <string name="title_edits">Edições</string>
-    <string name="hint_media_description_missing">Imagem/Vídeo deve ter uma descrição.</string>
     <string name="action_post_failed">Erro no upload</string>
     <plurals name="action_post_failed_detail">
         <item quantity="one">Ocorreu um erro no envio da publicação e ela foi guardada nos rascunhos. \n \nNão foi possível contactar o servidor ou ele rejeitou a publicação.</item>
@@ -724,7 +721,6 @@
     <string name="poll_show_results">Mostrar resultados</string>
     <string name="yes">Sim</string>
     <string name="no">Não</string>
-    <string name="confirm_dismiss_caption">Descartar alterações da descrição?</string>
     <string name="unblock_success">%1$s desbloqueado</string>
     <string name="unmute_success">%1$s removido do silêncio</string>
     <string name="mute_failure">Erro ao silenciar %1$s: %2$s</string>

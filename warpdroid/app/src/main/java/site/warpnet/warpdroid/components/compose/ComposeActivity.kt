@@ -70,7 +70,6 @@ import site.warpnet.warpdroid.R
 import site.warpnet.warpdroid.adapter.LocaleAdapter
 import site.warpnet.warpdroid.components.compose.ComposeViewModel.ConfirmationKind
 import site.warpnet.warpdroid.components.compose.ComposeViewModel.QueuedMedia
-import site.warpnet.warpdroid.components.compose.dialog.CaptionDialog
 import site.warpnet.warpdroid.components.compose.dialog.makeFocusDialog
 import site.warpnet.warpdroid.components.compose.dialog.showAddPollDialog
 import site.warpnet.warpdroid.components.compose.view.ComposeOptionsListener
@@ -123,8 +122,7 @@ import timber.log.Timber
 class ComposeActivity :
     BaseActivity(),
     ComposeOptionsListener,
-    OnReceiveContentListener,
-    CaptionDialog.Listener {
+    OnReceiveContentListener {
 
     private lateinit var composeOptionsBehavior: BottomSheetBehavior<*>
     private lateinit var addMediaBehavior: BottomSheetBehavior<*>
@@ -153,7 +151,6 @@ class ComposeActivity :
     private val binding by viewBinding(ActivityComposeBinding::inflate)
 
     private var maxUploadMediaNumber = InstanceInfoRepository.DEFAULT_MAX_MEDIA_ATTACHMENTS
-    private var mediaDescriptionLimit = InstanceInfoRepository.DEFAULT_MEDIA_DESCRIPTION_LIMIT
 
     private val takePictureLauncher =
         registerForActivityResult(ActivityResultContracts.TakePicture()) { success ->
@@ -268,19 +265,10 @@ class ComposeActivity :
         setupAvatar(activeAccount)
         val mediaAdapter = MediaPreviewAdapter(
             this,
-            onAddCaption = { item ->
-                CaptionDialog.newInstance(
-                    item.localId,
-                    item.description,
-                    item.uri,
-                    mediaDescriptionLimit
-                ).show(supportFragmentManager, "caption_dialog")
-            },
             onAddFocus = { item ->
                 makeFocusDialog(item.focus, item.uri) { newFocus ->
                     viewModel.updateFocus(item.localId, newFocus)
                 }
-                // TODO this is inconsistent to CaptionDialog (device rotation)?
             },
             onEditImage = this::editImageInQueue,
             onRemove = this::removeMediaFromQueue
@@ -466,7 +454,6 @@ class ComposeActivity :
             viewModel.instanceInfo.collect { instanceData ->
                 maximumTootCharacters = instanceData.maxChars
                 maxUploadMediaNumber = instanceData.maxMediaAttachments
-                mediaDescriptionLimit = instanceData.mediaDescriptionLimit
                 updateVisibleCharactersLeft()
             }
         }
@@ -484,7 +471,6 @@ class ComposeActivity :
                 mediaAdapter.submitList(media)
 
                 binding.composeMediaPreviewBar.visible(media.isNotEmpty())
-                binding.descriptionMissingWarningButton.visible(media.any { it.description.isNullOrEmpty() })
             }
         }
 
@@ -560,9 +546,6 @@ class ComposeActivity :
         binding.composeToggleVisibilityButton.setOnClickListener { showComposeOptions() }
         binding.composeContentWarningButton.setOnClickListener { onContentWarningChanged() }
         binding.atButton.setOnClickListener { atButtonClicked() }
-        binding.descriptionMissingWarningButton.setOnClickListener {
-            displayTransientMessage(R.string.hint_media_description_missing)
-        }
 
         binding.actionPhotoTake.visible(
             Intent(MediaStore.ACTION_IMAGE_CAPTURE).resolveActivity(packageManager) != null
@@ -1101,10 +1084,6 @@ class ComposeActivity :
         }
     }
 
-    override fun onUpdateDescription(localId: Int, description: String) {
-        viewModel.updateDescription(localId, description)
-    }
-
     /**
      * Tweet' kind. This particularly affects how the status is handled if the user
      * backs out of the edit.
@@ -1128,7 +1107,6 @@ class ComposeActivity :
         val draftId: Int? = null,
         val content: String? = null,
         val mediaUrls: List<String>? = null,
-        val mediaDescriptions: List<String>? = null,
         val mentionedUsernames: Set<String>? = null,
         val inReplyToId: String? = null,
         val replyVisibility: Tweet.Visibility? = null,

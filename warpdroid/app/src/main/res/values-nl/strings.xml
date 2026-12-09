@@ -229,8 +229,6 @@
     <string name="action_lists">Lijsten</string>
     <string name="title_lists">Lijsten</string>
     <string name="compose_active_account_description">Berichten plaatsen als %1$s</string>
-    <string name="hint_describe_for_visually_impaired">Beschrijf inhoud voor iemand met een visuele beperking</string>
-    <string name="action_set_caption">Beschrijving toevoegen</string>
     <string name="action_remove">Verwijderen</string>
     <string name="lock_account_label">Account besloten maken</string>
     <string name="lock_account_label_description">Handmatige goedkeuring voor volgers vereist</string>
@@ -505,7 +503,6 @@
     <string name="instance_rule_info">Door in te loggen ben je het eens met de regels van %1$s.</string>
     <string name="report_category_spam">Spam</string>
     <string name="report_category_other">Overig</string>
-    <string name="hint_media_description_missing">Media moet een beschrijving hebben.</string>
     <string name="failed_to_unpin">Losmaken mislukt</string>
     <string name="instance_rule_title">%1$s regels</string>
     <string name="language_display_name_format">%1$s (%2$s)</string>

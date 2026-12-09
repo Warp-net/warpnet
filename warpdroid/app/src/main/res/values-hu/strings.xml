@@ -297,8 +297,6 @@
     <string name="action_add_to_list">Fiók hozzáadása a listához</string>
     <string name="action_remove_from_list">Fiók eltávolítása a listából</string>
     <string name="compose_active_account_description">Bejegyzés mint %1$s</string>
-    <string name="hint_describe_for_visually_impaired">Tartalom leírása látássérültek számára</string>
-    <string name="action_set_caption">Cím beállítása</string>
     <string name="lock_account_label_description">Minden követődet külön engedélyezned kell</string>
     <string name="expand_collapse_all_posts">Összes bejegyzés kibontása/összecsukása</string>
     <string name="caption_notoemoji">A Google jelenlegi emodzsikészlete</string>
@@ -497,7 +495,6 @@
     <string name="action_add_or_remove_from_list">Hozzáadás vagy törlés a listáról</string>
     <string name="no_lists">Nincs egy listád se.</string>
     <string name="action_unfollow_hashtag_format">Megszünteted a követését: #%1$s?</string>
-    <string name="hint_media_description_missing">A médiához leírást is kell adni.</string>
     <string name="language_display_name_format">%1$s (%2$s)</string>
     <string name="report_category_violation">Szabálysértés</string>
     <string name="tweet_created_at_now">most</string>

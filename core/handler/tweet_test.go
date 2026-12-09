@@ -423,31 +423,6 @@ func TestStreamNewTweetHandler(t *testing.T) {
 		}
 	})
 
-	t.Run("alt texts are broadcast to followers", func(t *testing.T) {
-		video := "video-1"
-		alt := "a cat on a keyboard"
-		var published []byte
-		broadcaster := stubTweetBroadcaster{publishFn: func(_, _ string, bt []byte) error {
-			published = bt
-			return nil
-		}}
-		repo := stubTweetRepo{createFn: func(_ string, tweet domain.Tweet) (domain.Tweet, error) {
-			tweet.Id = "tweet-1"
-			return tweet, nil
-		}}
-		h := StreamNewTweetHandler(broadcaster, stubAuth{owner: domain.Owner{UserId: owner}}, repo, stubTimelineRepo{}, stubFollowChecker{}, stubTweetUserRepo{}, stubModerationNotifier{}, stubStreamer{}, nil)
-
-		ev := event.NewTweetEvent{UserId: owner, Text: "look", ImageKeys: []string{"i1", "i2"}, ImageAlts: []string{"", alt}, VideoKey: &video, VideoAlt: &alt}
-		if _, err := h(marshal(t, ev), nil); err != nil {
-			t.Fatalf("unexpected err: %v", err)
-		}
-		var broadcast domain.Tweet
-		require.NoError(t, json.Unmarshal(published, &broadcast))
-		assert.Equal(t, []string{"", alt}, broadcast.ImageAlts)
-		require.NotNil(t, broadcast.VideoAlt)
-		assert.Equal(t, alt, *broadcast.VideoAlt)
-	})
-
 	t.Run("moderated tweet gets blocklisted", func(t *testing.T) {
 		blocklisted := false
 		fail := domain.FAIL
@@ -2033,42 +2008,6 @@ func TestTweetLimitCountsUTF8Bytes(t *testing.T) {
 			}
 			if err := validateTimelineTweet(ev); (err != nil) != tt.wantErr {
 				t.Fatalf("validateTimelineTweet: err = %v, wantErr %t", err, tt.wantErr)
-			}
-		})
-	}
-}
-
-func TestMediaAltsValidation(t *testing.T) {
-	video := "video-1"
-	longAlt := strings.Repeat("щ", altTextRuneLimit+1)
-	fitAlt := strings.Repeat("щ", altTextRuneLimit)
-	tests := []struct {
-		name string
-		ev   event.NewTweetEvent
-		want string
-	}{
-		{"alt per image", event.NewTweetEvent{ImageKeys: []string{"i1", "i2"}, ImageAlts: []string{"", fitAlt}}, ""},
-		{"fewer alts than images", event.NewTweetEvent{ImageKeys: []string{"i1", "i2"}, ImageAlts: []string{"first"}}, ""},
-		{"more alts than images", event.NewTweetEvent{ImageKeys: []string{"i1"}, ImageAlts: []string{"a", "b"}}, "tweet: more alt texts than images"},
-		{"image alt too long", event.NewTweetEvent{ImageKeys: []string{"i1"}, ImageAlts: []string{longAlt}}, "tweet: alt text is too long"},
-		{"video alt", event.NewTweetEvent{VideoKey: &video, VideoAlt: &fitAlt}, ""},
-		{"video alt without a video", event.NewTweetEvent{VideoAlt: &fitAlt}, "tweet: video alt text without a video"},
-		{"video alt too long", event.NewTweetEvent{VideoKey: &video, VideoAlt: &longAlt}, "tweet: alt text is too long"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			tt.ev.UserId = "owner"
-			tt.ev.Text = "media"
-			for name, validate := range map[string]func(event.NewTweetEvent) error{
-				"validateTweetEvent":    validateTweetEvent,
-				"validateTimelineTweet": validateTimelineTweet,
-			} {
-				err := validate(tt.ev)
-				if tt.want == "" {
-					assert.NoError(t, err, name)
-				} else {
-					assert.EqualError(t, err, tt.want, name)
-				}
 			}
 		})
 	}

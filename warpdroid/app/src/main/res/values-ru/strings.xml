@@ -274,8 +274,6 @@
     <string name="action_add_to_list">Добавить аккаунт в список</string>
     <string name="action_remove_from_list">Удалить аккаунт из списка</string>
     <string name="compose_active_account_description">Отправить как %1$s</string>
-    <string name="hint_describe_for_visually_impaired">Опишите материал для слабовидящих людей</string>
-    <string name="action_set_caption">Добавить подпись</string>
     <string name="action_remove">Удалить</string>
     <string name="lock_account_label">Закрыть аккаунт</string>
     <string name="lock_account_label_description">Вам придётся вручную подтверждать подписчиков</string>
@@ -530,7 +528,6 @@
     <string name="label_filter_keywords">Ключевые слова или фразы для фильтрации</string>
     <string name="action_details">Подробности</string>
     <string name="action_dismiss">Отклонить</string>
-    <string name="hint_media_description_missing">У медиа должно быть описание.</string>
     <string name="pref_show_self_username_disambiguate">Когда в систему входит несколько учетных записей</string>
     <string name="saving_draft">Сохраняю черновик…</string>
     <string name="pref_title_account_filter_keywords">Профили</string>
@@ -731,7 +728,6 @@
     <string name="preview_card_more_by_author">Больше от %1$s</string>
     <string name="yes">Да</string>
     <string name="no">Нет</string>
-    <string name="confirm_dismiss_caption">Отбросить изменения надписи?</string>
     <string name="follow_hashtag_success">Вы подписались на хэштег %1$s</string>
     <string name="post_replied_format">Ответ для %1$s</string>
     <string name="post_replied_self">Продолжение обсуждения</string>

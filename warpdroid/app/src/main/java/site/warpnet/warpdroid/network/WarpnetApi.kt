@@ -364,21 +364,16 @@ class WarpnetApi @Inject constructor(
         // displayName isn't populated yet.
         val authorName = active.displayName.ifBlank { active.username }
         val untagged = status.mediaIds.map { it to MediaKind.untag(it) }
-        val images = untagged.filterNot { MediaKind.isVideo(it.first) }
-        val video = untagged.firstOrNull { MediaKind.isVideo(it.first) }
-        // The node takes alt text index-aligned with the image keys, "" for none.
-        val alts = status.mediaAttributes.associate { it.id to it.description.orEmpty().trim() }
-        val imageAlts = images.map { alts[it.first].orEmpty() }
+        val imageKeys = untagged.filterNot { MediaKind.isVideo(it.first) }.map { it.second }
+        val videoKey = untagged.firstOrNull { MediaKind.isVideo(it.first) }?.second
         return result {
             warpnet.postStatus(
                 text = status.status,
                 authorUserId = active.accountId,
                 authorUsername = authorName,
                 parentId = status.inReplyToId,
-                imageKeys = images.map { it.second },
-                imageAlts = imageAlts.takeIf { list -> list.any { it.isNotEmpty() } }.orEmpty(),
-                videoKey = video?.second,
-                videoAlt = video?.let { alts[it.first] }?.ifEmpty { null },
+                imageKeys = imageKeys,
+                videoKey = videoKey,
                 poll = status.poll?.toWire(),
             )
         }
