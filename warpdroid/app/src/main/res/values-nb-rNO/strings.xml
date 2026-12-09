@@ -438,6 +438,8 @@
     <string name="draft_deleted">Utkast slettet</string>
     <string name="drafts_failed_loading_reply">Lasting av svarinformasjon feilet</string>
     <string name="drafts_post_failed_to_send">Sending av innlegg feilet!</string>
+    <string name="action_unsubscribe_account">Avslutt abonnementet</string>
+    <string name="action_subscribe_account">Abonner</string>
     <string name="follow_requests_info">Selv om kontoen din ikke er låst, har %1$s administratorer markert disse følgeforespørsler for manuell godkjenning.</string>
     <string name="dialog_delete_conversation_warning">Slett denne samtalen?</string>
     <string name="action_delete_conversation">Slett samtale</string>

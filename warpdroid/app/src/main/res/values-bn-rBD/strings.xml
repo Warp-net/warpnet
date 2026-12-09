@@ -424,6 +424,8 @@
     </plurals>
     <string name="conversation_more_recipients">%1$s, %2$s এবং %3$d আরো অন্য জন</string>
     <string name="conversation_2_recipients">%1$s এবং %2$s</string>
+    <string name="action_subscribe_account">সদস্যতা</string>
+    <string name="action_unsubscribe_account">সদস্যতা বাতিল</string>
     <plurals name="retweets">
         <item quantity="one"><b>%1$s</b> বুস্ট</item>
         <item quantity="other"><b>%1$s</b> বুস্ট</item>

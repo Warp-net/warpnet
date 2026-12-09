@@ -442,6 +442,8 @@
     <string name="wellbeing_hide_stats_profile">Statistiken auf Profilen ausblenden</string>
     <string name="wellbeing_hide_stats_posts">Statistiken in Beiträgen ausblenden</string>
     <string name="limit_notifications">Timeline-Benachrichtigungen einschränken</string>
+    <string name="action_subscribe_account">Abonnieren</string>
+    <string name="action_unsubscribe_account">Deabonnieren</string>
     <string name="abbreviated_in_minutes">in %1$d Min.</string>
     <string name="abbreviated_in_hours">in %1$d Std.</string>
     <string name="drafts_failed_loading_reply">Informationen zur Antwort konnten nicht geladen werden</string>

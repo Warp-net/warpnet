@@ -586,6 +586,7 @@
     <string name="title_quotes">Citāti</string>
     <string name="quote_unavailable">Ieraksts nav pieejams</string>
     <string name="action_remove_quote">Noņemt citēto ierakstu</string>
+    <string name="action_subscribe_account">Abonēt</string>
     <string name="unknown_notification_filter_new_accounts_title">Jauni konti</string>
     <string name="poll_show_results">Rādīt rezultātus</string>
     <string name="notifications_from">Paziņojumi no %1$s</string>

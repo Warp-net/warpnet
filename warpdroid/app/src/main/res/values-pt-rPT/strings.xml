@@ -18,6 +18,8 @@
     <string name="tusky_compose_post_quicksetting_label">Escrever Publicação</string>
     <string name="dialog_delete_list_warning">Pretende remover a lista %1$s?</string>
     <string name="follow_requests_info">Apesar do seu perfil não ser privado, %1$s exige que você reveja manualmente as solicitações para te seguir destes perfis.</string>
+    <string name="action_subscribe_account">Subscrever</string>
+    <string name="action_unsubscribe_account">Remover subscrição</string>
     <string name="error_authorization_denied">Autorização negada. Se tem a certeza que introduziu as credenciais corretas, tente fazer login através do navegador pelo menu.</string>
     <string name="error_retrieving_oauth_token">Erro ao adquirir token de login. Se o erro persistir, tenta fazer login através do navegador pelo menu.</string>
     <string name="error_compose_character_limit">A publicação é muito extensa!</string>

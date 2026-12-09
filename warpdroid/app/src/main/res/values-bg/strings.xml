@@ -445,6 +445,7 @@
     <string name="label_image">Изображение</string>
     <string name="filter_expiration_format">%1$s (%2$s)</string>
     <string name="title_login">Вписване</string>
+    <string name="action_unsubscribe_account">Отписване</string>
     <string name="filter_description_format">%1$s: %2$s</string>
     <string name="tusky_compose_post_quicksetting_label">Композиране на публикация</string>
     <string name="title_edits">Редакции</string>
@@ -466,6 +467,7 @@
     <string name="notification_listenable_worker_description">Известия, когато Warpnet работи във фонов режим</string>
     <string name="error_following_hashtags_unsupported">Тази инстанция не поддържа следване на хаштагове.</string>
     <string name="language_display_name_format">%1$s (%2$s)</string>
+    <string name="action_subscribe_account">Абониране</string>
     <string name="instance_rule_info">С вписването вие се съгласявате с правилата на %1$s.</string>
     <string name="error_muting_hashtag_format">Грешка при заглушаване на #%1$s</string>
     <string name="error_unmuting_hashtag_format">Грешка при раззаглушаване на #%1$s</string>

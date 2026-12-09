@@ -121,6 +121,7 @@ class WarpnetRepository @Inject constructor(
     private val getBlocksEventAdapter = moshi.adapter<site.warpnet.transport.dto.GetBlocksEvent>()
     private val getBlocksRespAdapter = moshi.adapter<site.warpnet.transport.dto.GetBlocksResponse>()
     private val getTweetReactorsAdapter = moshi.adapter<site.warpnet.transport.dto.GetTweetReactorsEvent>()
+    private val subscribeUserAdapter = moshi.adapter<site.warpnet.transport.dto.SubscribeUserEvent>()
     private val deleteDeviceAdapter = moshi.adapter<site.warpnet.transport.dto.DeleteDeviceEvent>()
     private val getImageEventAdapter = moshi.adapter<site.warpnet.transport.dto.GetImageEvent>()
     private val uploadImageAdapter = moshi.adapter<site.warpnet.transport.dto.UploadImageEvent>()
@@ -1106,6 +1107,28 @@ class WarpnetRepository @Inject constructor(
         if (gatewayId.isEmpty()) return null
         val user = getUser(handle, gatewayId)
         return if (user.username.isEmpty()) null else user.toTimelineUser()
+    }
+
+    // -----------------------------------------------------------------
+    // Subscribe / Unsubscribe to a user's posts (local watchlist)
+    // -----------------------------------------------------------------
+
+    suspend fun subscribeUser(selfId: String, targetId: String) {
+        client.request(
+            ProtocolIds.PRIVATE_POST_SUBSCRIBE_USER,
+            subscribeUserAdapter.toJson(
+                site.warpnet.transport.dto.SubscribeUserEvent(selfId = selfId, targetId = targetId),
+            ),
+        )
+    }
+
+    suspend fun unsubscribeUser(selfId: String, targetId: String) {
+        client.request(
+            ProtocolIds.PRIVATE_POST_UNSUBSCRIBE_USER,
+            subscribeUserAdapter.toJson(
+                site.warpnet.transport.dto.SubscribeUserEvent(selfId = selfId, targetId = targetId),
+            ),
+        )
     }
 
     /** Ask the paired node to forget this device, as Settings → Devices would. */

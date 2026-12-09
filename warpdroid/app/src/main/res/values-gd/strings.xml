@@ -50,6 +50,8 @@
     <string name="pref_title_notifications_enabled">Brathan</string>
     <string name="title_notifications">Brathan</string>
     <string name="notification_reaction_name">Annsachdan</string>
+    <string name="action_unsubscribe_account">Cuir crìoch air an fho-sgrìobhadh</string>
+    <string name="action_subscribe_account">Fo-sgrìobh</string>
     <string name="drafts_post_reply_removed">Bha againn ris a’ phost a bha thu airson freagairt dha a thoirt air falbh</string>
     <string name="draft_deleted">Chaidh an dreach a sguabadh às</string>
     <string name="drafts_failed_loading_reply">Cha deach leinn fiosrachadh na freagairte a luchdadh</string>

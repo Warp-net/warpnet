@@ -445,6 +445,8 @@
     <string name="notification_subscription_name">Új bejegyzések</string>
     <string name="notification_subscription_format">%1$s épp bejegyzést írt</string>
     <string name="pref_title_wellbeing_mode">Jóllét</string>
+    <string name="action_unsubscribe_account">Leiratkozás</string>
+    <string name="action_subscribe_account">Feliratkozás</string>
     <string name="follow_requests_info">Bár a fiókod nincs zárolva, a(z) %1$s csapata úgy gondolta, hogy ezen fiókok követési kéréseit kézzel kellene átnézned.</string>
     <string name="dialog_delete_conversation_warning">Töröljük ezt a beszélgetést?</string>
     <string name="action_delete_conversation">Beszélgetés törlése</string>

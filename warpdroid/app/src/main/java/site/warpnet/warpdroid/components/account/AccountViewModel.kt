@@ -170,6 +170,18 @@ class AccountViewModel @Inject constructor(
         )
     }
 
+    fun changeSubscribingState() {
+        val relationship = _relationshipData.value?.data
+        if (relationship?.notifying == true ||
+            // Warpnet 3.3.0rc1
+            relationship?.subscribing == true // Pleroma
+        ) {
+            changeRelationship(RelationShipAction.UNSUBSCRIBE)
+        } else {
+            changeRelationship(RelationShipAction.SUBSCRIBE)
+        }
+    }
+
     fun changeShowRetweetsState() {
         if (_relationshipData.value?.data?.showingRetweets == true) {
             changeRelationship(RelationShipAction.FOLLOW, false)
@@ -188,6 +200,7 @@ class AccountViewModel @Inject constructor(
     ) = viewModelScope.launch {
         val relation = _relationshipData.value?.data
         val account = _accountData.value?.data
+        val isWarpnet = _relationshipData.value?.data?.notifying != null
 
         if (relation != null && account != null) {
             // optimistically post new state for faster response
@@ -205,6 +218,20 @@ class AccountViewModel @Inject constructor(
                 RelationShipAction.UNBLOCK -> relation.copy(blocking = false)
                 RelationShipAction.MUTE -> relation.copy(muting = true)
                 RelationShipAction.UNMUTE -> relation.copy(muting = false)
+                RelationShipAction.SUBSCRIBE -> {
+                    if (isWarpnet) {
+                        relation.copy(notifying = true)
+                    } else {
+                        relation.copy(subscribing = true)
+                    }
+                }
+                RelationShipAction.UNSUBSCRIBE -> {
+                    if (isWarpnet) {
+                        relation.copy(notifying = false)
+                    } else {
+                        relation.copy(subscribing = false)
+                    }
+                }
             }
             _relationshipData.value = Loading(newRelation)
         }
@@ -223,6 +250,20 @@ class AccountViewModel @Inject constructor(
                 duration
             )
             RelationShipAction.UNMUTE -> warpnetApi.unmuteAccount(accountId)
+            RelationShipAction.SUBSCRIBE -> {
+                if (isWarpnet) {
+                    warpnetApi.followAccount(accountId, notify = true)
+                } else {
+                    warpnetApi.subscribeAccount(accountId)
+                }
+            }
+            RelationShipAction.UNSUBSCRIBE -> {
+                if (isWarpnet) {
+                    warpnetApi.followAccount(accountId, notify = false)
+                } else {
+                    warpnetApi.unsubscribeAccount(accountId)
+                }
+            }
         }
 
         relationshipCall.fold(
@@ -271,7 +312,9 @@ class AccountViewModel @Inject constructor(
         BLOCK,
         UNBLOCK,
         MUTE,
-        UNMUTE
+        UNMUTE,
+        SUBSCRIBE,
+        UNSUBSCRIBE
     }
 
     companion object {

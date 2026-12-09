@@ -428,6 +428,8 @@
     <string name="draft_deleted">Đã xóa tút lên lịch</string>
     <string name="drafts_failed_loading_reply">Chưa tải được bình luận</string>
     <string name="drafts_post_failed_to_send">Đăng tút không thành công!</string>
+    <string name="action_unsubscribe_account">Dừng nhận thông báo</string>
+    <string name="action_subscribe_account">Nhận thông báo</string>
     <string name="follow_requests_info">Dù biết tài khoản của bạn công khai, quản trị viên %1$s vẫn nghĩ bạn hãy nên duyệt thủ công yêu cầu theo dõi từ những người lạ.</string>
     <string name="dialog_delete_conversation_warning">Xóa cuộc thảo luận này?</string>
     <string name="action_delete_conversation">Xóa thảo luận</string>

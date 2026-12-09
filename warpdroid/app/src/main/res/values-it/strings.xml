@@ -453,8 +453,10 @@
     <string name="label_duration">Durata</string>
     <string name="post_media_attachments">Allegati</string>
     <string name="post_media_audio">Audio</string>
+    <string name="action_subscribe_account">Iscriviti</string>
     <string name="dialog_delete_conversation_warning">Rimuovere questa conversazione?</string>
     <string name="drafts_failed_loading_reply">Errore nel recupero delle informazioni sulla risposta</string>
+    <string name="action_unsubscribe_account">Disiscriviti</string>
     <string name="action_delete_conversation">Elimina conversazione</string>
     <string name="wellbeing_mode_notice">Alcune informazioni che potrebbero influenzare il tuo benessere mentale saranno nascoste. Questo include: \n \n- Notifiche riguardo a Preferiti/Retweet/Following \n- Conteggio dei Preferiti/Retweet nei post \n- Statistiche riguardo a Preferiti/Post nei profili \n \nLe notifiche push non saranno influenzate, ma puoi modificare le tue impostazioni delle notifiche manualmente.</string>
     <string name="action_unbookmark">Rimuovi segnalibro</string>

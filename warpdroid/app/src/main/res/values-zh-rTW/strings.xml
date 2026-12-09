@@ -461,6 +461,8 @@
     <string name="notification_update_name">嘟文編輯</string>
     <string name="notification_update_description">當你互動過的嘟文被編輯時發出通知</string>
     <string name="follow_requests_info">雖然您的帳號未上鎖，管理者 %1$s 認為您或許需要手動處理來自這些帳號的追蹤請求。</string>
+    <string name="action_subscribe_account">訂閱</string>
+    <string name="action_unsubscribe_account">取消訂閱</string>
     <string name="saving_draft">正在儲存草稿…</string>
     <string name="action_set_focus">設置關注點</string>
     <string name="error_multimedia_size_limit">影片和音訊檔案大小不能超過 %1$s MB。</string>

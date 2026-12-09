@@ -426,6 +426,7 @@
     <string name="post_media_attachments">Kunsendaĵoj</string>
     <string name="dialog_delete_list_warning">Ĉu vi vere volas forigi la liston %1$s?</string>
     <string name="post_media_audio">Aŭdaĵo</string>
+    <string name="action_subscribe_account">Aboni</string>
     <string name="draft_deleted">Malneto forigita</string>
     <plurals name="error_upload_max_media_reached">
         <item quantity="one">Vi ne povas elŝuti pli ol %1$d aŭdovida kunsendaĵo.</item>
@@ -433,6 +434,7 @@
     </plurals>
     <string name="label_duration">Daŭro</string>
     <string name="duration_indefinite">Nedefinita</string>
+    <string name="action_unsubscribe_account">Malaboni</string>
     <string name="notification_subscription_name">Novaj mesaĝoj</string>
     <string name="action_unbookmark">Forigi la legosignon</string>
     <string name="dialog_delete_conversation_warning">Ĉu forigi ĉi tiun konversacion?</string>

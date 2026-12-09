@@ -449,10 +449,12 @@
     <string name="action_unbookmark">Supprimer le signet</string>
     <string name="post_media_attachments">Pièces jointes</string>
     <string name="dialog_delete_list_warning">Voulez-vous vraiment supprimer la liste %1$s ?</string>
+    <string name="action_subscribe_account">S’abonner</string>
     <string name="dialog_delete_conversation_warning">Supprimer cette conversation ?</string>
     <string name="draft_deleted">Brouillon supprimé</string>
     <string name="label_duration">Durée</string>
     <string name="duration_indefinite">Indéfinie</string>
+    <string name="action_unsubscribe_account">Se désabonner</string>
     <string name="action_delete_conversation">Supprimer la conversation</string>
     <string name="post_media_audio">Audio</string>
     <string name="pref_title_confirm_reactions">Demander confirmation avant de mettre en favoris</string>

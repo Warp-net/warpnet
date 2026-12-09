@@ -494,6 +494,7 @@
         <item quantity="few">zostávajú %1$d dni</item>
         <item quantity="other">zostáva %1$d dní</item>
     </plurals>
+    <string name="action_subscribe_account">Odoberať</string>
     <string name="list_reply_policy_none">Nikto</string>
     <string name="drafts_failed_loading_reply">Nepodarilo sa načítať informácie o odpovedi</string>
     <string name="action_add">Pridať</string>
@@ -538,6 +539,7 @@
     <string name="account_note_saved">Uložené!</string>
     <string name="drafts_post_failed_to_send">Tento príspevok sa nepodarilo odoslať!</string>
     <string name="draft_deleted">Koncept bol zmazaný</string>
+    <string name="action_unsubscribe_account">Zrušiť odber</string>
     <string name="tusky_compose_post_quicksetting_label">Vytvoriť príspevok</string>
     <string name="language_display_name_format">%1$s (%2$s)</string>
     <string name="report_category_violation">Porušenie pravidiel</string>

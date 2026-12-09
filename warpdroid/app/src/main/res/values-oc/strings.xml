@@ -404,6 +404,8 @@
     <string name="notification_subscription_description">Notificacions quand qualqu’un que seguissètz publica una publicacion novèla</string>
     <string name="dialog_delete_conversation_warning">Suprimir aquesta conversacion ?</string>
     <string name="notification_subscription_format">%1$s ven de publicar</string>
+    <string name="action_unsubscribe_account">Quitar de seguir</string>
+    <string name="action_subscribe_account">Seguir</string>
     <string name="draft_deleted">Borrolhon suprimit</string>
     <string name="drafts_failed_loading_reply">Fracàs del cargament de las info de responsa</string>
     <string name="drafts_post_failed_to_send">Fracàs de l’enviament !</string>

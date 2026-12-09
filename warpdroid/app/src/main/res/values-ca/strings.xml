@@ -545,6 +545,8 @@
     <string name="saving_draft">Desant l\'esborrany…</string>
     <string name="description_post_edited">Editat</string>
     <string name="tweet_edit_info">%1$s ha editat</string>
+    <string name="action_subscribe_account">Subscriu-te</string>
+    <string name="action_unsubscribe_account">Cancel·la la subscripció</string>
     <string name="instance_rule_title">%1$s regles</string>
     <string name="mute_notifications_switch">Silencia les notificacions</string>
     <string name="tweet_created_info">%1$s ha creat</string>

@@ -120,6 +120,8 @@
     <string name="error_network">Produciuse un fallo na rede. Comproba a conexión e inténtao outra vez.</string>
     <string name="error_generic">Algo fallou.</string>
     <string name="conversation_1_recipients">%1$s</string>
+    <string name="action_unsubscribe_account">Desubscribir</string>
+    <string name="action_subscribe_account">Subscribir</string>
     <string name="drafts_post_reply_removed">Retirouse a publicación para a que redactaches a resposta</string>
     <string name="duration_indefinite">Sen límite</string>
     <string name="label_duration">Duración</string>

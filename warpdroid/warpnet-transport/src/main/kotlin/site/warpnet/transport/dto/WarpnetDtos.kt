@@ -332,6 +332,12 @@ data class GetTweetReactorsEvent(
 )
 
 @JsonClass(generateAdapter = true)
+data class SubscribeUserEvent(
+    @Json(name = "self_id") val selfId: String,
+    @Json(name = "target_id") val targetId: String,
+)
+
+@JsonClass(generateAdapter = true)
 data class DeleteDeviceEvent(
     @Json(name = "node_id") val nodeId: String,
 )

@@ -167,6 +167,8 @@
     <string name="error_no_custom_emojis">Ваш сервер %1$s не має власних емодзі</string>
     <string name="compose_save_draft">Зберегти чернетку?</string>
     <string name="lock_account_label_description">Доведеться затверджувати підписників власноруч</string>
+    <string name="action_unsubscribe_account">Відписатися</string>
+    <string name="action_subscribe_account">Підписатися</string>
     <string name="account_note_saved">Збережено!</string>
     <string name="poll_new_choice_hint">Вибір %1$d</string>
     <string name="poll_allow_multiple_choices">Кілька виборів</string>

@@ -281,6 +281,7 @@
     <string name="duration_60_days">60 n wussan</string>
     <string name="duration_180_days">180 n wussan</string>
     <string name="duration_365_days">365 n wussan</string>
+    <string name="action_subscribe_account">Ḍfeṛ</string>
     <string name="account_date_joined">Da seg ass n %1$s</string>
     <string name="post_media_audio">Ameslaw</string>
     <string name="action_retweet_private">Izuzar n imeḍfaṛen kan</string>
@@ -366,6 +367,7 @@
     <string name="send_post_notification_cancel_title">Tuzna tettwasefsex</string>
     <string name="label_duration">Tanzagt</string>
     <string name="review_notifications">Senqed ilɣa</string>
+    <string name="action_unsubscribe_account">Sefsex amulteɣ</string>
     <string name="draft_deleted">Yettwakkes urewway</string>
     <string name="tusky_compose_post_quicksetting_label">Suddes tsuffeɣt</string>
     <string name="action_unmute_conversation">Kkes asgugem i usqerdec</string>

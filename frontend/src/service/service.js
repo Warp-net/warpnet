@@ -75,6 +75,8 @@ export const PRIVATE_POST_SETTINGS_UNMUTE = "/private/post/settings/unmute/0.0.0
 export const PRIVATE_GET_SETTINGS_MUTES = "/private/get/settings/mutes/0.0.0"
 export const PUBLIC_GET_TWEET_REACTORS = "/public/get/tweet/reactors/0.0.0"
 export const PUBLIC_GET_TWEET_RETWEETERS = "/public/get/tweet/retweeters/0.0.0"
+export const PRIVATE_POST_SUBSCRIBE_USER = "/private/post/subscribe/user/0.0.0"
+export const PRIVATE_POST_UNSUBSCRIBE_USER = "/private/post/unsubscribe/user/0.0.0"
 export const PUBLIC_GET_USERS_SEARCH = "/public/get/users/search/0.0.0"
 export const PRIVATE_POST_TWEET_EDIT = "/private/post/tweet/edit/0.0.0"
 export const PRIVATE_GET_FOLLOW_REQUESTS = "/private/get/follow/requests/0.0.0"
@@ -1565,6 +1567,30 @@ export const warpnetService = {
     },
 
 
+
+    async subscribeUser(targetId) {
+        const owner = this.getOwnerProfile()
+        if (!owner) return null;
+        return await this.sendToNode({
+            path: PRIVATE_POST_SUBSCRIBE_USER,
+            body: {
+                self_id: owner.user_id,
+                target_id: targetId,
+            },
+        });
+    },
+
+    async unsubscribeUser(targetId) {
+        const owner = this.getOwnerProfile()
+        if (!owner) return null;
+        return await this.sendToNode({
+            path: PRIVATE_POST_UNSUBSCRIBE_USER,
+            body: {
+                self_id: owner.user_id,
+                target_id: targetId,
+            },
+        });
+    },
 
     async getTweetReactors(tweetId, ownerUserId, cursor) {
         const resp = await this.sendToNode({

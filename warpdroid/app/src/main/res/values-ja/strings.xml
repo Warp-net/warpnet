@@ -485,8 +485,10 @@
     <string name="drafts_failed_loading_reply">返信情報の読み込みに失敗しました</string>
     <string name="draft_deleted">下書きを削除しました</string>
     <string name="drafts_post_reply_removed">下書きの返信先の投稿が削除されました</string>
+    <string name="action_subscribe_account">購読する</string>
     <string name="wellbeing_mode_notice">あなたのメンタルヘルスに影響を与える可能性のある情報は隠されます。例: \n \n - お気に入り/ブースト/フォローの通知 \n - 投稿のお気に入り/ブーストの数 \n - プロフィールのフォロワー/投稿の統計情報 \n \n プッシュ通知には影響ありませんが、通知設定は手動で確認できます。</string>
     <string name="review_notifications">通知の確認</string>
+    <string name="action_unsubscribe_account">購読の解除</string>
     <string name="report_category_violation">ルール違反</string>
     <string name="report_category_spam">スパム</string>
     <string name="report_category_other">その他</string>

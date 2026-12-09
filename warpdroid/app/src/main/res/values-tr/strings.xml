@@ -494,6 +494,7 @@
     <string name="report_category_violation">Kural ihlali</string>
     <string name="description_post_language">Gönderi dili</string>
     <string name="confirmation_hashtag_unfollowed">#%1$s takip edilmeyenler</string>
+    <string name="action_subscribe_account">Abone Ol</string>
     <string name="follow_requests_info">Hesabınız kilitli olmasa da, %1$s kadro bu hesaplardan gelen takip isteklerini elle gözden geçirmek isteyebileceğinizi düşündü.</string>
     <string name="notification_report_format">Hakkında yeni rapor %1$s</string>
     <string name="action_add_reaction">tepki ekle</string>
@@ -507,6 +508,7 @@
     <string name="notification_update_description">Etkileşimde bulunduğunuz gönderiler düzenlendiğinde bildirimler</string>
     <string name="duration_indefinite">Tanımsız</string>
     <string name="description_post_edited">Düzenlendi</string>
+    <string name="action_unsubscribe_account">Abonelikten Çık</string>
     <string name="error_following_hashtags_unsupported">Bu sunucu aşağıdaki etiketleri desteklemez.</string>
     <string name="notification_subscription_format">%1$s az önce paylaşım yaptı</string>
     <string name="notification_update_format">%1$s gönderilerini düzenledi</string>

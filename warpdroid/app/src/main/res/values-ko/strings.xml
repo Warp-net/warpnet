@@ -575,6 +575,8 @@
     <string name="drafts_failed_loading_reply">답장 정보를 불러오지 못했습니다</string>
     <string name="drafts_post_reply_removed">임시 저장 답글을 작성한 게시물이 삭제되었습니다</string>
     <string name="pref_reading_order_oldest_first">오래된 것부터</string>
+    <string name="action_subscribe_account">구독</string>
+    <string name="action_unsubscribe_account">구독 해제</string>
     <string name="tusky_compose_post_quicksetting_label">게시물 작성</string>
     <string name="account_date_joined">%1$s 가입함</string>
     <string name="saving_draft">임시 저장 중…</string>

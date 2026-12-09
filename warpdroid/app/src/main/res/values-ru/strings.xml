@@ -452,6 +452,8 @@
         <item quantity="other">Вы не можете загрузить более %1$d медиавложений.</item>
     </plurals>
     <string name="wellbeing_hide_stats_posts">Скрыть статистику постов</string>
+    <string name="action_unsubscribe_account">Отписаться</string>
+    <string name="action_subscribe_account">Подписаться</string>
     <string name="drafts_post_reply_removed">Пост который Вы записали в черновик был удален</string>
     <string name="drafts_failed_loading_reply">Не удалось загрузить информацию об ответах</string>
     <string name="draft_deleted">Черновик удалён</string>

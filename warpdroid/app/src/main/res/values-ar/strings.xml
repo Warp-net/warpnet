@@ -459,6 +459,8 @@
     <string name="dialog_delete_list_warning">هل أنت متأكد أنك تريد حذف القائمة %1$s؟</string>
     <string name="drafts_post_failed_to_send">فشل إرسال هذا المنشور!</string>
     <string name="draft_deleted">تم حذف المسودة</string>
+    <string name="action_subscribe_account">اشتراك</string>
+    <string name="action_unsubscribe_account">إلغاء الاشتراك</string>
     <string name="notification_subscription_format">نشر %1$s للتو</string>
     <string name="action_delete_conversation">حذف المحادثة</string>
     <string name="dialog_delete_conversation_warning">حذف هذه المحادثة؟</string>
