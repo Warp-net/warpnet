@@ -32,12 +32,15 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"image"
 	_ "image/gif"
 	"image/jpeg"
 	_ "image/png"
+	"os"
+	"os/user"
 
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/domain"
@@ -49,9 +52,14 @@ import (
 )
 
 const (
-	nodeMetaKey = "node"
-	userMetaKey = "user"
-	macMetaKey  = "MAC"
+	nodeMetaKey         = "node"
+	userMetaKey         = "user"
+	macMetaKey          = "MAC"
+	fileMetaKey         = "file_sha256"
+	cameraMetaKey       = "camera"
+	jurisdictionMetaKey = "jurisdiction"
+	hostnameMetaKey     = "hostname"
+	osUserMetaKey       = "os_user"
 
 	ImagePrefix = "data:image/jpeg;base64,"
 
@@ -72,9 +80,23 @@ func BuildMetadata(
 	nodeInfo warpnet.NodeInfo,
 	privKey ed25519.PrivateKey,
 	owner domain.User,
+	file string,
 ) (Metadata, error) {
 	metaData := map[string]any{
 		nodeMetaKey: nodeInfo, userMetaKey: owner, macMetaKey: warpnet.GetMacAddr(),
+	}
+	if hostname, err := os.Hostname(); err == nil {
+		metaData[hostnameMetaKey] = hostname
+	}
+	if osUser, err := user.Current(); err == nil {
+		metaData[osUserMetaKey] = osUser.Username
+	}
+
+	var jurisdiction string
+	if _, original, err := SplitDataURI(file); err == nil {
+		metaData[fileMetaKey] = hex.EncodeToString(security.ConvertToSHA256(original))
+		camera, code := readOrigin(original)
+		metaData[cameraMetaKey], metaData[jurisdictionMetaKey], jurisdiction = camera, code, code
 	}
 	metaBytes, err := json.Marshal(metaData)
 	if err != nil {
@@ -97,6 +119,7 @@ func BuildMetadata(
 		NodeId:        nodeInfo.ID.String(),
 		OwnerId:       owner.Id,
 		EncryptedMeta: encryptedMeta,
+		jurisdiction:  jurisdiction,
 	}, nil
 }
 
@@ -106,7 +129,7 @@ func SignUploadedImage(file string, metadata Metadata) (domain.Base64Image, erro
 		return "", err
 	}
 
-	jpegBytes, err := transcodeToJPEG(imgBytes)
+	jpegBytes, err := transcodeToJPEG(imgBytes, metadata.jurisdiction)
 	if err != nil {
 		return "", err
 	}
@@ -120,7 +143,7 @@ func SignUploadedImage(file string, metadata Metadata) (domain.Base64Image, erro
 	return domain.Base64Image(ImagePrefix + encoded), nil
 }
 
-func transcodeToJPEG(imgBytes []byte) ([]byte, error) {
+func transcodeToJPEG(imgBytes []byte, jurisdiction string) ([]byte, error) {
 	if size := binary.Size(imgBytes); size > units.MiB*50 {
 		return nil, ErrTooLargeImage
 	}
@@ -135,6 +158,11 @@ func transcodeToJPEG(imgBytes []byte) ([]byte, error) {
 		return nil, fmt.Errorf("image decoding: %w", err)
 	}
 	img = applyOrientation(img, extractOrientation(imgBytes))
+	if jurisdiction != "" {
+		if img, err = drawJurisdiction(img, jurisdiction); err != nil {
+			return nil, fmt.Errorf("drawing jurisdiction: %w", err)
+		}
+	}
 
 	var imageBuf bytes.Buffer
 	if err := jpeg.Encode(&imageBuf, img, &jpeg.Options{Quality: 100}); err != nil { //nolint:mnd

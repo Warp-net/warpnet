@@ -275,6 +275,19 @@ type GetTweetEvent struct {
 	RootId   domain.ID `json:"root_id,omitempty"`
 }
 
+// GetUserLinkedEvent defines model for GetUserLinkedEvent.
+type GetUserLinkedEvent struct {
+	UserId   domain.ID `json:"user_id"`
+	Platform string    `json:"platform"`
+	Username string    `json:"username"`
+}
+
+// GetUserLinkedResponse defines model for GetUserLinkedResponse.
+type GetUserLinkedResponse struct {
+	Emoji      string `json:"emoji"`
+	IsVerified bool   `json:"is_verified"`
+}
+
 // GetUserEvent defines model for GetUserEvent.
 type GetUserEvent struct {
 	UserId domain.ID `json:"user_id"`
@@ -557,12 +570,14 @@ type GetImageResponse struct {
 
 // UploadVideoEvent defines model for UploadVideoEvent.
 type UploadVideoEvent struct {
-	Video string `json:"video"`
+	Video     string `json:"video"`
+	Thumbnail string `json:"thumbnail,omitempty"`
 }
 
 // UploadVideoResponse defines model for UploadVideoResponse.
 type UploadVideoResponse struct {
-	Key string `json:"key"`
+	Key          string `json:"key"`
+	ThumbnailKey string `json:"thumbnail_key,omitempty"`
 }
 
 // GetVideoEvent defines model for GetVideoEvent.

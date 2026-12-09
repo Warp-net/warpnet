@@ -62,6 +62,7 @@ var acceptedVideoPrefixes = map[string]string{
 }
 
 type VideoStorer interface {
+	SetImage(userId string, image domain.Base64Image) (_ domain.ImageKey, err error)
 	GetVideo(userId, key string) (domain.Base64Video, error)
 	SetVideo(userId string, video domain.Base64Video) (_ domain.VideoKey, err error)
 	SetForeignVideoWithTTL(userId, key string, video domain.Base64Video) error
@@ -104,7 +105,7 @@ func StreamUploadVideoHandler(
 			return nil, fmt.Errorf("upload: video: fetching owner: %w", err)
 		}
 
-		metadata, err := media_meta.BuildMetadata(nodeInfo, privKey, owner)
+		metadata, err := media_meta.BuildMetadata(nodeInfo, privKey, owner, ev.Video)
 		if err != nil {
 			return nil, err
 		}
@@ -119,7 +120,22 @@ func StreamUploadVideoHandler(
 			return nil, fmt.Errorf("upload: video: storing media: %w", err)
 		}
 
-		return event.UploadVideoResponse{Key: string(key)}, nil
+		resp := event.UploadVideoResponse{Key: string(key)}
+		if ev.Thumbnail == "" {
+			return resp, nil
+		}
+		thumbnail, err := media_meta.SignUploadedImage(ev.Thumbnail, metadata)
+		if err != nil {
+			log.Warnf("upload: video: thumbnail: %v", err)
+			return resp, nil
+		}
+		thumbnailKey, err := mediaRepo.SetImage(metadata.OwnerId, thumbnail)
+		if err != nil {
+			log.Warnf("upload: video: storing thumbnail: %v", err)
+			return resp, nil
+		}
+		resp.ThumbnailKey = string(thumbnailKey)
+		return resp, nil
 	}
 }
 
@@ -282,6 +298,10 @@ func signVideo(videoBytes []byte, metadata media_meta.Metadata) ([]byte, error) 
 	raw, err = video.MoveMoovToFront(raw)
 	if err != nil {
 		return nil, fmt.Errorf("moov moving: %w", err)
+	}
+
+	if err := video.HideLocation(raw); err != nil {
+		return nil, fmt.Errorf("location hiding: %w", err)
 	}
 
 	metadataBytes, err := metadata.Sign(security.ConvertToSHA256(raw))

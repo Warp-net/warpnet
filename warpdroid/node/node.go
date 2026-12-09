@@ -200,6 +200,8 @@ func newClient(
 	}
 	rm, _ := rcmgr.NewResourceManager(limiter)
 
+	// Harmless data race: a re-Initialize after Shutdown writes the same constants
+	// while a session of the old host may still read them.
 	ya := yamux.DefaultTransport
 	ya.KeepAliveInterval = 15 * time.Second
 	ya.ConnectionWriteTimeout = 30 * time.Second
@@ -310,10 +312,8 @@ func isRelayAddr(addr multiaddr.Multiaddr) bool {
 // request goes to.
 func (c *clientNode) connect(peerInfo string) error {
 	c.flushEvents()
-	go func() {
-		_ = c.dht.Bootstrap(c.ctx)
-		c.dht.RefreshRoutingTable()
-	}()
+	_ = c.dht.Bootstrap(c.ctx)
+	c.dht.RefreshRoutingTable()
 
 	if peerInfo == "" {
 		return fmt.Errorf("not connected to desktop node")

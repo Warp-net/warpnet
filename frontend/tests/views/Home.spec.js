@@ -25,6 +25,11 @@ vi.mock('@/service/service', () => ({
 }));
 
 // jsdom never decodes a video, so the poster capture would only wait out its timeout.
+const { askMediaNotice } = vi.hoisted(() => ({ askMediaNotice: vi.fn(() => Promise.resolve(true)) }));
+vi.mock('@/components/MediaTraceDialog.vue', () => ({
+  default: { name: 'MediaTraceDialog', template: '<i />', methods: { ask: () => askMediaNotice() } },
+}));
+
 vi.mock('@/lib/video', async (importOriginal) => ({
   ...(await importOriginal()),
   captureVideoPoster: vi.fn().mockResolvedValue(null),
@@ -323,15 +328,16 @@ describe('Home composer watchers', () => {
     expect(screen.getByAltText('Image preview')).toBeInTheDocument();
   });
 
-  it('warns that attached media can be traced back to the uploader', async () => {
-    warpnetService.uploadImage.mockResolvedValue('img-key');
+  it('drops pasted media when the trace notice is declined', async () => {
+    askMediaNotice.mockResolvedValueOnce(false);
     renderHome();
     const box = await screen.findByLabelText('Compose a tweet');
-    expect(screen.queryByText(/can be traced back to you/)).toBeNull();
 
     await fireEvent.paste(box, { clipboardData: { files: [new File(['png'], 'shot.png', { type: 'image/png' })], types: ['Files'] } });
 
-    expect(await screen.findByText(/can be traced back to you/)).toBeInTheDocument();
+    await waitFor(() => expect(askMediaNotice).toHaveBeenCalled());
+    expect(warpnetService.uploadImage).not.toHaveBeenCalled();
+    expect(screen.queryByAltText('Image preview')).toBeNull();
   });
 
   describe('with object URLs', () => {
@@ -355,7 +361,7 @@ describe('Home composer watchers', () => {
     };
 
     it('attaches a pasted video but uploads it only when the tweet is posted', async () => {
-      warpnetService.uploadVideo.mockResolvedValue('video-key');
+      warpnetService.uploadVideo.mockResolvedValue({ key: 'video-key', thumbnailKey: '' });
       warpnetService.createTweet.mockResolvedValue({ id: 't1' });
       const box = await pasteClip();
 
@@ -366,14 +372,13 @@ describe('Home composer watchers', () => {
       await waitFor(() => expect(warpnetService.createTweet).toHaveBeenCalledWith(
         expect.objectContaining({ text: 'watch this', videoKey: 'video-key' }),
       ));
-      expect(warpnetService.uploadVideo).toHaveBeenCalledWith(expect.stringMatching(/^data:video\/mp4;base64,/));
+      expect(warpnetService.uploadVideo).toHaveBeenCalledWith(expect.stringMatching(/^data:video\/mp4;base64,/), '');
       expect(warpnetService.uploadImage).not.toHaveBeenCalled();
     });
 
     it('sends the captured frame along with the video when posting', async () => {
       captureVideoPoster.mockResolvedValueOnce('data:image/jpeg;base64,BBBB');
-      warpnetService.uploadImage.mockResolvedValue('poster-key');
-      warpnetService.uploadVideo.mockResolvedValue('video-key');
+      warpnetService.uploadVideo.mockResolvedValue({ key: 'video-key', thumbnailKey: 'poster-key' });
       warpnetService.createTweet.mockResolvedValue({ id: 't1' });
       const box = await pasteClip();
 
@@ -385,7 +390,8 @@ describe('Home composer watchers', () => {
       await waitFor(() => expect(warpnetService.createTweet).toHaveBeenCalledWith(
         expect.objectContaining({ imageKeys: ['poster-key'], videoKey: 'video-key' }),
       ));
-      expect(warpnetService.uploadImage).toHaveBeenCalledWith('data:image/jpeg;base64,BBBB');
+      expect(warpnetService.uploadVideo).toHaveBeenCalledWith(expect.stringMatching(/^data:video\/mp4;base64,/), 'data:image/jpeg;base64,BBBB');
+      expect(warpnetService.uploadImage).not.toHaveBeenCalled();
     });
 
     it('warns when the browser cannot decode the picked video', async () => {

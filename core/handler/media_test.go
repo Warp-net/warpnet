@@ -55,7 +55,7 @@ func (s signingUserRepo) Get(userId string) (domain.User, error) {
 func imageWithMetadata(t *testing.T, ownerId string) (file, key string) {
 	t.Helper()
 
-	metadata, err := media_meta.BuildMetadata(signingInformer{ownerId}.NodeInfo(), testSignerKey, ownerOf(ownerId))
+	metadata, err := media_meta.BuildMetadata(signingInformer{ownerId}.NodeInfo(), testSignerKey, ownerOf(ownerId), "")
 	require.NoError(t, err)
 
 	img, err := media_meta.SignUploadedImage(testImagePNG, metadata)
@@ -67,7 +67,7 @@ func imageWithMetadata(t *testing.T, ownerId string) (file, key string) {
 func videoWithMetadata(t *testing.T, ownerId string) (file, key string) {
 	t.Helper()
 
-	metadata, err := media_meta.BuildMetadata(signingInformer{ownerId}.NodeInfo(), testSignerKey, ownerOf(ownerId))
+	metadata, err := media_meta.BuildMetadata(signingInformer{ownerId}.NodeInfo(), testSignerKey, ownerOf(ownerId), "")
 	require.NoError(t, err)
 
 	video, err := signUploadedVideo(mp4DataURL(minimalMP4()), metadata)
@@ -91,7 +91,7 @@ func rawOf(t *testing.T, dataURL string) []byte {
 func TestUploadVideo_ReplacesAnInheritedMetaBox(t *testing.T) {
 	inherited, _ := videoWithMetadata(t, "alice")
 
-	metadata, err := media_meta.BuildMetadata(signingInformer{"mallory"}.NodeInfo(), testSignerKey, ownerOf("mallory"))
+	metadata, err := media_meta.BuildMetadata(signingInformer{"mallory"}.NodeInfo(), testSignerKey, ownerOf("mallory"), "")
 	require.NoError(t, err)
 
 	video, err := signUploadedVideo(inherited, metadata)
@@ -116,7 +116,7 @@ func TestUploadVideo_HandlesOpenEndedTrailingBox(t *testing.T) {
 		0xAA, 0xBB, 0xCC, 0xDD,
 	}...)
 
-	metadata, err := media_meta.BuildMetadata(signingInformer{"alice"}.NodeInfo(), testSignerKey, ownerOf("alice"))
+	metadata, err := media_meta.BuildMetadata(signingInformer{"alice"}.NodeInfo(), testSignerKey, ownerOf("alice"), "")
 	require.NoError(t, err)
 
 	video, err := signUploadedVideo(mp4DataURL(openEnded), metadata)

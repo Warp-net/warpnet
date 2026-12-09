@@ -304,3 +304,15 @@ describe('TweetBlock edited label', () => {
     expect(wrapper.text()).toContain('Edited');
   });
 });
+
+describe('TweetBlock text', () => {
+  it('keeps line breaks of a multi-line tweet', async () => {
+    const text = 'Warpnet released!\n\nRecommendations\nYour timeline now shows more.';
+    const { container } = renderTweet({ ...baseTweet, text });
+
+    const p = [...container.querySelectorAll('p.whitespace-pre-line')]
+      .find((el) => el.textContent.includes('Recommendations'));
+    expect(p).toBeTruthy();
+    expect(p.textContent).toBe(text);
+  });
+});

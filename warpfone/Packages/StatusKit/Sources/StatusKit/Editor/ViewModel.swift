@@ -99,6 +99,8 @@ extension StatusEditor {
     }
 
     var isMediasLoading: Bool = false
+    var isMediaNoticePresented: Bool = false
+    @ObservationIgnored private var mediaAwaitingNotice: [() -> Void] = []
 
     var mediaContainers: [MediaContainer] = []
     var replyToStatus: Status?
@@ -443,20 +445,47 @@ extension StatusEditor {
     }
 
     func prepareToPost(for pickerItem: PhotosPickerItem) {
-      Task(priority: .high) {
-        if let container = await makeMediaContainer(from: pickerItem) {
-          self.mediaContainers.append(container)
-          await upload(container: container)
-          self.isMediasLoading = false
+      afterMediaNotice {
+        Task(priority: .high) {
+          if let container = await self.makeMediaContainer(from: pickerItem) {
+            self.mediaContainers.append(container)
+            await self.upload(container: container)
+            self.isMediasLoading = false
+          }
         }
       }
     }
 
     func prepareToPost(for container: MediaContainer) {
-      Task(priority: .high) {
-        self.mediaContainers.append(container)
-        await upload(container: container)
-        self.isMediasLoading = false
+      afterMediaNotice {
+        Task(priority: .high) {
+          self.mediaContainers.append(container)
+          await self.upload(container: container)
+          self.isMediasLoading = false
+        }
+      }
+    }
+
+    private func afterMediaNotice(_ attach: @escaping () -> Void) {
+      if MediaTraceNotice.isAcknowledged {
+        attach()
+        return
+      }
+      mediaAwaitingNotice.append(attach)
+      isMediaNoticePresented = true
+    }
+
+    func answerMediaNotice(isAccepted: Bool) {
+      guard !mediaAwaitingNotice.isEmpty else { return }
+      let awaiting = mediaAwaitingNotice
+      mediaAwaitingNotice = []
+      isMediaNoticePresented = false
+      if isAccepted {
+        MediaTraceNotice.isAcknowledged = true
+        awaiting.forEach { $0() }
+      } else {
+        isMediasLoading = false
+        mediaPickers = []
       }
     }
 

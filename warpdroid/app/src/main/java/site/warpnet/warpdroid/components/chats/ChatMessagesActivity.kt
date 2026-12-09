@@ -77,6 +77,7 @@ import site.warpnet.warpdroid.ViewMediaActivity
 import site.warpnet.warpdroid.components.compose.VideoTooLongException
 import site.warpnet.warpdroid.entity.Attachment
 import site.warpnet.warpdroid.ui.WarpdroidTheme
+import site.warpnet.warpdroid.util.MediaTraceNotice
 import site.warpnet.warpdroid.viewdata.AttachmentViewData
 import site.warpnet.warpdroid.warpnet.WarpnetMapper
 
@@ -222,7 +223,9 @@ class ChatMessagesActivity : BaseActivity() {
                     attachments = state.attachments.size,
                     onChange = { draft = it },
                     onAttach = {
-                        pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                        MediaTraceNotice.ask(this@ChatMessagesActivity) {
+                            pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                        }
                     },
                     onClearAttachments = viewModel::clearAttachments,
                     onSend = {

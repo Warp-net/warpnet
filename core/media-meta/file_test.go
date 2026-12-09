@@ -22,6 +22,7 @@ func imageFile(t *testing.T, ownerId string) (file, key string) {
 		warpnet.NodeInfo{ID: signerID, OwnerId: ownerId},
 		signerKey,
 		domain.User{Id: ownerId, NodeId: signerID.String()},
+		"",
 	)
 	require.NoError(t, err)
 
@@ -77,7 +78,7 @@ func TestVerifyForeignMedia(t *testing.T) {
 	t.Run("metadata re-encoded away", func(t *testing.T) {
 		_, raw, err := SplitDataURI(file)
 		require.NoError(t, err)
-		stripped, err := transcodeToJPEG(raw)
+		stripped, err := transcodeToJPEG(raw, "")
 		require.NoError(t, err)
 
 		naked := ImagePrefix + base64.StdEncoding.EncodeToString(stripped)

@@ -175,7 +175,21 @@ resulting from the use or misuse of this software.
             </div>
           </div>
           <div v-if="!noUser && !loading" class="px-3">
-            <p class="font-bold text-xl">{{ profile.username || '...' }}</p>
+            <p class="font-bold text-xl">
+              {{ profile.username || '...' }}
+              <a
+                v-for="account in verifiedAccounts"
+                :key="account.platform"
+                :href="`https://${linkedHost(account)}/${account.username}`"
+                target="_blank"
+                class="ml-2 text-xs font-medium px-2 py-0.5 rounded-full text-white whitespace-nowrap inline-flex items-center gap-1 align-middle"
+                :class="account.platform === 'fansly' ? 'bg-[#0369a1]' : 'bg-[#c2410c]'"
+                :title="$t('Confirmed account {link}', { link: `${linkedHost(account)}/${account.username}` })"
+              >
+                <i class="fas fa-check-circle text-white" aria-hidden="true"></i>
+                <span class="text-white">{{ account.platform === 'fansly' ? 'Fansly' : 'Boosty' }}</span>
+              </a>
+            </p>
             <p class="text-dark">
               @{{ shortHandle(profile.id || '') }}
               <i
@@ -428,6 +442,8 @@ export default {
   },
   data() {
     return {
+      verifiedAccounts: [],
+      linkedKey: "",
       showSetUpProfileModal: false,
       showEditProfileModal: false,
       isSelf: false,
@@ -500,6 +516,28 @@ export default {
     },
   },
   methods: {
+    linkedHost(account) {
+      return account.platform === "fansly" ? "fansly.com" : "boosty.to";
+    },
+    // The viewer's own node reads the bio on the platform, so a profile can't
+    // claim a confirmation it doesn't have.
+    async checkLinkedAccounts(accounts) {
+      const key = `${this.profile.id}:${JSON.stringify(accounts)}`;
+      if (key === this.linkedKey) return;
+      this.linkedKey = key;
+      this.verifiedAccounts = [];
+      const results = await Promise.all(accounts.map((account) =>
+        warpnetService.checkLinkedAccount(this.profile.id, account.platform, account.username)
+            .then((resp) => resp.is_verified === true)
+            .catch((err) => {
+              console.warn(`failed to check ${account.platform} account of [${this.profile.id}]:`, err);
+              return false;
+            })
+      ));
+      if (key === this.linkedKey) {
+        this.verifiedAccounts = accounts.filter((_, i) => results[i]);
+      }
+    },
     shortHandle,
     isMySelf(profileId) {
       return profileId === this.ownerProfile.user_id;
@@ -846,6 +884,9 @@ export default {
     }
   },
   watch: {
+    "profile.linked_accounts"(accounts) {
+      this.checkLinkedAccounts(accounts || []);
+    },
     profileMenuOpen(open) {
       if (open) {
         this._menuOutsideHandler = () => this.closeProfileMenu();
