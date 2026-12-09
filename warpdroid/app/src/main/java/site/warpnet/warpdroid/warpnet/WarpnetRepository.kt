@@ -382,6 +382,25 @@ class WarpnetRepository @Inject constructor(
         return hydrateTweets(page.tweets) to page.cursor
     }
 
+    // The node has no pinned-only listing, and an empty page would end the
+    // pagination before pins further down, so scan the raw pages and hydrate
+    // only the pins.
+    suspend fun getPinnedTweets(userId: String, cursor: String = "", limit: Int = 40): Pair<List<Tweet>, String> {
+        var next = cursor
+        var pins: List<WarpnetTweet>
+        do {
+            val raw = client.request(
+                ProtocolIds.PUBLIC_GET_TWEETS,
+                getAllTweetsAdapter.toJson(GetAllTweetsEvent(userId = userId, cursor = next, limit = limit)),
+            )
+            val page = tweetsRespAdapter.fromJson(raw) ?: return emptyList<Tweet>() to ""
+            next = page.cursor
+            pins = page.tweets.filter { it.pinned }
+            val isLast = page.tweets.isEmpty() || next.isEmpty() || next == HomeTimelineMerger.END_CURSOR
+        } while (pins.isEmpty() && !isLast)
+        return hydrateTweets(pins) to next
+    }
+
     suspend fun getStatus(tweetId: String, userId: String): Tweet {
         val tweet = fetchTweetRaw(tweetId, userId)
         val base = withPollResults(

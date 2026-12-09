@@ -778,7 +778,11 @@ class WarpnetApi @Inject constructor(
         onlyMedia: Boolean? = null,
         pinned: Boolean? = null,
     ): Response<List<Tweet>> = paginated {
-        warpnet.getUserTimeline(userId = accountId, cursor = maxId.orEmpty(), limit = limit ?: 40)
+        if (pinned == true) {
+            warpnet.getPinnedTweets(userId = accountId, cursor = maxId.orEmpty(), limit = limit ?: 40)
+        } else {
+            warpnet.getUserTimeline(userId = accountId, cursor = maxId.orEmpty(), limit = limit ?: 40)
+        }
     }
 
     suspend fun accountFollowers(

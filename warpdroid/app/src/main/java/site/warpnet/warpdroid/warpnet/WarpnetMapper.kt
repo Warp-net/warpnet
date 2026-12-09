@@ -170,6 +170,7 @@ object WarpnetMapper {
             mentions = emptyList(),
             quote = null,
             poll = if (hiddenReason == null) poll?.toPoll() else null,
+            pinned = pinned,
             acceptsReplies = WarpnetNetworks.acceptsReplies(network, userId),
             hiddenReason = hiddenReason,
             sponsoredTeaser = hiddenReason == null && price != null && text.isEmpty() &&

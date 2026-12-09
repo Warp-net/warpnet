@@ -64,6 +64,12 @@ class WarpnetMapperTest {
     }
 
     @Test
+    fun `the pin survives the mapping`() {
+        assertTrue(tweet().copy(pinned = true).toTweet(null).pinned)
+        assertFalse(tweet().toTweet(null).pinned)
+    }
+
+    @Test
     fun `threads posts do not accept replies`() {
         assertFalse(tweet(userId = "zuck@threads.net").toTweet(null).acceptsReplies)
         assertTrue(tweet().toTweet(null).acceptsReplies)
