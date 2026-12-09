@@ -154,6 +154,54 @@ resulting from the use or misuse of this software.
               :placeholder="$t('Add your website')"
             />
           </div>
+          <div class="w-full mb-6 px-3">
+            <p class="text-dark mb-2">{{ $t('Linked accounts') }}</p>
+            <div
+              v-for="platform in linkedPlatforms"
+              :key="platform.id"
+              class="w-full bg-lightest border-b-2 border-dark mb-3 py-1"
+            >
+              <label class="text-dark" :for="`linked-${platform.id}`">{{ platform.name }}</label>
+              <div class="flex flex-row items-center">
+                <input
+                  :id="`linked-${platform.id}`"
+                  v-model.trim="linked[platform.id].username"
+                  @input="resetLinked(platform.id)"
+                  class="flex-1 min-w-0 bg-lightest text-lg focus:outline-none"
+                  type="text"
+                  autocomplete="off"
+                  :placeholder="$t('Username on {platform}', { platform: platform.name })"
+                />
+                <i
+                  v-if="linked[platform.id].isVerified"
+                  class="fas fa-check-circle text-green-600 ml-2"
+                  :title="$t('Confirmed')"
+                  :aria-label="$t('Confirmed')"
+                  role="img"
+                ></i>
+                <button
+                  v-else-if="linked[platform.id].username"
+                  type="button"
+                  class="ml-2 text-sm text-blue font-semibold disabled:opacity-50"
+                  :disabled="linked[platform.id].checking"
+                  @click="checkLinked(platform.id)"
+                >
+                  <i v-if="linked[platform.id].checking" class="fas fa-circle-notch fa-spin" aria-hidden="true"></i>
+                  {{ $t('Check') }}
+                </button>
+              </div>
+              <div v-if="linked[platform.id].emoji && !linked[platform.id].isVerified" class="text-sm text-dark mt-1">
+                <p>{{ $t('Add these emoji to your {platform} name or bio, then press Check:', { platform: platform.name }) }}</p>
+                <div class="flex flex-row items-center mt-1">
+                  <span class="text-xl select-all break-all">{{ linked[platform.id].emoji }}</span>
+                  <button type="button" class="ml-2 text-blue font-semibold" @click="copyEmoji(platform.id)">
+                    {{ linked[platform.id].copied ? $t('Copied') : $t('Copy') }}
+                  </button>
+                </div>
+              </div>
+              <p v-if="linked[platform.id].error" class="text-sm text-red-600 mt-1">{{ linked[platform.id].error }}</p>
+            </div>
+          </div>
           <div
             class="w-full bg-lightest border-b-2 border-dark mb-24 py-1 px-3"
           >
@@ -221,6 +269,14 @@ export default {
       bio: undefined,
       website: undefined,
       birthdate: undefined,
+      linkedPlatforms: [
+        { id: "boosty", name: "Boosty" },
+        { id: "fansly", name: "Fansly" },
+      ],
+      linked: {
+        boosty: { username: "", emoji: "", isVerified: false, checked: false, checking: false, copied: false, error: "" },
+        fansly: { username: "", emoji: "", isVerified: false, checked: false, checking: false, copied: false, error: "" },
+      },
       saving: false,
       showDiscardConfirm: false,
       // Snapshot of the loaded values so we can detect unsaved edits.
@@ -235,6 +291,8 @@ export default {
         this.bio !== i.bio ||
         this.website !== i.website ||
         this.birthdate !== i.birthdate ||
+        this.linked.boosty.username !== i.boosty ||
+        this.linked.fansly.username !== i.fansly ||
         this.avatar !== i.avatar ||
         this.background_image !== i.background_image
       );
@@ -269,6 +327,50 @@ export default {
         toast.error(t("Couldn't read the selected image. Please try another file."));
       };
     },
+    resetLinked(platform) {
+      Object.assign(this.linked[platform], { emoji: "", isVerified: false, checked: false, copied: false, error: "" });
+    },
+    async checkLinked(platform) {
+      const account = this.linked[platform];
+      const name = this.linkedPlatforms.find((p) => p.id === platform).name;
+      const username = account.username;
+      account.checking = true;
+      account.error = "";
+      try {
+        const resp = await warpnetService.checkLinkedAccount(this.profile.user_id || this.profile.id, platform, username);
+        if (account.username !== username) return;
+        account.emoji = resp.emoji;
+        account.isVerified = resp.is_verified === true;
+        if (!account.isVerified && account.checked) {
+          account.error = t("The emoji are not in the {platform} name or bio yet.", { platform: name });
+        }
+        account.checked = true;
+      } catch (err) {
+        if (account.username !== username) return;
+        const message = err?.message || "";
+        if (message.includes("account not found")) {
+          account.error = t("There is no such account on {platform}.", { platform: name });
+        } else if (message.includes("invalid username")) {
+          account.error = t("This username can't exist on {platform}.", { platform: name });
+        } else if (message.includes("try again later")) {
+          account.error = t("{platform} asks to wait. Try again in a minute.", { platform: name });
+        } else {
+          account.error = t("Couldn't check the account. Please try again.");
+        }
+      } finally {
+        account.checking = false;
+      }
+    },
+    async copyEmoji(platform) {
+      const account = this.linked[platform];
+      try {
+        await navigator.clipboard.writeText(account.emoji);
+        account.copied = true;
+        setTimeout(() => { account.copied = false; }, 1500);
+      } catch {
+        toast.error(t("Couldn't copy. Select the emoji and copy them by hand."));
+      }
+    },
     async saveProfile() {
       if (this.saving) return;
       this.saving = true;
@@ -279,6 +381,9 @@ export default {
           background_image_key: "",
           bio: this.bio,
           website: this.website,
+          linked_accounts: this.linkedPlatforms
+              .filter((p) => this.linked[p.id].username)
+              .map((p) => ({ platform: p.id, username: this.linked[p.id].username })),
           birthdate: this.birthdate ? moment(this.birthdate, "YYYY-MM-DD").format("YYYY-MM-DD") : null,
         };
         p.avatar_key = await warpnetService.uploadImage(this.avatar)
@@ -337,6 +442,13 @@ export default {
     this.bio = this.profile.bio;
     this.website = this.profile.website;
     this.birthdate = this.profile.birthdate;
+    for (const account of this.profile.linked_accounts || []) {
+      if (this.linked[account.platform]) {
+        this.linked[account.platform].username = account.username;
+        this.linked[account.platform].checked = true;
+        this.checkLinked(account.platform);
+      }
+    }
     // Capture the loaded state so isDirty can tell real edits from a
     // straight open-and-close.
     this.initial = {
@@ -344,6 +456,8 @@ export default {
       bio: this.bio,
       website: this.website,
       birthdate: this.birthdate,
+      boosty: this.linked.boosty.username,
+      fansly: this.linked.fansly.username,
       avatar: this.avatar,
       background_image: this.background_image,
     };

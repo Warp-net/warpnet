@@ -111,6 +111,7 @@ export const PRIVATE_POST_USER = "/private/post/user/0.0.0"
 export const PUBLIC_POST_UNFOLLOW = "/public/post/unfollow/0.0.0"
 export const PUBLIC_GET_USER = "/public/get/user/0.0.0"
 export const PRIVATE_GET_USER_STATUS = "/private/get/user/status/0.0.0"
+export const PRIVATE_GET_USER_LINKED = "/private/get/user/linked/0.0.0"
 export const PUBLIC_GET_USERS = "/public/get/users/0.0.0"
 export const PUBLIC_GET_WHOTOFOLLOW = "/public/get/whotofollow/0.0.0"
 export const PUBLIC_GET_FOLLOWERS = "/public/get/followers/0.0.0"
@@ -511,6 +512,23 @@ export const warpnetService = {
         }
 
         return this.sendToNode(request);
+    },
+
+    // checkLinkedAccount asks this node for the emoji code of the account and
+    // whether the account's bio on the platform holds it.
+    async checkLinkedAccount(userId, platform, username) {
+        const resp = await this.sendToNode({
+            path: PRIVATE_GET_USER_LINKED,
+            body: {
+                user_id: userId,
+                platform: platform,
+                username: username,
+            },
+        });
+        if (!resp || !resp.emoji) {
+            throw new Error(resp?.message || '');
+        }
+        return resp;
     },
 
     async getUserStatus(userId) {
@@ -2708,6 +2726,7 @@ export const warpnetService = {
                 background_image_key: newProfile.background_image_key,
                 website: newProfile.website,
                 birthdate: newProfile.birthdate,
+                linked_accounts: newProfile.linked_accounts,
             },
         }
 
