@@ -18,6 +18,7 @@ import (
 	"github.com/Masterminds/semver/v3"
 	"github.com/Warp-net/warpnet/cmd/node/member/auth"
 	member "github.com/Warp-net/warpnet/cmd/node/member/node"
+	"github.com/Warp-net/warpnet/cmd/node/member/notifications"
 	"github.com/Warp-net/warpnet/config"
 	"github.com/Warp-net/warpnet/core/selfupdate"
 	"github.com/Warp-net/warpnet/core/stream"
@@ -75,6 +76,11 @@ type NodeUpdater interface {
 	Close()
 }
 
+type OSNotifier interface {
+	Show(id, title, body, link string) error
+	Close()
+}
+
 type App struct {
 	ctx       context.Context
 	auth      AppAuthServicer
@@ -89,6 +95,8 @@ type App struct {
 
 	// deepLink: latest pending warpnet:// payload for the frontend. Guarded by mx.
 	deepLink string
+
+	notifier OSNotifier
 }
 
 // NewApp creates a new App application struct
@@ -177,6 +185,22 @@ func (a *App) NotifyDeepLink(raw string) {
 	wailsruntime.EventsEmit(a.ctx, "deeplink:open")
 }
 
+// ShowNotification raises an OS notification. The frontend calls it for a
+// message or reply that arrives while the window is out of sight; link is
+// the route a click on it opens.
+func (a *App) ShowNotification(id, title, body, link string) error {
+	if a == nil || a.mx == nil {
+		return nil
+	}
+	a.mx.RLock()
+	notifier := a.notifier
+	a.mx.RUnlock()
+	if notifier == nil {
+		return nil
+	}
+	return notifier.Show(id, title, body, link)
+}
+
 func (a *App) startup(ctx context.Context) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -208,6 +232,22 @@ func (a *App) startup(ctx context.Context) {
 	a.psk = psk
 	go a.serveLogins(network, a.startMemberNode)
 	a.startSelfUpdate(version)
+
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				log.Errorf("app: notifications panic: %v", r)
+			}
+		}()
+		notifier, err := notifications.New(ctx)
+		if err != nil {
+			log.Warnf("app: OS notifications are off: %v", err)
+			return
+		}
+		a.mx.Lock()
+		a.notifier = notifier
+		a.mx.Unlock()
+	}()
 }
 
 func (a *App) startSelfUpdate(version *semver.Version) {
@@ -235,12 +275,17 @@ func (a *App) shutdown() {
 	a.mx.Lock()
 	node := a.node
 	a.node = nil
+	notifier := a.notifier
+	a.notifier = nil
 	a.mx.Unlock()
 
 	if node != nil {
 		node.Stop() // close node first
 	}
 	a.auth.AuthLogout()
+	if notifier != nil {
+		notifier.Close()
+	}
 }
 
 // serveLogins answers the login handshake for as long as the app lives: logout

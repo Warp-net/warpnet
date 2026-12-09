@@ -3,7 +3,6 @@
     <string name="title_tab_preferences">ⵉⵛⵛⴰⵔⴻⵏ</string>
     <string name="action_view_account_preferences">ⵉⵖⴻⵡⵡⴰⵕⴻⵏ ⵏ ⵓⵎⵉⴸⴰⵏ</string>
     <string name="action_view_preferences">ⵉⵖⴻⵡⵡⴰⵕⴻⵏ</string>
-    <string name="pref_title_proxy_settings">ⴰⵒⵕⵓⴽⵙⵉ</string>
     <string name="action_view_blocks">ⵉⵎⵙⴻⵇⴷⴰⵛⴻⵏ ⵜⵙⵡⴰⵃⵍⴻⵎ</string>
     <string name="action_view_reactions">ⵉⵙⵎⴻⵏⵢⵉⴼⴻⵏ</string>
     <string name="action_view_profile">ⴰⵎⴻⵖⵏⵓ</string>
@@ -12,7 +11,6 @@
     <string name="title_lists">ⵝⴰⴲⴸⴰⵔⵉⵏ</string>
     <string name="action_lists">ⵝⵉⴲⴸⴰⵔⵉⵏ</string>
     <string name="about_title_activity">ⵖⴻⴼ</string>
-    <string name="action_reset_schedule">ⵡⴻⵏⵏⴻⵣ ⵝⵉⴽⴻⵍⵜ ⵏⵏⵉⴸⴻⵏ</string>
     <string name="action_search">ⵏⴰⴸⵉ</string>
     <string name="action_edit_profile">ⵣⵔⴻⴳ ⴰⵎⴰⵖⵏⵓ</string>
     <string name="action_logout">ⴼⴼⴻⵖ</string>

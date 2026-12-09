@@ -18,6 +18,7 @@ struct EditFilterView: View {
   @State private var filter: ServerFilter?
   @State private var title: String
   @State private var keywords: [ServerFilter.Keyword]
+  @State private var editedKeywords: [String: String] = [:]
   @State private var newKeyword: String = ""
   @State private var contexts: [ServerFilter.Context]
   @State private var filterAction: ServerFilter.Action
@@ -148,7 +149,14 @@ struct EditFilterView: View {
     Section("filter.edit.keywords") {
       ForEach(keywords) { keyword in
         HStack {
-          Text(keyword.keyword)
+          TextField("filter.edit.keywords.add",
+                    text: Binding(get: { editedKeywords[keyword.id] ?? keyword.keyword },
+                                  set: { editedKeywords[keyword.id] = $0 }))
+            .onSubmit {
+              Task {
+                await updateKeyword(keyword)
+              }
+            }
           Spacer()
           Button {
             Task {
@@ -284,6 +292,26 @@ struct EditFilterView: View {
                                                        wholeWord: true))
       keywords.append(keyword)
     } catch {}
+    isSavingFilter = false
+  }
+
+  private func updateKeyword(_ keyword: ServerFilter.Keyword) async {
+    let name = (editedKeywords[keyword.id] ?? "").trimmingCharacters(in: .whitespaces)
+    guard !name.isEmpty, name != keyword.keyword else {
+      editedKeywords[keyword.id] = nil
+      return
+    }
+    isSavingFilter = true
+    do {
+      let updated: ServerFilter.Keyword = try await
+        client.put(endpoint: ServerFilters.updateKeyword(id: keyword.id,
+                                                         keyword: name,
+                                                         wholeWord: keyword.wholeWord))
+      if let index = keywords.firstIndex(where: { $0.id == keyword.id }) {
+        keywords[index] = updated
+      }
+    } catch {}
+    editedKeywords[keyword.id] = nil
     isSavingFilter = false
   }
 

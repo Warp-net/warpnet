@@ -1853,7 +1853,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mention"
+            "value" : "Replies"
           }
         }
       }
@@ -3778,6 +3778,28 @@
         }
       }
     },
+    "warpnet.account.birthdate" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Birthdate"
+          }
+        }
+      }
+    },
+    "warpnet.account.birthdate.add" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add birthdate"
+          }
+        }
+      }
+    },
     "warpnet.account.bridged-%@" : {
       "localizations" : {
         "en" : {
@@ -3848,6 +3870,39 @@
         }
       }
     },
+    "warpnet.conversations.media.add" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add photos or a video"
+          }
+        }
+      }
+    },
+    "warpnet.conversations.media.attached %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld attached"
+          }
+        }
+      }
+    },
+    "warpnet.conversations.media.limit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A message can carry up to 4 images or one video"
+          }
+        }
+      }
+    },
     "warpnet.conversations.new.search" : {
       "localizations" : {
         "en" : {
@@ -3864,6 +3919,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "New message"
+          }
+        }
+      }
+    },
+    "warpnet.conversations.online" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Online"
+          }
+        }
+      }
+    },
+    "warpnet.conversations.requests" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Message requests"
+          }
+        }
+      }
+    },
+    "warpnet.conversations.requests.back" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back to chats"
+          }
+        }
+      }
+    },
+    "warpnet.conversations.requests.hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From people outside your circle. Replying moves a chat to your chats."
           }
         }
       }
@@ -4014,6 +4113,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Order limits"
+          }
+        }
+      }
+    },
+    "warpnet.notifications.unfamiliar" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unfamiliar"
           }
         }
       }
@@ -4557,6 +4667,28 @@
         }
       }
     },
+    "warpnet.settings.unfamiliar-media" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show media from unfamiliar authors"
+          }
+        }
+      }
+    },
+    "warpnet.settings.unfamiliar-media.footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photos and videos from people you don't know wait for a tap and aren't downloaded until then."
+          }
+        }
+      }
+    },
     "warpnet.startup.account" : {
       "localizations" : {
         "en" : {
@@ -4663,6 +4795,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$lld reacted with %2$@"
+          }
+        }
+      }
+    },
+    "warpnet.status.unfamiliar-media" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Media from an unfamiliar author"
+          }
+        }
+      }
+    },
+    "warpnet.status.unfamiliar-media.show" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show"
           }
         }
       }

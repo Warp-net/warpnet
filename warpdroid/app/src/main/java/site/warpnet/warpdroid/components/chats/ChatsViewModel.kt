@@ -26,6 +26,7 @@ import site.warpnet.warpdroid.warpnet.WarpnetRepository
 class ChatsViewModel @Inject constructor(
     private val repo: WarpnetRepository,
     private val accountManager: AccountManager,
+    private val chatRequests: ChatRequests,
 ) : ViewModel() {
 
     suspend fun isOnline(userId: String): Boolean? = repo.isUserOnline(userId)
@@ -38,13 +39,19 @@ class ChatsViewModel @Inject constructor(
         // stored as {ownerId: them, otherUserId: me} and we must use ownerId.
         val otherUserId: String,
         val other: TimelineUser?,
+        // A message request: from outside the circle, neither started nor answered by the owner.
+        val isRequest: Boolean = false,
     )
 
     data class State(
         val chats: List<ChatRow> = emptyList(),
         val loading: Boolean = true,
         val error: Throwable? = null,
-    )
+        val showRequests: Boolean = false,
+    ) {
+        val requestCount: Int get() = chats.count { it.isRequest }
+        val visibleChats: List<ChatRow> get() = chats.filter { it.isRequest == showRequests }
+    }
 
     // New-chat composer: a user search that, on pick, creates the 1:1 chat
     // and reports the resulting chat id back so the screen can open it.
@@ -69,6 +76,8 @@ class ChatsViewModel @Inject constructor(
     }
 
     fun showNewChat() = _newChat.update { NewChatState(visible = true) }
+
+    fun toggleRequests() = _state.update { it.copy(showRequests = !it.showRequests) }
 
     fun hideNewChat() {
         searchJob?.cancel()
@@ -101,6 +110,7 @@ class ChatsViewModel @Inject constructor(
     fun startChat(other: TimelineUser, onOpen: (chatId: String, otherUserId: String, name: String) -> Unit) {
         if (other.isBridged) return
         val userId = accountManager.activeAccount?.accountId ?: return
+        chatRequests.accept(other.id)
         viewModelScope.launch {
             val chat = runCatching { repo.createChat(ownerId = userId, otherUserId = other.id) }.getOrNull()
             if (chat != null && chat.id.isNotEmpty()) {
@@ -133,7 +143,12 @@ class ChatsViewModel @Inject constructor(
                     }
                     ChatRow(chat = chat, otherUserId = otherUserId, other = other)
                 }.filterNot { it.other?.isBridged == true }
-                _state.update { it.copy(chats = rows, loading = false) }
+                // A chat the owner created is one they started.
+                val unfamiliar = chatRequests.unfamiliar(rows.filter { it.chat.ownerId != userId }.map { it.otherUserId })
+                val marked = rows.map { it.copy(isRequest = it.otherUserId in unfamiliar) }
+                _state.update { s ->
+                    s.copy(chats = marked, loading = false, showRequests = s.showRequests && marked.any { it.isRequest })
+                }
             } catch (e: Throwable) {
                 _state.update { it.copy(loading = false, error = e) }
             }

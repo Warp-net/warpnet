@@ -16,6 +16,7 @@ import SwiftUI
 
     @AppStorage("autoplay_video") public var autoPlayVideo = true
     @AppStorage("mute_video") public var muteVideo = true
+    @AppStorage("show_unfamiliar_media") public var showUnfamiliarMedia = false
 
     @AppStorage("haptic_tab") public var hapticTabSelectionEnabled = true
     @AppStorage("haptic_timeline") public var hapticTimelineEnabled = true
@@ -89,6 +90,13 @@ import SwiftUI
   public var muteVideo: Bool {
     didSet {
       storage.muteVideo = muteVideo
+    }
+  }
+
+  /// Shows media of authors outside the trust circle without a tap first.
+  public var showUnfamiliarMedia: Bool {
+    didSet {
+      storage.showUnfamiliarMedia = showUnfamiliarMedia
     }
   }
 
@@ -212,6 +220,7 @@ import SwiftUI
   private init() {
     isSocialKeyboardEnabled = storage.isSocialKeyboardEnabled
     autoPlayVideo = storage.autoPlayVideo
+    showUnfamiliarMedia = storage.showUnfamiliarMedia
     hapticTabSelectionEnabled = storage.hapticTabSelectionEnabled
     hapticTimelineEnabled = storage.hapticTimelineEnabled
     hapticButtonPressEnabled = storage.hapticButtonPressEnabled

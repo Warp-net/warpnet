@@ -77,8 +77,9 @@ resulting from the use or misuse of this software.
 </template>
 
 <script>
-import {EventsOff, EventsOn, OpenURL} from "@/lib/transport";
+import {EventsOff, EventsOn, IsDesktop, OpenURL, ShowNotification} from "@/lib/transport";
 import {parseDeepLink} from "@/lib/deeplink";
+import {createOsNotifier, notificationLink} from "@/lib/os-notifications";
 import {warpnetService} from "@/service/service";
 import {connection} from "@/lib/connection";
 import {isExperimentalNetwork} from "@/lib/network";
@@ -91,6 +92,7 @@ import {attachScreenLock, screenLock} from "@/lib/screen-lock";
 import {t} from "@/i18n";
 
 const DEEP_LINK_EVENT = "deeplink:open";
+const NOTIFICATION_OPEN_EVENT = "notification:open";
 const LOG = "[warpnet-deeplink]";
 const UPDATE_POLL_MS = 60000;
 const DISMISSED_UPDATE_STORAGE = "warpnet.update.dismissed";
@@ -112,6 +114,7 @@ export default {
       screenLock,
       owner: warpnetService.getOwnerProfile(),
       unsubscribeOwner: null,
+      unsubscribeOsNotifications: null,
       bannerObserver: null,
       pendingUpdate: null,
       updateInterval: null,
@@ -260,9 +263,23 @@ export default {
         console.warn(LOG, "event handler threw", e);
       }
     });
+
+    if (IsDesktop()) {
+      this.unsubscribeOsNotifications = warpnetService.subscribeNotifications(createOsNotifier({
+        show: (n) => ShowNotification(n.id, "Warpnet", n.text || "", notificationLink(n))
+          .catch((e) => console.warn("OS notification failed", e)),
+        isAway: () => document.hidden || !document.hasFocus(),
+        isUnfamiliar: (userId) => warpnetService.isUnfamiliar(userId),
+      }));
+      EventsOn(NOTIFICATION_OPEN_EVENT, (link) => {
+        if (link) this.$router.push(link);
+      });
+    }
   },
   beforeUnmount() {
     EventsOff(DEEP_LINK_EVENT);
+    EventsOff(NOTIFICATION_OPEN_EVENT);
+    this.unsubscribeOsNotifications?.();
     this.unsubscribeOwner?.();
     this.bannerObserver?.disconnect();
     clearInterval(this.updateInterval);

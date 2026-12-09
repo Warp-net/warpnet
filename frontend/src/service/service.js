@@ -2733,8 +2733,7 @@ export const warpnetService = {
         return await this.sendToNode(request);
     },
 
-    // updateAccountSource persists the account preferences (default post
-    // visibility, sensitive-media default, default language) into the owner's
+    // updateAccountSource persists the data saver preference into the owner's
     // user metadata via the profile-update route. The node merges the metadata
     // map key-by-key, so this doesn't clobber the rest of the profile.
     async updateAccountSource(prefs) {
@@ -2745,9 +2744,6 @@ export const warpnetService = {
             path: PRIVATE_POST_USER,
             body: {
                 metadata: {
-                    privacy: prefs.privacy || 'public',
-                    sensitive: prefs.sensitive ? 'true' : 'false',
-                    language: prefs.language || 'en',
                     data_saver: prefs.dataSaver ? 'true' : 'false',
                 },
             },

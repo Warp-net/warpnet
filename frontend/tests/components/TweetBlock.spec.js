@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import { render, waitFor } from '@testing-library/vue';
-import { nextTick } from 'vue';
+import { mount, flushPromises } from '@vue/test-utils';
+import { nextTick, reactive } from 'vue';
 
 vi.mock('@/service/service', () => ({
   warpnetService: {
@@ -267,6 +268,40 @@ describe('TweetBlock view tracking', () => {
     const eyeIcon = document.querySelector('.fa-eye');
     const counter = eyeIcon?.closest('div')?.querySelector('p');
     expect(counter?.textContent).toBe('8');
+  });
+});
+
+describe('TweetBlock edited label', () => {
+  it('marks a tweet edited after it was posted', async () => {
+    const { findByText } = renderTweet({ ...baseTweet, updated_at: '2026-05-04T00:05:00Z' });
+    expect(await findByText('Edited')).toBeInTheDocument();
+  });
+
+  it('does not mark an unedited tweet', async () => {
+    const { queryByText, findByText } = renderTweet({ ...baseTweet, updated_at: '2026-05-04T00:00:00.4Z' });
+    await findByText('hello world');
+    expect(queryByText('Edited')).not.toBeInTheDocument();
+  });
+
+  it('marks a tweet edited as soon as the edit is saved', async () => {
+    const EditStub = { name: 'EditTweetOverlay', emits: ['saved', 'close'], template: '<div />' };
+    const tweet = reactive({ ...baseTweet, updated_at: baseTweet.created_at });
+    const wrapper = mount(TweetBlock, {
+      props: { tweet },
+      global: {
+        mocks: { $filters: { timeago: () => 'just now' }, $router: { push: vi.fn() } },
+        stubs: { EditTweetOverlay: EditStub },
+      },
+    });
+    await flushPromises();
+    expect(wrapper.text()).not.toContain('Edited');
+
+    await wrapper.setData({ showEditOverlay: true });
+    wrapper.findComponent(EditStub).vm.$emit('saved', { ...tweet, text: 'hello again', updated_at: '2026-05-04T00:05:00Z' });
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('hello again');
+    expect(wrapper.text()).toContain('Edited');
   });
 });
 

@@ -57,7 +57,7 @@ class AccountFieldAdapter(
         nameTextView.text = field.name
 
         val parsedValue = field.value.parseAsWarpnetHtml()
-        setClickableText(valueTextView, parsedValue, emptyList(), null, linkListener)
+        setClickableText(valueTextView, parsedValue, emptyList(), linkListener)
 
         if (field.verifiedAt != null) {
             valueTextView.setCompoundDrawablesRelativeWithIntrinsicBounds(

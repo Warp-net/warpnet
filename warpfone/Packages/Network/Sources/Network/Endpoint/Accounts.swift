@@ -111,10 +111,13 @@ public struct UpdateCredentialsData: Encodable, Sendable {
   public let displayName: String
   public let note: String
   public let website: String
+  /// "yyyy-MM-dd"; nil keeps the stored one.
+  public let birthdate: String?
 
-  public init(displayName: String, note: String, website: String) {
+  public init(displayName: String, note: String, website: String, birthdate: String? = nil) {
     self.displayName = displayName
     self.note = note
     self.website = website
+    self.birthdate = birthdate
   }
 }

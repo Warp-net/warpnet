@@ -1,3 +1,5 @@
+// Modified by Warpnet. See NOTICE.
+
 import Foundation
 import Models
 
@@ -7,6 +9,7 @@ public enum ServerFilters: Endpoint {
   case editFilter(id: String, json: ServerFilterData)
   case addKeyword(filter: String, keyword: String, wholeWord: Bool)
   case removeKeyword(id: String)
+  case updateKeyword(id: String, keyword: String, wholeWord: Bool)
   case filter(id: String)
 
   public func path() -> String {
@@ -21,14 +24,14 @@ public enum ServerFilters: Endpoint {
       "filters/\(id)"
     case let .addKeyword(id, _, _):
       "filters/\(id)/keywords"
-    case let .removeKeyword(id):
+    case let .removeKeyword(id), let .updateKeyword(id, _, _):
       "filters/keywords/\(id)"
     }
   }
 
   public func queryItems() -> [URLQueryItem]? {
     switch self {
-    case let .addKeyword(_, keyword, wholeWord):
+    case let .addKeyword(_, keyword, wholeWord), let .updateKeyword(_, keyword, wholeWord):
       [.init(name: "keyword", value: keyword),
        .init(name: "whole_word", value: wholeWord ? "true" : "false")]
     default:

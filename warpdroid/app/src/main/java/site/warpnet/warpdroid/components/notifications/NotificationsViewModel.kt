@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import site.warpnet.warpdroid.appstore.EventHub
 import site.warpnet.warpdroid.appstore.NewNotificationsEvent
+import site.warpnet.warpdroid.components.chats.ChatRequests
 import site.warpnet.warpdroid.components.systemnotifications.NotificationHelper
 import site.warpnet.warpdroid.db.AccountManager
 import site.warpnet.warpdroid.entity.Notification
@@ -29,6 +30,7 @@ class NotificationsViewModel @Inject constructor(
     private val repo: WarpnetRepository,
     private val accountManager: AccountManager,
     private val notificationHelper: NotificationHelper,
+    private val chatRequests: ChatRequests,
     eventHub: EventHub,
 ) : ViewModel() {
 
@@ -41,7 +43,12 @@ class NotificationsViewModel @Inject constructor(
         val cursor: String = "",
         val loadingMore: Boolean = false,
         val refreshing: Boolean = false,
-    )
+        // Senders outside the circle; only their messages leave the main list.
+        val unfamiliarActors: Set<String> = emptySet(),
+    ) {
+        fun isFromUnfamiliar(n: Notification): Boolean =
+            n.type is Notification.Type.Message && n.account.id in unfamiliarActors
+    }
 
     val ownerId: String? get() = accountManager.activeAccount?.accountId
 
@@ -79,6 +86,7 @@ class NotificationsViewModel @Inject constructor(
                     )
                 }
                 markAllRead(notifs)
+                checkFamiliarity(notifs)
             } catch (e: Throwable) {
                 _state.update { it.copy(loading = false, error = e) }
             }
@@ -101,7 +109,10 @@ class NotificationsViewModel @Inject constructor(
                     refreshing = false,
                 )
             }
-            if (page != null) markAllRead(page.first)
+            if (page != null) {
+                markAllRead(page.first)
+                checkFamiliarity(page.first)
+            }
         }
     }
 
@@ -121,7 +132,15 @@ class NotificationsViewModel @Inject constructor(
                     loadingMore = false,
                 )
             }
+            if (page != null) checkFamiliarity(page.first)
         }
+    }
+
+    // Until the answer arrives a message stays in the main list.
+    private suspend fun checkFamiliarity(notifs: List<Notification>) {
+        val senders = notifs.filter { it.type is Notification.Type.Message }.map { it.account.id }
+        val unfamiliar = chatRequests.unfamiliar(senders)
+        if (unfamiliar.isNotEmpty()) _state.update { it.copy(unfamiliarActors = it.unfamiliarActors + unfamiliar) }
     }
 
     /** The id of the chat with [otherUserId], created if there is none yet. */

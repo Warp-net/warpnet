@@ -49,6 +49,21 @@ data class WarpnetTweet(
     @Json(name = "quoted_tweet_id") val quotedTweetId: String? = null,
     @Json(name = "quoted_user_id") val quotedUserId: String? = null,
     val poll: WarpnetPoll? = null,
+    val moderation: WarpnetModeration? = null,
+    // Set on a sponsored tweet; other viewers get its teaser, without content.
+    val price: WarpnetPrice? = null,
+)
+
+// domain.TweetModeration / domain.UserModeration: is_ok false means hidden.
+@JsonClass(generateAdapter = true)
+data class WarpnetModeration(
+    @Json(name = "is_ok") val isOk: Boolean = true,
+    val reason: String? = null,
+)
+
+@JsonClass(generateAdapter = true)
+data class WarpnetPrice(
+    val amount: String = "",
 )
 
 @JsonClass(generateAdapter = true)
@@ -77,6 +92,7 @@ data class WarpnetUser(
     // Locked = "manually-approve followers"; gates the follow-request UI.
     val locked: Boolean = false,
     val metadata: Map<String, String>? = null,
+    val moderation: WarpnetModeration? = null,
 )
 
 // Wire shape mirrors domain.Notification on the fat node. The actor is
@@ -319,6 +335,11 @@ data class GetTweetReactorsEvent(
 data class SubscribeUserEvent(
     @Json(name = "self_id") val selfId: String,
     @Json(name = "target_id") val targetId: String,
+)
+
+@JsonClass(generateAdapter = true)
+data class DeleteDeviceEvent(
+    @Json(name = "node_id") val nodeId: String,
 )
 
 @JsonClass(generateAdapter = true)

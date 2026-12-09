@@ -16,7 +16,6 @@
 package site.warpnet.warpdroid.interfaces
 
 interface LinkListener {
-    fun onViewTag(tag: String)
     fun onViewAccount(accountId: String)
     fun onViewUrl(url: String)
 }

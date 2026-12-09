@@ -23,7 +23,6 @@ resulting from the use or misuse of this software.
 */
 
 import linkifyHtml from "linkify-html";
-import "linkify-plugin-hashtag";
 import "linkify-plugin-mention";
 import {warpnetService} from "@/service/service";
 
@@ -57,8 +56,6 @@ function resolveUserMentions(el) {
 
 const options = {
   formatHref: {
-    hashtag: (href) =>
-      `/hashtag?m=Latest&hash=${Date.now()}&q=${encodeURIComponent("#" + href.slice(1))}`,
     // A user_id mention opens the profile; a username one goes
     // through people search.
     mention: (href) => ULID_RE.test(href.slice(1))
@@ -66,7 +63,7 @@ const options = {
       : `/search?q=${encodeURIComponent(href.slice(1))}&m=People`,
   },
   target: (href, type) =>
-    type === "mention" || type === "hashtag" ? undefined : "_blank",
+    type === "mention" ? undefined : "_blank",
   truncate: 25,
   ignoreTags: ["script", "style"],
 };
@@ -76,7 +73,7 @@ export default {
     let text = el.innerHTML;
     el.innerHTML = linkifyHtml(text, options);
     resolveUserMentions(el);
-    // Route internal (mention/hashtag) links through the SPA router
+    // Route internal (mention) links through the SPA router
     // instead of a full page load, and keep the click from bubbling
     // into parent handlers (e.g. the tweet body opening the tweet page).
     el.__linkifyClick__ = (event) => {

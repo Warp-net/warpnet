@@ -72,7 +72,7 @@ enum BackgroundRefresh {
     defaults.set(max(lastSeen ?? newest, newest), forKey: StreamWatcher.lastSeenPushKey)
     guard let lastSeen else { return }
     let center = UNUserNotificationCenter.current()
-    for notification in notifications.filter({ $0.id > lastSeen }).sorted(by: { $0.id < $1.id }) {
+    for notification in notifications.filter({ $0.id > lastSeen && $0.isFromUnfamiliar != true }).sorted(by: { $0.id < $1.id }) {
       guard let body = body(of: notification) else { continue }
       let content = UNMutableNotificationContent()
       content.title = notification.account.safeDisplayName

@@ -171,22 +171,12 @@
     <string name="pref_title_browser_settings">웹 브라우저</string>
     <string name="pref_title_custom_tabs">Chrome 커스텀 탭 사용</string>
     <string name="pref_title_language">언어/Language</string>
-    <string name="pref_title_bot_overlay">봇 식별자 추가</string>
     <string name="pref_title_animate_gif_avatars">GIF 아바타 애니메이션 보이기</string>
     <string name="pref_title_post_filter">타임라인 필터링</string>
     <string name="pref_title_post_tabs">홈 타임라인</string>
     <string name="pref_title_show_retweets">부스트 보이기</string>
     <string name="pref_title_show_replies">답장 보이기</string>
     <string name="pref_title_show_media_preview">미디어 미리보기 다운로드</string>
-    <string name="pref_title_proxy_settings">프록시</string>
-    <string name="pref_title_http_proxy_settings">HTTP 프록시</string>
-    <string name="pref_title_http_proxy_enable">HTTP 프록시 사용하기</string>
-    <string name="pref_title_http_proxy_server">HTTP 프록시 서버</string>
-    <string name="pref_title_http_proxy_port">HTTP 프록시 포트</string>
-    <string name="pref_default_post_privacy">공개 범위 (서버와 동기화)</string>
-    <string name="pref_default_media_sensitivity">미디어를 항상 열람주의로 설정 (서버와 동기화)</string>
-    <string name="pref_publishing">게시 기본값</string>
-    <string name="pref_failed_to_sync">설정을 동기화하지 못했습니다</string>
     <string name="post_privacy_public">공개</string>
     <string name="post_privacy_unlisted">타임라인에 비표시</string>
     <string name="post_privacy_followers_only">비공개</string>
@@ -243,7 +233,6 @@
     <string name="abbreviated_minutes_ago">%1$d분</string>
     <string name="abbreviated_seconds_ago">%1$d초</string>
     <string name="follows_you">당신을 팔로우합니다</string>
-    <string name="pref_title_alway_show_sensitive_media">민감한 미디어 항상 보이기</string>
     <string name="title_media">미디어</string>
     <string name="replying_to">\@%1$s에게 답장</string>
     <string name="load_more_placeholder_text">더 불러오기</string>
@@ -270,8 +259,6 @@
     <string name="action_add_to_list">리스트에 계정 추가</string>
     <string name="action_remove_from_list">리스트에서 계정 삭제</string>
     <string name="compose_active_account_description">%1$s로서 포스팅</string>
-    <string name="hint_describe_for_visually_impaired">시각 장애인을 위한 설명</string>
-    <string name="action_set_caption">설명 추가</string>
     <string name="action_remove">삭제</string>
     <string name="lock_account_label">계정 잠금</string>
     <string name="lock_account_label_description">팔로워를 수동으로 승인합니다</string>
@@ -375,7 +362,6 @@
     <string name="action_open_as">%1$s(으)로 열기</string>
     <string name="title_accounts">계정</string>
     <string name="failed_search">검색하지 못했습니다</string>
-    <string name="pref_title_alway_open_spoiler">열람주의로 설정된 게시물을 항상 펼치기</string>
     <string name="action_add_poll">투표 추가</string>
     <string name="create_poll_title">투표</string>
     <string name="duration_5_min">5분</string>
@@ -421,7 +407,6 @@
     <string name="error_following_hashtags_unsupported">이 인스턴스는 해시태그 팔로잉을 지원하지 않습니다.</string>
     <string name="error_blocking_domain">%1$s를 뮤트하는 데 실패했습니다: %2$s</string>
     <string name="error_muting_hashtag_format">#%1$s(을)를 뮤트하는 데 에러가 발생했습니다</string>
-    <string name="pref_default_reply_privacy_explanation">미리 선택된 공개 범위는 어느 게시물에 답장을 다느냐에 따라 달라집니다.</string>
     <string name="pref_title_enable_swipe_for_tabs">밀기 제스처로 탭 사이 전환</string>
     <string name="set_focus_description">원을 탭하거나 드래그하여 섬네일에 항상 보여질 중심점을 잡으세요.</string>
     <string name="unknown_notification_filter_unsolicited_private_mentions_title">원치 않는 비공개 멘션</string>
@@ -430,7 +415,6 @@
     <string name="notification_follow_request_format">%1$s(이)가 팔로우 요청을 보냈습니다</string>
     <string name="action_retweet_private">팔로워 전용 부스트</string>
     <string name="pref_title_per_timeline_preferences">타임라인별 설정</string>
-    <string name="pref_title_http_proxy_port_message">포트는 %1$d 부터 %2$d 사이 숫자여야 합니다</string>
     <string name="send_account_username_to">계정 사용자명 공유…</string>
     <string name="failed_to_unpin">고정 해제하지 못했습니다</string>
     <string name="notifications_from">%1$s에서의 알림</string>
@@ -469,7 +453,6 @@
     <string name="action_unmute_conversation">대화 뮤트 해제</string>
     <string name="action_access_scheduled_posts">예약 게시물</string>
     <string name="action_schedule_post">예약 게시물</string>
-    <string name="action_reset_schedule">취소</string>
     <string name="action_follow_hashtag">새 해시태그 팔로우</string>
     <string name="action_details">상세</string>
     <string name="action_add_reaction">반응 추가</string>
@@ -483,19 +466,12 @@
     <string name="confirmation_hashtag_copied">\'%1$s\' 복사됨</string>
     <string name="reply_sending">보내는 중…</string>
     <string name="reply_sending_long">답장이 보내졌습니다.</string>
-    <string name="hint_media_description_missing">미디어 설명이 있어야 합니다.</string>
     <string name="label_image">이미지</string>
     <string name="dialog_follow_warning">이 계정을 팔로우할까요?</string>
     <string name="dialog_delete_conversation_warning">이 대화를 삭제할까요?</string>
     <string name="dialog_block_warning">\@%1$s를 차단할까요?</string>
     <string name="dialog_mute_warning">\@%1$s를 뮤트할까요?</string>
     <string name="dialog_mute_hide_notifications">알림 숨기기</string>
-    <string name="pref_title_gradient_for_media">숨겨진 미디어에 색상 그라디언트 보기</string>
-    <string name="pref_summary_http_proxy_disabled">꺼짐</string>
-    <string name="pref_summary_http_proxy_missing">&lt;설정되지 않음&gt;</string>
-    <string name="pref_summary_http_proxy_invalid">&lt;잘못됨&gt;</string>
-    <string name="pref_default_post_language">게시물 언어 (서버와 동기화)</string>
-    <string name="pref_default_reply_privacy">답장 공개 범위 (서버와 동기화되지 않음)</string>
     <string name="pref_match_default_post_privacy">기본 게시물 공개 범위와 맞춤</string>
     <string name="app_theme_system_black">시스템 기본값 (검정)</string>
     <string name="pref_main_nav_position">메인 내비게이션 바 위치</string>
@@ -588,7 +564,6 @@
     <string name="no_scheduled_posts">예약된 게시물이 없습니다.</string>
     <string name="no_announcements">공지사항이 없습니다.</string>
     <string name="no_lists">리스트가 없습니다.</string>
-    <string name="warning_scheduling_interval">마스토돈은 최소 예약 간격을 5분으로 두고 있습니다.</string>
     <string name="account_note_hint">이 계정에 대한 당신만의 비밀 메모</string>
     <string name="account_note_saved">저장됨!</string>
     <string name="review_notifications">알림 살펴보기</string>
@@ -696,7 +671,6 @@
     <string name="notification_info_mention">멘션</string>
     <string name="yes">네</string>
     <string name="no">아니요</string>
-    <string name="confirm_dismiss_caption">설명 변경사항을 취소할까요?</string>
     <string name="confirm_dismiss_poll">투표 변경사항을 취소할까요?</string>
     <string name="unblock_success">%1$s 차단 해제함</string>
     <string name="unmute_success">%1$s 뮤트 해제함</string>
@@ -722,7 +696,6 @@
     <string name="account_disconnected_title">계정 연결 끊어짐</string>
     <string name="filter_context_home">홈과 리스트</string>
     <string name="action_unmute_desc">%1$s 뮤트 해제</string>
-    <string name="pref_title_animate_custom_emojis">커스텀 이모지 움직임 켜기</string>
     <string name="failed_to_remove_from_list">계정을 리스트에서 제거하지 못했습니다</string>
     <string name="draft_deleted">임시 저장 삭제됨</string>
     <string name="hint_filter_title">내 필터</string>

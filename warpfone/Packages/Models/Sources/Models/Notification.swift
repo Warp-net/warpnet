@@ -13,6 +13,8 @@ public struct Notification: Decodable, Identifiable, Equatable {
   public let account: Account
   public let status: Status?
   public let text: String?
+  /// A message from someone outside the trust circle, in no accepted chat.
+  public var isFromUnfamiliar: Bool?
 
   public var supportedType: NotificationType? {
     .init(rawValue: type)

@@ -50,14 +50,16 @@ fun statusActions(
         )
     }
 
-    addAction(
-        label = stringResource(R.string.action_reply),
-        action = {
-            activeAccount?.let {
-                context.reply(statusViewData, it)
+    if (status.acceptsReplies) {
+        addAction(
+            label = stringResource(R.string.action_reply),
+            action = {
+                activeAccount?.let {
+                    context.reply(statusViewData, it)
+                }
             }
-        }
-    )
+        )
+    }
 
     if (status.isRetweetgingAllowed) {
         addAction(

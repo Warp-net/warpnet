@@ -88,10 +88,6 @@ object PrefKeys {
     const val WELLBEING_HIDE_STATS_POSTS = "wellbeingHideStatsPosts"
     const val WELLBEING_HIDE_STATS_PROFILE = "wellbeingHideStatsProfile"
 
-    const val HTTP_PROXY_ENABLED = "httpProxyEnabled"
-    const val HTTP_PROXY_SERVER = "httpProxyServer"
-    const val HTTP_PROXY_PORT = "httpProxyPort"
-
     const val DEFAULT_POST_PRIVACY = "defaultPostPrivacy"
     const val DEFAULT_POST_LANGUAGE = "defaultPostLanguage"
     const val DEFAULT_REPLY_PRIVACY = "defaultReplyPrivacy"

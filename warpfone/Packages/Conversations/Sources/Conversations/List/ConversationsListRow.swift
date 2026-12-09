@@ -22,6 +22,11 @@ struct ConversationsListRow: View {
         HStack(alignment: .top, spacing: 8) {
           AvatarView(conversation.accounts.first!.avatar)
             .accessibilityHidden(true)
+            .overlay(alignment: .bottomTrailing) {
+              if !viewModel.isLoadingFirstPage, let account = conversation.accounts.first {
+                OnlineDot(accountId: account.id)
+              }
+            }
           VStack(alignment: .leading, spacing: 4) {
             HStack {
               EmojiTextApp(.init(stringValue: conversation.accounts.map(\.safeDisplayName).joined(separator: ", ")),
@@ -86,5 +91,31 @@ struct ConversationsListRow: View {
     } label: {
       Label("conversations.action.delete", systemImage: "trash")
     }
+  }
+}
+
+/// Green while the account is online; rechecked every minute while shown.
+struct OnlineDot: View {
+  @Environment(Client.self) private var client
+
+  let accountId: String
+
+  @State private var isOnline = false
+
+  var body: some View {
+    Circle()
+      .fill(isOnline ? Color.green : Color.clear)
+      .frame(width: 10, height: 10)
+      .overlay(Circle().stroke(isOnline ? Color(.systemBackground) : .clear, lineWidth: 2))
+      .accessibilityLabel("warpnet.conversations.online")
+      .accessibilityHidden(!isOnline)
+      .task(id: accountId) {
+        while !Task.isCancelled {
+          if let status: UserOnlineStatus = try? await client.get(endpoint: Chats.onlineStatus(accountId: accountId)) {
+            isOnline = status.isOnline
+          }
+          try? await Task.sleep(for: .seconds(60))
+        }
+      }
   }
 }

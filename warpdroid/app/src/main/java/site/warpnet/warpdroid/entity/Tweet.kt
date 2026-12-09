@@ -74,7 +74,13 @@ data class Tweet(
     val filtered: List<FilterResult>? = null,
     /** Some implementations have a incompatible quote format, we ignore those quotes */
     @Guarded val quote: Quote?,
-    val poll: Poll? = null
+    val poll: Poll? = null,
+    /** False for a post its network won't take a reply to from here (Threads). */
+    @Json(name = "accepts_replies") val acceptsReplies: Boolean = true,
+    /** Set when Warpnet moderators hid the post: their reason, "" when none was given. */
+    @Json(name = "hidden_reason") val hiddenReason: String? = null,
+    /** A sponsored post's teaser: its content is sold and can't be opened here. */
+    @Json(name = "sponsored_teaser") val sponsoredTeaser: Boolean = false
 ) {
 
     val actionableId: String

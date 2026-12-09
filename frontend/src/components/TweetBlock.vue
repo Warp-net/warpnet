@@ -73,6 +73,11 @@ resulting from the use or misuse of this software.
         </p>
         <p class="text-sm text-dark ml-2 flex-none">·</p>
         <p class="text-sm text-dark ml-2 flex-none whitespace-nowrap">{{ $filters.timeago(tweet.created_at) }}</p>
+        <p
+          v-if="isEdited"
+          class="text-sm text-dark ml-2 flex-none whitespace-nowrap"
+          :title="new Date(tweet.updated_at).toLocaleString()"
+        >{{ $t('Edited') }}</p>
         <span
           v-if="isBridged"
           class="ml-2 text-xs px-1.5 py-0.5 rounded-full bg-[#5d1a98] text-white whitespace-nowrap flex-none inline-flex items-center gap-1"
@@ -611,6 +616,11 @@ export default {
     recommendationIcon() {
       return this.tweet.recommendation?.reason === 'reply' ? 'fas fa-comment' : 'fas fa-heart';
     },
+    isEdited() {
+      const created = new Date(this.tweet.created_at).getTime();
+      const updated = new Date(this.tweet.updated_at).getTime();
+      return updated - created > 1000;
+    },
     isBridged() {
       return isBridgedTweet(this.tweet);
     },
@@ -1121,6 +1131,9 @@ export default {
     onTweetEdited(updated) {
       if (updated && updated.text) {
         this.tweet.text = updated.text;
+      }
+      if (updated && updated.updated_at) {
+        this.tweet.updated_at = updated.updated_at;
       }
     },
     openReport() {

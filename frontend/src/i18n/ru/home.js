@@ -160,7 +160,7 @@ export default {
   "People your node has met. The other tabs show Mastodon and Threads accounts bridged into Warpnet. A green dot means that user's node is online now, red — offline.": "Люди, которых встретил ваш узел. На других вкладках — аккаунты Mastodon и Threads, подключённые к Warpnet через мост. Зелёная точка означает, что узел пользователя сейчас в сети, красная — не в сети.",
   "Tweets from you and the people you follow.": "Твиты от вас и от тех, на кого вы подписаны.",
   "Notifications": "Уведомления",
-  "Replies, likes, retweets, follows and mentions. A badge counts the unread ones.": "Ответы, реакции, ретвиты, подписки и упоминания. Значок показывает число непрочитанных.",
+  "Replies, likes, retweets and follows. A badge counts the unread ones.": "Ответы, реакции, ретвиты и подписки. Значок показывает число непрочитанных.",
   "Messages": "Сообщения",
   "Private chats, sent straight to the other person's node. If they are offline, your node delivers the message when they are back.": "Личные чаты: сообщения идут прямо на узел собеседника. Если он не в сети, ваш узел доставит сообщение, когда он вернётся.",
   "Bookmarks": "Закладки",

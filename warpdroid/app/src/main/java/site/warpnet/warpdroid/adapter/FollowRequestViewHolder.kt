@@ -69,7 +69,7 @@ class FollowRequestViewHolder(
             binding.accountNote.show()
 
             val parsedNote = account.note.parseAsWarpnetHtml()
-            setClickableText(binding.accountNote, parsedNote, emptyList(), null, linkListener)
+            setClickableText(binding.accountNote, parsedNote, emptyList(), linkListener)
         }
         val avatarRadius = binding.avatar.context.resources.getDimensionPixelSize(
             R.dimen.avatar_radius_48dp

@@ -52,20 +52,33 @@ fun ColumnScope.TweetContent(
 ) {
     val status = statusViewData.actionable
 
+    val notice = when {
+        status.hiddenReason == null -> null
+        status.hiddenReason.isEmpty() -> stringResource(R.string.tweet_hidden_by_moderators)
+        else -> stringResource(R.string.tweet_hidden_by_moderators_reason, status.hiddenReason)
+    } ?: if (status.sponsoredTeaser) stringResource(R.string.tweet_sponsored_teaser) else null
+    if (notice != null) {
+        Text(
+            text = notice,
+            color = warpdroidColors.tertiaryTextColor,
+            style = LocalPreferences.current.statusTextStyles.medium,
+            modifier = Modifier.padding(top = 6.dp)
+        )
+        return
+    }
+
     var isExpanded by remember(statusViewData.isExpanded) { mutableStateOf(statusViewData.isExpanded) }
 
-    val (content, trailingHashTags) = if (isExpanded || status.spoilerText.isEmpty()) {
+    val content = if (isExpanded || status.spoilerText.isEmpty()) {
         warpnetHtmlText(
             status = statusViewData,
             onMentionClick = { accountId -> listener.onViewAccount(accountId) },
-            onHashtagClick = { tag -> listener.onViewTag(tag) },
-            onUrlClick = { url -> listener.onViewUrl(url) },
-            splitOffTrailingHashtags = true
+            onUrlClick = { url -> listener.onViewUrl(url) }
         )
     } else {
         status.mentions.toAnnotatedString(
             onMentionClick = { accountId -> listener.onViewAccount(accountId) }
-        ) to emptyList()
+        )
     }
 
     if (status.spoilerText.isNotEmpty()) {
@@ -153,18 +166,4 @@ fun ColumnScope.TweetContent(
         isExpanded = isExpanded,
         listener = listener
     )
-
-    if (trailingHashTags.isNotEmpty()) {
-        Hashtags(
-            hashtags = trailingHashTags,
-            singleLine = !statusViewData.isDetailed,
-            style = if (statusViewData.isDetailed) {
-                LocalPreferences.current.statusTextStyles.large
-            } else {
-                LocalPreferences.current.statusTextStyles.medium
-            },
-            listener = listener,
-            modifier = Modifier.padding(top = 6.dp)
-        )
-    }
 }

@@ -19,6 +19,7 @@ import OSLog
   public var events: [any StreamEvent] = []
   public var unreadNotificationsCount: Int = 0
   public var latestEvent: (any StreamEvent)?
+  public var openedPushId: String?
 
   private let logger = Logger(subsystem: "site.warpnet.warpfone", category: "stream")
 

@@ -32,7 +32,9 @@ import kotlinx.coroutines.withContext
 import site.warpnet.transport.WarpnetLimits
 import site.warpnet.transport.dto.WarpnetMessage
 import site.warpnet.warpdroid.db.AccountManager
+import site.warpnet.warpdroid.components.compose.VideoTooLongException
 import site.warpnet.warpdroid.util.getImageOrientation
+import site.warpnet.warpdroid.util.getVideoSeconds
 import site.warpnet.warpdroid.util.reorientBitmap
 import site.warpnet.warpdroid.warpnet.WarpnetRepository
 
@@ -46,6 +48,7 @@ class ChatMessagesViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val repo: WarpnetRepository,
     private val accountManager: AccountManager,
+    private val chatRequests: ChatRequests,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -131,6 +134,9 @@ class ChatMessagesViewModel @Inject constructor(
         if (uris.isEmpty()) return true
         val videos = uris.count { context.contentResolver.getType(it).orEmpty().startsWith("video/") }
         if (videos > 0 && uris.size > 1) return false
+        if (videos > 0 && (getVideoSeconds(context, uris.first()) ?: 0.0) > WarpnetLimits.MAX_VIDEO_SECONDS) {
+            throw VideoTooLongException()
+        }
         _state.update {
             it.copy(attachments = uris.take(WarpnetLimits.MAX_IMAGES_PER_TWEET), attachedVideo = videos > 0)
         }
@@ -179,6 +185,8 @@ class ChatMessagesViewModel @Inject constructor(
                     videoKey = videoKey,
                 ) ?: throw IllegalStateException("empty send response")
             }.getOrNull()
+            // Answering a message request moves the chat to the owner's chats.
+            if (sent != null) chatRequests.accept(otherUserId)
             _state.update { s ->
                 if (sent == null) {
                     s.copy(sending = false, sendFailed = true)

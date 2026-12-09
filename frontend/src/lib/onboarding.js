@@ -56,7 +56,7 @@ export const onboardingSteps = [
   {
     anchor: "nav-notifications",
     title: "Notifications",
-    text: "Replies, likes, retweets, follows and mentions. A badge counts the unread ones.",
+    text: "Replies, likes, retweets and follows. A badge counts the unread ones.",
   },
   {
     anchor: "nav-messages",

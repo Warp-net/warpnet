@@ -72,7 +72,6 @@
     <string name="action_schedule_post">Ieplānot ierakstu</string>
     <string name="action_emoji_keyboard">Emocijzīmju tastatūra</string>
     <string name="action_add_tab">Pievienot cilni</string>
-    <string name="action_reset_schedule">Atiestatīt</string>
     <string name="download_image">Lejupielādē %1$s</string>
     <string name="title_mentions_dialog">Pieminējumi</string>
     <string name="action_details">Detaļas</string>
@@ -97,9 +96,6 @@
     <string name="pref_title_post_filter">Laika līnijas filtrēšana</string>
     <string name="pref_title_show_replies">Rādīt atbildes</string>
     <string name="pref_title_animate_gif_avatars">Animēt GIF avatarus</string>
-    <string name="pref_title_proxy_settings">Starpniekserveris</string>
-    <string name="pref_title_http_proxy_settings">HTTP starpniekserveris</string>
-    <string name="pref_title_http_proxy_port">HTTP starpniekservera ports</string>
     <string name="post_text_size_small">Mazs</string>
     <string name="post_text_size_medium">Vidējs</string>
     <string name="post_text_size_large">Liels</string>
@@ -247,9 +243,6 @@
     <string name="pref_title_show_cards_in_timelines">Rādīt saišu priekšskatījumus laika līnijās</string>
     <string name="drafts_post_failed_to_send">Neizdevās nosūtīt šo ierakstu!</string>
     <string name="title_blocks">Bloķētie lietotāji</string>
-    <string name="pref_title_http_proxy_enable">Iespējot HTTP starpniekserveri</string>
-    <string name="pref_title_http_proxy_server">HTTP starpniekserveris</string>
-    <string name="pref_title_http_proxy_port_message">Portam būtu jābūt starp %1$d un %2$d</string>
     <string name="action_view_account_preferences">Konta iestatījumi</string>
     <string name="mute_domain_warning">Vai tiešām vēlaties bloķēt visu %1$s? Šī domēna saturs netiks rādīts ne publiskajās laika līnijās, ne paziņojumos. Jūsu sekotāji no šī domēna tiks noņemti.</string>
     <string name="send_post_notification_saved_content">Ieraksta kopija tika saglabāta tavos melnrakstos</string>
@@ -340,16 +333,13 @@
     <string name="action_open_media_n">Atvērt multividi #%1$d</string>
     <string name="download_media">Lejupielādēt multividi</string>
     <string name="downloading_media">Lejupielādē multividi</string>
-    <string name="hint_media_description_missing">Multividei ir jābūt aprakstam.</string>
     <string name="dialog_title_finishing_media_upload">Pabeidz multivides augšupielādi</string>
-    <string name="pref_default_media_sensitivity">Vienmēr atzīmēt multividi kā sensitīvu</string>
     <string name="error_no_custom_emojis">Instancē %1$s nav neviena pielāgota emocijzīmje</string>
     <string name="download_fonts">Vispirms jālejupielādē šie emocijzīmju komplekti</string>
     <string name="action_compose_shortcut">Rakstīt</string>
     <string name="caption_blobmoji">Blob emocijzīmes no Android 4.4–7.1</string>
     <string name="caption_systememoji">Tavas ierīces noklusējuma emocijzīmju komplekts</string>
     <string name="license_description">Warpnet satur kodu un sastāvdaļas no šādiem atvērtā pirmkoda projektiem:</string>
-    <string name="warning_scheduling_interval">Warpnet minimālais ieplānošanas intervāls ir 5 minūtes.</string>
     <string name="no_scheduled_posts">Tev nav ieplānotu ziņu.</string>
     <string name="account_note_hint">Tava privātā piezīme par šo kontu</string>
     <string name="dialog_delete_list_warning">Vai tiešām vēlies dzēst sarakstu %1$s?</string>
@@ -364,7 +354,6 @@
     <string name="poll_ended_voted">Aptauja, kurā tu balsoji, ir noslēgusies</string>
     <string name="notification_summary_large">%1$s, %2$s, %3$s un %4$d citi</string>
     <string name="title_media">Multivide</string>
-    <string name="pref_title_alway_show_sensitive_media">Vienmēr rādīt sensitīvu saturu</string>
     <string name="compose_unsaved_changes">Tev ir nesaglabātas izmaiņas.</string>
     <string name="description_post_media">Multivide: %1$s</string>
     <string name="description_poll">Aptauja ar izvēlēm: %1$s, %2$s, %3$s, %4$s; %5$s</string>
@@ -375,7 +364,6 @@
     <string name="tusky_compose_post_quicksetting_label">Rakstīt ziņu</string>
     <string name="about_bug_feature_request_site">Kļūdu ziņojumi un jaunas funkcionalitātes pieprasījumi:\nhttps://codeberg.org/tusky/Warpnet/issues</string>
     <string name="action_mention">Pieminēt</string>
-    <string name="pref_title_gradient_for_media">Rādīt krāsainus gradientus paslēptajai multividei</string>
     <string name="pref_title_show_media_preview">Lejupielādēt multivides priekšskatījumus</string>
     <string name="action_unmute">Atcelt apklusināšanu</string>
     <string name="action_unmute_desc">Atcelt %1$s apklusināšanu</string>
@@ -393,10 +381,6 @@
     <string name="account_username_copied">Lietotājvārds nokopēts</string>
     <string name="pref_title_notification_alert_sound">Paziņot ar skaņu</string>
     <string name="label_header">Galvene</string>
-    <string name="pref_title_bot_overlay">Rādīt botu indikatoru</string>
-    <string name="pref_default_post_privacy">Ieraksta piekļuves konfidencialitāte (sinhronizēta ar serveri)</string>
-    <string name="pref_default_post_language">Ierakstu valoda (sinhronizēta ar serveri)</string>
-    <string name="pref_failed_to_sync">Neizdevās sinhronizēt iestatījumus</string>
     <string name="pref_post_text_size">Ierakstu teksta izmērs</string>
     <string name="notification_mention_descriptions">Paziņojumi par jauniem pieminējumiem</string>
     <string name="notification_follow_request_description">Paziņojumi par sekošanas pieprasījumiem</string>
@@ -450,12 +434,8 @@
     <string name="error_create_list">Nevarēja izveidot sarakstu</string>
     <string name="pref_title_reading_order">Lasīšanas secība</string>
     <string name="filter_add_description">Filtrējamā frāze</string>
-    <string name="pref_summary_http_proxy_disabled">Atspējots</string>
-    <string name="pref_summary_http_proxy_missing">&lt;nav iestatīts&gt;</string>
-    <string name="pref_summary_http_proxy_invalid">&lt;nederīgs&gt;</string>
     <string name="filter_expiration_format">%1$s (%2$s)</string>
     <string name="add_account_description">Pievienot jaunu Warpnet kontu</string>
-    <string name="pref_title_animate_custom_emojis">Animēt pielāgotās emocijzīmes</string>
     <string name="notification_sign_up_name">Jaunu dalībnieku reģistrācija</string>
     <string name="pref_show_self_username_disambiguate">Kad pievienoti vairāki konti</string>
     <string name="retweet_private">Pastiprināt sākotnējai auditorijai</string>
@@ -475,7 +455,6 @@
     <string name="action_send">PUBLICĒT</string>
     <string name="action_send_public">PUBLICĒT!</string>
     <string name="action_open_reacted_by">Rādīt izlases</string>
-    <string name="pref_publishing">Jaunu ierakstu noklusējuma iestatījumi</string>
     <string name="notification_reaction_name">Izlases</string>
     <string name="report_category_spam">Mēstule</string>
     <string name="action_set_focus">Iestatīt fokusa punktu</string>
@@ -527,7 +506,6 @@
     <string name="abbreviated_in_minutes">pēc %1$dm</string>
     <string name="abbreviated_in_years">pēc %1$dg</string>
     <string name="abbreviated_in_seconds">pēc %1$ds</string>
-    <string name="pref_title_alway_open_spoiler">Vienmēr izvērst ziņas, kas atzīmētas ar satura brīdinājumu</string>
     <plurals name="action_post_failed_detail">
         <item quantity="zero"/>
         <item quantity="one">Neizdevās augšupielādēt tavu ierakstu un tas tika saglabāts melnrakstos. \n \nVai nu neizdevās sazināties ar serveri, vai arī tas noraidīja ierakstu.</item>

@@ -179,8 +179,6 @@ class AccountListFragment :
         }
     }
 
-    override fun onViewTag(tag: String) = Unit
-
     override fun onViewAccount(accountId: String) {
         activity?.startActivityWithSlideInAnimation(AccountActivity.newIntent(requireContext(), accountId))
     }

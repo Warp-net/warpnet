@@ -140,12 +140,6 @@
     <string name="pref_title_show_retweets">Pokaż podbicia</string>
     <string name="pref_title_show_replies">Pokazuj odpowiedzi</string>
     <string name="pref_title_show_media_preview">Pokazuj podgląd zawartości multimedialnej</string>
-    <string name="pref_title_http_proxy_settings">Proxy HTTP</string>
-    <string name="pref_title_http_proxy_enable">Włącz proxy HTTP</string>
-    <string name="pref_title_http_proxy_server">Serwer proxy HTTP</string>
-    <string name="pref_title_http_proxy_port">Port proxy HTTP</string>
-    <string name="pref_default_post_privacy">Domyślne ustawienia prywatności wpisów</string>
-    <string name="pref_publishing">Publikowanie</string>
     <string name="post_privacy_public">Publiczne</string>
     <string name="post_privacy_unlisted">Niewypisane</string>
     <string name="post_privacy_followers_only">Tylko dla obserwujących</string>
@@ -202,7 +196,6 @@
     <string name="abbreviated_minutes_ago">%1$d min. temu</string>
     <string name="abbreviated_seconds_ago">%1$ds temu</string>
     <string name="follows_you">Obserwuje Cię</string>
-    <string name="pref_title_alway_show_sensitive_media">Zawsze wyświetlaj wrażliwą zawartość</string>
     <string name="title_media">Zawartość multimedialna</string>
     <string name="replying_to">Odpowiadasz na wpis autorstwa @%1$s</string>
     <string name="load_more_placeholder_text">załaduj więcej</string>
@@ -211,7 +204,6 @@
     <string name="action_lists">Listy</string>
     <string name="title_lists">Listy</string>
     <string name="compose_active_account_description">Publikowanie jako %1$s</string>
-    <string name="action_set_caption">Ustaw podpis</string>
     <string name="action_remove">Usuń</string>
     <string name="lock_account_label">Zablokuj konto</string>
     <string name="lock_account_label_description">Wymaga od Ciebie ręcznej akceptacji próśb o obserwacje</string>
@@ -280,15 +272,10 @@
     <string name="pref_title_timeline_filters">Filtry</string>
     <string name="app_theme_system">Użyj motywu systemu</string>
     <string name="pref_title_language">Język</string>
-    <string name="pref_title_bot_overlay">Pokaż oznaczenie dla botów</string>
     <string name="pref_title_animate_gif_avatars">Animuj avatary GIF</string>
-    <string name="pref_title_proxy_settings">Proxy</string>
-    <string name="pref_default_media_sensitivity">Zawsze</string>
-    <string name="pref_failed_to_sync">Synchronizacja ustawień nie powiodła się</string>
     <string name="notification_poll_name">Ankiety</string>
     <string name="notification_poll_description">Powiadomienia o głosowaniach, które zostały zakończone</string>
     <string name="about_tusky_version">Warpnet %1$s</string>
-    <string name="pref_title_alway_open_spoiler">Zawsze rozwijaj wpisy z ostrzeżeniami o zawartości</string>
     <string name="pref_title_public_filter_keywords">Publiczne osi czasu</string>
     <string name="pref_title_thread_filter_keywords">Konwersacje</string>
     <string name="filter_addition_title">Dodaj filtr</string>
@@ -307,7 +294,6 @@
     <string name="hint_search_people_list">Szukaj osób, których obserwujesz</string>
     <string name="action_add_to_list">Dodaj konto do listy</string>
     <string name="action_remove_from_list">Usuń konto z listy</string>
-    <string name="hint_describe_for_visually_impaired">Wprowadź opis dla niewidomych i niedowidzących</string>
     <string name="caption_notoemoji">Aktualny zestaw emoji Google</string>
     <string name="profile_badge_bot_text">Bot</string>
     <string name="license_cc_by_4">CC-BY 4.0</string>
@@ -416,7 +402,6 @@
     <string name="action_edit">Edytuj</string>
     <string name="action_access_scheduled_posts">Zaplanowane wpisy</string>
     <string name="action_schedule_post">Zaplanuj wpis</string>
-    <string name="action_reset_schedule">Resetuj</string>
     <string name="about_powered_by_tusky">Napędzane przez Warpnet</string>
     <string name="post_lookup_error_format">Błąd przy wyszukiwaniu wpisu %1$s</string>
     <string name="title_bookmarks">Zakładki</string>
@@ -427,7 +412,6 @@
     <string name="list">Lista</string>
     <string name="no_drafts">Nie masz żadnych szkiców.</string>
     <string name="no_scheduled_posts">Nie masz żadnych zaplanowanych wpisów.</string>
-    <string name="warning_scheduling_interval">Warpnet umożliwia wysłanie minimalnie 5 minut od zaplanowania.</string>
     <string name="notification_follow_request_name">Prośby o obserwację</string>
     <string name="pref_title_confirm_retweets">Pytaj o potwierdzenie przed podbiciem</string>
     <string name="add_hashtag_title">Dodaj hashtag</string>
@@ -443,7 +427,6 @@
     </plurals>
     <string name="hashtags">Hashtagi</string>
     <string name="pref_title_show_cards_in_timelines">Pokazuj podglądy linków na osiach czasu</string>
-    <string name="pref_title_gradient_for_media">Pokazuj kolorowe gradienty dla ukrytej zawartości multimedialnej</string>
     <string name="dialog_mute_hide_notifications">Ukryj powiadomienia</string>
     <string name="action_unmute_domain">Cofnij wyciszenie %1$s</string>
     <string name="action_unmute_desc">Cofnij wyciszenie %1$s</string>
@@ -483,7 +466,6 @@
     <string name="post_media_audio">Dźwięk</string>
     <string name="notification_subscription_description">Powiadomienia o opublikowaniu nowego wpisu przez kogoś, kogo obserwujesz</string>
     <string name="pref_main_nav_position">Pozycja głównego paska nawigacji</string>
-    <string name="pref_title_animate_custom_emojis">Animuj niestandardowe emoji</string>
     <string name="dialog_delete_conversation_warning">Usunąć tą konwersację?</string>
     <string name="action_delete_conversation">Usuń konwersację</string>
     <string name="notification_subscription_format">%1$s opublikował/a post</string>
@@ -524,7 +506,6 @@
     <string name="failed_to_add_to_list">Nie udało się dodać konta do listy</string>
     <string name="failed_to_remove_from_list">Nie udało się usunąć konta z listy</string>
     <string name="action_unfollow_hashtag_format">Odobserwuj #%1$s?</string>
-    <string name="pref_default_post_language">Domyślny język wpisów</string>
     <string name="pref_show_self_username_never">Nigdy</string>
     <string name="pref_show_self_username_always">Zawsze</string>
     <string name="pref_show_self_username_disambiguate">Gdy wiele kont jest zalogowanych</string>
@@ -564,9 +545,6 @@
     <string name="post_edited">Edytowano %1$s</string>
     <string name="delete_scheduled_post_warning">Usunąć ten zaplanowany wpis?</string>
     <string name="pref_title_reading_order">Kolejność czytania</string>
-    <string name="pref_summary_http_proxy_missing">&lt;nieustawiony&gt;</string>
-    <string name="pref_summary_http_proxy_invalid">&lt;niepoprawny&gt;</string>
-    <string name="pref_title_http_proxy_port_message">Port powinien być pomiędzy %1$d a %2$d</string>
     <plurals name="action_post_failed_detail">
         <item quantity="one">Wystąpił problem podczas publikacji posta, ale został on zapisany w szkicach. \n \nAlbo wystąpił problem z połączeniem z serwerem, albo serwer odrzucił post.</item>
         <item quantity="few"/>
@@ -585,8 +563,6 @@
     <string name="failed_to_unpin">Błąd podczas odpinania</string>
     <string name="error_status_source_load">Błąd ładowania źródła statusu z serwera.</string>
     <string name="pref_title_show_self_username">Wyświetl nazwy użytkowników w pasku narzędzi</string>
-    <string name="pref_summary_http_proxy_disabled">Wyłączone</string>
-    <string name="hint_media_description_missing">Media powinny mieć opis.</string>
     <string name="action_discard">Odrzuć zmiany</string>
     <string name="action_share_account_username">Udostępnij nazwę użytkownika</string>
     <string name="action_share_account_link">Udostępnij link do konta</string>

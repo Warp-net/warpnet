@@ -53,7 +53,9 @@ struct StatusRowSwipeView: View {
   private func makeSwipeButton(action: StatusAction) -> some View {
     switch action {
     case .reply:
-      makeSwipeButtonForRouterPath(action: action, destination: .replyToStatusEditor(status: viewModel.status))
+      if viewModel.acceptsReplies {
+        makeSwipeButtonForRouterPath(action: action, destination: .replyToStatusEditor(status: viewModel.status))
+      }
     case .quote:
       makeSwipeButtonForRouterPath(action: action, destination: .quoteStatusEditor(status: viewModel.status))
     case .favorite:

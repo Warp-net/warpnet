@@ -268,6 +268,12 @@ class WarpnetApi @Inject constructor(
         warpnet.getHomeTimeline(cursor = maxId.orEmpty(), limit = limit ?: 20)
     }
 
+    val isHomeMerged: Boolean get() = warpnet.isHomeMerged
+
+    suspend fun awaitMergedHomePage(): Pair<List<Tweet>, String>? = warpnet.awaitMergedHomePage()
+
+    suspend fun refreshBridgedHome(): List<Tweet> = warpnet.refreshBridgedHome()
+
     // ---------------------------------------------------------------
     // notifications
     // ---------------------------------------------------------------
@@ -539,15 +545,15 @@ class WarpnetApi @Inject constructor(
                 sourceUsername = sourceUsername.orEmpty(),
                 comment = comment,
             )
-            warpnet.getStatus(tweetId = statusId, userId = active.accountId)
+            warpnet.getStatus(tweetId = statusId, userId = sourceAuthorId ?: active.accountId)
         }
     }
 
-    suspend fun unretweetStatus(statusId: String): NetworkResult<Tweet> {
+    suspend fun unretweetStatus(statusId: String, authorId: String): NetworkResult<Tweet> {
         val active = accountManager.activeAccount ?: return stubFailure("unretweetStatus")
         return result {
             warpnet.unretweetStatus(tweetId = statusId, retweeterId = active.accountId)
-            warpnet.getStatus(tweetId = statusId, userId = active.accountId)
+            warpnet.getStatus(tweetId = statusId, userId = authorId)
         }
     }
 
@@ -564,7 +570,7 @@ class WarpnetApi @Inject constructor(
                 ownerId = active.accountId,
                 emoji = emoji,
             )
-            warpnet.getStatus(tweetId = statusId, userId = active.accountId)
+            warpnet.getStatus(tweetId = statusId, userId = authorId)
         }
     }
 
@@ -572,7 +578,7 @@ class WarpnetApi @Inject constructor(
         val active = accountManager.activeAccount ?: return stubFailure("unreactStatus")
         return result {
             warpnet.unreactStatus(tweetId = statusId, userId = authorId, ownerId = active.accountId)
-            warpnet.getStatus(tweetId = statusId, userId = active.accountId)
+            warpnet.getStatus(tweetId = statusId, userId = authorId)
         }
     }
 
@@ -684,20 +690,6 @@ class WarpnetApi @Inject constructor(
         )
     }
 
-    suspend fun accountUpdateSource(
-        privacy: String?,
-        sensitive: Boolean?,
-        language: String?,
-        quotePolicy: String?,
-    ): NetworkResult<User> = result {
-        val metadata = buildMap {
-            privacy?.let { put("privacy", it) }
-            sensitive?.let { put("sensitive", it.toString()) }
-            language?.let { put("language", it) }
-        }
-        warpnet.updateProfile(UpdateProfileEvent(metadata = metadata.ifEmpty { null }))
-    }
-
     suspend fun accountUpdateCredentials(
         displayName: RequestBody?,
         note: RequestBody?,
@@ -786,7 +778,11 @@ class WarpnetApi @Inject constructor(
         onlyMedia: Boolean? = null,
         pinned: Boolean? = null,
     ): Response<List<Tweet>> = paginated {
-        warpnet.getUserTimeline(userId = accountId, cursor = maxId.orEmpty(), limit = limit ?: 40)
+        if (pinned == true) {
+            warpnet.getPinnedTweets(userId = accountId, cursor = maxId.orEmpty(), limit = limit ?: 40)
+        } else {
+            warpnet.getUserTimeline(userId = accountId, cursor = maxId.orEmpty(), limit = limit ?: 40)
+        }
     }
 
     suspend fun accountFollowers(

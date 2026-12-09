@@ -79,7 +79,6 @@
     <string name="app_theme_black">Aberkan</string>
     <string name="pref_title_language">Tutlayt</string>
     <string name="pref_title_post_tabs">Agejdan</string>
-    <string name="pref_title_proxy_settings">Apṛuksi</string>
     <string name="notification_summary_large">%1$s, %2$s, %3$s d %4$d nniḍen</string>
     <string name="notification_summary_medium">%1$s, %2$s, akked %3$s</string>
     <string name="notification_summary_small">%1$s akked %2$s</string>
@@ -146,8 +145,6 @@
     <string name="app_theme_auto">Awurman akken yella yiṭij</string>
     <string name="pref_title_browser_settings">Iminig</string>
     <string name="pref_title_show_replies">Sken-d tiririyin</string>
-    <string name="pref_title_http_proxy_settings">Apṛuksi HTTP</string>
-    <string name="pref_title_http_proxy_server">Tansa n upṛuksi HTTP</string>
     <string name="notification_follow_name">Imeḍfaṛen imaynuten</string>
     <string name="notification_poll_name">Igmaḍ n ufmiḍi</string>
     <string name="notification_mention_format">Yuder-ik-id %1$s</string>
@@ -227,8 +224,6 @@
         <item quantity="other">%1$d n tasinin id yugran</item>
     </plurals>
     <string name="post_sensitive_media_title">Agbur amḥulfu</string>
-    <string name="pref_default_media_sensitivity">Creḍ amidya amzun d amḥulfu (yettwasɣiwes akked uqeddac)</string>
-    <string name="action_reset_schedule">Wennez tikkelt-nniḍen</string>
     <string name="error_media_upload_sending">Asali ur yeddi ara.</string>
     <string name="error_sender_account_gone">Tuccḍa deg tuzna n tsuffeɣt.</string>
     <string name="title_public_local">Adigan</string>
@@ -381,7 +376,6 @@
     <string name="downloading_media">Asadar n umidya</string>
     <string name="hint_display_name">S\'en isem</string>
     <string name="pref_title_notification_alerts">Alɣu</string>
-    <string name="pref_summary_http_proxy_invalid">&lt;arameɣtu&gt;</string>
     <string name="post_text_size_large">Hraw</string>
     <string name="post_text_size_largest">Ahrawan</string>
     <string name="pref_show_self_username_always">Yl tikkelt</string>
@@ -391,7 +385,6 @@
     <string name="hint_additional_info">Iwenniten niḍen</string>
     <string name="poll">Afmiḍi</string>
     <string name="action_unmute_desc">Kkes asgugem %1$s</string>
-    <string name="pref_summary_http_proxy_disabled">Yensa</string>
     <string name="post_media_attachments">Imeddayen</string>
     <string name="action_refresh">Snirem</string>
     <string name="report_category_legal">Alugan</string>
@@ -410,7 +403,6 @@
     <string name="post_media_hidden_title">Amidya yeffren</string>
     <string name="title_followed_hashtags">Ihacṭagen yettwaḍefren</string>
     <string name="action_edit_image">Ẓreɣ tugna</string>
-    <string name="pref_publishing">Tuzna n yimezwer</string>
     <string name="poll_allow_multiple_choices">Aṭas n ufran</string>
     <string name="action_add_reaction">rnu tasedmirt</string>
     <string name="filter_dialog_whole_word">Awal ummid</string>
@@ -442,7 +434,6 @@
     <string name="compose_preview_image_description">Tigawin n tugna %1$s</string>
     <string name="ui_error_translate">Ur yezmir ara ad yessuqel: %1$s</string>
     <string name="app_theme_system">Seqdec asentel n unagraw</string>
-    <string name="pref_title_http_proxy_enable">Rmed apṛuksi HTTP</string>
     <string name="app_theme_system_black">Seqdec asentel n unagraw (Ubrik)</string>
     <string name="notification_info_private_reply">Tiririt tusligt</string>
     <string name="post_replied_format">Deg tririt i %1$s</string>
@@ -465,7 +456,6 @@
     <string name="total_usage">Aseqdec s umata</string>
     <string name="total_accounts">Imiḍan s umata</string>
     <string name="ui_error_unknown">taɣẓint tarussint</string>
-    <string name="pref_title_http_proxy_port">Tawwurt n upṛuksi HTTP</string>
     <string name="dialog_delete_conversation_warning">Kkes adiwenni-a?</string>
     <string name="pref_title_confirm_retweets">Suter asentem send ad tebḍuḍ</string>
     <string name="retweet_privacy_public_description">Medden akk zemren ad walin azuzer-ik·im</string>

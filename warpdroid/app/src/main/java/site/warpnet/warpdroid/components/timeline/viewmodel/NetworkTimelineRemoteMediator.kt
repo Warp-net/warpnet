@@ -23,6 +23,7 @@ import site.warpnet.warpdroid.entity.Filter
 import site.warpnet.warpdroid.util.HttpHeaderLink
 import site.warpnet.warpdroid.util.toViewData
 import site.warpnet.warpdroid.viewdata.TweetViewData
+import kotlinx.coroutines.sync.withLock
 import retrofit2.HttpException
 import timber.log.Timber
 
@@ -38,12 +39,14 @@ class NetworkTimelineRemoteMediator(
         try {
             val statusResponse = when (loadType) {
                 LoadType.REFRESH -> {
+                    viewModel.cancelMergedHomeSwap()
                     viewModel.fetchStatusesForKind(limit = state.config.pageSize)
                 }
                 LoadType.PREPEND -> {
                     return MediatorResult.Success(endOfPaginationReached = true)
                 }
                 LoadType.APPEND -> {
+                    viewModel.awaitMergedHomeSwap()
                     val maxId = viewModel.nextKey
                     if (maxId != null) {
                         viewModel.fetchStatusesForKind(maxId = maxId, limit = state.config.pageSize)
@@ -58,77 +61,80 @@ class NetworkTimelineRemoteMediator(
                 return MediatorResult.Error(HttpException(statusResponse))
             }
 
-            if (!viewModel.kind.isOrdered && loadType == LoadType.REFRESH) {
-                // Not an ordered timeline, so we must reload everything in order to avoid duplicate posts
-                viewModel.statusData.clear()
-            }
+            viewModel.statusDataLock.withLock {
+                if ((!viewModel.kind.isOrdered || viewModel.replacesOnRefresh) && loadType == LoadType.REFRESH) {
+                    // Not an ordered timeline, so we must reload everything in order to avoid duplicate posts
+                    viewModel.statusData.clear()
+                }
 
-            // Same race as TimelineViewModel.init: if the account flow
-            // hasn't propagated its first value yet on a fresh process,
-            // fall back to the AccountManager's eagerly-computed active
-            // account (always non-null thanks to the stub). Treat a fully
-            // missing account as an empty page rather than crash.
-            val activeAccount = viewModel.activeAccountFlow.value
-                ?: viewModel.accountManager.activeAccount
-                ?: return MediatorResult.Success(endOfPaginationReached = true)
+                // Same race as TimelineViewModel.init: if the account flow
+                // hasn't propagated its first value yet on a fresh process,
+                // fall back to the AccountManager's eagerly-computed active
+                // account (always non-null thanks to the stub). Treat a fully
+                // missing account as an empty page rather than crash.
+                val activeAccount = viewModel.activeAccountFlow.value
+                    ?: viewModel.accountManager.activeAccount
+                    ?: return MediatorResult.Success(endOfPaginationReached = true)
 
-            val data = statuses.map { status ->
+                val data = statuses.map { status ->
 
-                val oldStatus = viewModel.statusData.find { s ->
-                    s.asStatusOrNull()?.id == status.id
-                }?.asStatusOrNull()
+                    val oldStatus = viewModel.statusData.find { s ->
+                        s.asStatusOrNull()?.id == status.id
+                    }?.asStatusOrNull()
 
-                val oldQuoteViewData = oldStatus?.quote?.quotedTweetViewData
+                    val oldQuoteViewData = oldStatus?.quote?.quotedTweetViewData
 
-                val contentShowing = oldStatus?.isShowingContent
-                    ?: status.shouldShowContent(activeAccount.alwaysShowSensitiveMedia, viewModel.kind.toFilterKind())
-                val expanded = oldStatus?.isExpanded ?: activeAccount.alwaysOpenSpoiler
-                val contentCollapsed = oldStatus?.isCollapsed != false
-                val filterActive = oldStatus?.filterActive ?: true
+                    val contentShowing = oldStatus?.isShowingContent
+                        ?: status.shouldShowContent(activeAccount.alwaysShowSensitiveMedia, viewModel.kind.toFilterKind())
+                    val expanded = oldStatus?.isExpanded ?: activeAccount.alwaysOpenSpoiler
+                    val contentCollapsed = oldStatus?.isCollapsed != false
+                    val filterActive = oldStatus?.filterActive ?: true
 
-                val isQuoteShowingContent = oldQuoteViewData?.isShowingContent
-                    ?: status.quote?.quotedStatus?.shouldShowContent(activeAccount.alwaysShowSensitiveMedia, Filter.Kind.THREAD)
-                    ?: activeAccount.alwaysShowSensitiveMedia
-                val isQuoteExpanded = oldQuoteViewData?.isExpanded ?: activeAccount.alwaysOpenSpoiler
-                val isQuoteCollapsed = oldQuoteViewData?.isCollapsed ?: true
+                    val isQuoteShowingContent = oldQuoteViewData?.isShowingContent
+                        ?: status.quote?.quotedStatus?.shouldShowContent(activeAccount.alwaysShowSensitiveMedia, Filter.Kind.THREAD)
+                        ?: activeAccount.alwaysShowSensitiveMedia
+                    val isQuoteExpanded = oldQuoteViewData?.isExpanded ?: activeAccount.alwaysOpenSpoiler
+                    val isQuoteCollapsed = oldQuoteViewData?.isCollapsed ?: true
 
-                status.toViewData(
-                    isShowingContent = contentShowing,
-                    isExpanded = expanded,
-                    isCollapsed = contentCollapsed,
-                    filterKind = viewModel.kind.toFilterKind(),
-                    filterActive = filterActive,
-                    isQuoteShowingContent = isQuoteShowingContent,
-                    isQuoteExpanded = isQuoteExpanded,
-                    isQuoteCollapsed = isQuoteCollapsed,
-                    isQuoteShown = oldStatus?.quote?.quoteShown ?: false
-                )
-            }
+                    status.toViewData(
+                        isShowingContent = contentShowing,
+                        isExpanded = expanded,
+                        isCollapsed = contentCollapsed,
+                        filterKind = viewModel.kind.toFilterKind(),
+                        filterActive = filterActive,
+                        isQuoteShowingContent = isQuoteShowingContent,
+                        isQuoteExpanded = isQuoteExpanded,
+                        isQuoteCollapsed = isQuoteCollapsed,
+                        isQuoteShown = oldStatus?.quote?.quoteShown ?: false
+                    )
+                }
 
-            if (loadType == LoadType.REFRESH && viewModel.statusData.isNotEmpty()) {
-                val insertPlaceholder = if (statuses.isNotEmpty()) {
-                    !viewModel.statusData.removeAll { statusViewData ->
-                        statuses.any { status -> status.id == statusViewData.asStatusOrNull()?.id }
+                if (loadType == LoadType.REFRESH && viewModel.statusData.isNotEmpty()) {
+                    val insertPlaceholder = if (statuses.isNotEmpty()) {
+                        !viewModel.statusData.removeAll { statusViewData ->
+                            statuses.any { status -> status.id == statusViewData.asStatusOrNull()?.id }
+                        }
+                    } else {
+                        false
+                    }
+
+                    viewModel.statusData.addAll(0, data)
+
+                    if (insertPlaceholder) {
+                        viewModel.statusData[statuses.size - 1] = TweetViewData.LoadMore(statuses.last().id, false)
                     }
                 } else {
-                    false
+                    val linkHeader = statusResponse.headers()["Link"]
+                    val links = HttpHeaderLink.parse(linkHeader)
+                    val next = HttpHeaderLink.findByRelationType(links, "next")
+
+                    viewModel.nextKey = next?.uri?.getQueryParameter("max_id")
+                    viewModel.statusData.addAll(data)
                 }
 
-                viewModel.statusData.addAll(0, data)
-
-                if (insertPlaceholder) {
-                    viewModel.statusData[statuses.size - 1] = TweetViewData.LoadMore(statuses.last().id, false)
-                }
-            } else {
-                val linkHeader = statusResponse.headers()["Link"]
-                val links = HttpHeaderLink.parse(linkHeader)
-                val next = HttpHeaderLink.findByRelationType(links, "next")
-
-                viewModel.nextKey = next?.uri?.getQueryParameter("max_id")
-                viewModel.statusData.addAll(data)
+                viewModel.currentSource?.invalidate()
             }
-
-            viewModel.currentSource?.invalidate()
+            if (loadType == LoadType.REFRESH) viewModel.onRefreshLoaded()
             return MediatorResult.Success(endOfPaginationReached = statuses.isEmpty())
         } catch (e: Exception) {
             // Surface any load failure as a load error instead of rethrowing

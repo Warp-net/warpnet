@@ -16,12 +16,14 @@ struct WarpnetRouter: Sendable {
   static let maxPagesPerRequest = 5
   static let maxResumePages = 10
   static let maxListPages = 10
+  static let maxFollowingPages = 50
   static let defaultReaction = "❤️"
   static let systemAccountId = "warpnet"
   static let userReport = 0
   static let tweetReport = 1
 
   let repository: WarpnetRepository
+  let home = WarpnetTimelineMerger()
 
   init(session: WarpnetSession) {
     repository = WarpnetRepository(session: session)
@@ -62,9 +64,10 @@ struct WarpnetRouter: Sendable {
     if let endpoint = endpoint as? Accounts, case .updateCredentialsMedia = endpoint {
       return try await uploadProfileImage(data, mimeType: mimeType, isHeader: filename == "header")
     }
-    guard let endpoint = endpoint as? Media, case .medias = endpoint else {
+    guard let endpoint = endpoint as? Media else {
       throw WarpnetRoutingError.unsupported(endpoint.path())
     }
+    let isChat = endpoint == .chatMedias
     let pairing = try await repository.viewer()
     if mimeType.lowercased().hasPrefix("video/") {
       guard WarpnetLimits.acceptedVideoMimeTypes.contains(mimeType.lowercased()) else {
@@ -73,14 +76,19 @@ struct WarpnetRouter: Sendable {
       guard data.count <= WarpnetLimits.maxVideoBytes else {
         throw WarpnetRoutingError.invalidMedia("The video is larger than 36 MiB")
       }
-      let key = try await repository.uploadVideo(data, mimeType: mimeType)
-      return try encode(mediaAttachment(id: WarpnetRepository.videoPrefix + key, ownerId: pairing.userId))
+      if let seconds = WarpnetVideoProbe.duration(of: data), seconds > WarpnetLimits.maxVideoSeconds {
+        throw WarpnetRoutingError.invalidMedia("The video is longer than a minute")
+      }
+      let key = try await repository.uploadVideo(data, mimeType: mimeType,
+                                                 route: isChat ? ProtocolIds.PRIVATE_POST_UPLOAD_CHAT_VIDEO : ProtocolIds.PRIVATE_POST_UPLOAD_VIDEO)
+      return try encode(mediaAttachment(id: WarpnetRepository.videoPrefix + key, ownerId: pairing.userId, isChat: isChat))
     }
     guard mimeType.lowercased().hasPrefix("image/") else {
       throw WarpnetRoutingError.invalidMedia("Only images and videos can be attached")
     }
-    let key = try await repository.uploadImage(data, mimeType: mimeType)
-    return try encode(mediaAttachment(id: WarpnetRepository.imagePrefix + key, ownerId: pairing.userId))
+    let key = try await repository.uploadImage(data, mimeType: mimeType,
+                                               route: isChat ? ProtocolIds.PRIVATE_POST_UPLOAD_CHAT_IMAGE : ProtocolIds.PRIVATE_POST_UPLOAD_IMAGE)
+    return try encode(mediaAttachment(id: WarpnetRepository.imagePrefix + key, ownerId: pairing.userId, isChat: isChat))
   }
 
   func pushes(after lastSeenId: String?) async throws -> Data {
@@ -114,11 +122,61 @@ struct WarpnetRouter: Sendable {
   private func timelines(_ endpoint: Timelines) async throws -> Response {
     switch endpoint {
     case let .home(sinceId, maxId, minId):
-      let repository = repository
-      return try await pagedStatuses(scope: "home", maxId: maxId, newerThan: minId ?? sinceId, filterContext: "home", fetch: { cursor in
-        try await repository.homePage(cursor: cursor)
-      })
+      return try await homeTimeline(maxId: maxId, newerThan: minId ?? sinceId)
     }
+  }
+
+  private func homeTimeline(maxId: String?, newerThan: String?) async throws -> Response {
+    let viewerId = try await repository.viewer().userId
+    let repository = repository
+    let local: @Sendable (String) async throws -> WarpnetRepository.Page = { cursor in
+      try await Self.withoutEchoes(repository.homePage(cursor: cursor), ownerId: viewerId)
+    }
+    if let newerThan {
+      guard await home.isPrimed else {
+        return try await pagedStatuses(scope: "home", maxId: nil, newerThan: newerThan, filterContext: "home", fetch: local)
+      }
+      return try await response(repository.statuses(home.refreshNewest(), filterContext: "home"))
+    }
+    if let maxId {
+      guard await home.knows(maxId) else {
+        return try await pagedStatuses(scope: "home", maxId: maxId, newerThan: nil, filterContext: "home", fetch: local)
+      }
+      return try await response(repository.statuses(home.nextPage(), filterContext: "home"))
+    }
+    let bridged = await followedBridgedHandles(viewerId: viewerId).map { handle in
+      WarpnetTimelineMerger.Source(id: handle, isLocal: false) { cursor in
+        try await Self.withoutEchoes(repository.userPage(userId: handle, cursor: cursor), ownerId: viewerId)
+      }
+    }
+    await home.reset([WarpnetTimelineMerger.Source(id: "", isLocal: true, fetch: local)] + bridged)
+    return try await response(repository.statuses(home.nextPage(), filterContext: "home"))
+  }
+
+  private static func withoutEchoes(_ page: WarpnetRepository.Page, ownerId: String) -> WarpnetRepository.Page {
+    WarpnetRepository.Page(tweets: page.tweets.filter { !WarpnetMapper.isOwnTweetEcho($0, ownerId: ownerId) }, cursor: page.cursor)
+  }
+
+  /// The bridged accounts the owner follows, minus the blocked and muted ones.
+  private func followedBridgedHandles(viewerId: String) async -> [String] {
+    var handles: [String] = []
+    var cursor = ""
+    for _ in 0 ..< Self.maxFollowingPages {
+      guard let page: FollowingsResponse = try? await repository.call(ProtocolIds.PUBLIC_GET_FOLLOWINGS,
+                                                                        GetFollowingsEvent(userId: viewerId,
+                                                                                           cursor: cursor,
+                                                                                           limit: WarpnetRepository.pageSize))
+      else { break }
+      handles += page.followings.filter { $0 != viewerId && !WarpnetMapper.network(tag: "", userId: $0).isEmpty }
+      guard !page.followings.isEmpty, !Self.isEnd(page.cursor) else { break }
+      cursor = page.cursor
+    }
+    guard !handles.isEmpty else { return [] }
+    async let blocked = listedIds(ProtocolIds.PRIVATE_GET_SETTINGS_BLOCKS, viewerId: viewerId)
+    async let muted = listedIds(ProtocolIds.PRIVATE_GET_SETTINGS_MUTES, viewerId: viewerId)
+    let hidden = await blocked.union(muted)
+    var unique = Set<String>()
+    return handles.filter { !hidden.contains($0) && unique.insert($0).inserted }
   }
 
   // MARK: - Statuses
@@ -293,6 +351,10 @@ struct WarpnetRouter: Sendable {
     return status
   }
 
+  static func keys(_ mediaIds: [String], prefix: String) -> [String] {
+    mediaIds.filter { $0.hasPrefix(prefix) }.map { String($0.dropFirst(prefix.count)) }
+  }
+
   private func pin(_ id: String, route: String, viewerId: String) async throws -> Response {
     let address = try await repository.address(of: id).original
     try await repository.send(route, PinTweetEvent(userId: viewerId, tweetId: address.tweetId))
@@ -448,9 +510,11 @@ struct WarpnetRouter: Sendable {
 
     case let .updateCredentials(json):
       let displayName = json.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+      let birthdate = json.birthdate?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
       return try await response(updateProfile(UpdateProfileEvent(username: displayName.isEmpty ? nil : displayName,
                                                                  bio: json.note,
-                                                                 website: json.website.trimmingCharacters(in: .whitespacesAndNewlines))))
+                                                                 website: json.website.trimmingCharacters(in: .whitespacesAndNewlines),
+                                                                 birthdate: birthdate.isEmpty ? nil : birthdate)))
 
     case .updateCredentialsMedia:
       throw WarpnetRoutingError.unsupported(endpoint.path())
@@ -567,12 +631,26 @@ struct WarpnetRouter: Sendable {
         cursor = page.cursor
       }
       return try response(collected)
+
+    case let .notification(id):
+      let item: WarpnetNotification = try await repository.call(ProtocolIds.PRIVATE_GET_NOTIFICATION,
+                                                                GetNotificationEvent(notificationId: id))
+      guard let notification = await notifications([item], viewerId: pairing.userId).first else {
+        throw WarpnetRoutingError.emptyResponse(ProtocolIds.PRIVATE_GET_NOTIFICATION)
+      }
+      return try response(notification)
+
+    case let .markRead(id):
+      try await repository.send(ProtocolIds.PRIVATE_POST_NOTIFICATION_READ, MarkNotificationReadEvent(notificationId: id))
+      return try response(EmptyEvent())
     }
   }
 
   private func notifications(_ items: [WarpnetNotification], viewerId: String) async -> [MastodonNotification] {
     let supported = items.compactMap { item in Self.notificationType(item.type).map { (item, $0) } }
     let actors = await repository.users(supported.compactMap { $0.0.actorId })
+    let strangers = await repository.unfamiliar(supported.filter { $0.1 == "message" }.compactMap { $0.0.actorId },
+                                                viewerId: viewerId)
     let repository = repository
     let statuses = await repository.concurrentMap(supported) { item, type -> MastodonStatus? in
       guard let tweetId = item.tweetId, !tweetId.isEmpty, type != "follow", type != "message" else { return nil }
@@ -594,7 +672,8 @@ struct WarpnetRouter: Sendable {
                                   createdAt: WarpnetFormat.serverDate(fromRFC3339: item.createdAt),
                                   account: account,
                                   status: status,
-                                  text: item.text.isEmpty ? nil : item.text)
+                                  text: item.text.isEmpty ? nil : item.text,
+                                  isFromUnfamiliar: type == "message" && strangers.contains(item.actorId ?? "") ? true : nil)
     }
   }
 
@@ -671,6 +750,15 @@ struct WarpnetRouter: Sendable {
       await repository.forgetFilters()
       return try response(MastodonServerFilter.Keyword(id: created.id, keyword: created.keyword, wholeWord: created.wholeWord))
 
+    case let .updateKeyword(id, keyword, wholeWord):
+      let updated: WarpnetFilterKeyword = try await repository.call(ProtocolIds.PRIVATE_POST_SETTINGS_FILTER_KEYWORD_UPDATE,
+                                                                    UpdateFilterKeywordEvent(userId: pairing.userId,
+                                                                                             keywordId: id,
+                                                                                             keyword: keyword,
+                                                                                             wholeWord: wholeWord))
+      await repository.forgetFilters()
+      return try response(MastodonServerFilter.Keyword(id: updated.id, keyword: updated.keyword, wholeWord: updated.wholeWord))
+
     case let .removeKeyword(id):
       try await repository.send(ProtocolIds.PRIVATE_DELETE_SETTINGS_FILTER_KEYWORD,
                                 DeleteFilterKeywordEvent(userId: pairing.userId, keywordId: id))
@@ -693,9 +781,15 @@ struct WarpnetRouter: Sendable {
                                                                            cursor: cursor ?? "",
                                                                            limit: WarpnetRepository.pageSize))
       let others = page.chats.map { $0.ownerId == pairing.userId ? $0.otherUserId : $0.ownerId }
-      let users = await repository.users(others)
+      async let resolved = repository.users(others)
+      async let unfamiliar = repository.unfamiliar(others, viewerId: pairing.userId)
+      let (users, strangers) = await (resolved, unfamiliar)
       let conversations = zip(page.chats, others).map { chat, other in
-        WarpnetMapper.conversation(chat, viewerId: pairing.userId, other: users[other])
+        var conversation = WarpnetMapper.conversation(chat, viewerId: pairing.userId, other: users[other])
+        if strangers.contains(other) {
+          conversation.isRequest = true
+        }
+        return conversation
       }
       return try response(conversations, next: nextToken(page.cursor, count: page.chats.count))
 
@@ -708,20 +802,37 @@ struct WarpnetRouter: Sendable {
       let messages = page.messages.sorted { $0.id < $1.id }
       return try response(messages.map { WarpnetMapper.message($0, sender: users[$0.senderId]) })
 
-    case let .open(accountId):
+    case let .open(accountId, accept):
       let chat: WarpnetChat = try await repository.call(ProtocolIds.PUBLIC_POST_CHAT,
                                                         NewChatEvent(ownerId: pairing.userId, otherUserId: accountId))
+      if accept {
+        await repository.acceptChat(with: accountId)
+      }
       let other = try? await repository.user(accountId)
       return try response(WarpnetMapper.conversation(chat, viewerId: pairing.userId, other: other))
 
-    case let .send(chatId, receiverId, text):
+    case let .send(chatId, receiverId, text, mediaIds):
+      guard text.unicodeScalars.count <= WarpnetLimits.maxMessageChars else {
+        throw WarpnetRoutingError.invalidMessage("A message can be at most \(WarpnetLimits.maxMessageChars) characters long")
+      }
+      let images = Self.keys(mediaIds, prefix: WarpnetRepository.imagePrefix)
+      let video = Self.keys(mediaIds, prefix: WarpnetRepository.videoPrefix).first
+      guard images.count <= (video == nil ? WarpnetLimits.maxImagesPerMessage : 1) else {
+        throw WarpnetRoutingError.invalidMessage("A message can carry up to \(WarpnetLimits.maxImagesPerMessage) images or one video")
+      }
       let message: WarpnetMessage = try await repository.call(ProtocolIds.PUBLIC_POST_MESSAGE,
                                                               NewMessageEvent(chatId: chatId,
                                                                               senderId: pairing.userId,
                                                                               receiverId: receiverId,
-                                                                              text: text))
+                                                                              text: text,
+                                                                              imageKeys: images.isEmpty ? nil : images,
+                                                                              videoKey: video))
+      await repository.acceptChat(with: receiverId)
       let sender = try? await repository.user(pairing.userId)
       return try response(WarpnetMapper.message(message, sender: sender))
+
+    case let .onlineStatus(accountId):
+      return try await response(MastodonUserStatus(isOnline: repository.isOnline(accountId)))
 
     case let .delete(chatId):
       try await repository.send(ProtocolIds.PRIVATE_DELETE_CHAT, DeleteChatEvent(userId: pairing.userId, chatId: chatId))
@@ -768,6 +879,10 @@ struct WarpnetRouter: Sendable {
   }
 
   static func fediverseHandle(_ query: String) -> String? {
+    // The gateway names a Nostr account npub1…@nostr.com.
+    if let match = query.firstMatch(of: #/^(?:nostr:)?(npub1[02-9ac-hj-np-z]{58})$/#.ignoresCase()) {
+      return "\(match.1.lowercased())@nostr.com"
+    }
     if let match = query.firstMatch(of: #/^@?([\w.-]+)@([a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+)$/#) {
       return "\(match.1)@\(match.2.lowercased())"
     }
@@ -809,10 +924,15 @@ struct WarpnetRouter: Sendable {
 
   // MARK: - Media
 
-  private func mediaAttachment(id: String, ownerId: String) -> MastodonMediaAttachment {
+  private func mediaAttachment(id: String, ownerId: String, isChat: Bool = false) -> MastodonMediaAttachment {
     let isVideo = id.hasPrefix(WarpnetRepository.videoPrefix)
     let key = String(id.dropFirst(isVideo ? WarpnetRepository.videoPrefix.count : WarpnetRepository.imagePrefix.count))
-    let url = (isVideo ? WarpnetFormat.videoURL(userId: ownerId, key: key) : WarpnetFormat.imageURL(userId: ownerId, key: key)) ?? ""
+    let url = switch (isVideo, isChat) {
+    case (true, false): WarpnetFormat.videoURL(userId: ownerId, key: key) ?? ""
+    case (false, false): WarpnetFormat.imageURL(userId: ownerId, key: key) ?? ""
+    case (true, true): WarpnetFormat.chatVideoURL(userId: ownerId, key: key) ?? ""
+    case (false, true): WarpnetFormat.chatImageURL(userId: ownerId, key: key) ?? ""
+    }
     return MastodonMediaAttachment(id: id, type: isVideo ? "video" : "image", url: url, previewUrl: isVideo ? nil : url, description: nil)
   }
 

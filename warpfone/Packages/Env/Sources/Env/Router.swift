@@ -79,6 +79,12 @@ public enum SheetDestination: Identifiable {
   }
 
   public func handle(url: URL) -> OpenURLAction.Result {
+    if url.scheme == "warpnet" {
+      if url.host == "user", let id = url.pathComponents.dropFirst().first {
+        navigate(to: .accountDetail(id: id))
+      }
+      return .handled
+    }
     if url.lastPathComponent.first == "@",
        let host = url.host,
        !host.hasPrefix("www")

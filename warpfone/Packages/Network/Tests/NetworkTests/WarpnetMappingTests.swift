@@ -253,6 +253,55 @@ final class WarpnetMappingTests: XCTestCase {
     XCTAssertEqual(StatusAddress(tweetId: "01T", userId: "01U", rootId: "01T").id, "01T|01U")
   }
 
+  func testBridgedTextDecodesEntitiesBeforeEscaping() throws {
+    let text = "it&#39;s &amp; &lt;fine&gt; &#x1F600; AT&T &bogus;"
+    let bridged = WarpnetTweet(id: "https://mastodon.social/@bob/1", text: text, userId: "bob@mastodon.social",
+                               username: "Bob", network: "mastodon")
+    let native = WarpnetTweet(id: "01TWEET", text: text, userId: "01AUTHOR", username: "Alice", network: "testnet")
+    let decoded = try decode(Status.self, WarpnetMapper.status(bridged, author: nil, viewer: ViewerState()))
+    XCTAssertEqual(decoded.content.asRawText.escape(), "it's & <fine> 😀 AT&T &bogus;")
+    XCTAssertEqual(WarpnetMapper.status(native, author: nil, viewer: ViewerState()).content, WarpnetFormat.html(fromPlainText: text))
+
+    let bob = WarpnetUser(id: "bob@mastodon.social", username: "Bob", bio: "rock &amp; roll", network: "mastodon")
+    XCTAssertEqual(try decode(Account.self, WarpnetMapper.account(bob)).note.asRawText.escape(), "rock & roll")
+  }
+
+  func testNetworksAndRepliesFollowTheTagOrTheHandle() throws {
+    XCTAssertEqual(WarpnetMapper.network(tag: "", userId: "01ARZ3NDEKTSV4RRFFQ69G5FAV"), "")
+    XCTAssertEqual(WarpnetMapper.network(tag: "testnet", userId: "bob@mastodon.social"), "")
+    XCTAssertEqual(WarpnetMapper.network(tag: "", userId: "bob@mastodon.social"), "mastodon")
+    XCTAssertEqual(WarpnetMapper.network(tag: "", userId: "zuck@www.Threads.net"), "threads")
+    XCTAssertEqual(WarpnetMapper.network(tag: "Nostr", userId: "npub1x@nostr.com"), "nostr")
+
+    let threads = WarpnetTweet(id: "t1", text: "", userId: "zuck@threads.net", username: "")
+    XCTAssertEqual(try decode(Status.self, WarpnetMapper.status(threads, author: nil, viewer: ViewerState())).acceptsReplies, false)
+    let mastodon = WarpnetTweet(id: "m1", text: "", userId: "bob@mastodon.social", username: "")
+    XCTAssertEqual(try decode(Status.self, WarpnetMapper.status(mastodon, author: nil, viewer: ViewerState())).acceptsReplies, true)
+  }
+
+  func testOwnTweetsBoostedBackFromTheFediverseAreEchoes() {
+    func tweet(_ id: String, by userId: String, boostedBy: String?) -> WarpnetTweet {
+      WarpnetTweet(id: id, retweetedBy: boostedBy, text: "", userId: userId, username: "")
+    }
+    XCTAssertTrue(WarpnetMapper.isOwnTweetEcho(tweet("1", by: "01ME", boostedBy: "bob@mastodon.social"), ownerId: "01ME"))
+    XCTAssertTrue(WarpnetMapper.isOwnTweetEcho(tweet("2", by: "01ME@gw.example", boostedBy: "bob@mastodon.social"), ownerId: "01ME"))
+    XCTAssertTrue(WarpnetMapper.isOwnTweetEcho(tweet("https://gw.example/users/01ME/statuses/3", by: "x@gw.example",
+                                                     boostedBy: "bob@mastodon.social"), ownerId: "01ME"))
+    XCTAssertFalse(WarpnetMapper.isOwnTweetEcho(tweet("4", by: "01ME", boostedBy: "01FRIEND"), ownerId: "01ME"))
+    XCTAssertFalse(WarpnetMapper.isOwnTweetEcho(tweet("5", by: "01ME", boostedBy: nil), ownerId: "01ME"))
+    XCTAssertFalse(WarpnetMapper.isOwnTweetEcho(tweet("6", by: "01OTHER", boostedBy: "bob@mastodon.social"), ownerId: "01ME"))
+  }
+
+  func testBirthdateIsAProfileFieldNextToTheWebsite() throws {
+    var user = author
+    user.birthdate = "1990-02-03"
+    let account = try decode(Account.self, WarpnetMapper.account(user))
+    XCTAssertEqual(account.fields.map(\.name), ["Website", "Birthdate"])
+    XCTAssertEqual(account.fields.last?.value.asRawText, "1990-02-03")
+    user.website = nil
+    XCTAssertEqual(try decode(Account.self, WarpnetMapper.account(user)).fields.map(\.name), ["Birthdate"])
+  }
+
   func testLinkHandlerKeepsOpaqueCursors() {
     let link = LinkHandler(maxId: "users/01AB:c|d")
     XCTAssertEqual(link.maxId, "users/01AB:c|d")

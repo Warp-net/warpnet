@@ -6,6 +6,7 @@ public enum WarpnetRoutingError: Error, Equatable, LocalizedError {
   case unknownStatus(String)
   case emptyResponse(String)
   case invalidMedia(String)
+  case invalidMessage(String)
 
   public var errorDescription: String? {
     switch self {
@@ -15,7 +16,7 @@ public enum WarpnetRoutingError: Error, Equatable, LocalizedError {
       "Unknown post \(id)"
     case let .emptyResponse(route):
       "The node returned nothing for \(route)"
-    case let .invalidMedia(reason):
+    case let .invalidMedia(reason), let .invalidMessage(reason):
       reason
     }
   }
@@ -47,6 +48,8 @@ actor WarpnetRepository {
 
   private static let tweetCacheMinAge: TimeInterval = 3600
   private static let bookmarksKey = "warpnet.bookmarks"
+  private static let acceptedChatsKey = "warpnet.chats.accepted"
+  private static let trustBatchSize = 100
   private static let maxConcurrentRequests = 8
   private static let filtersTTL: TimeInterval = 300
 
@@ -65,11 +68,15 @@ actor WarpnetRepository {
   private var bookmarks: Set<String>
   private var filterList: [WarpnetFilter]?
   private var filtersFetchedAt = Date.distantPast
+  private var trust = LRUCache<String, Bool>(maxCost: 2048, ttl: 300)
+  private var onlineStatus = LRUCache<String, Bool>(maxCost: 256, ttl: 60)
+  private var acceptedChats: Set<String>
 
   init(session: WarpnetSession, defaults: UserDefaults = .standard) {
     self.session = session
     self.defaults = defaults
     bookmarks = Set(defaults.stringArray(forKey: Self.bookmarksKey) ?? [])
+    acceptedChats = Set(defaults.stringArray(forKey: Self.acceptedChatsKey) ?? [])
   }
 
   // MARK: - Transport
@@ -111,6 +118,55 @@ actor WarpnetRepository {
     let unique = Array(Set(ids.filter { !$0.isEmpty }))
     let found = await concurrentMap(unique) { id in try? await self.user(id) }
     return Dictionary(found.compactMap { $0 }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+  }
+
+  // MARK: - Trust circle
+
+  /// Whether each user is in the owner's trust circle, asked in batches.
+  /// A user the node did not answer for is left out, so it counts as familiar.
+  func trust(_ ids: [String], viewerId: String) async -> [String: Bool] {
+    var answers: [String: Bool] = [:]
+    var missing: [String] = []
+    for id in Set(ids) where !id.isEmpty && id != viewerId {
+      if let cached = trust.value(for: id) {
+        answers[id] = cached
+      } else {
+        missing.append(id)
+      }
+    }
+    for start in stride(from: 0, to: missing.count, by: Self.trustBatchSize) {
+      let batch = Array(missing[start ..< min(start + Self.trustBatchSize, missing.count)])
+      guard let response: GetTrustResponse = try? await call(ProtocolIds.PRIVATE_GET_TRUST, GetTrustEvent(userIds: batch)) else { continue }
+      for id in batch {
+        guard let answer = response.users[id] else { continue }
+        trust.set(answer.isTrusted, for: id)
+        answers[id] = answer.isTrusted
+      }
+    }
+    return answers
+  }
+
+  /// Outside the circle and in no chat the owner started or answered.
+  func unfamiliar(_ ids: [String], viewerId: String) async -> Set<String> {
+    let strangers = ids.filter { !acceptedChats.contains($0) }
+    let answers = await trust(strangers, viewerId: viewerId)
+    return Set(answers.filter { !$0.value }.keys)
+  }
+
+  func acceptChat(with userId: String) {
+    guard !userId.isEmpty, acceptedChats.insert(userId).inserted else { return }
+    defaults.set(Array(acceptedChats), forKey: Self.acceptedChatsKey)
+  }
+
+  func isOnline(_ userId: String) async throws -> Bool {
+    if let cached = onlineStatus.value(for: userId) {
+      return cached
+    }
+    let pairing = try await viewer()
+    let status: UserStatusResponse = try await call(ProtocolIds.PRIVATE_GET_USER_STATUS,
+                                                    GetUserEvent(userId: userId, nodeId: pairing.nodeId))
+    onlineStatus.set(status.isOnline, for: userId)
+    return status.isOnline
   }
 
   func accounts(_ ids: [String]) async -> [MastodonAccount] {
@@ -236,12 +292,19 @@ actor WarpnetRepository {
     async let resolvedUsers = users(authorIds)
     async let resolvedStats = statsFor(originalIds, viewerId: pairing.userId)
     async let resolvedPolls = pollsFor(tweets, voterId: pairing.userId)
+    async let resolvedTrust = trust(tweets.map(\.userId), viewerId: pairing.userId)
     var filters: [WarpnetFilter] = []
     if let filterContext {
       filters = await activeFilters(context: filterContext, viewerId: pairing.userId)
     }
-    let (users, stats, polls) = await (resolvedUsers, resolvedStats, resolvedPolls)
-    return tweets.map { build($0, users: users, stats: stats, polls: polls, filters: filters, viewerId: pairing.userId) }
+    let (users, stats, polls, trust) = await (resolvedUsers, resolvedStats, resolvedPolls, resolvedTrust)
+    return tweets.map { tweet in
+      let status = build(tweet, users: users, stats: stats, polls: polls, filters: filters, viewerId: pairing.userId)
+      if trust[tweet.userId] == false {
+        (status.reblog ?? status).isFromUnfamiliar = true
+      }
+      return status
+    }
   }
 
   func status(_ tweet: WarpnetTweet, filterContext: String? = nil) async -> MastodonStatus? {
@@ -421,17 +484,16 @@ actor WarpnetRepository {
     return data
   }
 
-  func uploadImage(_ data: Data, mimeType: String) async throws -> String {
-    let response: UploadImageResponse = try await call(ProtocolIds.PRIVATE_POST_UPLOAD_IMAGE,
-                                                       UploadImageEvent(image1: "\(mimeType),\(data.base64EncodedString())"))
-    guard let key = response.keys.first else { throw WarpnetRoutingError.emptyResponse(ProtocolIds.PRIVATE_POST_UPLOAD_IMAGE) }
+  func uploadImage(_ data: Data, mimeType: String, route: String = ProtocolIds.PRIVATE_POST_UPLOAD_IMAGE) async throws -> String {
+    let response: UploadImageResponse = try await call(route, UploadImageEvent(image1: "\(mimeType),\(data.base64EncodedString())"))
+    guard let key = response.keys.first else { throw WarpnetRoutingError.emptyResponse(route) }
     return key
   }
 
-  func uploadVideo(_ data: Data, mimeType: String) async throws -> String {
-    let response: UploadVideoResponse = try await call(ProtocolIds.PRIVATE_POST_UPLOAD_VIDEO,
+  func uploadVideo(_ data: Data, mimeType: String, route: String = ProtocolIds.PRIVATE_POST_UPLOAD_VIDEO) async throws -> String {
+    let response: UploadVideoResponse = try await call(route,
                                                        UploadVideoEvent(video: "data:\(mimeType);base64,\(data.base64EncodedString())"))
-    guard !response.key.isEmpty else { throw WarpnetRoutingError.emptyResponse(ProtocolIds.PRIVATE_POST_UPLOAD_VIDEO) }
+    guard !response.key.isEmpty else { throw WarpnetRoutingError.emptyResponse(route) }
     return response.key
   }
 
