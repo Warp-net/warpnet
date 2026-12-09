@@ -115,7 +115,7 @@ fun ReactionChips(
                 Text(text = emoji, fontSize = 14.sp)
                 Text(
                     text = formatNumber(count, 1000),
-                    color = if (mine) colorScheme.primary else warpdroidColors.tertiaryTextColor,
+                    color = if (mine) colorScheme.onPrimaryContainer else warpdroidColors.tertiaryTextColor,
                     style = LocalPreferences.current.statusTextStyles.medium,
                     modifier = Modifier.padding(start = 4.dp),
                 )
