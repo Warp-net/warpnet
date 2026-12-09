@@ -4,7 +4,6 @@ package notifications
 
 import (
 	"context"
-	"errors"
 
 	log "github.com/sirupsen/logrus"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
@@ -12,7 +11,13 @@ import (
 
 const openEvent = "notification:open"
 
-var ErrNotAllowed = errors.New("notifications: not allowed")
+type notificationsError string
+
+func (e notificationsError) Error() string {
+	return string(e)
+}
+
+const ErrNotAllowed notificationsError = "notifications: not allowed"
 
 type Notifier struct {
 	ctx context.Context
