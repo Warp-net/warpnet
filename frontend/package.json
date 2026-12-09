@@ -1,6 +1,6 @@
 {
   "name": "warpnet-frontend",
-  "version": "0.8.145",
+  "version": "0.8.146",
   "private": true,
   "scripts": {
     "serve": "vue-cli-service serve",
