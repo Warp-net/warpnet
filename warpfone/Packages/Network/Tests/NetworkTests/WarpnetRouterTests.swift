@@ -627,6 +627,20 @@ final class WarpnetRouterTests: XCTestCase {
     XCTAssertNotNil(sent["expires_at"] as? String)
   }
 
+  func testMentionSuggestionsComeFromTheUserSearch() async throws {
+    let (router, binding) = await makeRouter { route, body in
+      switch route {
+      case ProtocolIds.PUBLIC_GET_USERS_SEARCH:
+        return ScriptedNode.json(["users": [ScriptedNode.user("01A", "alice")], "cursor": "end"])
+      default: return Self.standardNode(route, body, timeline: [])
+      }
+    }
+    let accounts = try decoder.decode([Account].self,
+                                      from: await router.route(Search.accountsSearch(query: "ali"), method: .get).body)
+    XCTAssertEqual(accounts.map(\.id), ["01A"])
+    XCTAssertEqual(binding.calls(to: ProtocolIds.PUBLIC_GET_USERS_SEARCH).first?["query"] as? String, "ali")
+  }
+
   func testFediverseHandles() {
     XCTAssertEqual(WarpnetRouter.fediverseHandle("@alice@Mastodon.Social"), "alice@mastodon.social")
     XCTAssertEqual(WarpnetRouter.fediverseHandle("https://mastodon.social/@bob"), "bob@mastodon.social")

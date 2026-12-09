@@ -128,6 +128,9 @@ extension StatusEditor {
       return !modifiedStatusText.isEmpty
     }
 
+    var mentionsSuggestions: [Account] = []
+    private var currentSuggestionRange: NSRange?
+
     private var quotedStatusId: String? {
       if case let .quote(status) = mode {
         return status.id
@@ -137,6 +140,7 @@ extension StatusEditor {
 
     private var mentionString: String?
 
+    private var suggestedTask: Task<Void, Never>?
 
     init(mode: Mode) {
       self.mode = mode
@@ -305,9 +309,21 @@ extension StatusEditor {
                                          options: [],
                                          range: range).map(\.range)
 
+        var foundSuggestionRange = false
         for nsRange in ranges {
           statusText.addAttributes([.foregroundColor: UIColor(theme?.tintColor ?? .brand)],
                                    range: nsRange)
+          if selectedRange.location == (nsRange.location + nsRange.length),
+             let range = Range(nsRange, in: statusText.string)
+          {
+            foundSuggestionRange = true
+            currentSuggestionRange = nsRange
+            loadAutoCompleteResults(query: String(statusText.string[range]))
+          }
+        }
+
+        if !foundSuggestionRange || ranges.isEmpty {
+          resetAutoCompletion()
         }
 
         for range in urlRanges {
@@ -436,6 +452,48 @@ extension StatusEditor {
     private func getPollOptionsForAPI() -> [String]? {
       let options = pollOptions.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
       return options.isEmpty ? nil : options
+    }
+
+    // MARK: - Autocomplete
+
+    private func loadAutoCompleteResults(query: String) {
+      guard let client else { return }
+      var query = query
+      suggestedTask?.cancel()
+      suggestedTask = Task {
+        do {
+          switch query.first {
+          case "@":
+            guard query.utf8.count > 1 else { return }
+            query.removeFirst()
+            let accounts: [Account] = try await client.get(endpoint: Search.accountsSearch(query: query))
+            guard !Task.isCancelled else {
+              return
+            }
+            withAnimation {
+              mentionsSuggestions = accounts
+            }
+          default:
+            break
+          }
+        } catch {}
+      }
+    }
+
+    private func resetAutoCompletion() {
+      if !mentionsSuggestions.isEmpty ||
+          currentSuggestionRange != nil {
+        withAnimation {
+          mentionsSuggestions = []
+          currentSuggestionRange = nil
+        }
+      }
+    }
+
+    func selectMentionSuggestion(account: Account) {
+      if let range = currentSuggestionRange {
+        replaceTextWith(text: "@\(account.acct) ", inRange: range)
+      }
     }
 
     // MARK: - Media related function

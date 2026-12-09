@@ -74,6 +74,9 @@ extension StatusEditor {
         .animation(.bouncy(duration: 0.3), value: followUpSEVMs)
         .background(theme.primaryBackgroundColor)
         .safeAreaInset(edge: .bottom) {
+          AutoCompleteView(viewModel: focusedSEVM)
+        }
+        .safeAreaInset(edge: .bottom) {
           if presentationDetent == .large || presentationDetent == .medium {
             AccessoryView(focusedSEVM: focusedSEVM,
                           followUpSEVMs: $followUpSEVMs)

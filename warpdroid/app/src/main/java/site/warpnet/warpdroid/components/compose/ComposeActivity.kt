@@ -123,6 +123,7 @@ import timber.log.Timber
 class ComposeActivity :
     BaseActivity(),
     ComposeOptionsListener,
+    ComposeAutoCompleteAdapter.AutocompletionProvider,
     OnReceiveContentListener {
 
     private lateinit var composeOptionsBehavior: BottomSheetBehavior<*>
@@ -430,6 +431,15 @@ class ComposeActivity :
                 event
             )
         }
+
+        binding.composeEditField.setAdapter(
+            ComposeAutoCompleteAdapter(
+                this,
+                animateAvatar = preferences.getBoolean(PrefKeys.ANIMATE_GIF_AVATARS, false),
+                showBotBadge = preferences.getBoolean(PrefKeys.SHOW_BOT_OVERLAY, true)
+            )
+        )
+        binding.composeEditField.setTokenizer(ComposeTokenizer())
 
         binding.composeEditField.setText(startingText)
         binding.composeEditField.setSelection(binding.composeEditField.length())
@@ -781,6 +791,10 @@ class ComposeActivity :
 
     private fun onSendClicked() {
         sendStatus()
+    }
+
+    override fun search(token: String): List<ComposeAutoCompleteAdapter.AutocompleteResult> {
+        return viewModel.searchAutocompleteSuggestions(token)
     }
 
     /** This is for the fancy keyboards which can insert images and stuff, and drag&drop etc */
