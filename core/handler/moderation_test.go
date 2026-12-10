@@ -480,6 +480,41 @@ func TestStreamModerationResultHandler(t *testing.T) {
 		}
 	})
 
+	t.Run("chair and takeover verdicts notify the reporter once", func(t *testing.T) {
+		notifications := 0
+		h := mkHandler(
+			stubModerationNotifier{addFn: func(domain.Notification) error {
+				notifications++
+				return nil
+			}},
+			stubModerationTweetUpdater{},
+			stubModerationUserUpdater{},
+			stubModerationTimelineDeleter{},
+		)
+		verdict := event.ModerationVerdictEvent{
+			Type:       domain.ModerationTweetType,
+			ObjectID:   &tweetId,
+			UserID:     "offender",
+			Verdict:    domain.OK,
+			ReporterID: owner,
+		}
+		otherTweet := "tweet-2"
+		otherVerdict := verdict
+		otherVerdict.ObjectID = &otherTweet
+		for _, buf := range [][]byte{
+			withVotes(t, verdict, "voter-1", "voter-2", "voter-3"),
+			withVotes(t, verdict, "voter-2", "voter-1", "voter-3"),
+			withVotes(t, otherVerdict, "voter-1", "voter-2", "voter-3"),
+		} {
+			if _, err := h(buf, nil); err != nil {
+				t.Fatalf("unexpected err: %v", err)
+			}
+		}
+		if notifications != 2 {
+			t.Fatalf("expected one notification per reported tweet, got %d", notifications)
+		}
+	})
+
 	t.Run("verdict naming another reporter is not notified locally", func(t *testing.T) {
 		notified := false
 		h := mkHandler(
