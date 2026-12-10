@@ -199,7 +199,7 @@ func (m *meshRelayDiscoveryService) HandlePeerFound(p warpnet.WarpAddrInfo) {
 
 	if hasDirectConn(host, p.ID) {
 		log.Infof("meshrelay: discovery: peer %s is already connected directly, no punch needed", p.ID)
-		m.handover(p)
+		m.discoveryHandler(p)
 		return
 	}
 
@@ -212,7 +212,7 @@ func (m *meshRelayDiscoveryService) HandlePeerFound(p warpnet.WarpAddrInfo) {
 		return
 	case err == nil && hasDirectConn(host, p.ID):
 		log.Infof("meshrelay: discovery: connected to peer %s directly, no punch needed", p.ID)
-		m.handover(p)
+		m.discoveryHandler(p)
 		return
 	case err == nil:
 		log.Infof("meshrelay: discovery: peer %s is reachable only through a relay, punching over the radio", p.ID)
@@ -228,7 +228,7 @@ func (m *meshRelayDiscoveryService) HandlePeerFound(p warpnet.WarpAddrInfo) {
 	}
 	log.Infof("meshrelay: discovery: punch to peer %s succeeded in %s, direct connection: %t",
 		p.ID, time.Since(start).Round(time.Millisecond), hasDirectConn(host, p.ID))
-	m.handover(p)
+	m.discoveryHandler(p)
 }
 
 func (tracer) Trace(e *meshrelay.Event) {
@@ -278,14 +278,6 @@ func (tracer) Trace(e *meshrelay.Event) {
 	default:
 		log.Infof("meshrelay: radio: peer %s: %T %+v", remote, evt, evt)
 	}
-}
-
-func (m *meshRelayDiscoveryService) handover(p warpnet.WarpAddrInfo) {
-	if m.discoveryHandler == nil {
-		return
-	}
-	log.Debugf("meshrelay: discovery: handing peer %s over to discovery", p.ID)
-	m.discoveryHandler(p)
 }
 
 func hasDirectConn(host warpnet.P2PNode, id warpnet.WarpPeerID) bool {
