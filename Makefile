@@ -89,3 +89,6 @@ warpdroid-version:
 
 ios-dev-mode:
 	sudo ~/.local/share/pymobiledevice3/bin/pymobiledevice3 remote tunneld
+
+mesh-logs:
+	uvx meshtastic --port /dev/serial/by-id/usb-1a86_USB_Single_Serial_5927003171-if00 --noproto
