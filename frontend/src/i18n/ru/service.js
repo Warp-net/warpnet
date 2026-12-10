@@ -19,6 +19,7 @@ export default {
   "Failed to save network settings": "Не удалось сохранить настройки сети",
   "Failed to read the wallet settings": "Не удалось прочитать настройки кошелька",
   "Failed to save wallet settings": "Не удалось сохранить настройки кошелька",
+  "Failed to save Meshtastic settings": "Не удалось сохранить настройки Meshtastic",
   "Failed to save sponsored settings": "Не удалось сохранить настройки спонсорских твитов",
   "Couldn't send.": "Не удалось отправить.",
   "Couldn't stake TRX.": "Не удалось внести TRX в залог.",

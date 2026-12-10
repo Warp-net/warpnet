@@ -31,6 +31,7 @@ import (
 	"net"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Warp-net/warpnet/core/bridge"
@@ -71,6 +72,11 @@ type NetworkSettingsStorer interface {
 type WalletSettingsStorer interface {
 	GetWalletSettings() (domain.WalletSettings, error)
 	SetWalletSettings(s domain.WalletSettings) error
+}
+
+type MeshtasticSettingsStorer interface {
+	GetMeshtasticSettings() (domain.MeshtasticSettings, error)
+	SetMeshtasticSettings(s domain.MeshtasticSettings) error
 }
 
 type WalletEnabler interface {
@@ -326,5 +332,48 @@ func StreamUpdateWalletSettingsHandler(
 			engine.Enable()
 		}
 		return event.GetWalletSettingsResponse(*ev), nil
+	}
+}
+
+func StreamGetMeshtasticSettingsHandler(
+	repo MeshtasticSettingsStorer,
+	defaults domain.MeshtasticSettings,
+) warpnet.WarpHandlerFunc {
+	return func(buf []byte, s warpnet.WarpStream) (any, error) {
+		settings, err := repo.GetMeshtasticSettings()
+		if err != nil {
+			return nil, err
+		}
+		if settings.Device == "" {
+			settings.Device = defaults.Device
+		}
+		if settings.Channel == 0 {
+			settings.Channel = defaults.Channel
+		}
+		return event.GetMeshtasticSettingsResponse(settings), nil
+	}
+}
+
+func StreamUpdateMeshtasticSettingsHandler(
+	repo MeshtasticSettingsStorer,
+) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.UpdateMeshtasticSettingsEvent]()
+	return func(buf []byte, s warpnet.WarpStream) (any, error) {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
+			return nil, err
+		}
+		ev.Device = strings.TrimSpace(ev.Device)
+		if addr, isTCP := strings.CutPrefix(ev.Device, "tcp://"); isTCP && strings.TrimSpace(addr) == "" {
+			return nil, warpnet.WarpError("update meshtastic settings: tcp:// needs a host")
+		}
+		if ev.Channel > 7 {
+			return nil, warpnet.WarpError("update meshtastic settings: channel must be between 1 and 7")
+		}
+		if err := repo.SetMeshtasticSettings(*ev); err != nil {
+			return nil, err
+		}
+		return event.GetMeshtasticSettingsResponse(*ev), nil
 	}
 }

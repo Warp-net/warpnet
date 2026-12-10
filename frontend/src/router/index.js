@@ -253,6 +253,13 @@ const routes = [
     meta: { protected: true },
   },
   {
+    path: "/settings/meshtastic",
+    name: "SettingsMeshtastic",
+    component: () =>
+      import(/* webpackChunkName: "settings-meshtastic" */ "../views/Settings/Meshtastic.vue"),
+    meta: { protected: true },
+  },
+  {
     path: "/who-to-follow",
     name: "WhoToFollow",
     component: () =>

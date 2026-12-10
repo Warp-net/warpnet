@@ -157,6 +157,16 @@ func NewMemberNode(
 	if walletSettings.BinaryPath == "" {
 		walletSettings.BinaryPath = config.Config().Wallet.BinaryPath
 	}
+	meshtasticSettings, err := database.NewSettingsRepo(db).GetMeshtasticSettings()
+	if err != nil {
+		return nil, err
+	}
+	if meshtasticSettings.Device == "" {
+		meshtasticSettings.Device = config.Config().Node.MeshRelay.Device
+	}
+	if meshtasticSettings.Channel == 0 {
+		meshtasticSettings.Channel = config.Config().Node.MeshRelay.Channel
+	}
 
 	// Seed the mastodon gateway user with a plain repo so it doesn't notify.
 	bridge.SeedEntryUser(database.NewUserRepo(db))
@@ -172,7 +182,7 @@ func NewMemberNode(
 	mdnsService := mdns.NewMulticastDNS(ctx, discService.DiscoveryHandlerMDNS)
 	meshRelay := meshrelay.NewMeshRelay(
 		ctx, discService.DiscoveryHandlerMeshtastic,
-		config.Config().Node.MeshRelay.Device, config.Config().Node.MeshRelay.Channel,
+		meshtasticSettings.Device, meshtasticSettings.Channel,
 	)
 
 	followingIds, err := fetchFollowingIds(owner.UserId, followRepo, userRepo)
@@ -920,6 +930,10 @@ func (m *MemberNode) settingsHandlers(authRepo AuthProvider, r *memberRepos) []w
 		Endpoint:   config.Config().Wallet.Endpoint,
 		BinaryPath: config.Config().Wallet.BinaryPath,
 	}
+	meshtasticDefaults := domain.MeshtasticSettings{
+		Device:  config.Config().Node.MeshRelay.Device,
+		Channel: config.Config().Node.MeshRelay.Channel,
+	}
 	return []warpnet.WarpStreamHandler{
 		{
 			event.PRIVATE_GET_SETTINGS_NOTIFICATION,
@@ -968,6 +982,14 @@ func (m *MemberNode) settingsHandlers(authRepo AuthProvider, r *memberRepos) []w
 		{
 			event.PRIVATE_POST_SETTINGS_WALLET,
 			handler.StreamUpdateWalletSettingsHandler(r.settingsRepo, m.walletClient),
+		},
+		{
+			event.PRIVATE_GET_SETTINGS_MESHTASTIC,
+			handler.StreamGetMeshtasticSettingsHandler(r.settingsRepo, meshtasticDefaults),
+		},
+		{
+			event.PRIVATE_POST_SETTINGS_MESHTASTIC,
+			handler.StreamUpdateMeshtasticSettingsHandler(r.settingsRepo),
 		},
 	}
 }

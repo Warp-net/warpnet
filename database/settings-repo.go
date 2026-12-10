@@ -317,3 +317,46 @@ func (repo *SettingsRepo) SetWalletSettings(s domain.WalletSettings) error {
 	}
 	return txn.Commit()
 }
+
+func (repo *SettingsRepo) GetMeshtasticSettings() (domain.MeshtasticSettings, error) {
+	txn, err := repo.db.NewTxn()
+	if err != nil {
+		return domain.MeshtasticSettings{}, err
+	}
+	defer txn.Rollback()
+	bt, err := txn.Get(local_store.NewPrefixBuilder(SettingsRepoName).
+		AddSubPrefix("meshtastic").
+		Build())
+	if local_store.IsNotFoundError(err) {
+		return domain.MeshtasticSettings{}, nil
+	}
+	if err != nil {
+		return domain.MeshtasticSettings{}, err
+	}
+	if err := txn.Commit(); err != nil {
+		return domain.MeshtasticSettings{}, err
+	}
+	var s domain.MeshtasticSettings
+	if err := json.Unmarshal(bt, &s); err != nil {
+		return domain.MeshtasticSettings{}, err
+	}
+	return s, nil
+}
+
+func (repo *SettingsRepo) SetMeshtasticSettings(s domain.MeshtasticSettings) error {
+	bt, err := json.Marshal(s)
+	if err != nil {
+		return err
+	}
+	txn, err := repo.db.NewTxn()
+	if err != nil {
+		return err
+	}
+	defer txn.Rollback()
+	if err := txn.Set(local_store.NewPrefixBuilder(SettingsRepoName).
+		AddSubPrefix("meshtastic").
+		Build(), bt); err != nil {
+		return err
+	}
+	return txn.Commit()
+}
