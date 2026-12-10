@@ -12,6 +12,7 @@ Warpnet is a fully decentralized, peer-to-peer social network built in Go. Every
 [![codecov](https://codecov.io/github/Warp-net/warpnet/graph/badge.svg)](https://codecov.io/github/Warp-net/warpnet)
 [![Snap](https://snapcraft.io/warpnet/badge.svg)](https://snapcraft.io/warpnet)
 [![Telegram](https://img.shields.io/badge/chat-telegram-blue.svg)](https://t.me/warpnetdev)
+[![Sponsor](https://img.shields.io/github/sponsors/Warp-net?label=Sponsor&logo=GitHub)](https://github.com/sponsors/Warp-net)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](#contributing)
 [![GitGem](https://gitgem.org/api/badge/github/Warp-net/warpnet.svg)](https://gitgem.org/github/Warp-net/warpnet)
 
@@ -90,6 +91,7 @@ warpnet
 
 [![Get it from the Snap Store](https://snapcraft.io/static/images/badges/en/snap-store-black.svg)](https://snapcraft.io/warpnet)
 <a href="https://f-droid.org/packages/site.warpnet.warpdroid/"><img src="https://f-droid.org/badge/get-it-on.png" alt="Get it on F-Droid" height="80"></a>
+<a href="https://apps.apple.com/app/warpnet/id6835178022"><img src="https://developer.apple.com/assets/elements/badges/download-on-the-app-store.svg" alt="Download on the App Store" height="54"></a>
 
 The iOS app is on the [App Store](https://apps.apple.com/app/warpnet/id6835178022). Phone apps pair with a running desktop app (or a headless remote node) by scanning its QR code — see [Mobile apps](https://warp-net.github.io/docs/user-guide/mobile.html).
 
@@ -243,6 +245,7 @@ More in the [FAQ](https://warp-net.github.io/docs/faq.html).
 - **Website and downloads:** [warpnet.site](https://warpnet.site)
 - **Documentation:** [warp-net.github.io/docs](https://warp-net.github.io/docs/)
 - **Telegram:** [warpnetdev](https://t.me/warpnetdev)
+- **Sponsor:** [github.com/sponsors/Warp-net](https://github.com/sponsors/Warp-net)
 - **Codeberg mirror (source code only):** [codeberg.org/Warpnet/warpnet](https://codeberg.org/Warpnet/warpnet)
 - **Snap Store:** [snapcraft.io/warpnet](https://snapcraft.io/warpnet)
 
