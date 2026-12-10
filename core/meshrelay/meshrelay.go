@@ -58,9 +58,9 @@ type MeshRelay struct {
 	device    string
 	channel   uint32
 	service   *meshRelayDiscoveryService
-	isRunning *atomic.Bool
+	isRunning atomic.Bool
 
-	mx    *sync.Mutex
+	mx    sync.Mutex
 	relay puncher
 	radio io.Closer
 }
@@ -70,7 +70,7 @@ type meshRelayDiscoveryService struct {
 	discoveryHandler discovery.DiscoveryHandler
 	node             NodeConnector
 	relay            puncher
-	mx               *sync.Mutex
+	mx               sync.Mutex
 }
 
 func (m *meshRelayDiscoveryService) HandlePeerFound(p warpnet.WarpAddrInfo) {
@@ -136,15 +136,12 @@ func NewMeshRelay(
 	service := &meshRelayDiscoveryService{
 		ctx:              ctx,
 		discoveryHandler: discoveryHandler,
-		mx:               new(sync.Mutex),
 	}
 	return &MeshRelay{
-		ctx:       ctx,
-		device:    device,
-		channel:   channel,
-		service:   service,
-		isRunning: new(atomic.Bool),
-		mx:        new(sync.Mutex),
+		ctx:     ctx,
+		device:  device,
+		channel: channel,
+		service: service,
 	}
 }
 

@@ -76,14 +76,14 @@ type NodeConnector interface {
 type MulticastDNS struct {
 	mdns      warpnet.WarpMDNS
 	service   *mdnsDiscoveryService
-	isRunning *atomic.Bool
+	isRunning atomic.Bool
 }
 
 type mdnsDiscoveryService struct {
 	ctx              context.Context
 	discoveryHandler discovery.DiscoveryHandler
 	node             NodeConnector
-	mx               *sync.Mutex
+	mx               sync.Mutex
 }
 
 func (m *mdnsDiscoveryService) HandlePeerFound(p peer.AddrInfo) {
@@ -122,10 +122,9 @@ func NewMulticastDNS(ctx context.Context, discoveryHandler discovery.DiscoveryHa
 		ctx:              ctx,
 		discoveryHandler: discoveryHandler,
 		node:             nil,
-		mx:               new(sync.Mutex),
 	}
 
-	return &MulticastDNS{nil, service, new(atomic.Bool)}
+	return &MulticastDNS{service: service}
 }
 
 func (m *MulticastDNS) Start(n NodeConnector) {
