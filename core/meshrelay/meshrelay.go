@@ -73,62 +73,7 @@ type meshRelayDiscoveryService struct {
 	mx               sync.Mutex
 }
 
-func (m *meshRelayDiscoveryService) HandlePeerFound(p warpnet.WarpAddrInfo) {
-	if m == nil {
-		return
-	}
-	m.mx.Lock()
-	n, relay, ctx := m.node, m.relay, m.ctx
-	m.mx.Unlock()
-	if n == nil || relay == nil || n.Node() == nil {
-		log.Warnf("meshrelay: discovery: peer %s heard on the radio, but the node is not ready", p.ID)
-		return
-	}
-	host := n.Node()
-	log.Infof("meshrelay: discovery: peer %s heard on the radio, connectedness: %s",
-		p.ID, host.Network().Connectedness(p.ID))
-
-	if hasDirectConn(host, p.ID) {
-		log.Infof("meshrelay: discovery: peer %s is already connected directly, no punch needed", p.ID)
-		m.handover(p)
-		return
-	}
-
-	known := host.Peerstore().Addrs(p.ID)
-	log.Infof("meshrelay: discovery: connecting to peer %s at %d known addresses: %v", p.ID, len(known), known)
-	err := n.Connect(p)
-	switch {
-	case errors.Is(err, backoff.ErrBackoffEnabled):
-		log.Infof("meshrelay: discovery: peer %s is backoffed, skipping", p.ID)
-		return
-	case err == nil && hasDirectConn(host, p.ID):
-		log.Infof("meshrelay: discovery: connected to peer %s directly, no punch needed", p.ID)
-		m.handover(p)
-		return
-	case err == nil:
-		log.Infof("meshrelay: discovery: peer %s is reachable only through a relay, punching over the radio", p.ID)
-	default:
-		log.Infof("meshrelay: discovery: connecting to peer %s failed, punching over the radio: %v", p.ID, err)
-	}
-
-	start := time.Now()
-	if err := relay.Punch(ctx, p.ID); err != nil {
-		log.Warnf("meshrelay: discovery: punch to peer %s failed after %s: %v",
-			p.ID, time.Since(start).Round(time.Millisecond), err)
-		return
-	}
-	log.Infof("meshrelay: discovery: punch to peer %s succeeded in %s, direct connection: %t",
-		p.ID, time.Since(start).Round(time.Millisecond), hasDirectConn(host, p.ID))
-	m.handover(p)
-}
-
-func (m *meshRelayDiscoveryService) handover(p warpnet.WarpAddrInfo) {
-	if m.discoveryHandler == nil {
-		return
-	}
-	log.Debugf("meshrelay: discovery: handing peer %s over to discovery", p.ID)
-	m.discoveryHandler(p)
-}
+type tracer struct{}
 
 func NewMeshRelay(
 	ctx context.Context, discoveryHandler discovery.DiscoveryHandler, device string, channel uint32,
@@ -237,16 +182,54 @@ func (m *MeshRelay) Close() {
 	log.Infoln("meshrelay: service closed")
 }
 
-func hasDirectConn(host warpnet.P2PNode, id warpnet.WarpPeerID) bool {
-	for _, c := range host.Network().ConnsToPeer(id) {
-		if !c.Stat().Limited {
-			return true
-		}
+func (m *meshRelayDiscoveryService) HandlePeerFound(p warpnet.WarpAddrInfo) {
+	if m == nil {
+		return
 	}
-	return false
-}
+	m.mx.Lock()
+	n, relay, ctx := m.node, m.relay, m.ctx
+	m.mx.Unlock()
+	if n == nil || relay == nil || n.Node() == nil {
+		log.Warnf("meshrelay: discovery: peer %s heard on the radio, but the node is not ready", p.ID)
+		return
+	}
+	host := n.Node()
+	log.Infof("meshrelay: discovery: peer %s heard on the radio, connectedness: %s",
+		p.ID, host.Network().Connectedness(p.ID))
 
-type tracer struct{}
+	if hasDirectConn(host, p.ID) {
+		log.Infof("meshrelay: discovery: peer %s is already connected directly, no punch needed", p.ID)
+		m.handover(p)
+		return
+	}
+
+	known := host.Peerstore().Addrs(p.ID)
+	log.Infof("meshrelay: discovery: connecting to peer %s at %d known addresses: %v", p.ID, len(known), known)
+	err := n.Connect(p)
+	switch {
+	case errors.Is(err, backoff.ErrBackoffEnabled):
+		log.Infof("meshrelay: discovery: peer %s is backoffed, skipping", p.ID)
+		return
+	case err == nil && hasDirectConn(host, p.ID):
+		log.Infof("meshrelay: discovery: connected to peer %s directly, no punch needed", p.ID)
+		m.handover(p)
+		return
+	case err == nil:
+		log.Infof("meshrelay: discovery: peer %s is reachable only through a relay, punching over the radio", p.ID)
+	default:
+		log.Infof("meshrelay: discovery: connecting to peer %s failed, punching over the radio: %v", p.ID, err)
+	}
+
+	start := time.Now()
+	if err := relay.Punch(ctx, p.ID); err != nil {
+		log.Warnf("meshrelay: discovery: punch to peer %s failed after %s: %v",
+			p.ID, time.Since(start).Round(time.Millisecond), err)
+		return
+	}
+	log.Infof("meshrelay: discovery: punch to peer %s succeeded in %s, direct connection: %t",
+		p.ID, time.Since(start).Round(time.Millisecond), hasDirectConn(host, p.ID))
+	m.handover(p)
+}
 
 func (tracer) Trace(e *meshrelay.Event) {
 	remote := "-"
@@ -295,4 +278,21 @@ func (tracer) Trace(e *meshrelay.Event) {
 	default:
 		log.Infof("meshrelay: radio: peer %s: %T %+v", remote, evt, evt)
 	}
+}
+
+func (m *meshRelayDiscoveryService) handover(p warpnet.WarpAddrInfo) {
+	if m.discoveryHandler == nil {
+		return
+	}
+	log.Debugf("meshrelay: discovery: handing peer %s over to discovery", p.ID)
+	m.discoveryHandler(p)
+}
+
+func hasDirectConn(host warpnet.P2PNode, id warpnet.WarpPeerID) bool {
+	for _, c := range host.Network().ConnsToPeer(id) {
+		if !c.Stat().Limited {
+			return true
+		}
+	}
+	return false
 }
