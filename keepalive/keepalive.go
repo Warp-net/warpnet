@@ -3,7 +3,6 @@ package keepalive
 import (
 	"context"
 	"github.com/Warp-net/keepalive"
-	"runtime"
 	"sync"
 	"time"
 )
@@ -27,8 +26,7 @@ func Acquire() error {
 	keepaliveCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	hold, err := inhibitorSingleton.Acquire(keepaliveCtx, keepalive.Options{
-		KeepDisplay: runtime.GOOS == "linux",
-		Reason:      "serving paired devices",
+		Reason: "serving paired devices",
 	})
 	if err != nil {
 		return err
