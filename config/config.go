@@ -75,6 +75,8 @@ func init() {
 	pflag.String("node.bootstrap", "", "Bootstrap nodes multiaddr list, comma separated")
 	pflag.Bool("node.print-psk", false, "Print current node PSK")
 	pflag.Bool("node.self-update", true, "Replace the node binary with the latest GitHub release. A member node asks before it does")
+	pflag.String("node.meshrelay.device", "", "Meshtastic board for NAT hole punching over a radio mesh: serial port or tcp://host[:port]. Empty disables it")
+	pflag.Uint32("node.meshrelay.channel", 1, "Index of the Warpnet channel on the Meshtastic board")
 
 	pflag.String("node.server.host", "0.0.0.0", "Dashboard HTTP/WS bind address. Set '127.0.0.1' to serve the dashboard to this host only")
 	pflag.String("node.server.port", "4999", "Dashboard HTTP/WS port")
@@ -147,6 +149,10 @@ func init() {
 			Network:      network,
 			IsPskPrinted: viper.GetBool("node.print-psk"),
 			IsSelfUpdate: viper.GetBool("node.self-update"),
+			MeshRelay: meshRelay{
+				Device:  strings.TrimSpace(viper.GetString("node.meshrelay.device")),
+				Channel: viper.GetUint32("node.meshrelay.channel"),
+			},
 			Server: server{
 				Host: strings.TrimSpace(viper.GetString("node.server.host")),
 				Port: strings.TrimSpace(viper.GetString("node.server.port")),
@@ -206,8 +212,14 @@ type node struct {
 	Network      string
 	IsPskPrinted bool
 	IsSelfUpdate bool
+	MeshRelay    meshRelay
 	Server       server
 	Seed         string
+}
+
+type meshRelay struct {
+	Device  string
+	Channel uint32
 }
 
 type server struct {

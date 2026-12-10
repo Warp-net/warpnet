@@ -41,6 +41,7 @@ import (
 	"github.com/Warp-net/warpnet/core/handler"
 	"github.com/Warp-net/warpnet/core/linked-account"
 	"github.com/Warp-net/warpnet/core/mdns"
+	"github.com/Warp-net/warpnet/core/meshrelay"
 	"github.com/Warp-net/warpnet/core/middleware"
 	"github.com/Warp-net/warpnet/core/node"
 	"github.com/Warp-net/warpnet/core/notifications"
@@ -68,6 +69,7 @@ type MemberNode struct {
 
 	discService      DiscoveryHandler
 	mdnsService      MDNSStarterCloser
+	meshRelay        MeshRelayStarterCloser
 	pubsubService    PubSubProvider
 	dHashTable       DistributedHashTableCloser
 	nodeRepo         NodeProvider
@@ -168,6 +170,10 @@ func NewMemberNode(
 	ratings := rating.NewPeersRatings()
 	discService := discovery.NewDiscoveryService(ctx, userRepo, nodeRepo, ratelimit.NewIPLimiter(rateLimits))
 	mdnsService := mdns.NewMulticastDNS(ctx, discService.DiscoveryHandlerMDNS)
+	meshRelay := meshrelay.NewMeshRelay(
+		ctx, discService.DiscoveryHandlerMeshtastic,
+		config.Config().Node.MeshRelay.Device, config.Config().Node.MeshRelay.Channel,
+	)
 
 	followingIds, err := fetchFollowingIds(owner.UserId, followRepo, userRepo)
 	if err != nil {
@@ -220,6 +226,7 @@ func NewMemberNode(
 		opts:          opts,
 		discService:   discService,
 		mdnsService:   mdnsService,
+		meshRelay:     meshRelay,
 		pubsubService: pubsubService,
 		dHashTable:    dHashTable,
 		nodeRepo:      nodeRepo,
@@ -266,6 +273,7 @@ func (m *MemberNode) Start() (err error) {
 	m.pubsubService.Run(m)
 
 	m.mdnsService.Start(m)
+	m.meshRelay.Start(m)
 
 	nodeInfo := m.NodeInfo()
 
@@ -1231,6 +1239,9 @@ func (m *MemberNode) Stop() {
 	}
 	if m.mdnsService != nil {
 		m.mdnsService.Close()
+	}
+	if m.meshRelay != nil {
+		m.meshRelay.Close()
 	}
 	if m.rating != nil {
 		_ = m.rating.Close()

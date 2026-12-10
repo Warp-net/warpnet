@@ -1,3 +1,7 @@
+# buf.build/gen/go/meshtastic/protobufs/protocolbuffers/go v1.36.12-20261117154025-8a3e7044b9b2.1
+## explicit; go 1.23
+buf.build/gen/go/meshtastic/protobufs/protocolbuffers/go
+buf.build/gen/go/meshtastic/protobufs/protocolbuffers/go/meshtastic
 # filippo.io/bigmod v0.1.1-0.20260103110540-f8a47775ebe5
 ## explicit; go 1.23
 filippo.io/bigmod
@@ -26,6 +30,13 @@ github.com/Warp-net/keepalive
 # github.com/Warp-net/libp2p-camouflage-transport v0.0.4
 ## explicit; go 1.26.0
 github.com/Warp-net/libp2p-camouflage-transport
+# github.com/Warp-net/meshrelay v0.0.0-20261204131330-2a19804af438
+## explicit; go 1.26.3
+github.com/Warp-net/meshrelay
+github.com/Warp-net/meshrelay/core
+github.com/Warp-net/meshrelay/p2p
+github.com/Warp-net/meshrelay/radio
+github.com/Warp-net/meshrelay/wire
 # github.com/Warp-net/payment-engine-lib v0.0.10
 ## explicit; go 1.26
 github.com/Warp-net/payment-engine-lib
@@ -944,6 +955,10 @@ github.com/wlynxg/anet
 # github.com/yusufpapurcu/wmi v1.2.4
 ## explicit; go 1.16
 github.com/yusufpapurcu/wmi
+# go.bug.st/serial v1.8.0
+## explicit; go 1.25.0
+go.bug.st/serial
+go.bug.st/serial/unixutils
 # go.opentelemetry.io/auto/sdk v1.2.1
 ## explicit; go 1.24.0
 go.opentelemetry.io/auto/sdk

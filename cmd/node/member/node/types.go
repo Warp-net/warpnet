@@ -31,6 +31,7 @@ import (
 	"github.com/Warp-net/warpnet/cmd/node/member/pubsub"
 	"github.com/Warp-net/warpnet/core/discovery"
 	"github.com/Warp-net/warpnet/core/mdns"
+	"github.com/Warp-net/warpnet/core/meshrelay"
 	"github.com/Warp-net/warpnet/core/ratelimit"
 	"github.com/Warp-net/warpnet/core/rating"
 	"github.com/Warp-net/warpnet/core/video"
@@ -51,6 +52,11 @@ type DiscoveryHandler interface {
 
 type MDNSStarterCloser interface {
 	Start(n mdns.NodeConnector)
+	Close()
+}
+
+type MeshRelayStarterCloser interface {
+	Start(n meshrelay.NodeConnector)
 	Close()
 }
 

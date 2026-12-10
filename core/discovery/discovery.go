@@ -81,10 +81,11 @@ type UserStorer interface {
 type discoverySource string
 
 const (
-	sourceStream = discoverySource("stream")
-	sourceGossip = discoverySource("gossip")
-	sourceMDNS   = discoverySource("mdns")
-	sourceDHT    = discoverySource("dht")
+	sourceStream     = discoverySource("stream")
+	sourceGossip     = discoverySource("gossip")
+	sourceMDNS       = discoverySource("mdns")
+	sourceDHT        = discoverySource("dht")
+	sourceMeshtastic = discoverySource("meshtastic")
 )
 
 type discoveredPeer struct {
@@ -213,6 +214,10 @@ func (s *discoveryService) Run(n DiscoveryInfoStorer) error {
 
 func (s *discoveryService) DiscoveryHandlerMDNS(pi warpnet.WarpAddrInfo) {
 	s.enqueue(pi, sourceMDNS)
+}
+
+func (s *discoveryService) DiscoveryHandlerMeshtastic(pi warpnet.WarpAddrInfo) {
+	s.enqueue(pi, sourceMeshtastic)
 }
 
 func (s *discoveryService) DiscoveryHandlerDHT(id warpnet.WarpPeerID) {
