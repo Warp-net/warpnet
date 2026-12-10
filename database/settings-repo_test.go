@@ -155,6 +155,18 @@ func (s *SettingsRepoTestSuite) TestWalletSetGet() {
 	s.Equal(domain.NetworkSettings{}, ns)
 }
 
+func (s *SettingsRepoTestSuite) TestMeshtasticSetGet() {
+	want := domain.MeshtasticSettings{Device: "/dev/ttyACM0", Channel: 2}
+	s.Require().NoError(s.repo.SetMeshtasticSettings(want))
+	got, err := s.repo.GetMeshtasticSettings()
+	s.Require().NoError(err)
+	s.Equal(want, got)
+
+	ws, err := s.repo.GetWalletSettings()
+	s.Require().NoError(err)
+	s.Equal(domain.WalletSettings{}, ws)
+}
+
 func TestSettingsRepoTestSuite(t *testing.T) {
 	suite.Run(t, new(SettingsRepoTestSuite))
 }

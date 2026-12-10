@@ -948,6 +948,15 @@ type GetWalletSettingsResponse = domain.WalletSettings
 // UpdateWalletSettingsEvent defines model for UpdateWalletSettingsEvent.
 type UpdateWalletSettingsEvent = domain.WalletSettings
 
+// GetMeshtasticSettingsEvent defines model for GetMeshtasticSettingsEvent.
+type GetMeshtasticSettingsEvent struct{}
+
+// GetMeshtasticSettingsResponse defines model for GetMeshtasticSettingsResponse.
+type GetMeshtasticSettingsResponse = domain.MeshtasticSettings
+
+// UpdateMeshtasticSettingsEvent defines model for UpdateMeshtasticSettingsEvent.
+type UpdateMeshtasticSettingsEvent = domain.MeshtasticSettings
+
 // BookmarkEvent defines model for BookmarkEvent.
 type BookmarkEvent struct {
 	UserId      domain.ID `json:"user_id"`

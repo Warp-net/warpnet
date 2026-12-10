@@ -76,45 +76,14 @@ type NodeConnector interface {
 type MulticastDNS struct {
 	mdns      warpnet.WarpMDNS
 	service   *mdnsDiscoveryService
-	isRunning *atomic.Bool
+	isRunning atomic.Bool
 }
 
 type mdnsDiscoveryService struct {
 	ctx              context.Context
 	discoveryHandler discovery.DiscoveryHandler
 	node             NodeConnector
-	mx               *sync.Mutex
-}
-
-func (m *mdnsDiscoveryService) HandlePeerFound(p peer.AddrInfo) {
-	if m == nil {
-		return
-	}
-	if m.node == nil {
-		panic("mdns: node is nil")
-	}
-
-	m.mx.Lock()
-	defer m.mx.Unlock()
-
-	if m.discoveryHandler != nil {
-		m.discoveryHandler(p)
-		return
-	}
-	m.defaultDiscoveryHandler(p)
-}
-
-func (m *mdnsDiscoveryService) defaultDiscoveryHandler(peerInfo warpnet.WarpAddrInfo) {
-	err := m.node.Connect(peerInfo)
-	if errors.Is(err, backoff.ErrBackoffEnabled) {
-		log.Debugf("mdns: discovery: backoffed: %s %s", peerInfo.Addrs, peerInfo.ID)
-		return
-	}
-	if err != nil {
-		log.Errorf("mdns: discovery: failed to connect to peer %s: %v", peerInfo.String(), err)
-		return
-	}
-	log.Debugf("mdns: discovery: connected to peer: %s %s", peerInfo.Addrs, peerInfo.ID)
+	mx               sync.Mutex
 }
 
 func NewMulticastDNS(ctx context.Context, discoveryHandler discovery.DiscoveryHandler) *MulticastDNS {
@@ -122,10 +91,9 @@ func NewMulticastDNS(ctx context.Context, discoveryHandler discovery.DiscoveryHa
 		ctx:              ctx,
 		discoveryHandler: discoveryHandler,
 		node:             nil,
-		mx:               new(sync.Mutex),
 	}
 
-	return &MulticastDNS{nil, service, new(atomic.Bool)}
+	return &MulticastDNS{service: service}
 }
 
 func (m *MulticastDNS) Start(n NodeConnector) {
@@ -163,4 +131,35 @@ func (m *MulticastDNS) Close() {
 		log.Errorf("mdns: failed to close: %v", err)
 	}
 	m.isRunning.Store(false)
+}
+
+func (m *mdnsDiscoveryService) HandlePeerFound(p peer.AddrInfo) {
+	if m == nil {
+		return
+	}
+	if m.node == nil {
+		panic("mdns: node is nil")
+	}
+
+	m.mx.Lock()
+	defer m.mx.Unlock()
+
+	if m.discoveryHandler != nil {
+		m.discoveryHandler(p)
+		return
+	}
+	m.defaultDiscoveryHandler(p)
+}
+
+func (m *mdnsDiscoveryService) defaultDiscoveryHandler(peerInfo warpnet.WarpAddrInfo) {
+	err := m.node.Connect(peerInfo)
+	if errors.Is(err, backoff.ErrBackoffEnabled) {
+		log.Debugf("mdns: discovery: backoffed: %s %s", peerInfo.Addrs, peerInfo.ID)
+		return
+	}
+	if err != nil {
+		log.Errorf("mdns: discovery: failed to connect to peer %s: %v", peerInfo.String(), err)
+		return
+	}
+	log.Debugf("mdns: discovery: connected to peer: %s %s", peerInfo.Addrs, peerInfo.ID)
 }

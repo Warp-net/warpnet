@@ -262,8 +262,9 @@ func TestEnqueue_AcceptsRealPeersFromEverySource(t *testing.T) {
 	s.DiscoveryHandlerPubSub(pi)
 	s.DiscoveryHandlerDHT(pi.ID)
 	s.DiscoveryHandlerStream(pi)
+	s.DiscoveryHandlerMeshtastic(pi)
 
-	assert.Len(t, s.discoveryChan, 4, "every discovery source must feed the same queue")
+	assert.Len(t, s.discoveryChan, 5, "every discovery source must feed the same queue")
 
 	sources := map[discoverySource]bool{}
 	for len(s.discoveryChan) > 0 {
@@ -273,6 +274,7 @@ func TestEnqueue_AcceptsRealPeersFromEverySource(t *testing.T) {
 	assert.True(t, sources[sourceGossip])
 	assert.True(t, sources[sourceDHT])
 	assert.True(t, sources[sourceStream])
+	assert.True(t, sources[sourceMeshtastic])
 }
 
 func TestEnqueue_RateLimiterShedsFloods(t *testing.T) {

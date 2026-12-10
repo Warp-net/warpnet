@@ -61,6 +61,8 @@ export const PRIVATE_GET_SETTINGS_NETWORK = "/private/get/settings/network/0.0.0
 export const PRIVATE_POST_SETTINGS_NETWORK = "/private/post/settings/network/0.0.0"
 export const PRIVATE_GET_SETTINGS_WALLET = "/private/get/settings/wallet/0.0.0"
 export const PRIVATE_POST_SETTINGS_WALLET = "/private/post/settings/wallet/0.0.0"
+export const PRIVATE_GET_SETTINGS_MESHTASTIC = "/private/get/settings/meshtastic/0.0.0"
+export const PRIVATE_POST_SETTINGS_MESHTASTIC = "/private/post/settings/meshtastic/0.0.0"
 export const PRIVATE_POST_BOOKMARK = "/private/post/bookmark/0.0.0"
 export const PRIVATE_POST_UNBOOKMARK = "/private/post/unbookmark/0.0.0"
 export const PRIVATE_GET_BOOKMARKS = "/private/get/bookmarks/0.0.0"
@@ -1435,6 +1437,28 @@ export const warpnetService = {
             throw new Error(resp?.message || t('Failed to save wallet settings'));
         }
         this.setWalletSwitch(resp.enabled);
+        return resp;
+    },
+
+    async getMeshtasticSettings() {
+        const resp = await this.sendToNode({
+            path: PRIVATE_GET_SETTINGS_MESHTASTIC,
+            body: {},
+        });
+        return resp || {};
+    },
+
+    async updateMeshtasticSettings(settings) {
+        const resp = await this.sendToNode({
+            path: PRIVATE_POST_SETTINGS_MESHTASTIC,
+            body: {
+                device: String(settings.device ?? '').trim(),
+                channel: Number(settings.channel) || 0,
+            },
+        });
+        if (!resp || resp.code || !('device' in resp)) {
+            throw new Error(resp?.message || t('Failed to save Meshtastic settings'));
+        }
         return resp;
     },
 

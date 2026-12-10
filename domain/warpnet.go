@@ -453,6 +453,11 @@ type WalletSettings struct {
 	Headers    map[string]string `json:"headers,omitempty"`
 }
 
+type MeshtasticSettings struct {
+	Device  string `json:"device"`
+	Channel uint32 `json:"channel"`
+}
+
 type SponsoredSettings struct {
 	MinStakeTRX         uint64    `json:"min_stake_trx"`
 	PreviousMinStakeTRX uint64    `json:"previous_min_stake_trx,omitempty"`

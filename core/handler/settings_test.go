@@ -570,3 +570,74 @@ func TestStreamWalletSettingsHandlers(t *testing.T) {
 		})
 	}
 }
+
+type stubMeshtasticSettingsRepo struct {
+	saved domain.MeshtasticSettings
+	err   error
+}
+
+func (s *stubMeshtasticSettingsRepo) GetMeshtasticSettings() (domain.MeshtasticSettings, error) {
+	return s.saved, s.err
+}
+
+func (s *stubMeshtasticSettingsRepo) SetMeshtasticSettings(ms domain.MeshtasticSettings) error {
+	s.saved = ms
+	return s.err
+}
+
+func TestStreamMeshtasticSettingsHandlers(t *testing.T) {
+	defaults := domain.MeshtasticSettings{Device: "/dev/ttyACM0", Channel: 1}
+	t.Run("get falls back to the flags", func(t *testing.T) {
+		repo := &stubMeshtasticSettingsRepo{saved: domain.MeshtasticSettings{Channel: 2}}
+		resp, err := StreamGetMeshtasticSettingsHandler(repo, defaults)([]byte("{}"), nil)
+		if err != nil {
+			t.Fatalf("unexpected err: %v", err)
+		}
+		got := domain.MeshtasticSettings(resp.(event.GetMeshtasticSettingsResponse))
+		if got != (domain.MeshtasticSettings{Device: "/dev/ttyACM0", Channel: 2}) {
+			t.Fatalf("expected the saved channel and the default device, got %+v", got)
+		}
+	})
+
+	t.Run("get repo error", func(t *testing.T) {
+		repoErr := errors.New("db failed")
+		if _, err := StreamGetMeshtasticSettingsHandler(&stubMeshtasticSettingsRepo{err: repoErr}, defaults)([]byte("{}"), nil); !errors.Is(err, repoErr) {
+			t.Fatalf("expected repo error, got %v", err)
+		}
+	})
+
+	t.Run("update trims the device", func(t *testing.T) {
+		repo := &stubMeshtasticSettingsRepo{}
+		in := domain.MeshtasticSettings{Device: " tcp://meshtastic.local ", Channel: 3}
+		resp, err := StreamUpdateMeshtasticSettingsHandler(repo)(marshal(t, in), nil)
+		if err != nil {
+			t.Fatalf("unexpected err: %v", err)
+		}
+		want := domain.MeshtasticSettings{Device: "tcp://meshtastic.local", Channel: 3}
+		if repo.saved != want || domain.MeshtasticSettings(resp.(event.GetMeshtasticSettingsResponse)) != want {
+			t.Fatalf("saved %+v, response %+v, want %+v", repo.saved, resp, want)
+		}
+	})
+
+	t.Run("invalid payload", func(t *testing.T) {
+		if _, err := StreamUpdateMeshtasticSettingsHandler(&stubMeshtasticSettingsRepo{})([]byte("{"), nil); err == nil {
+			t.Fatal("expected error")
+		}
+	})
+
+	invalid := map[string]domain.MeshtasticSettings{
+		"tcp without host": {Device: "tcp://"},
+		"channel too big":  {Channel: 8},
+	}
+	for name, in := range invalid {
+		t.Run(name, func(t *testing.T) {
+			repo := &stubMeshtasticSettingsRepo{}
+			if _, err := StreamUpdateMeshtasticSettingsHandler(repo)(marshal(t, in), nil); err == nil {
+				t.Fatalf("expected validation error for %+v", in)
+			}
+			if repo.saved != (domain.MeshtasticSettings{}) {
+				t.Fatalf("invalid settings must not be saved, got %+v", repo.saved)
+			}
+		})
+	}
+}

@@ -41,6 +41,7 @@ import (
 	"github.com/Warp-net/warpnet/core/handler"
 	"github.com/Warp-net/warpnet/core/linked-account"
 	"github.com/Warp-net/warpnet/core/mdns"
+	"github.com/Warp-net/warpnet/core/meshrelay"
 	"github.com/Warp-net/warpnet/core/middleware"
 	"github.com/Warp-net/warpnet/core/node"
 	"github.com/Warp-net/warpnet/core/notifications"
@@ -68,6 +69,7 @@ type MemberNode struct {
 
 	discService      DiscoveryHandler
 	mdnsService      MDNSStarterCloser
+	meshRelay        MeshRelayStarterCloser
 	pubsubService    PubSubProvider
 	dHashTable       DistributedHashTableCloser
 	nodeRepo         NodeProvider
@@ -155,6 +157,16 @@ func NewMemberNode(
 	if walletSettings.BinaryPath == "" {
 		walletSettings.BinaryPath = config.Config().Wallet.BinaryPath
 	}
+	meshtasticSettings, err := database.NewSettingsRepo(db).GetMeshtasticSettings()
+	if err != nil {
+		return nil, err
+	}
+	if meshtasticSettings.Device == "" {
+		meshtasticSettings.Device = config.Config().Node.MeshRelay.Device
+	}
+	if meshtasticSettings.Channel == 0 {
+		meshtasticSettings.Channel = config.Config().Node.MeshRelay.Channel
+	}
 
 	// Seed the mastodon gateway user with a plain repo so it doesn't notify.
 	bridge.SeedEntryUser(database.NewUserRepo(db))
@@ -168,6 +180,10 @@ func NewMemberNode(
 	ratings := rating.NewPeersRatings()
 	discService := discovery.NewDiscoveryService(ctx, userRepo, nodeRepo, ratelimit.NewIPLimiter(rateLimits))
 	mdnsService := mdns.NewMulticastDNS(ctx, discService.DiscoveryHandlerMDNS)
+	meshRelay := meshrelay.NewMeshRelay(
+		ctx, discService.DiscoveryHandlerMeshtastic,
+		meshtasticSettings.Device, meshtasticSettings.Channel,
+	)
 
 	followingIds, err := fetchFollowingIds(owner.UserId, followRepo, userRepo)
 	if err != nil {
@@ -220,6 +236,7 @@ func NewMemberNode(
 		opts:          opts,
 		discService:   discService,
 		mdnsService:   mdnsService,
+		meshRelay:     meshRelay,
 		pubsubService: pubsubService,
 		dHashTable:    dHashTable,
 		nodeRepo:      nodeRepo,
@@ -266,6 +283,7 @@ func (m *MemberNode) Start() (err error) {
 	m.pubsubService.Run(m)
 
 	m.mdnsService.Start(m)
+	m.meshRelay.Start(m)
 
 	nodeInfo := m.NodeInfo()
 
@@ -912,6 +930,10 @@ func (m *MemberNode) settingsHandlers(authRepo AuthProvider, r *memberRepos) []w
 		Endpoint:   config.Config().Wallet.Endpoint,
 		BinaryPath: config.Config().Wallet.BinaryPath,
 	}
+	meshtasticDefaults := domain.MeshtasticSettings{
+		Device:  config.Config().Node.MeshRelay.Device,
+		Channel: config.Config().Node.MeshRelay.Channel,
+	}
 	return []warpnet.WarpStreamHandler{
 		{
 			event.PRIVATE_GET_SETTINGS_NOTIFICATION,
@@ -960,6 +982,14 @@ func (m *MemberNode) settingsHandlers(authRepo AuthProvider, r *memberRepos) []w
 		{
 			event.PRIVATE_POST_SETTINGS_WALLET,
 			handler.StreamUpdateWalletSettingsHandler(r.settingsRepo, m.walletClient),
+		},
+		{
+			event.PRIVATE_GET_SETTINGS_MESHTASTIC,
+			handler.StreamGetMeshtasticSettingsHandler(r.settingsRepo, meshtasticDefaults),
+		},
+		{
+			event.PRIVATE_POST_SETTINGS_MESHTASTIC,
+			handler.StreamUpdateMeshtasticSettingsHandler(r.settingsRepo),
 		},
 	}
 }
@@ -1231,6 +1261,9 @@ func (m *MemberNode) Stop() {
 	}
 	if m.mdnsService != nil {
 		m.mdnsService.Close()
+	}
+	if m.meshRelay != nil {
+		m.meshRelay.Close()
 	}
 	if m.rating != nil {
 		_ = m.rating.Close()

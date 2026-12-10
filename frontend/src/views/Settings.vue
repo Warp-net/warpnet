@@ -84,6 +84,7 @@ export default {
         { name: 'SettingsSponsored', label: t('Sponsored tweets'), hint: t('Deposit your buyers must keep'), icon: 'fas fa-pepper-hot' },
         { name: 'SettingsRateLimiting', label: t('Rate limiting'), hint: t('Connection limits (advanced)'), icon: 'fas fa-tachometer-alt' },
         { name: 'SettingsNetwork', label: t('Network'), hint: t('Connection address and entry points (advanced)'), icon: 'fas fa-server' },
+        { name: 'SettingsMeshtastic', label: t('Meshtastic'), hint: t('Radio board that helps reach nodes behind NAT (advanced)'), icon: 'fas fa-broadcast-tower' },
         { name: 'SettingsWallet', label: t('Wallet'), hint: t('Turn the wallet on, payment settings'), icon: 'fas fa-wallet' },
       ];
     },
