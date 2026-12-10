@@ -35,16 +35,18 @@ export default {
     };
   },
   computed: {
+    // Opening a chat reaches the other node before anything is written, so an
+    // unfamiliar chat without a last message holds nothing to answer yet.
     requestChats() {
-      return this.listedChats.filter((chat) => this.unfamiliarUsers[chat.other_user_id] === true);
+      return this.listedChats.filter((chat) => this.unfamiliarUsers[chat.other_user_id] === true && chat.last_message);
     },
     isShowingRequests() {
       if (this.showRequests !== null) return this.showRequests;
       return this.unfamiliarUsers[this.active?.other_user_id] === true;
     },
     visibleChats() {
-      const isRequest = (chat) => this.unfamiliarUsers[chat.other_user_id] === true;
-      return this.listedChats.filter((chat) => isRequest(chat) === this.isShowingRequests);
+      if (this.isShowingRequests) return this.requestChats;
+      return this.listedChats.filter((chat) => this.unfamiliarUsers[chat.other_user_id] !== true);
     },
   },
   methods: {
