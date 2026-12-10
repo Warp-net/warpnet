@@ -86,37 +86,6 @@ type mdnsDiscoveryService struct {
 	mx               sync.Mutex
 }
 
-func (m *mdnsDiscoveryService) HandlePeerFound(p peer.AddrInfo) {
-	if m == nil {
-		return
-	}
-	if m.node == nil {
-		panic("mdns: node is nil")
-	}
-
-	m.mx.Lock()
-	defer m.mx.Unlock()
-
-	if m.discoveryHandler != nil {
-		m.discoveryHandler(p)
-		return
-	}
-	m.defaultDiscoveryHandler(p)
-}
-
-func (m *mdnsDiscoveryService) defaultDiscoveryHandler(peerInfo warpnet.WarpAddrInfo) {
-	err := m.node.Connect(peerInfo)
-	if errors.Is(err, backoff.ErrBackoffEnabled) {
-		log.Debugf("mdns: discovery: backoffed: %s %s", peerInfo.Addrs, peerInfo.ID)
-		return
-	}
-	if err != nil {
-		log.Errorf("mdns: discovery: failed to connect to peer %s: %v", peerInfo.String(), err)
-		return
-	}
-	log.Debugf("mdns: discovery: connected to peer: %s %s", peerInfo.Addrs, peerInfo.ID)
-}
-
 func NewMulticastDNS(ctx context.Context, discoveryHandler discovery.DiscoveryHandler) *MulticastDNS {
 	service := &mdnsDiscoveryService{
 		ctx:              ctx,
@@ -162,4 +131,35 @@ func (m *MulticastDNS) Close() {
 		log.Errorf("mdns: failed to close: %v", err)
 	}
 	m.isRunning.Store(false)
+}
+
+func (m *mdnsDiscoveryService) HandlePeerFound(p peer.AddrInfo) {
+	if m == nil {
+		return
+	}
+	if m.node == nil {
+		panic("mdns: node is nil")
+	}
+
+	m.mx.Lock()
+	defer m.mx.Unlock()
+
+	if m.discoveryHandler != nil {
+		m.discoveryHandler(p)
+		return
+	}
+	m.defaultDiscoveryHandler(p)
+}
+
+func (m *mdnsDiscoveryService) defaultDiscoveryHandler(peerInfo warpnet.WarpAddrInfo) {
+	err := m.node.Connect(peerInfo)
+	if errors.Is(err, backoff.ErrBackoffEnabled) {
+		log.Debugf("mdns: discovery: backoffed: %s %s", peerInfo.Addrs, peerInfo.ID)
+		return
+	}
+	if err != nil {
+		log.Errorf("mdns: discovery: failed to connect to peer %s: %v", peerInfo.String(), err)
+		return
+	}
+	log.Debugf("mdns: discovery: connected to peer: %s %s", peerInfo.Addrs, peerInfo.ID)
 }
