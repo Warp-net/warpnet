@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/Warp-net/warpnet/core/bridge"
-	"github.com/Warp-net/warpnet/core/node"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
@@ -191,7 +190,7 @@ func TestStreamCreateChatHandler(t *testing.T) {
 		repoErr := errors.New("db failed")
 		_, err := StreamCreateChatHandler(stubChatRepo{createChatFn: func(chatId *string, ownerId, otherUserId string) (domain.Chat, error) {
 			return domain.Chat{}, repoErr
-		}}, stubUserRepo{}, stubStreamer{})(marshal(t, event.NewChatEvent{OwnerId: owner, OtherUserId: other, ChatId: &chatID}), conn)
+		}}, stubUserRepo{}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}})(marshal(t, event.NewChatEvent{OwnerId: owner, OtherUserId: other, ChatId: &chatID}), conn)
 		if !errors.Is(err, repoErr) {
 			t.Fatalf("expected repo error, got: %v", err)
 		}
@@ -207,10 +206,11 @@ func TestStreamCreateChatHandler(t *testing.T) {
 		}
 	})
 
-	t.Run("chat created by other user", func(t *testing.T) {
+	t.Run("chat created by other user is not stored", func(t *testing.T) {
 		resp, err := StreamCreateChatHandler(stubChatRepo{createChatFn: func(chatId *string, ownerId, otherUserId string) (domain.Chat, error) {
-			return chat, nil
-		}}, stubUserRepo{}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: "another-owner"}})(marshal(t, event.NewChatEvent{OwnerId: owner, OtherUserId: other, ChatId: &chatID}), conn)
+			t.Fatal("a chat without messages must not be stored for the other user")
+			return domain.Chat{}, nil
+		}}, stubUserRepo{}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: other}})(marshal(t, event.NewChatEvent{OwnerId: owner, OtherUserId: other, ChatId: &chatID}), conn)
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)
 		}
@@ -219,43 +219,23 @@ func TestStreamCreateChatHandler(t *testing.T) {
 		}
 	})
 
-	t.Run("local other user not found", func(t *testing.T) {
-		resp, err := StreamCreateChatHandler(stubChatRepo{}, stubUserRepo{getFn: func(userId string) (domain.User, error) {
-			if userId == owner {
-				return domain.User{Id: userId, NodeId: senderNodeId}, nil
-			}
-			return domain.User{}, database.ErrUserNotFound
-		}}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}})(marshal(t, event.NewChatEvent{OwnerId: owner, OtherUserId: other, ChatId: &chatID}), conn)
-		if err != nil || resp == nil {
-			t.Fatalf("unexpected: resp=%v err=%v", resp, err)
-		}
-	})
-
-	t.Run("generic stream error branches", func(t *testing.T) {
-		tests := []error{warpnet.ErrNodeIsOffline, node.ErrSelfRequest, errors.New("broken")}
-		for _, streamErr := range tests {
-			resp, err := StreamCreateChatHandler(stubChatRepo{}, stubUserRepo{}, stubStreamer{
-				nodeInfo: warpnet.NodeInfo{OwnerId: owner},
-				genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
-					return nil, streamErr
-				},
-			})(marshal(t, event.NewChatEvent{OwnerId: owner, OtherUserId: other, ChatId: &chatID}), conn)
-			if err != nil || resp == nil {
-				t.Fatalf("streamErr=%v resp=%v err=%v", streamErr, resp, err)
-			}
-		}
-	})
-
-	t.Run("remote response contains error payload", func(t *testing.T) {
-		respErr, _ := json.Marshal(event.ResponseError{Code: 500, Message: "oops"})
-		resp, err := StreamCreateChatHandler(stubChatRepo{}, stubUserRepo{}, stubStreamer{
+	t.Run("own chat is not pushed to the other node", func(t *testing.T) {
+		resp, err := StreamCreateChatHandler(stubChatRepo{createChatFn: func(chatId *string, ownerId, otherUserId string) (domain.Chat, error) {
+			return chat, nil
+		}}, stubUserRepo{getFn: func(userId string) (domain.User, error) {
+			return domain.User{Id: userId, NodeId: senderNodeId}, nil
+		}}, stubStreamer{
 			nodeInfo: warpnet.NodeInfo{OwnerId: owner},
 			genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
-				return respErr, nil
+				t.Fatalf("chat must not be streamed to %s", nodeId)
+				return nil, nil
 			},
 		})(marshal(t, event.NewChatEvent{OwnerId: owner, OtherUserId: other, ChatId: &chatID}), conn)
-		if err != nil || resp == nil {
-			t.Fatalf("unexpected: resp=%v err=%v", resp, err)
+		if err != nil {
+			t.Fatalf("unexpected err: %v", err)
+		}
+		if resp.(event.ChatCreatedResponse).Id != chatID {
+			t.Fatalf("unexpected response: %#v", resp)
 		}
 	})
 }

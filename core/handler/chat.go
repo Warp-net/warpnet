@@ -35,7 +35,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/Warp-net/warpnet/core/node"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
@@ -95,7 +94,7 @@ func StreamCreateChatHandler(
 			return nil, warpnet.WarpError("owner ID or other user ID is empty")
 		}
 
-		otherUser, otherUserErr := userRepo.Get(ev.OtherUserId)
+		otherUser, _ := userRepo.Get(ev.OtherUserId)
 		if bridge.IsBridged(otherUser.Network) {
 			return nil, bridge.ErrNotSupported
 		}
@@ -105,61 +104,21 @@ func StreamCreateChatHandler(
 			return nil, err
 		}
 
-		ownNodeInfo := streamer.NodeInfo()
-		isSelfChat := ev.OwnerId == ev.OtherUserId
-		isOtherUserChat := ev.OwnerId != ownNodeInfo.OwnerId
+		// The other side stores the chat with its first message: an empty
+		// chat pushed by older nodes would sit there as a message request.
+		isOtherUserChat := ev.OwnerId != streamer.NodeInfo().OwnerId
+		if isOtherUserChat {
+			chat := domain.Chat{OwnerId: ev.OwnerId, OtherUserId: ev.OtherUserId}
+			if ev.ChatId != nil {
+				chat.Id = *ev.ChatId
+			}
+			return event.ChatCreatedResponse(chat), nil
+		}
 
 		ownerChat, err := repo.CreateChat(ev.ChatId, ev.OwnerId, ev.OtherUserId)
 		if err != nil {
 			return nil, err
 		}
-
-		if isSelfChat {
-			return event.ChatCreatedResponse(ownerChat), nil
-		}
-
-		if isOtherUserChat {
-			log.Infoln("new chat!")
-			return event.ChatCreatedResponse(ownerChat), nil
-		}
-
-		if errors.Is(otherUserErr, database.ErrUserNotFound) {
-			return event.ChatCreatedResponse(ownerChat), nil
-		}
-		if otherUserErr != nil {
-			return nil, otherUserErr
-		}
-
-		if ownNodeInfo.ID.String() == otherUser.NodeId {
-			return event.ChatCreatedResponse(ownerChat), nil
-		}
-
-		otherChatData, err := streamer.GenericStream(
-			otherUser.NodeId,
-			event.PUBLIC_POST_CHAT,
-			domain.Chat{
-				CreatedAt:   ownerChat.CreatedAt,
-				Id:          ownerChat.Id,
-				OtherUserId: ownerChat.OtherUserId,
-				OwnerId:     ownerChat.OwnerId,
-			},
-		)
-		if errors.Is(err, warpnet.ErrNodeIsOffline) {
-			return event.ChatCreatedResponse(ownerChat), nil
-		}
-		if errors.Is(err, node.ErrSelfRequest) {
-			return event.ChatCreatedResponse(ownerChat), nil
-		}
-		if err != nil {
-			log.Errorf("create chat: stream: %v", err)
-			return event.ChatCreatedResponse(ownerChat), nil
-		}
-
-		var possibleError event.ResponseError
-		if _ = json.Unmarshal(otherChatData, &possibleError); possibleError.Code != 0 {
-			log.Errorf("create chat: unmarshal other reply response: %s", possibleError.Message)
-		}
-
 		return event.ChatCreatedResponse(ownerChat), nil
 	}
 }
