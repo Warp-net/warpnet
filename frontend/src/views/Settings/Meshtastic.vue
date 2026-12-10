@@ -69,7 +69,7 @@
       <div role="note" class="bg-lightest rounded-lg px-4 py-3">
         <p class="font-bold mb-1">{{ $t('Preparing the board') }}</p>
         <p>
-          {{ $t('Flash Meshtastic, pick the radio settings your local mesh uses and add a channel named warpnet with the same key as the other boards. Disconnect the phone app before starting Warpnet: the board serves one client at a time.') }}
+          {{ $t('Flash Meshtastic, pick the radio settings your local mesh uses and add a channel named warpnet with the default key (AQ==). Disconnect the phone app before starting Warpnet: the board serves one client at a time.') }}
         </p>
       </div>
       <div role="note" class="bg-lightest rounded-lg px-4 py-3">

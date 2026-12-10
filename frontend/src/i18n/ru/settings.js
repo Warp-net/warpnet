@@ -241,7 +241,7 @@ export default {
   "Number of the channel named warpnet on the board, from 1 to 7": "Номер канала warpnet на плате, от 1 до 7",
   "When two nodes behind NAT can't reach each other directly, they agree over a LoRa radio mesh to open a direct connection at the same moment. Both need a Meshtastic board.": "Когда два узла за NAT не могут подключиться друг к другу напрямую, они договариваются через радиосеть LoRa и одновременно открывают прямое соединение. Плата Meshtastic нужна обоим.",
   "Preparing the board": "Подготовка платы",
-  "Flash Meshtastic, pick the radio settings your local mesh uses and add a channel named warpnet with the same key as the other boards. Disconnect the phone app before starting Warpnet: the board serves one client at a time.": "Прошейте Meshtastic, выберите настройки радио, на которых работает ваша местная сеть, и добавьте канал warpnet с тем же ключом, что и на других платах. Перед запуском Warpnet отключите приложение на телефоне: плата обслуживает только одного клиента за раз.",
+  "Flash Meshtastic, pick the radio settings your local mesh uses and add a channel named warpnet with the default key (AQ==). Disconnect the phone app before starting Warpnet: the board serves one client at a time.": "Прошейте Meshtastic, выберите настройки радио, на которых работает ваша местная сеть, и добавьте канал warpnet со стандартным ключом (AQ==). Перед запуском Warpnet отключите приложение на телефоне: плата обслуживает только одного клиента за раз.",
   "Changes apply after Warpnet restarts.": "Изменения применятся после перезапуска Warpnet.",
   "Failed to save Meshtastic settings.": "Не удалось сохранить настройки Meshtastic.",
 
