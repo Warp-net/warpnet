@@ -272,6 +272,17 @@ func (d *Device) ChannelUtilization() float32 {
 	return math.Float32frombits(d.chUtil.Load())
 }
 
+// ChannelName reports the name of an enabled channel on the board.
+func (d *Device) ChannelName(index uint32) (string, bool) {
+	d.mx.RLock()
+	defer d.mx.RUnlock()
+	ch, ok := d.channels[index]
+	if !ok || ch.role == mpb.Channel_DISABLED {
+		return "", false
+	}
+	return ch.name, true
+}
+
 func (d *Device) Close() error {
 	d.closeOnce.Do(func() {
 		if d.ctx.Err() == nil {

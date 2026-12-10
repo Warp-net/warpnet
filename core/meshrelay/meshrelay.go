@@ -124,6 +124,10 @@ func (m *MeshRelay) Start(n NodeConnector) {
 		}
 		log.Infof("meshrelay: board %s opened in %s: node !%08x, channel utilization %.1f%%",
 			m.device, time.Since(start).Round(time.Millisecond), dev.OwnNodeNum(), dev.ChannelUtilization())
+		if name, _ := dev.ChannelName(m.channel); name != warpnet.WarpnetName {
+			log.Warnf("meshrelay: channel %d on board %s is named %q, not %q: other Warpnet nodes will not hear this one",
+				m.channel, m.device, name, warpnet.WarpnetName)
+		}
 
 		relay := meshrelay.NewMeshRelayService(
 			n.Node(), dev, warpnet.WarpnetName, m.service,

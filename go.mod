@@ -53,7 +53,7 @@ require (
 
 require (
 	buf.build/gen/go/meshtastic/protobufs/protocolbuffers/go v1.36.12-20261117154025-8a3e7044b9b2.1 // indirect
-	github.com/Warp-net/meshrelay v0.0.0-20261204131330-2a19804af438
+	github.com/Warp-net/meshrelay v0.0.0-20261210202607-bff4157d7c0a
 	go.bug.st/serial v1.8.0 // indirect
 )
 

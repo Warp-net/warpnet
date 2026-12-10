@@ -30,7 +30,7 @@ github.com/Warp-net/keepalive
 # github.com/Warp-net/libp2p-camouflage-transport v0.0.4
 ## explicit; go 1.26.0
 github.com/Warp-net/libp2p-camouflage-transport
-# github.com/Warp-net/meshrelay v0.0.0-20261204131330-2a19804af438
+# github.com/Warp-net/meshrelay v0.0.0-20261210202607-bff4157d7c0a
 ## explicit; go 1.26.3
 github.com/Warp-net/meshrelay
 github.com/Warp-net/meshrelay/core

@@ -81,12 +81,17 @@ connect, then punch) belongs in Warpnet next to `core/mdns`, the same way
 ## Board setup
 
 1. Flash stock Meshtastic firmware, set the region (`EU_868` for 868 MHz) and
-   add a secondary channel with the same name and key on both boards:
+   the radio settings of the local mesh, and add a secondary channel `warpnet`
+   with the default key `AQ==` at index 1:
 
    ```bash
    meshtastic --ch-add warpnet
-   meshtastic --ch-index 1 --ch-set psk base64:<the same 32-byte key on both boards>
+   meshtastic --ch-index 1 --ch-set psk default
    ```
+
+   The key is public on purpose: every Warpnet board must share it, and it
+   protects nothing. HELLO and WHO_HAS carry only public keys, addresses go
+   in direct messages under PKC, and PUNCH_* are signed.
 
    Close the Meshtastic web client or CLI afterwards: the serial port allows
    one client at a time.
