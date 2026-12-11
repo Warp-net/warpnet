@@ -127,6 +127,21 @@ describe('Messages.vue', () => {
     await waitFor(() => expect(screen.queryByTestId('loader')).not.toBeInTheDocument());
   });
 
+  it('updates the delivery status of a sent message on refresh', async () => {
+    warpnetService.getChats.mockResolvedValue([
+      { id: 'chat-1', owner_id: ALICE, other_user_id: BOB, last_message: 'hi bob' },
+    ]);
+    const sent = { id: 'm1', sender_id: ALICE, text: 'hi bob', created_at: '2026-01-01T10:00:00Z' };
+    warpnetService.getDirectMessages
+      .mockResolvedValueOnce([{ ...sent, status: 'pending' }])
+      .mockResolvedValue([{ ...sent, status: 'delivered' }]);
+
+    renderMessages({ chatId: 'chat-1' });
+
+    expect(await screen.findByLabelText('Sending')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Delivered', undefined, { timeout: 5000 })).toBeInTheDocument();
+  }, 10000);
+
   it('renders message text before its attachments resolve', async () => {
     warpnetService.getChats.mockResolvedValue([
       { id: 'chat-1', owner_id: ALICE, other_user_id: BOB, last_message: '' },
