@@ -633,8 +633,10 @@ func (o *stubOutbox) Delete(_, id string) error {
 	o.deleted = append(o.deleted, id)
 	return nil
 }
-func (*stubOutbox) NotifyOnline(string) {}
-func (*stubOutbox) Close()              {}
+func (*stubOutbox) NotifyOnline(string)                {}
+func (*stubOutbox) OnDelivered(stream.DeliveryHandler) {}
+func (*stubOutbox) Delivered(stream.WarpRoute, []byte) {}
+func (*stubOutbox) Close()                             {}
 
 func TestStream_WriteStaysQueuedUntilConfirmed(t *testing.T) {
 	limited, err := json.Marshal(warpevent.ResponseError{Code: warpevent.RateLimitErrorCode, Message: "slow down"})

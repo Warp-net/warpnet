@@ -339,6 +339,11 @@ func StreamNewMessageHandler(repo ChatStorer, userRepo ChatUserFetcher, notifyRe
 			VideoKey:   videoKey,
 			CreatedAt:  now,
 		}
+		isForwarded := !isSelfChat && !isOwnerReceiver && otherUserErr == nil &&
+			otherUser.NodeId != "" && otherUser.NodeId != ownNodeInfo.ID.String()
+		if isForwarded {
+			msg.Status = domain.StatusPending
+		}
 
 		msg, err = repo.CreateMessage(msg)
 		if err != nil {

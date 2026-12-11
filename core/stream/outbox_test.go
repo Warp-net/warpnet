@@ -288,6 +288,21 @@ func TestFlushStopsOnOfflinePreservingFIFO(t *testing.T) {
 	require.Equal(t, 2, sender.callCount(), "stopped after offline, third not attempted")
 }
 
+func TestFlushReportsOnlyConfirmedWrites(t *testing.T) {
+	store := newFakeStore()
+	mustEnqueue(store, testPeerA, string(routeMessage))
+	mustEnqueue(store, testPeerA, string(routeReaction))
+
+	sender := &fakeSender{results: []error{nil, warpnet.ErrNodeIsOffline}}
+	o := newTestOutbox(t, store, sender)
+	var delivered []WarpRoute
+	o.OnDelivered(func(route WarpRoute, _ []byte) { delivered = append(delivered, route) })
+
+	o.flushNode(testPeerA)
+
+	require.Equal(t, []WarpRoute{routeMessage}, delivered)
+}
+
 func TestFlushKeepsResponseReadQueued(t *testing.T) {
 	store := newFakeStore()
 	mustEnqueue(store, testPeerA, string(routeMessage))

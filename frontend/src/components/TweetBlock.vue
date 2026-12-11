@@ -464,6 +464,15 @@ resulting from the use or misuse of this software.
             <i class="far fa-eye" aria-hidden="true"></i>
           </span>
           <p v-if="getViewsCount(tweet.id) > 0">{{ getViewsCount(tweet.id) }}</p>
+          <span
+            v-if="deliveryStatus"
+            class="ml-3 flex items-center"
+            :aria-label="deliveryStatus === 'pending' ? $t('Sending') : $t('Delivered')"
+            :title="deliveryStatus === 'pending' ? $t('Sending') : $t('Delivered')"
+          >
+            <i v-if="deliveryStatus === 'pending'" class="fas fa-circle-notch fa-spin" aria-hidden="true"></i>
+            <i v-else class="fas fa-check" aria-hidden="true"></i>
+          </span>
         </div>
       </div>
     </div>
@@ -605,6 +614,13 @@ export default {
     label() {
       if (this.retweetedByYou) return t("You Retweeted");
       return this.retweeterName ? t("{name} Retweeted", {name: this.retweeterName}) : "";
+    },
+    deliveryStatus() {
+      const status = this.tweet.status;
+      if (status !== 'pending' && status !== 'delivered') return '';
+      const owner = warpnetService.getOwnerProfile();
+      const author = this.tweet.retweeted_by || this.tweet.user_id;
+      return owner && author === owner.user_id ? status : '';
     },
     recommendationLabel() {
       switch (this.tweet.recommendation?.reason) {
@@ -1128,6 +1144,30 @@ export default {
         this._onLightboxKeyup = null;
       }
     },
+    scheduleDeliveryCheck(delay) {
+      this._deliveryTimer = setTimeout(() => this.checkDelivery(delay), delay);
+    },
+    async checkDelivery(delay) {
+      this._deliveryTimer = null;
+      const owner = warpnetService.getOwnerProfile();
+      if (!owner) return;
+      try {
+        const fresh = this.tweet.retweeted_by === owner.user_id
+          ? await warpnetService.getTweet({userId: owner.user_id, tweetId: this.tweet.id})
+          : await warpnetService.getReply({
+            parentId: this.tweet.parent_id,
+            rootId: this.tweet.root_id,
+            replyId: this.tweet.id,
+            userId: owner.user_id,
+          });
+        if (fresh) this.tweet.status = fresh.status || '';
+      } catch (err) {
+        console.warn(`failed to check delivery of tweet [${this.tweet.id}]`, err);
+      }
+      if (this.deliveryStatus === 'pending' && !this._deliveryStopped) {
+        this.scheduleDeliveryCheck(Math.min(delay * 2, 60000));
+      }
+    },
     onTweetEdited(updated) {
       if (updated && updated.text) {
         this.tweet.text = updated.text;
@@ -1230,15 +1270,18 @@ export default {
       const alreadyRetweeted = this.retweeted
       try {
         if (!alreadyRetweeted) {
-          await warpnetService.retweetTweet(retweetObject);
+          const created = await warpnetService.retweetTweet(retweetObject);
           await warpnetService.setRetweeter(this.tweet.id, owner.user_id, owner)
           this.tweet.retweeted_by = owner.user_id;
           this.retweeted = true;
+          this.tweet.status = created?.status || '';
+          if (this.deliveryStatus === 'pending' && !this._deliveryTimer) this.scheduleDeliveryCheck(2000);
         } else {
           await warpnetService.unretweetTweet(this.tweet.id);
           await warpnetService.deleteRetweeter(this.tweet.id, owner.user_id)
           this.tweet.retweeted_by = null;
           this.retweeted = false;
+          this.tweet.status = '';
         }
       } catch (err) {
         console.error(`failed to retweet/unretweet tweet [${this.tweet.id}]`, err);
@@ -1546,11 +1589,19 @@ export default {
     if (this.tweet.quoted_tweet_id) {
       this.loadQuotedSource();
     }
+    if (this.deliveryStatus === 'pending') {
+      this.scheduleDeliveryCheck(2000);
+    }
   },
   mounted() {
     this.$nextTick(() => this.setupViewObserver());
   },
   beforeUnmount() {
+    this._deliveryStopped = true;
+    if (this._deliveryTimer) {
+      clearTimeout(this._deliveryTimer);
+      this._deliveryTimer = null;
+    }
     revokeVideoURL(this.videoSrc);
     if (this.viewObserver) {
       this.viewObserver.disconnect();

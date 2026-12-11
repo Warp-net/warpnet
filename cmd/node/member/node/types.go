@@ -403,4 +403,5 @@ type TweetsProvider interface {
 	Unpin(userId string, tweetId string) (domain.Tweet, error)
 	Update(tweet domain.Tweet) error
 	UpdateReply(parentID string, reply domain.Tweet) error
+	SetStatus(rootId, tweetId, status string) (domain.Tweet, error)
 }

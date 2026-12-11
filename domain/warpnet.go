@@ -69,6 +69,11 @@ type Chat struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 }
 
+const (
+	StatusPending   = "pending"
+	StatusDelivered = "delivered"
+)
+
 type ChatMessage struct {
 	ChatId     string    `json:"chat_id"`
 	CreatedAt  time.Time `json:"created_at"`
@@ -160,6 +165,7 @@ type Tweet struct {
 	QuotedUserId  *string          `json:"quoted_user_id,omitempty"`
 	Poll          *Poll            `json:"poll,omitempty"`
 	Price         *Price           `json:"price,omitempty"`
+	Status        string           `json:"status,omitempty"`
 
 	Recommendation *TweetRecommendation `json:"recommendation,omitempty"`
 }

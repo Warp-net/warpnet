@@ -62,6 +62,8 @@ type Sender interface {
 	Send(peerAddr warpnet.WarpAddrInfo, r WarpRoute, data []byte) ([]byte, error)
 }
 
+type DeliveryHandler func(route WarpRoute, payload []byte)
+
 type Outbox struct {
 	ctx     context.Context
 	store   OutboxStore
@@ -70,9 +72,10 @@ type Outbox struct {
 	stop    chan struct{}
 	stopped sync.Once
 
-	mu      sync.RWMutex
-	sender  Sender
-	pending map[string]struct{}
+	mu          sync.RWMutex
+	sender      Sender
+	onDelivered DeliveryHandler
+	pending     map[string]struct{}
 }
 
 func NewOutbox(ctx context.Context, store OutboxStore) *Outbox {
@@ -102,6 +105,28 @@ func (o *Outbox) Run(sender Sender) {
 		case o.trigger <- nodeId:
 		default:
 		}
+	}
+}
+
+func (o *Outbox) OnDelivered(h DeliveryHandler) {
+	if o == nil {
+		return
+	}
+	o.mu.Lock()
+	o.onDelivered = h
+	o.mu.Unlock()
+}
+
+// Delivered reports a write the peer confirmed.
+func (o *Outbox) Delivered(route WarpRoute, payload []byte) {
+	if o == nil {
+		return
+	}
+	o.mu.RLock()
+	h := o.onDelivered
+	o.mu.RUnlock()
+	if h != nil {
+		h(route, payload)
 	}
 }
 
@@ -268,6 +293,7 @@ func (o *Outbox) flush(nodeId string) {
 			if delErr := o.store.Delete(nodeId, msg.MessageId); delErr != nil {
 				log.Errorf("outbox: delete delivered %s/%s: %v", nodeId, msg.MessageId, delErr)
 			}
+			o.Delivered(WarpRoute(msg.Destination), msg.Body)
 		case errors.Is(err, warpnet.ErrNodeIsOffline):
 			return
 		default: // ErrResponseRead too: the request may never have reached the peer's handler

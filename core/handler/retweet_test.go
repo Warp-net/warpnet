@@ -71,6 +71,12 @@ func (s stubReTweetRepo) UnRetweet(retweetedByUserID, tweetId string, _ bool) er
 	}
 	return nil
 }
+func (s stubReTweetRepo) SetStatus(rootId, tweetId, status string) (domain.Tweet, error) {
+	t, err := s.Get(rootId, tweetId)
+	t.Status = status
+	return t, err
+}
+
 func (s stubReTweetRepo) RetweetsCount(tweetId string) (uint64, error) {
 	if s.retweetsCountFn != nil {
 		return s.retweetsCountFn(tweetId)

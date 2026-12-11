@@ -56,6 +56,7 @@ import (
 	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
+	"github.com/Warp-net/warpnet/json"
 	"github.com/Warp-net/warpnet/security"
 	log "github.com/sirupsen/logrus"
 )
@@ -274,6 +275,7 @@ func (m *MemberNode) Start() (err error) {
 	}
 
 	m.node.SetOutbox(database.NewOutboxRepo(m.db))
+	m.node.OnDelivered(m.markDelivered)
 
 	// Discovery first: the gossip listener feeds DiscoveryHandlerPubSub, which
 	// reads the fields discService.Run sets. Starting pubsub first races them.
@@ -487,6 +489,39 @@ func (m *MemberNode) setUserOffline(nodeIdStr streamNodeID) {
 	// stream failure already stored the same thing — not an error.
 	if err != nil && !errors.Is(err, database.ErrConflict) {
 		log.Warningf("member: stream: failed to set user offline: %v", err)
+	}
+}
+
+func (m *MemberNode) markDelivered(route stream.WarpRoute, payload []byte) {
+	var err error
+	switch route {
+	case event.PUBLIC_POST_REPLY:
+		var reply domain.Tweet
+		if err = json.Unmarshal(payload, &reply); err != nil || reply.ParentId == nil || reply.UserId != m.ownerId {
+			break
+		}
+		_, err = database.NewTweetRepo(m.db, nil).SetStatus(*reply.ParentId, reply.Id, domain.StatusDelivered)
+	case event.PUBLIC_POST_RETWEET:
+		var retweet domain.Tweet
+		if err = json.Unmarshal(payload, &retweet); err != nil || retweet.RetweetedBy == nil || *retweet.RetweetedBy != m.ownerId {
+			break
+		}
+		if retweet, err = database.NewTweetRepo(m.db, nil).SetStatus(m.ownerId, retweet.Id, domain.StatusDelivered); err != nil {
+			break
+		}
+		timelineRepo := database.NewTimelineRepo(m.db)
+		if isInTimeline, _ := timelineRepo.Exists(m.ownerId, retweet.Id); isInTimeline {
+			err = timelineRepo.AddTweetToTimeline(m.ownerId, retweet)
+		}
+	case event.PUBLIC_POST_MESSAGE:
+		var msg domain.ChatMessage
+		if err = json.Unmarshal(payload, &msg); err != nil || msg.SenderId != m.ownerId {
+			break
+		}
+		err = database.NewChatRepo(m.db).SetMessageStatus(msg.ChatId, msg.Id, domain.StatusDelivered)
+	}
+	if err != nil && !errors.Is(err, database.ErrTweetNotFound) && !errors.Is(err, database.ErrMessageNotFound) {
+		log.Warnf("member: mark %s delivered: %v", route, err)
 	}
 }
 
