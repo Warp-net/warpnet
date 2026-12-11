@@ -975,6 +975,10 @@ export default {
         warpnetService.setCursor('messages', savedMessagesCursor);
         // The user may have switched chats while the fetch was in flight.
         if (this.active?.id !== activeId) return;
+        const statuses = new Map(page.map((m) => [m && m.id, m && m.status]));
+        for (const m of this.messages) {
+          if (m && statuses.has(m.id) && m.status !== statuses.get(m.id)) m.status = statuses.get(m.id);
+        }
         const known = new Set(this.messages.map((m) => m && m.id));
         const fresh = page.filter((m) => m && m.id && !known.has(m.id));
         if (fresh.length === 0) return;

@@ -125,7 +125,8 @@ export default {
     // Each row hydrates independently: the profile replaces its placeholder
     // when it arrives, the avatar updates the entry separately, and a
     // hanging peer only leaves its own placeholder in place.
-    async hydrateProfile(id) {
+    async hydrateProfile(row) {
+      const id = row.id;
       if (!id || this.pendingProfiles.has(id)) return;
       this.pendingProfiles.add(id);
       try {
@@ -135,19 +136,14 @@ export default {
         } catch (err) {
           console.error('failed to load followed profile:', id, err);
         }
-        const i = this.profiles.findIndex((p) => p && p.id === id);
-        if (i === -1) return;
         if (!u || !u.id) {
-          this.profiles.splice(i, 1);
+          this.profiles = this.profiles.filter((p) => p !== row);
           return;
         }
-        this.profiles.splice(i, 1, u);
+        Object.assign(row, u);
         try {
           const avatar = await warpnetService.getImage({userId: id, key: u.avatar_key});
-          if (avatar) {
-            const j = this.profiles.findIndex((p) => p && p.id === id);
-            if (j !== -1) this.profiles.splice(j, 1, {...u, avatar});
-          }
+          if (avatar) row.avatar = avatar;
         } catch (err) {
           console.warn('failed to load followed avatar:', id, err);
         }
@@ -156,13 +152,15 @@ export default {
       }
     },
     seedProfiles(ids) {
+      const known = new Set(this.profiles.map((p) => p && p.id));
       const fresh = [];
       for (const id of ids || []) {
-        if (!id || this.profiles.some((p) => p && p.id === id)) continue;
+        if (!id || known.has(id)) continue;
+        known.add(id);
         this.profiles.push({ id });
-        fresh.push(id);
+        fresh.push(this.profiles[this.profiles.length - 1]);
       }
-      return Promise.all(fresh.map((id) => this.hydrateProfile(id)));
+      return Promise.all(fresh.map((row) => this.hydrateProfile(row)));
     },
     async loadMore() {
       const followings = await warpnetService.getFollowings({userId:this.profile.id, cursorReset: false})

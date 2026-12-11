@@ -133,9 +133,11 @@ export default {
       const sorted = await Promise.all(entries.map(([, page]) => warpnetService.circleFirst(page.users)));
       const cursors = {...this.cursors};
       const added = {};
+      const known = new Set(this.profiles.map((x) => x.id));
       entries.forEach(([network, page], i) => {
         for (const p of sorted[i]) {
-          if (!this.profiles.some((x) => x.id === p.id)) {
+          if (!known.has(p.id)) {
+            known.add(p.id);
             this.profiles.push(p);
             added[network] = (added[network] || 0) + 1;
           }
