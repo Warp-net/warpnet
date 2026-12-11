@@ -144,6 +144,22 @@ func (p *streamPool) Send(peerAddr warpnet.WarpAddrInfo, r WarpRoute, data []byt
 // SetUnstreamable marks the peer as unstreamable so Send short-circuits to
 // ErrNodeIsOffline instead of dialing, until it is seen streamable again or the
 // cached mark expires.
+func (p *streamPool) BuildMessage(r WarpRoute, body []byte, msgID string) event.Message {
+	if msgID == "" {
+		msgID = ulid.Make().String()
+	}
+	msg := event.Message{
+		Body:        json.RawMessage(body),
+		MessageId:   msgID,
+		NodeId:      p.n.ID().String(),
+		Destination: r.String(),
+		Timestamp:   time.Now().UTC(),
+		Version:     "0.0.0", // TODO event message version
+	}
+	msg.Signature = security.Sign(p.privKey, msg.SigningBytes())
+	return msg
+}
+
 func (p *streamPool) SetUnstreamable(id warpnet.WarpPeerID) {
 	if p == nil || p.unstreamablePeers == nil {
 		return
@@ -236,19 +252,7 @@ func (p *streamPool) send(
 	}
 	defer closeStream(stream)
 
-	if msgID == "" {
-		msgID = ulid.Make().String()
-	}
-	body := json.RawMessage(bodyBytes)
-	msg := event.Message{
-		Body:        body,
-		MessageId:   msgID,
-		NodeId:      p.n.ID().String(),
-		Destination: r.String(),
-		Timestamp:   time.Now().UTC(),
-		Version:     "0.0.0", // TODO event message version
-	}
-	msg.Signature = security.Sign(p.privKey, msg.SigningBytes())
+	msg := p.BuildMessage(r, bodyBytes, msgID)
 	if serverInfo.ID.String() == bridge.GatewayNodeID() {
 		if key, kerr := security.BridgeKey(p.privKey); kerr == nil {
 			msg.BridgeKey = hex.EncodeToString(key)
