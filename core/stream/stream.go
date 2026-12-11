@@ -76,9 +76,14 @@ type NodeStreamer interface {
 	ID() warpnet.WarpPeerID
 }
 
+type SelfStreamer interface {
+	SelfStream(from, to warpnet.WarpPeerID, path WarpRoute, data any) ([]byte, error)
+}
+
 type streamPool struct {
 	ctx               context.Context
 	n                 NodeStreamer
+	self              SelfStreamer
 	privKey           ed25519.PrivateKey
 	clientPeerID      warpnet.WarpPeerID
 	sf                singleflight.Group
@@ -138,6 +143,9 @@ func (p *streamPool) Send(peerAddr warpnet.WarpAddrInfo, r WarpRoute, data []byt
 		return nil, err
 	}
 	bt, _ := v.([]byte)
+	if !r.IsGet() && !IsRateLimited(bt) {
+		p.ReportDelivery(r, data, true)
+	}
 	return bt, nil
 }
 
@@ -158,6 +166,33 @@ func (p *streamPool) SetStreamable(id warpnet.WarpPeerID) {
 		return
 	}
 	p.unstreamablePeers.Remove(id.String())
+}
+
+func (p *streamPool) SetSelfStreamer(self SelfStreamer) {
+	p.self = self
+}
+
+func (p *streamPool) ReportDelivery(route WarpRoute, payload []byte, isDelivered bool) {
+	if p == nil || p.self == nil {
+		return
+	}
+	body, err := json.Marshal(event.DeliveryEvent{Path: string(route), Body: payload, IsDelivered: isDelivered})
+	if err != nil {
+		log.Errorf("stream: report delivery of %s: %v", route, err)
+		return
+	}
+	msg := event.Message{
+		Body:        body,
+		MessageId:   ulid.Make().String(),
+		NodeId:      p.n.ID().String(),
+		Destination: event.PRIVATE_POST_DELIVERY,
+		Timestamp:   time.Now().UTC(),
+		Version:     "0.0.0",
+	}
+	msg.Signature = security.Sign(p.privKey, msg.SigningBytes())
+	if _, err := p.self.SelfStream(p.n.ID(), p.n.ID(), event.PRIVATE_POST_DELIVERY, msg); err != nil {
+		log.Debugf("stream: report delivery of %s: %v", route, err)
+	}
 }
 
 func (p *streamPool) isUnstreamable(id warpnet.WarpPeerID) bool {

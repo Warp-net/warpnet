@@ -207,7 +207,7 @@ func TestSelfStream_RoundTripsThroughTheRegisteredHandler(t *testing.T) {
 	assert.Equal(t, `{"ping":true}`, string(seen), "the handler must see the message body, not the envelope")
 }
 
-func TestReportDelivery_ReachesTheDeliveryHandler(t *testing.T) {
+func TestStreamerReportDelivery_ReachesTheDeliveryHandler(t *testing.T) {
 	n := newTestNode(t)
 
 	var seen warpevent.DeliveryEvent
@@ -218,7 +218,7 @@ func TestReportDelivery_ReachesTheDeliveryHandler(t *testing.T) {
 		},
 	})
 
-	n.reportDelivery(warpevent.PUBLIC_POST_MESSAGE, []byte(`{"id":"m1"}`), true)
+	n.streamer.ReportDelivery(warpevent.PUBLIC_POST_MESSAGE, []byte(`{"id":"m1"}`), true)
 
 	assert.Equal(t, warpevent.PUBLIC_POST_MESSAGE, seen.Path)
 	assert.JSONEq(t, `{"id":"m1"}`, string(seen.Body))
@@ -631,8 +631,9 @@ type stubStreamer struct {
 func (s stubStreamer) Send(warpnet.WarpAddrInfo, stream.WarpRoute, []byte) ([]byte, error) {
 	return s.resp, s.err
 }
-func (stubStreamer) SetStreamable(warpnet.WarpPeerID)   {}
-func (stubStreamer) SetUnstreamable(warpnet.WarpPeerID) {}
+func (stubStreamer) SetStreamable(warpnet.WarpPeerID)              {}
+func (stubStreamer) SetUnstreamable(warpnet.WarpPeerID)            {}
+func (stubStreamer) ReportDelivery(stream.WarpRoute, []byte, bool) {}
 
 type stubOutbox struct {
 	err     error

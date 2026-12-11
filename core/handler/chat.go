@@ -73,7 +73,6 @@ type ChatStorer interface {
 	GetMessage(chatId, id string) (domain.ChatMessage, error)
 	DeleteMessage(chatId, id string) error
 	GetChat(chatId string) (chat domain.Chat, err error)
-	SetMessageStatus(chatId, id string, status domain.DeliveryStatus) error
 }
 
 // Handler for creating a new chat
@@ -385,15 +384,9 @@ func StreamNewMessageHandler(repo ChatStorer, userRepo ChatUserFetcher, notifyRe
 				log.Warnf("chat message not delivered to node %s: %v", nodeId, err)
 				return
 			}
-			if stream.IsRateLimited(resp) {
-				return
-			}
 			var possibleError event.ResponseError
 			if _ = json.Unmarshal(resp, &possibleError); possibleError.Code != 0 {
 				log.Errorf("unmarshal other message error response: %s", possibleError.Message)
-			}
-			if err := repo.SetMessageStatus(m.ChatId, m.Id, domain.DeliveryStatusDelivered); err != nil {
-				log.Errorf("chat message: set delivered status: %v", err)
 			}
 		}(otherUser.NodeId, domain.ChatMessage{
 			Id:         msg.Id,
