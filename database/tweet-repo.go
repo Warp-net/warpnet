@@ -340,6 +340,37 @@ func (repo *TweetRepo) setPinned(userId, tweetId string, pinned bool) (domain.Tw
 	return existing, nil
 }
 
+func (repo *TweetRepo) SetStatus(rootId, tweetId string, status domain.DeliveryStatus) (domain.Tweet, error) {
+	if rootId == "" || tweetId == "" {
+		return domain.Tweet{}, local.DBError("set status: no root or tweet id")
+	}
+
+	txn, err := repo.db.NewTxn()
+	if err != nil {
+		return domain.Tweet{}, err
+	}
+	defer txn.Rollback()
+
+	existing, expiresAt, err := get(txn, rootId, tweetId)
+	if err != nil {
+		return domain.Tweet{}, err
+	}
+	if existing.Status == status {
+		return existing, txn.Commit()
+	}
+	existing.Status = status
+
+	expiration := time.Unix(int64(expiresAt), 0) //#nosec
+	ttl := max(time.Until(expiration), 0)
+	if _, err := storeTweet(txn, rootId, existing, ttl, true); err != nil {
+		return domain.Tweet{}, err
+	}
+	if err := txn.Commit(); err != nil {
+		return domain.Tweet{}, err
+	}
+	return existing, nil
+}
+
 func storeTweet(
 	txn local.WarpTransactioner, userId string, tweet domain.Tweet, duration time.Duration, isUpdate bool,
 ) (domain.Tweet, error) {
@@ -567,11 +598,14 @@ func (repo *TweetRepo) AddReply(reply domain.Tweet, isTransitive bool) (domain.T
 
 	// Peers' replies are cached again on every thread refresh: only a reply
 	// new to this thread may count.
-	_, _, getErr := get(txn, parentID, reply.Id)
+	existing, _, getErr := get(txn, parentID, reply.Id)
 	if getErr != nil && !errors.Is(getErr, ErrTweetNotFound) {
 		return reply, getErr
 	}
 	isNew := getErr != nil
+	if reply.Status == "" {
+		reply.Status = existing.Status
+	}
 
 	if _, err := storeTweet(txn, parentID, reply, math.MaxInt64, false); err != nil {
 		return reply, err

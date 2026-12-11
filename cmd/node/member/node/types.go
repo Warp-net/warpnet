@@ -279,6 +279,7 @@ type ChatProvider interface {
 	GetUserChats(userId string, limit *uint64, cursor *string) ([]domain.Chat, string, error)
 	ListMessages(chatId string, limit *uint64, cursor *string) ([]domain.ChatMessage, string, error)
 	IsParticipants(ownerId string, otherUserId string) bool
+	SetMessageStatus(chatId, id string, status domain.DeliveryStatus) error
 }
 
 type FilterProvider interface {
@@ -403,4 +404,5 @@ type TweetsProvider interface {
 	Unpin(userId string, tweetId string) (domain.Tweet, error)
 	Update(tweet domain.Tweet) error
 	UpdateReply(parentID string, reply domain.Tweet) error
+	SetStatus(rootId, tweetId string, status domain.DeliveryStatus) (domain.Tweet, error)
 }

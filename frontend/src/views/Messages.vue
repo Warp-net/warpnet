@@ -186,7 +186,12 @@ resulting from the use or misuse of this software.
               </div>
               <p class="text-xs text-dark ml-2 flex-none whitespace-nowrap">
                 <span v-if="message.pending"><i class="fas fa-clock" aria-hidden="true"></i> {{ $t('Sending…') }}</span>
-                <span v-else>{{ $filters.time(message.created_at) }}</span>
+                <span v-else>
+                  {{ $filters.time(message.created_at) }}
+                  <i v-if="message.status === 'pending'" class="fas fa-circle-notch fa-spin ml-1" :title="$t('Sending')" :aria-label="$t('Sending')"></i>
+                  <i v-else-if="message.status === 'delivered'" class="fas fa-check ml-1" :title="$t('Delivered')" :aria-label="$t('Delivered')"></i>
+                  <i v-else-if="message.status === 'expired'" class="fas fa-exclamation-circle text-red-500 ml-1" :title="$t('Not delivered')" :aria-label="$t('Not delivered')"></i>
+                </span>
               </p>
             </div>
             <!-- Incoming message -->

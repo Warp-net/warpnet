@@ -45,10 +45,9 @@ import (
 )
 
 const (
-	messageLimit      = 5000
-	mediaKeyLimit     = 128
-	maxMessageImages  = 4
-	statusUndelivered = "undelivered"
+	messageLimit     = 5000
+	mediaKeyLimit    = 128
+	maxMessageImages = 4
 )
 
 type ChatAuthStorer interface {
@@ -339,6 +338,11 @@ func StreamNewMessageHandler(repo ChatStorer, userRepo ChatUserFetcher, notifyRe
 			VideoKey:   videoKey,
 			CreatedAt:  now,
 		}
+		isForwarded := !isSelfChat && !isOwnerReceiver && otherUserErr == nil &&
+			otherUser.NodeId != "" && otherUser.NodeId != ownNodeInfo.ID.String()
+		if isForwarded {
+			msg.Status = domain.DeliveryStatusPending
+		}
 
 		msg, err = repo.CreateMessage(msg)
 		if err != nil {
@@ -366,7 +370,7 @@ func StreamNewMessageHandler(repo ChatStorer, userRepo ChatUserFetcher, notifyRe
 		}
 		if otherUserErr != nil {
 			log.Errorf("chat message: resolve receiver %s: %v", ev.ReceiverId, otherUserErr)
-			msg.Status = statusUndelivered
+			msg.Status = domain.DeliveryStatusUndelivered
 			return msg, nil
 		}
 

@@ -48,6 +48,12 @@ func (s stubTweetRepo) RepliesCount(tweetId string) (uint64, error) {
 	return 0, nil
 }
 
+func (s stubTweetRepo) SetStatus(rootId, tweetId string, status domain.DeliveryStatus) (domain.Tweet, error) {
+	t, err := s.Get(rootId, tweetId)
+	t.Status = status
+	return t, err
+}
+
 func (s stubTweetRepo) TweetsCount(userId string) (uint64, error) {
 	if s.tweetsCountFn != nil {
 		return s.tweetsCountFn(userId)
@@ -1139,6 +1145,12 @@ func (m *mockTweetsStorer) GetReply(p, id string) (domain.Tweet, error) {
 		return m.GetReplyFunc(p, id)
 	}
 	return domain.Tweet{}, errNotFound
+}
+
+func (m *mockTweetsStorer) SetStatus(rootId, tweetId string, status domain.DeliveryStatus) (domain.Tweet, error) {
+	t, err := m.GetReply(rootId, tweetId)
+	t.Status = status
+	return t, err
 }
 
 func (m *mockTweetsStorer) DeleteReply(p, id string, isTransitive bool) (domain.Tweet, error) {

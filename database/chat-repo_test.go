@@ -167,6 +167,25 @@ func (s *ChatRepoSuite) TestCreateAndGetMessage() {
 	s.Equal(msg.Text, got.Text)
 }
 
+func (s *ChatRepoSuite) TestSetMessageStatus() {
+	chat, err := s.repo.CreateChat(nil, testUserID, ulid.Make().String())
+	s.Require().NoError(err)
+	defer s.repo.DeleteChat(chat.Id)
+
+	created, err := s.repo.CreateMessage(domain.ChatMessage{
+		ChatId: chat.Id, Text: "hello", Status: domain.DeliveryStatusPending,
+	})
+	s.Require().NoError(err)
+
+	s.Require().NoError(s.repo.SetMessageStatus(chat.Id, created.Id, domain.DeliveryStatusDelivered))
+	got, err := s.repo.GetMessage(chat.Id, created.Id)
+	s.Require().NoError(err)
+	s.Equal(domain.DeliveryStatusDelivered, got.Status)
+	s.Equal("hello", got.Text)
+
+	s.ErrorIs(s.repo.SetMessageStatus(chat.Id, ulid.Make().String(), domain.DeliveryStatusDelivered), ErrMessageNotFound)
+}
+
 func (s *ChatRepoSuite) TestCreateMessageBumpsChatPreview() {
 	ownerID := testUserID
 	otherID := ulid.Make().String()

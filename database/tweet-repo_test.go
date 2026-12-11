@@ -547,6 +547,34 @@ func (s *TweetRepoTestSuite) TestRecordView_DifferentTweetsLockIndependently() {
 	s.Equal(uint64(1), b)
 }
 
+func (s *TweetRepoTestSuite) TestReplyStatusSurvivesRecache() {
+	parentID := ulid.Make().String()
+	reply := domain.Tweet{
+		Id:        ulid.Make().String(),
+		RootId:    parentID,
+		ParentId:  &parentID,
+		UserId:    "user123",
+		Text:      "a reply",
+		CreatedAt: time.Now(),
+	}
+	_, err := s.repo.AddReply(reply, true)
+	s.Require().NoError(err)
+
+	updated, err := s.repo.SetStatus(parentID, reply.Id, domain.DeliveryStatusDelivered)
+	s.Require().NoError(err)
+	s.Equal(domain.DeliveryStatusDelivered, updated.Status)
+	s.Nil(updated.UpdatedAt, "a status change is not an edit")
+
+	_, err = s.repo.AddReply(reply, false)
+	s.Require().NoError(err)
+	got, err := s.repo.GetReply(parentID, reply.Id)
+	s.Require().NoError(err)
+	s.Equal(domain.DeliveryStatusDelivered, got.Status)
+
+	_, err = s.repo.SetStatus(parentID, ulid.Make().String(), domain.DeliveryStatusDelivered)
+	s.ErrorIs(err, ErrTweetNotFound)
+}
+
 func (s *TweetRepoTestSuite) TestAddAndGetReply() {
 	parentID := ulid.Make().String()
 	rootID := ulid.Make().String()

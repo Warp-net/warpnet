@@ -30,13 +30,15 @@ package pubsub
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"github.com/Warp-net/warpnet/core/rating"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/libp2p/go-libp2p"
 	"github.com/stretchr/testify/assert"
@@ -80,7 +82,8 @@ func newRunningPubSub(t *testing.T, ownerId string) (*MemberPubSub, *liveConnect
 	t.Cleanup(cancel)
 
 	conn := newConnector(t, ownerId)
-	ps := NewPubSub(ctx, rating.NewPeersRatings(), nil)
+	ps, err := NewPubSub(ctx, rating.NewPeersRatings(), nil, ownerId, nil, nil)
+	require.NoError(t, err)
 	ps.Run(conn)
 	t.Cleanup(func() { _ = ps.Close() })
 
@@ -97,7 +100,8 @@ func TestMemberPubSub_NilAndUnstartedAreInert(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	ps := NewPubSub(ctx, rating.NewPeersRatings(), nil)
+	ps, err := NewPubSub(ctx, rating.NewPeersRatings(), nil, "", nil, nil)
+	require.NoError(t, err)
 	require.NotNil(t, ps.Gossip())
 	assert.False(t, ps.Gossip().IsGossipRunning())
 
@@ -136,20 +140,63 @@ func TestMemberPubSub_CannotFollowSelf(t *testing.T) {
 	assert.Error(t, err, "a node must not subscribe to its own update topic")
 }
 
-func TestPrefollowHandlers_BuildsOneTopicPerUser(t *testing.T) {
-	handlers := PrefollowHandlers("a", "b", "c")
-	require.Len(t, handlers, 3)
+func TestNewPubSub_PrefollowsFollowings(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 
-	seen := make(map[string]struct{}, 3)
-	for _, h := range handlers {
-		assert.True(t, strings.HasSuffix(h.TopicName, "-a") ||
-			strings.HasSuffix(h.TopicName, "-b") ||
-			strings.HasSuffix(h.TopicName, "-c"))
-		seen[h.TopicName] = struct{}{}
+	t.Run("pages through followings", func(t *testing.T) {
+		repo := &pagedFollowings{pages: [][]domain.ID{idRange(20), {"late-1"}}}
+		users := &recordedUsers{}
+		_, err := NewPubSub(ctx, rating.NewPeersRatings(), nil, "owner-1", repo, users)
+		require.NoError(t, err)
+		assert.Equal(t, 2, repo.calls)
+		assert.Contains(t, users.requested, "late-1")
+	})
+
+	t.Run("a lookup failure surfaces", func(t *testing.T) {
+		repo := &pagedFollowings{err: errors.New("store down")}
+		_, err := NewPubSub(ctx, rating.NewPeersRatings(), nil, "owner-1", repo, &recordedUsers{})
+		require.Error(t, err)
+	})
+}
+
+type recordedUsers struct {
+	requested []string
+}
+
+func (r *recordedUsers) GetBatch(userIds ...string) ([]domain.User, error) {
+	r.requested = append(r.requested, userIds...)
+	users := make([]domain.User, 0, len(userIds))
+	for _, id := range userIds {
+		users = append(users, domain.User{Id: id})
 	}
-	assert.Len(t, seen, 3, "each followed user gets a distinct topic")
+	return users, nil
+}
 
-	assert.Empty(t, PrefollowHandlers(), "no follows means no topics")
+type pagedFollowings struct {
+	pages [][]domain.ID
+	calls int
+	err   error
+}
+
+func (p *pagedFollowings) GetFollowings(_ string, _ *uint64, _ *string) ([]domain.ID, string, error) {
+	if p.err != nil {
+		return nil, "", p.err
+	}
+	if p.calls >= len(p.pages) {
+		return nil, "", nil
+	}
+	page := p.pages[p.calls]
+	p.calls++
+	return page, "cursor", nil
+}
+
+func idRange(n int) []domain.ID {
+	out := make([]domain.ID, 0, n)
+	for i := range n {
+		out = append(out, fmt.Sprintf("user-%d", i))
+	}
+	return out
 }
 
 func TestMemberPubSub_PublishReportStampsReporterIdentity(t *testing.T) {
