@@ -290,28 +290,6 @@ func StreamUnfollowHandler(
 			return nil, err
 		}
 
-		unfollowDataResp := []byte(event.Accepted)
-		if owner.NodeId != followingUser.NodeId {
-			unfollowDataResp, err = streamer.GenericStream(
-				followingUser.NodeId,
-				event.PUBLIC_POST_UNFOLLOW,
-				event.NewUnfollowEvent{
-					FollowingId: followingUser.Id,
-					FollowerId:  ownerUserId,
-				},
-			)
-			if errors.Is(err, stream.ErrQueuedInOutbox) {
-				unfollowDataResp, err = []byte(event.Accepted), nil
-			}
-			if errors.Is(err, warpnet.ErrNodeIsOffline) {
-				return nil, warpnet.ErrNodeIsOffline
-			}
-			if err != nil {
-				log.Errorf("unfollow: stream: %s", err.Error())
-				return nil, err
-			}
-		}
-
 		err = followRepo.Unfollow(ownerUserId, ev.FollowingId)
 		if err != nil {
 			return nil, err
@@ -323,7 +301,26 @@ func StreamUnfollowHandler(
 			}
 		}
 
-		return event.Accepted, validateResponse(unfollowDataResp)
+		if owner.NodeId != followingUser.NodeId {
+			// the outbox redelivers to an offline node; the owner doesn't wait for the dial
+			go func(nodeId string, notice event.NewUnfollowEvent) {
+				resp, err := streamer.GenericStream(nodeId, event.PUBLIC_POST_UNFOLLOW, notice)
+				if errors.Is(err, warpnet.ErrNodeIsOffline) {
+					return
+				}
+				if err == nil {
+					err = validateResponse(resp)
+				}
+				if err != nil {
+					log.Warnf("unfollow: notify %s: %v", nodeId, err)
+				}
+			}(followingUser.NodeId, event.NewUnfollowEvent{
+				FollowingId: followingUser.Id,
+				FollowerId:  ownerUserId,
+			})
+		}
+
+		return event.Accepted, nil
 	}
 }
 
