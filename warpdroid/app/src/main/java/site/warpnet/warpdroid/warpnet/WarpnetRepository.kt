@@ -19,12 +19,16 @@ import site.warpnet.warpdroid.warpnet.WarpnetMapper.toTweet
 import site.warpnet.warpdroid.warpnet.WarpnetMapper.toTimelineUser
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.adapter
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import site.warpnet.transport.ProtocolIds
 import site.warpnet.transport.WarpnetClient
@@ -87,6 +91,8 @@ class WarpnetRepository @Inject constructor(
     moshi: Moshi,
 ) {
     private val userAdapter = moshi.adapter<WarpnetUser>()
+    private val toggleLocks = ConcurrentHashMap<String, Mutex>()
+    private val toggleReadyAt = ConcurrentHashMap<String, Long>()
     private val tweetAdapter = moshi.adapter<WarpnetTweet>()
     private val tweetsRespAdapter = moshi.adapter<TweetsResponse>()
     private val notificationsRespAdapter = moshi.adapter<GetNotificationsResponse>()
@@ -605,20 +611,24 @@ class WarpnetRepository @Inject constructor(
      * must supply both.
      */
     suspend fun reactToStatus(tweetId: String, userId: String, ownerId: String, emoji: String = ""): ReactionsCountResponse {
-        val raw = client.request(
-            ProtocolIds.PUBLIC_POST_REACT,
-            reactionEventAdapter.toJson(
-                ReactionEvent(tweetId = tweetId, userId = userId, ownerId = ownerId, emoji = emoji),
-            ),
-        )
+        val raw = holdToggle("react:$tweetId") {
+            client.request(
+                ProtocolIds.PUBLIC_POST_REACT,
+                reactionEventAdapter.toJson(
+                    ReactionEvent(tweetId = tweetId, userId = userId, ownerId = ownerId, emoji = emoji),
+                ),
+            )
+        }
         return reactionsCountAdapter.fromJson(raw) ?: ReactionsCountResponse()
     }
 
     suspend fun unreactStatus(tweetId: String, userId: String, ownerId: String): ReactionsCountResponse {
-        val raw = client.request(
-            ProtocolIds.PUBLIC_POST_UNREACT,
-            reactionEventAdapter.toJson(ReactionEvent(tweetId = tweetId, userId = userId, ownerId = ownerId)),
-        )
+        val raw = holdToggle("react:$tweetId") {
+            client.request(
+                ProtocolIds.PUBLIC_POST_UNREACT,
+                reactionEventAdapter.toJson(ReactionEvent(tweetId = tweetId, userId = userId, ownerId = ownerId)),
+            )
+        }
         return reactionsCountAdapter.fromJson(raw) ?: ReactionsCountResponse()
     }
 
@@ -841,18 +851,19 @@ class WarpnetRepository @Inject constructor(
                 retweetedBy = retweeterId,
             )
         }
-        val raw = client.request(
-            ProtocolIds.PUBLIC_POST_RETWEET,
-            newTweetAdapter.toJson(payload),
-        )
+        val send = suspend { client.request(ProtocolIds.PUBLIC_POST_RETWEET, newTweetAdapter.toJson(payload)) }
+        // A quote is a tweet of its own, not a toggle of the retweet.
+        val raw = if (isQuote) send() else holdToggle("retweet:$tweetId", send)
         return reactionsCountAdapter.fromJson(raw)?.reactionsCount ?: 0
     }
 
     suspend fun unretweetStatus(tweetId: String, retweeterId: String): Long {
-        val raw = client.request(
-            ProtocolIds.PUBLIC_POST_UNRETWEET,
-            unretweetAdapter.toJson(UnretweetEvent(tweetId = tweetId, retweeterId = retweeterId)),
-        )
+        val raw = holdToggle("retweet:$tweetId") {
+            client.request(
+                ProtocolIds.PUBLIC_POST_UNRETWEET,
+                unretweetAdapter.toJson(UnretweetEvent(tweetId = tweetId, retweeterId = retweeterId)),
+            )
+        }
         return reactionsCountAdapter.fromJson(raw)?.reactionsCount ?: 0
     }
 
@@ -861,18 +872,22 @@ class WarpnetRepository @Inject constructor(
     // -----------------------------------------------------------------
 
     suspend fun followAccount(followerId: String, followeeId: String): Relationship {
-        client.request(
-            ProtocolIds.PUBLIC_POST_FOLLOW,
-            newFollowAdapter.toJson(NewFollowEvent(followerId = followerId, followeeId = followeeId)),
-        )
+        holdToggle("follow:$followeeId") {
+            client.request(
+                ProtocolIds.PUBLIC_POST_FOLLOW,
+                newFollowAdapter.toJson(NewFollowEvent(followerId = followerId, followeeId = followeeId)),
+            )
+        }
         return WarpnetMapper.relationshipFrom(targetUserId = followeeId, following = true, followedBy = false)
     }
 
     suspend fun unfollowAccount(followerId: String, followeeId: String): Relationship {
-        client.request(
-            ProtocolIds.PUBLIC_POST_UNFOLLOW,
-            newUnfollowAdapter.toJson(NewUnfollowEvent(followerId = followerId, followeeId = followeeId)),
-        )
+        holdToggle("follow:$followeeId") {
+            client.request(
+                ProtocolIds.PUBLIC_POST_UNFOLLOW,
+                newUnfollowAdapter.toJson(NewUnfollowEvent(followerId = followerId, followeeId = followeeId)),
+            )
+        }
         return WarpnetMapper.relationshipFrom(targetUserId = followeeId, following = false, followedBy = false)
     }
 
@@ -1845,8 +1860,24 @@ class WarpnetRepository @Inject constructor(
         override fun sizeOf(key: String, value: ByteArray): Int = value.size
     }
 
+    // A node answers a toggle before it tells the other node, in the
+    // background: the next toggle of the same target waits a second so it
+    // can't overtake that notice.
+    private suspend fun <T> holdToggle(key: String, send: suspend () -> T): T =
+        toggleLocks.getOrPut(key) { Mutex() }.withLock {
+            val wait = (toggleReadyAt[key] ?: 0L) - System.nanoTime() / NANOS_PER_MILLI
+            if (wait > 0) delay(wait)
+            try {
+                send()
+            } finally {
+                toggleReadyAt[key] = System.nanoTime() / NANOS_PER_MILLI + TOGGLE_GAP_MILLIS
+            }
+        }
+
     private companion object {
         const val TAG = "WarpnetRepository"
+        const val TOGGLE_GAP_MILLIS = 1000L
+        const val NANOS_PER_MILLI = 1_000_000L
         // Minimum tweet age before its body is eligible for caching.
         const val TWEET_CACHE_MIN_AGE_MILLIS = 60L * 60L * 1000L
         // Backstop expiry for cached tweet bodies.

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Warp-net/warpnet/core/bridge"
 	"github.com/Warp-net/warpnet/core/stream"
@@ -287,15 +288,43 @@ func TestStreamFollowHandler(t *testing.T) {
 		}
 	})
 
-	t.Run("I follow someone - node offline", func(t *testing.T) {
-		h := StreamFollowHandler(stubFollowBroadcaster{}, stubFollowRepo{}, ownerAuth, stubFollowUserRepo{}, stubModerationNotifier{}, stubFollowStreamer{genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
-			return nil, warpnet.ErrNodeIsOffline
-		}})
-		_, err := h(marshal(t, event.NewFollowEvent{FollowerId: owner, FollowingId: following}), senderStream)
-		if !errors.Is(err, warpnet.ErrNodeIsOffline) {
-			t.Fatalf("expected user offline error: %v", err)
-		}
-	})
+	// The followed node only hears about the follow; its failure never drops the owner's follow.
+	errResp, _ := json.Marshal(event.ResponseError{Code: 500, Message: "remote error"})
+	for name, remote := range map[string]struct {
+		resp []byte
+		err  error
+	}{
+		"node offline":          {err: warpnet.ErrNodeIsOffline},
+		"stream error":          {err: errors.New("stream broken")},
+		"remote error response": {resp: errResp},
+	} {
+		t.Run("I follow someone - "+name, func(t *testing.T) {
+			var followed bool
+			notified := make(chan struct{})
+			h := StreamFollowHandler(stubFollowBroadcaster{}, stubFollowRepo{followFn: func(from, to string) error {
+				followed = from == owner && to == following
+				return nil
+			}}, ownerAuth, stubFollowUserRepo{}, stubModerationNotifier{}, stubFollowStreamer{genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
+				close(notified)
+				return remote.resp, remote.err
+			}})
+			resp, err := h(marshal(t, event.NewFollowEvent{FollowerId: owner, FollowingId: following}), senderStream)
+			if err != nil {
+				t.Fatalf("unexpected err: %v", err)
+			}
+			if resp != event.Accepted {
+				t.Fatalf("expected accepted, got: %v", resp)
+			}
+			if !followed {
+				t.Fatal("expected follow to be stored")
+			}
+			select {
+			case <-notified:
+			case <-time.After(time.Second):
+				t.Fatal("expected the followed node to be notified")
+			}
+		})
+	}
 
 	t.Run("I follow someone - queued in outbox", func(t *testing.T) {
 		var followed, subscribed bool
@@ -321,17 +350,6 @@ func TestStreamFollowHandler(t *testing.T) {
 		}
 		if !subscribed {
 			t.Fatal("expected broadcaster subscribe to be called")
-		}
-	})
-
-	t.Run("I follow someone - stream error", func(t *testing.T) {
-		streamErr := errors.New("stream broken")
-		h := StreamFollowHandler(stubFollowBroadcaster{}, stubFollowRepo{}, ownerAuth, stubFollowUserRepo{}, stubModerationNotifier{}, stubFollowStreamer{genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
-			return nil, streamErr
-		}})
-		_, err := h(marshal(t, event.NewFollowEvent{FollowerId: owner, FollowingId: following}), senderStream)
-		if !errors.Is(err, streamErr) {
-			t.Fatalf("expected stream error: %v", err)
 		}
 	})
 
@@ -406,16 +424,6 @@ func TestStreamFollowHandler(t *testing.T) {
 		}
 	})
 
-	t.Run("I follow someone - remote error response", func(t *testing.T) {
-		errResp, _ := json.Marshal(event.ResponseError{Code: 500, Message: "remote error"})
-		h := StreamFollowHandler(stubFollowBroadcaster{}, stubFollowRepo{}, ownerAuth, stubFollowUserRepo{}, stubModerationNotifier{}, stubFollowStreamer{genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
-			return errResp, nil
-		}})
-		_, err := h(marshal(t, event.NewFollowEvent{FollowerId: owner, FollowingId: following}), senderStream)
-		if err == nil {
-			t.Fatal("expected error from remote error response")
-		}
-	})
 }
 
 // TestStreamFollowHandlerFetchesUnknownFollower covers the rule that a follower
@@ -607,15 +615,38 @@ func TestStreamUnfollowHandler(t *testing.T) {
 		}
 	})
 
-	t.Run("I unfollow someone - node offline", func(t *testing.T) {
-		h := StreamUnfollowHandler(stubFollowBroadcaster{}, stubFollowRepo{}, ownerAuth, stubFollowUserRepo{}, stubFollowStreamer{genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
-			return nil, warpnet.ErrNodeIsOffline
-		}})
-		_, err := h(marshal(t, event.NewUnfollowEvent{FollowerId: owner, FollowingId: following}), senderStream)
-		if !errors.Is(err, warpnet.ErrNodeIsOffline) {
-			t.Fatalf("expected user offline error: %v", err)
-		}
-	})
+	// The remote node only hears about the unfollow; its failure never keeps the owner following.
+	for name, streamErr := range map[string]error{
+		"node offline": warpnet.ErrNodeIsOffline,
+		"stream error": errors.New("stream broken"),
+	} {
+		t.Run("I unfollow someone - "+name, func(t *testing.T) {
+			var unfollowed bool
+			notified := make(chan struct{})
+			h := StreamUnfollowHandler(stubFollowBroadcaster{}, stubFollowRepo{unfollowFn: func(from, to string) error {
+				unfollowed = from == owner && to == following
+				return nil
+			}}, ownerAuth, stubFollowUserRepo{}, stubFollowStreamer{genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
+				close(notified)
+				return nil, streamErr
+			}})
+			resp, err := h(marshal(t, event.NewUnfollowEvent{FollowerId: owner, FollowingId: following}), senderStream)
+			if err != nil {
+				t.Fatalf("unexpected err: %v", err)
+			}
+			if resp != event.Accepted {
+				t.Fatalf("expected accepted, got: %v", resp)
+			}
+			if !unfollowed {
+				t.Fatal("expected unfollow to be stored")
+			}
+			select {
+			case <-notified:
+			case <-time.After(time.Second):
+				t.Fatal("expected the followed node to be notified")
+			}
+		})
+	}
 
 	t.Run("I unfollow someone - queued in outbox", func(t *testing.T) {
 		var unfollowed, unsubscribed bool
@@ -641,17 +672,6 @@ func TestStreamUnfollowHandler(t *testing.T) {
 		}
 		if !unsubscribed {
 			t.Fatal("expected broadcaster unsubscribe to be called")
-		}
-	})
-
-	t.Run("I unfollow someone - stream error", func(t *testing.T) {
-		streamErr := errors.New("stream broken")
-		h := StreamUnfollowHandler(stubFollowBroadcaster{}, stubFollowRepo{}, ownerAuth, stubFollowUserRepo{}, stubFollowStreamer{genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
-			return nil, streamErr
-		}})
-		_, err := h(marshal(t, event.NewUnfollowEvent{FollowerId: owner, FollowingId: following}), senderStream)
-		if !errors.Is(err, streamErr) {
-			t.Fatalf("expected stream error: %v", err)
 		}
 	})
 

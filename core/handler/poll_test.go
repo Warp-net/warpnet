@@ -221,12 +221,11 @@ func TestStreamPollVoteHandler(t *testing.T) {
 
 	t.Run("propagates to the author's node", func(t *testing.T) {
 		users, conn := actorStream(t, voter, nil)
-		var gotPath stream.WarpRoute
-		var gotNode string
+		forwarded := make(chan string, 1)
 		streamer := stubStreamer{
 			nodeInfo: warpnet.NodeInfo{OwnerId: voter},
 			genericStreamFn: func(nodeId string, path stream.WarpRoute, _ any) ([]byte, error) {
-				gotNode, gotPath = nodeId, path
+				forwarded <- nodeId + " " + string(path)
 				return nil, nil
 			},
 		}
@@ -235,8 +234,13 @@ func TestStreamPollVoteHandler(t *testing.T) {
 		if _, err := h(marshal(t, event.PollVoteEvent{TweetId: tweetId, OwnerId: voter, UserId: author, Option: 0, OptionsNum: 2}), conn); err != nil {
 			t.Fatalf("unexpected err: %v", err)
 		}
-		if gotNode != "node-2" || gotPath != event.PUBLIC_POST_POLL_VOTE {
-			t.Fatalf("unexpected propagation: %s %s", gotNode, gotPath)
+		select {
+		case got := <-forwarded:
+			if got != "node-2 "+event.PUBLIC_POST_POLL_VOTE {
+				t.Fatalf("unexpected propagation: %s", got)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("vote not propagated to the author's node")
 		}
 	})
 

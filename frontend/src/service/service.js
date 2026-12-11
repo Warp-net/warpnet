@@ -239,6 +239,22 @@ function sourceTweetId(tweetId) {
     return tweetId;
 }
 
+// A node answers a toggle before it tells the other node, in the background:
+// the next toggle of the same target waits a second so it can't overtake
+// that notice.
+const toggleGap = 1000
+const toggleTails = new Map()
+
+function holdToggle(key, send) {
+    const sent = (toggleTails.get(key) || Promise.resolve()).then(send)
+    const tail = sent.catch(() => {}).then(() => new Promise(resolve => setTimeout(resolve, toggleGap)))
+    toggleTails.set(key, tail)
+    tail.then(() => {
+        if (toggleTails.get(key) === tail) toggleTails.delete(key)
+    })
+    return sent
+}
+
 function retweeterCacheKey(tweetId, profileId) {
     return `retweeter::${sourceTweetId(tweetId)}::${profileId}`; // order matters
 }
@@ -2118,7 +2134,7 @@ export const warpnetService = {
             },
         }
 
-        return await this.sendToNode(request);
+        return await holdToggle("follow:" + profileId, () => this.sendToNode(request));
     },
 
     async isFollowing(profileId) {
@@ -2156,7 +2172,7 @@ export const warpnetService = {
             },
         }
 
-        return await this.sendToNode(request);
+        return await holdToggle("follow:" + profileId, () => this.sendToNode(request));
     },
 
     async getFollowers({userId, cursorReset}) {
@@ -2368,7 +2384,7 @@ export const warpnetService = {
             },
         }
 
-        const reactResp = await this.sendToNode(request);
+        const reactResp = await holdToggle("react:" + sourceTweetId(tweetId), () => this.sendToNode(request));
         return {count: reactResp.count || 0, reactions: reactResp.reactions || {}};
     },
 
@@ -2384,7 +2400,7 @@ export const warpnetService = {
             },
         }
 
-        const unreactResp = await this.sendToNode(request);
+        const unreactResp = await holdToggle("react:" + sourceTweetId(tweetId), () => this.sendToNode(request));
         return {count: unreactResp.count || 0, reactions: unreactResp.reactions || {}};
     },
 
@@ -2539,7 +2555,7 @@ export const warpnetService = {
                 },
             });
         }
-        return await this.sendToNode({
+        return await holdToggle("retweet:" + tweetId, () => this.sendToNode({
             path: PUBLIC_POST_RETWEET,
             body: {
                 id: tweetId,
@@ -2551,7 +2567,7 @@ export const warpnetService = {
                 created_at: new Date().toISOString(),
                 root_id: "",
             },
-        });
+        }));
     },
 
     async unretweetTweet(tweetId) {
@@ -2566,7 +2582,7 @@ export const warpnetService = {
             },
         }
 
-        return await this.sendToNode(request);
+        return await holdToggle("retweet:" + sourceTweetId(tweetId), () => this.sendToNode(request));
     },
 
     async setRetweeter(tweetId, profileId, profileObj) {

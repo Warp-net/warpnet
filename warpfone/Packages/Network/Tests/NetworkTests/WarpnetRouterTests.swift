@@ -252,6 +252,28 @@ final class WarpnetRouterTests: XCTestCase {
     XCTAssertEqual(status.favourited, true)
   }
 
+  // The node tells the other node about a toggle in the background, after it
+  // answers; the opposite toggle must not overtake that notice.
+  func testOppositeToggleWaitsASecondAfterTheAnswer() async throws {
+    let sent = SentTimes()
+    let (router, _) = await makeRouter { route, body in
+      if route == ProtocolIds.PUBLIC_POST_FOLLOW || route == ProtocolIds.PUBLIC_POST_UNFOLLOW {
+        sent.record("\(route) \(body["following_id"] as? String ?? "")")
+      }
+      return Self.standardNode(route, body, timeline: [])
+    }
+    _ = try await router.route(Accounts.follow(id: "01A"), method: .post)
+    _ = try await router.route(Accounts.follow(id: "01B"), method: .post)
+    _ = try await router.route(Accounts.unfollow(id: "01A"), method: .post)
+
+    let times = sent.times
+    let followA = try XCTUnwrap(times["\(ProtocolIds.PUBLIC_POST_FOLLOW) 01A"])
+    let followB = try XCTUnwrap(times["\(ProtocolIds.PUBLIC_POST_FOLLOW) 01B"])
+    let unfollowA = try XCTUnwrap(times["\(ProtocolIds.PUBLIC_POST_UNFOLLOW) 01A"])
+    XCTAssertLessThan(followB.timeIntervalSince(followA), 0.5, "another target is not held")
+    XCTAssertGreaterThanOrEqual(unfollowA.timeIntervalSince(followA), 0.95)
+  }
+
   func testRelationshipsReportBlocksAndMutes() async throws {
     let (router, binding) = await makeRouter { route, body in
       switch route {
@@ -651,4 +673,21 @@ final class WarpnetRouterTests: XCTestCase {
 private struct UnknownEndpoint: Endpoint {
   func path() -> String { "unknown" }
   func queryItems() -> [URLQueryItem]? { nil }
+}
+
+private final class SentTimes: @unchecked Sendable {
+  private let lock = NSLock()
+  private var recorded: [String: Date] = [:]
+
+  func record(_ key: String) {
+    lock.lock()
+    defer { lock.unlock() }
+    recorded[key] = Date()
+  }
+
+  var times: [String: Date] {
+    lock.lock()
+    defer { lock.unlock() }
+    return recorded
+  }
 }

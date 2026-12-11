@@ -4,6 +4,7 @@ package handler
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
@@ -22,14 +23,27 @@ type forwardCall struct {
 	body   []byte
 }
 
-func replyForwardStreamer(owner string, calls *[]forwardCall) stubStreamer {
+// The forward runs in the background after the local change.
+func replyForwardStreamer(owner string) (stubStreamer, <-chan forwardCall) {
+	calls := make(chan forwardCall, 4)
 	return stubStreamer{
 		nodeInfo: warpnet.NodeInfo{OwnerId: owner},
 		genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
 			bt, _ := json.Marshal(data)
-			*calls = append(*calls, forwardCall{nodeId: nodeId, path: path, body: bt})
+			calls <- forwardCall{nodeId: nodeId, path: path, body: bt}
 			return []byte(`{"code":0,"message":"Accepted"}`), nil
 		},
+	}, calls
+}
+
+func nextForward(t *testing.T, calls <-chan forwardCall) forwardCall {
+	t.Helper()
+	select {
+	case call := <-calls:
+		return call
+	case <-time.After(time.Second):
+		t.Fatal("nothing forwarded to the parent author's node")
+		return forwardCall{}
 	}
 }
 
@@ -44,56 +58,60 @@ func TestOwnReplyChangesReachTheParentAuthor(t *testing.T) {
 	}
 
 	t.Run("an edit is forwarded", func(t *testing.T) {
-		var calls []forwardCall
+		streamer, calls := replyForwardStreamer(owner)
 		repo := &mockTweetsStorer{GetFunc: ownReply}
-		_, err := StreamEditTweetHandler(repo, nil, users, replyForwardStreamer(owner, &calls))(marshal(t, event.EditTweetEvent{
+		_, err := StreamEditTweetHandler(repo, nil, users, streamer)(marshal(t, event.EditTweetEvent{
 			UserId: owner, TweetId: replyId, ParentId: parentId, Text: "new",
 		}), nil)
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)
 		}
-		if len(calls) != 1 || calls[0].path != event.PUBLIC_POST_REPLY_EDIT || calls[0].nodeId != "node-of-bob" {
-			t.Fatalf("calls = %+v", calls)
+		call := nextForward(t, calls)
+		if call.path != event.PUBLIC_POST_REPLY_EDIT || call.nodeId != "node-of-bob" {
+			t.Fatalf("call = %+v", call)
 		}
 		var sent event.EditTweetEvent
-		_ = json.Unmarshal(calls[0].body, &sent)
+		_ = json.Unmarshal(call.body, &sent)
 		if sent.TweetId != replyId || sent.UserId != owner || sent.ParentId != parentId || sent.Text != "new" {
 			t.Fatalf("forwarded %+v", sent)
 		}
 	})
 
 	t.Run("a delete is forwarded", func(t *testing.T) {
-		var calls []forwardCall
+		streamer, calls := replyForwardStreamer(owner)
 		repo := stubTweetRepo{getReplyFn: ownReply}
 		_, err := StreamDeleteTweetHandler(stubTweetBroadcaster{}, stubAuth{owner: domain.Owner{UserId: owner}},
-			repo, stubTimelineRepo{}, stubTweetReactionRepo{}, stubTweetMediaRepo{}, replyForwardStreamer(owner, &calls), users,
+			repo, stubTimelineRepo{}, stubTweetReactionRepo{}, stubTweetMediaRepo{}, streamer, users,
 		)(marshal(t, event.DeleteTweetEvent{UserId: owner, TweetId: replyId, ParentId: parentId}), nil)
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)
 		}
-		if len(calls) != 1 || calls[0].path != event.PUBLIC_DELETE_REPLY || calls[0].nodeId != "node-of-bob" {
-			t.Fatalf("calls = %+v", calls)
+		call := nextForward(t, calls)
+		if call.path != event.PUBLIC_DELETE_REPLY || call.nodeId != "node-of-bob" {
+			t.Fatalf("call = %+v", call)
 		}
 		var sent event.DeleteTweetEvent
-		_ = json.Unmarshal(calls[0].body, &sent)
+		_ = json.Unmarshal(call.body, &sent)
 		if sent.TweetId != replyId || sent.UserId != owner || sent.ParentId != parentId {
 			t.Fatalf("forwarded %+v", sent)
 		}
 	})
 
 	t.Run("nothing is forwarded when the parent is the owner's own", func(t *testing.T) {
-		var calls []forwardCall
+		streamer, calls := replyForwardStreamer(owner)
 		self := owner
 		repo := &mockTweetsStorer{GetFunc: func(string, string) (domain.Tweet, error) {
 			return domain.Tweet{Id: replyId, UserId: owner, ParentUserId: &self, Text: "old"}, nil
 		}}
-		if _, err := StreamEditTweetHandler(repo, nil, users, replyForwardStreamer(owner, &calls))(marshal(t, event.EditTweetEvent{
+		if _, err := StreamEditTweetHandler(repo, nil, users, streamer)(marshal(t, event.EditTweetEvent{
 			UserId: owner, TweetId: replyId, ParentId: parentId, Text: "new",
 		}), nil); err != nil {
 			t.Fatalf("unexpected err: %v", err)
 		}
-		if len(calls) != 0 {
-			t.Fatalf("calls = %+v", calls)
+		select {
+		case call := <-calls:
+			t.Fatalf("call = %+v", call)
+		case <-time.After(100 * time.Millisecond):
 		}
 	})
 

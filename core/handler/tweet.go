@@ -497,34 +497,19 @@ func handleNewReply(
 
 	// Forward the normalized/stored reply (prefix-stripped ids) so peers
 	// build identical thread keys.
-	replyDataResp, err := streamer.GenericStream(
-		parentUser.NodeId,
-		event.PUBLIC_POST_REPLY,
-		domain.Tweet{
-			CreatedAt:    reply.CreatedAt,
-			Id:           reply.Id,
-			ParentId:     reply.ParentId,
-			ParentUserId: reply.ParentUserId,
-			RootId:       reply.RootId,
-			Text:         reply.Text,
-			UserId:       reply.UserId,
-			Username:     reply.Username,
-			ImageKeys:    reply.ImageKeys,
-			VideoKey:     reply.VideoKey,
-			Poll:         reply.Poll,
-		},
-	)
-	if errors.Is(err, warpnet.ErrNodeIsOffline) {
-		return reply, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-
-	var possibleError event.ResponseError
-	if _ = json.Unmarshal(replyDataResp, &possibleError); possibleError.Message != "" {
-		log.Errorf("unmarshal other reply error response: %s", possibleError.Message)
-	}
+	go forwardToParentAuthor(parentUserId, event.PUBLIC_POST_REPLY, domain.Tweet{
+		CreatedAt:    reply.CreatedAt,
+		Id:           reply.Id,
+		ParentId:     reply.ParentId,
+		ParentUserId: reply.ParentUserId,
+		RootId:       reply.RootId,
+		Text:         reply.Text,
+		UserId:       reply.UserId,
+		Username:     reply.Username,
+		ImageKeys:    reply.ImageKeys,
+		VideoKey:     reply.VideoKey,
+		Poll:         reply.Poll,
+	}, userRepo, streamer)
 
 	return reply, nil
 }
@@ -967,7 +952,7 @@ func deleteReply(
 		return nil, err
 	}
 	if isOwnReply && reply.ParentUserId != nil {
-		forwardToParentAuthor(*reply.ParentUserId, event.PUBLIC_DELETE_REPLY, event.DeleteTweetEvent{
+		go forwardToParentAuthor(*reply.ParentUserId, event.PUBLIC_DELETE_REPLY, event.DeleteTweetEvent{
 			TweetId:  id,
 			UserId:   reply.UserId,
 			ParentId: parentId,
@@ -979,8 +964,9 @@ func deleteReply(
 }
 
 // forwardToParentAuthor hands a change of an own reply to the parent tweet
-// author's node, which serves the thread. The local change stands whatever
-// that node answers.
+// author's node, which serves the thread. It runs after the local change,
+// which stands whatever that node answers; the outbox redelivers to an
+// offline node, so the owner never waits for the dial.
 func forwardToParentAuthor(
 	parentUserId string, route stream.WarpRoute, body any, userRepo TweetUserFetcher, streamer TweetStreamer,
 ) {
@@ -1336,7 +1322,7 @@ func StreamEditTweetHandler(
 			return nil, err
 		}
 		if isReply && existing.ParentUserId != nil {
-			forwardToParentAuthor(*existing.ParentUserId, event.PUBLIC_POST_REPLY_EDIT, event.EditTweetEvent{
+			go forwardToParentAuthor(*existing.ParentUserId, event.PUBLIC_POST_REPLY_EDIT, event.EditTweetEvent{
 				TweetId:  existing.Id,
 				UserId:   existing.UserId,
 				ParentId: parent,
