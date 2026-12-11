@@ -186,17 +186,13 @@ func NewMemberNode(
 		meshtasticSettings.Device, meshtasticSettings.Channel,
 	)
 
-	followingIds, err := fetchFollowingIds(owner.UserId, followRepo, userRepo)
+	pubsubService, err := memberPubSub.NewPubSub(
+		ctx, ratings, nodeRepo, owner.UserId, followRepo, userRepo,
+		memberPubSub.NewMemberDiscoveryTopicHandler(discService.DiscoveryHandlerPubSub),
+	)
 	if err != nil {
 		return nil, err
 	}
-
-	pubSubHandlers := memberPubSub.PrefollowHandlers(followingIds...)
-	pubSubHandlers = append(
-		pubSubHandlers,
-		memberPubSub.NewMemberDiscoveryTopicHandler(discService.DiscoveryHandlerPubSub),
-	)
-	pubsubService := memberPubSub.NewPubSub(ctx, ratings, nodeRepo, pubSubHandlers...)
 
 	warpNetwork := config.Config().Node.Network
 
@@ -347,39 +343,6 @@ func (m *MemberNode) Start() (err error) {
 	println()
 
 	return nil
-}
-
-func fetchFollowingIds(ownerId string, followRepo FollowStorer, userRepo UserProvider) (ids []string, err error) {
-	if followRepo == nil {
-		return ids, nil
-	}
-
-	var (
-		nextCursor string
-		limit      = uint64(20)
-	)
-	for {
-		followings, cur, err := followRepo.GetFollowings(ownerId, &limit, &nextCursor)
-		if err != nil {
-			return ids, err
-		}
-		users, err := userRepo.GetBatch(followings...)
-		if err != nil {
-			return ids, err
-		}
-		for _, u := range users {
-			// bridged networks never publish to the gossip topic
-			if u.Id == ownerId || bridge.IsBridged(u.Network) {
-				continue
-			}
-			ids = append(ids, u.Id)
-		}
-		if uint64(len(followings)) < limit {
-			break
-		}
-		nextCursor = cur
-	}
-	return ids, nil
 }
 
 func (m *MemberNode) Connect(p warpnet.WarpAddrInfo) error {
