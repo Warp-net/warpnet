@@ -108,7 +108,6 @@ type fakeSender struct {
 	responses [][]byte
 	sentTo    []WarpRoute
 	calls     int
-	reports   map[WarpRoute]bool
 }
 
 func (s *fakeSender) Send(peerAddr warpnet.WarpAddrInfo, r WarpRoute, data []byte) ([]byte, error) {
@@ -129,15 +128,6 @@ func (s *fakeSender) Send(peerAddr warpnet.WarpAddrInfo, r WarpRoute, data []byt
 	return response, err
 }
 
-func (s *fakeSender) ReportDelivery(route WarpRoute, _ []byte, isDelivered bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.reports == nil {
-		s.reports = map[WarpRoute]bool{}
-	}
-	s.reports[route] = isDelivered
-}
-
 func (s *fakeSender) routes() []WarpRoute {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -152,7 +142,7 @@ func (s *fakeSender) callCount() int {
 
 func newTestOutbox(t *testing.T, store OutboxStore, sender Sender) *Outbox {
 	t.Helper()
-	o := NewOutbox(context.Background(), store)
+	o := NewOutbox(context.Background(), store, nil)
 	if sender != nil {
 		o.mu.Lock()
 		o.sender = sender
@@ -298,7 +288,7 @@ func TestFlushStopsOnOfflinePreservingFIFO(t *testing.T) {
 	require.Equal(t, 2, sender.callCount(), "stopped after offline, third not attempted")
 }
 
-func TestFlushReportsExpiredWrites(t *testing.T) {
+func TestFlushReportsRedeliveredAndExpiredWrites(t *testing.T) {
 	store := newFakeStore()
 	store.items[testPeerA] = []event.Message{{
 		MessageId:   ulid.Make().String(),
@@ -310,12 +300,19 @@ func TestFlushReportsExpiredWrites(t *testing.T) {
 	mustEnqueue(store, testPeerA, string(routeFollow))
 
 	sender := &fakeSender{results: []error{nil, warpnet.ErrNodeIsOffline}}
-	o := newTestOutbox(t, store, sender)
+	reports := map[WarpRoute]bool{}
+	o := NewOutbox(context.Background(), store, func(route WarpRoute, _ []byte, isDelivered bool) {
+		reports[route] = isDelivered
+	})
+	t.Cleanup(o.Close)
+	o.mu.Lock()
+	o.sender = sender
+	o.mu.Unlock()
 
 	o.flushNode(testPeerA)
 
 	require.Equal(t, []WarpRoute{routeReaction, routeFollow}, sender.routes(), "an expired write is not sent")
-	require.Equal(t, map[WarpRoute]bool{routeMessage: false}, sender.reports, "a redelivered write is reported by the streamer")
+	require.Equal(t, map[WarpRoute]bool{routeMessage: false, routeReaction: true}, reports)
 	entries, _ := store.ListByNode(testPeerA)
 	require.Len(t, entries, 1, "the offline write stays queued")
 }

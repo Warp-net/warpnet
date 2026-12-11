@@ -46,8 +46,6 @@ import (
 	"github.com/docker/go-units"
 	"github.com/hashicorp/golang-lru/v2/expirable"
 	"github.com/libp2p/go-libp2p/core/network"
-	"github.com/libp2p/go-libp2p/core/protocol"
-	"github.com/multiformats/go-multistream"
 	"github.com/oklog/ulid/v2"
 	log "github.com/sirupsen/logrus"
 	"golang.org/x/sync/singleflight"
@@ -76,7 +74,6 @@ type NodeStreamer interface {
 	NewStream(ctx context.Context, p warpnet.WarpPeerID, pids ...warpnet.WarpProtocolID) (warpnet.WarpStream, error)
 	Network() network.Network
 	ID() warpnet.WarpPeerID
-	Mux() protocol.Switch
 }
 
 type streamPool struct {
@@ -141,9 +138,6 @@ func (p *streamPool) Send(peerAddr warpnet.WarpAddrInfo, r WarpRoute, data []byt
 		return nil, err
 	}
 	bt, _ := v.([]byte)
-	if !r.IsGet() && !IsRateLimited(bt) {
-		p.ReportDelivery(r, data, true)
-	}
 	return bt, nil
 }
 
@@ -164,45 +158,6 @@ func (p *streamPool) SetStreamable(id warpnet.WarpPeerID) {
 		return
 	}
 	p.unstreamablePeers.Remove(id.String())
-}
-
-func (p *streamPool) ReportDelivery(route WarpRoute, payload []byte, isDelivered bool) {
-	if p == nil || p.n == nil {
-		return
-	}
-	body, err := json.Marshal(event.DeliveryEvent{Path: string(route), Body: payload, IsDelivered: isDelivered})
-	if err != nil {
-		log.Errorf("stream: report delivery of %s: %v", route, err)
-		return
-	}
-	msg := event.Message{
-		Body:        body,
-		MessageId:   ulid.Make().String(),
-		NodeId:      p.n.ID().String(),
-		Destination: event.PRIVATE_POST_DELIVERY,
-		Timestamp:   time.Now().UTC(),
-		Version:     "0.0.0",
-	}
-	msg.Signature = security.Sign(p.privKey, msg.SigningBytes())
-	data, _ := json.Marshal(msg)
-
-	pid := WarpRoute(event.PRIVATE_POST_DELIVERY).ProtocolID()
-	client, server := NewLoopbackStream(p.n.ID(), p.n.ID(), pid)
-	defer func() { _ = client.Close() }()
-	_ = server.SetDeadline(time.Now().Add(sendTimeout))
-	_ = client.SetDeadline(time.Now().Add(sendTimeout))
-	go func() { _ = p.n.Mux().Handle(server) }()
-
-	if err := multistream.SelectProtoOrFail(pid, client); err != nil {
-		log.Debugf("stream: report delivery of %s: %v", route, err)
-		return
-	}
-	if _, err := client.Write(data); err != nil {
-		log.Errorf("stream: report delivery of %s: %v", route, err)
-		return
-	}
-	closeWrite(client)
-	_, _ = io.ReadAll(client)
 }
 
 func (p *streamPool) isUnstreamable(id warpnet.WarpPeerID) bool {
