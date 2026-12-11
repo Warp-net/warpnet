@@ -633,9 +633,6 @@ func (s stubStreamer) Send(warpnet.WarpAddrInfo, stream.WarpRoute, []byte) ([]by
 }
 func (stubStreamer) SetStreamable(warpnet.WarpPeerID)   {}
 func (stubStreamer) SetUnstreamable(warpnet.WarpPeerID) {}
-func (stubStreamer) BuildMessage(r stream.WarpRoute, body []byte, msgID string) warpevent.Message {
-	return warpevent.Message{Destination: string(r), Body: body, MessageId: msgID}
-}
 
 type stubOutbox struct {
 	err     error
