@@ -67,7 +67,6 @@ type OfflineOutbox interface {
 	Enqueue(nodeIdStr string, route stream.WarpRoute, payload []byte) (string, error)
 	Delete(nodeIdStr, messageId string) error
 	NotifyOnline(nodeIdStr string)
-	Delivered(route stream.WarpRoute, payload []byte)
 	Close()
 }
 
@@ -224,16 +223,11 @@ func (n *WarpNode) Connect(p warpnet.WarpAddrInfo) error {
 	return nil
 }
 
-func (n *WarpNode) SetOutbox(
-	store stream.OutboxStore,
-	tweetRepo stream.OutboxTweetStore,
-	timelineRepo stream.OutboxTimelineStore,
-	chatRepo stream.OutboxChatStore,
-) {
+func (n *WarpNode) SetOutbox(store stream.OutboxStore) {
 	if n == nil || store == nil {
 		return
 	}
-	outbox := stream.NewOutbox(n.ctx, store, tweetRepo, timelineRepo, chatRepo)
+	outbox := stream.NewOutbox(n.ctx, store)
 	outbox.Run(n.streamer)
 	n.outbox = outbox
 }
@@ -658,9 +652,6 @@ func (n *WarpNode) Stream(nodeId warpnet.WarpPeerID, path stream.WarpRoute, data
 	}
 
 	isDelivered := err == nil && !stream.IsRateLimited(resp)
-	if isDelivered {
-		n.outbox.Delivered(path, bt)
-	}
 	switch {
 	case isDelivered && qErr == nil:
 		if dErr := n.outbox.Delete(nodeId.String(), queuedId); dErr != nil {

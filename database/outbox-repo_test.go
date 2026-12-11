@@ -32,6 +32,9 @@ import (
 	"testing"
 
 	local_store "github.com/Warp-net/warpnet/database/local-store"
+	"github.com/Warp-net/warpnet/domain"
+	"github.com/Warp-net/warpnet/event"
+	"github.com/Warp-net/warpnet/json"
 	"github.com/oklog/ulid/v2"
 	"github.com/stretchr/testify/suite"
 )
@@ -48,7 +51,7 @@ func (s *OutboxRepoSuite) SetupTest() {
 	s.Require().NoError(err)
 	s.Require().NoError(NewAuthRepo(db, "test").Authenticate("test", "test"))
 	s.db = db
-	s.repo = NewOutboxRepo(db)
+	s.repo = NewOutboxRepo(db, nil, nil, nil)
 }
 
 func (s *OutboxRepoSuite) TearDownTest() {
@@ -133,6 +136,45 @@ func (s *OutboxRepoSuite) TestListByNodeEmpty() {
 	entries, err := s.repo.ListByNode(ulid.Make().String())
 	s.Require().NoError(err)
 	s.Empty(entries)
+}
+
+func (s *OutboxRepoSuite) TestDeleteAndExpireSetStatus() {
+	tweetRepo := NewTweetRepo(s.db, nil)
+	chatRepo := NewChatRepo(s.db)
+	repo := NewOutboxRepo(s.db, tweetRepo, NewTimelineRepo(s.db), chatRepo)
+	node := ulid.Make().String()
+
+	parentId := ulid.Make().String()
+	reply, err := tweetRepo.AddReply(domain.Tweet{
+		Id: ulid.Make().String(), ParentId: &parentId, RootId: parentId, UserId: "owner", Text: "hi",
+		Status: domain.StatusPending,
+	}, true)
+	s.Require().NoError(err)
+	body, _ := json.Marshal(reply)
+	queued, err := repo.Enqueue(node, event.PUBLIC_POST_REPLY, body)
+	s.Require().NoError(err)
+
+	s.Require().NoError(repo.Delete(node, string(queued.MessageId)))
+	got, err := tweetRepo.GetReply(parentId, reply.Id)
+	s.Require().NoError(err)
+	s.Equal(domain.StatusDelivered, got.Status)
+
+	chat, err := chatRepo.CreateChat(nil, testUserID, ulid.Make().String())
+	s.Require().NoError(err)
+	msg, err := chatRepo.CreateMessage(domain.ChatMessage{ChatId: chat.Id, Text: "hi", Status: domain.StatusPending})
+	s.Require().NoError(err)
+	body, _ = json.Marshal(msg)
+	queued, err = repo.Enqueue(node, event.PUBLIC_POST_MESSAGE, body)
+	s.Require().NoError(err)
+
+	s.Require().NoError(repo.Expire(node, string(queued.MessageId)))
+	gotMsg, err := chatRepo.GetMessage(chat.Id, msg.Id)
+	s.Require().NoError(err)
+	s.Equal(domain.StatusExpired, gotMsg.Status)
+
+	left, err := repo.ListByNode(node)
+	s.Require().NoError(err)
+	s.Empty(left)
 }
 
 func TestOutboxRepoSuite(t *testing.T) {

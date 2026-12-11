@@ -503,7 +503,7 @@ func (m *MemberNode) setupHandlers(
 		filterRepo:       database.NewFilterRepo(db),
 		orderRepo:        database.NewOrderRepo(db),
 	}
-	m.node.SetOutbox(database.NewOutboxRepo(db), r.tweetRepo, r.timelineRepo, r.chatRepo)
+	m.node.SetOutbox(database.NewOutboxRepo(db, r.tweetRepo, r.timelineRepo, r.chatRepo))
 	m.timeline = timeline.NewTimeline(m.ownerId, r.timelineRepo, r.tweetRepo, followRepo, userRepo, m, m.pubsubService)
 
 	hs := make([]warpnet.WarpStreamHandler, 0, 80)

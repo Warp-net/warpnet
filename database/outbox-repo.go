@@ -28,12 +28,14 @@ resulting from the use or misuse of this software.
 package database
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
 	"time"
 
 	local_store "github.com/Warp-net/warpnet/database/local-store"
+	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
 	"github.com/oklog/ulid/v2"
@@ -47,13 +49,40 @@ type OutboxStorer interface {
 	NewTxn() (local_store.WarpTransactioner, error)
 }
 
-type OutboxRepo struct {
-	db OutboxStorer
-	mx *sync.Mutex
+type OutboxTweetStorer interface {
+	SetStatus(rootId, tweetId, status string) (domain.Tweet, error)
 }
 
-func NewOutboxRepo(db OutboxStorer) *OutboxRepo {
-	return &OutboxRepo{db: db, mx: new(sync.Mutex)}
+type OutboxTimelineStorer interface {
+	AddTweetToTimeline(userId string, tweet domain.Tweet) error
+	Exists(userID, tweetID string) (bool, error)
+}
+
+type OutboxChatStorer interface {
+	SetMessageStatus(chatId, id, status string) error
+}
+
+type OutboxRepo struct {
+	db           OutboxStorer
+	mx           *sync.Mutex
+	tweetRepo    OutboxTweetStorer
+	timelineRepo OutboxTimelineStorer
+	chatRepo     OutboxChatStorer
+}
+
+func NewOutboxRepo(
+	db OutboxStorer,
+	tweetRepo OutboxTweetStorer,
+	timelineRepo OutboxTimelineStorer,
+	chatRepo OutboxChatStorer,
+) *OutboxRepo {
+	return &OutboxRepo{
+		db:           db,
+		mx:           new(sync.Mutex),
+		tweetRepo:    tweetRepo,
+		timelineRepo: timelineRepo,
+		chatRepo:     chatRepo,
+	}
 }
 
 func (repo *OutboxRepo) messageKey(destNodeId, messageId string) local_store.DatabaseKey {
@@ -139,22 +168,11 @@ func (repo *OutboxRepo) ListByNode(destNodeId string) ([]event.Message, error) {
 }
 
 func (repo *OutboxRepo) Delete(destNodeId, messageId string) error {
-	if destNodeId == "" || messageId == "" {
-		return local_store.DBError("outbox: dest node id or message id is empty")
-	}
-	repo.mx.Lock()
-	defer repo.mx.Unlock()
+	return repo.remove(destNodeId, messageId, domain.StatusDelivered)
+}
 
-	txn, err := repo.db.NewTxn()
-	if err != nil {
-		return err
-	}
-	defer txn.Rollback()
-
-	if err = txn.Delete(repo.messageKey(destNodeId, messageId)); err != nil {
-		return err
-	}
-	return txn.Commit()
+func (repo *OutboxRepo) Expire(destNodeId, messageId string) error {
+	return repo.remove(destNodeId, messageId, domain.StatusExpired)
 }
 
 func (repo *OutboxRepo) ListNodes() ([]string, error) {
@@ -189,4 +207,69 @@ func (repo *OutboxRepo) ListNodes() ([]string, error) {
 		return nil, err
 	}
 	return nodes, nil
+}
+
+func (repo *OutboxRepo) remove(destNodeId, messageId, status string) error {
+	if destNodeId == "" || messageId == "" {
+		return local_store.DBError("outbox: dest node id or message id is empty")
+	}
+	repo.mx.Lock()
+	defer repo.mx.Unlock()
+
+	txn, err := repo.db.NewTxn()
+	if err != nil {
+		return err
+	}
+	defer txn.Rollback()
+
+	key := repo.messageKey(destNodeId, messageId)
+	data, err := txn.Get(key)
+	if local_store.IsNotFoundError(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if err = txn.Delete(key); err != nil {
+		return err
+	}
+	if err = txn.Commit(); err != nil {
+		return err
+	}
+
+	var msg event.Message
+	if err = json.Unmarshal(data, &msg); err != nil {
+		return fmt.Errorf("outbox: unmarshal message %s: %w", key, err)
+	}
+	switch msg.Destination {
+	case event.PUBLIC_POST_REPLY:
+		var reply domain.Tweet
+		if err = json.Unmarshal(msg.Body, &reply); err != nil || reply.ParentId == nil || repo.tweetRepo == nil {
+			break
+		}
+		_, err = repo.tweetRepo.SetStatus(*reply.ParentId, reply.Id, status)
+	case event.PUBLIC_POST_RETWEET:
+		var retweet domain.Tweet
+		if err = json.Unmarshal(msg.Body, &retweet); err != nil || retweet.RetweetedBy == nil || repo.tweetRepo == nil {
+			break
+		}
+		userId := *retweet.RetweetedBy
+		if retweet, err = repo.tweetRepo.SetStatus(userId, retweet.Id, status); err != nil || repo.timelineRepo == nil {
+			break
+		}
+		var isInTimeline bool
+		if isInTimeline, err = repo.timelineRepo.Exists(userId, retweet.Id); err == nil && isInTimeline {
+			err = repo.timelineRepo.AddTweetToTimeline(userId, retweet)
+		}
+	case event.PUBLIC_POST_MESSAGE:
+		var chatMsg domain.ChatMessage
+		if err = json.Unmarshal(msg.Body, &chatMsg); err != nil || repo.chatRepo == nil {
+			break
+		}
+		err = repo.chatRepo.SetMessageStatus(chatMsg.ChatId, chatMsg.Id, status)
+	}
+	if errors.Is(err, ErrTweetNotFound) || errors.Is(err, ErrMessageNotFound) {
+		return nil
+	}
+	return err
 }

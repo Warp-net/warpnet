@@ -35,7 +35,6 @@ import (
 	"time"
 
 	"github.com/Warp-net/warpnet/core/warpnet"
-	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
 	"github.com/oklog/ulid/v2"
@@ -55,8 +54,9 @@ const (
 )
 
 type fakeStore struct {
-	mu    sync.Mutex
-	items map[string][]event.Message
+	mu      sync.Mutex
+	items   map[string][]event.Message
+	expired []string
 }
 
 func newFakeStore() *fakeStore { return &fakeStore{items: map[string][]event.Message{}} }
@@ -91,6 +91,13 @@ func (r *fakeStore) Delete(dest, id string) error {
 		delete(r.items, dest)
 	}
 	return nil
+}
+
+func (r *fakeStore) Expire(dest, id string) error {
+	r.mu.Lock()
+	r.expired = append(r.expired, id)
+	r.mu.Unlock()
+	return r.Delete(dest, id)
 }
 
 func (r *fakeStore) ListNodes() ([]string, error) {
@@ -143,7 +150,7 @@ func (s *fakeSender) callCount() int {
 
 func newTestOutbox(t *testing.T, store OutboxStore, sender Sender) *Outbox {
 	t.Helper()
-	o := NewOutbox(context.Background(), store, nil, nil, nil)
+	o := NewOutbox(context.Background(), store)
 	if sender != nil {
 		o.mu.Lock()
 		o.sender = sender
@@ -289,93 +296,26 @@ func TestFlushStopsOnOfflinePreservingFIFO(t *testing.T) {
 	require.Equal(t, 2, sender.callCount(), "stopped after offline, third not attempted")
 }
 
-func TestFlushMarksOnlyConfirmedWritesDelivered(t *testing.T) {
-	store := newFakeStore()
-	_, _ = store.Enqueue(testPeerA, string(routeMessage), []byte(`{"id":"m1","chat_id":"c1"}`))
-	_, _ = store.Enqueue(testPeerA, string(routeMessage), []byte(`{"id":"m2","chat_id":"c1"}`))
-
-	sender := &fakeSender{results: []error{nil, warpnet.ErrNodeIsOffline}}
-	o := newTestOutbox(t, store, sender)
-	chat := &fakeChatStore{statuses: map[string]string{}}
-	o.tweetRepo, o.timelineRepo, o.chatRepo = &fakeTweetStore{}, &fakeTimelineStore{}, chat
-
-	o.flushNode(testPeerA)
-
-	require.Equal(t, map[string]string{"c1/m1": domain.StatusDelivered}, chat.statuses)
-}
-
 func TestFlushExpiresStaleWritesWithoutSending(t *testing.T) {
 	store := newFakeStore()
+	stale := ulid.Make().String()
 	store.items[testPeerA] = []event.Message{{
-		MessageId:   ulid.Make().String(),
+		MessageId:   stale,
 		Destination: string(routeMessage),
-		Body:        []byte(`{"id":"old","chat_id":"c1"}`),
+		Body:        []byte(`{}`),
 		Timestamp:   time.Now().Add(-outboxMessageTTL - time.Hour),
 	}}
-	_, _ = store.Enqueue(testPeerA, string(routeMessage), []byte(`{"id":"new","chat_id":"c1"}`))
+	mustEnqueue(store, testPeerA, string(routeReaction))
 
 	sender := &fakeSender{results: []error{nil}}
 	o := newTestOutbox(t, store, sender)
-	chat := &fakeChatStore{statuses: map[string]string{}}
-	o.tweetRepo, o.timelineRepo, o.chatRepo = &fakeTweetStore{}, &fakeTimelineStore{}, chat
 
 	o.flushNode(testPeerA)
 
 	entries, _ := store.ListByNode(testPeerA)
 	require.Empty(t, entries)
-	require.Equal(t, []WarpRoute{routeMessage}, sender.routes(), "an expired write is not sent")
-	require.Equal(t, map[string]string{
-		"c1/old": domain.StatusExpired,
-		"c1/new": domain.StatusDelivered,
-	}, chat.statuses)
-}
-
-func TestSetStatusOnTweets(t *testing.T) {
-	owner, parent := "owner-1", "parent-1"
-	tweets := &fakeTweetStore{statuses: map[string]string{}}
-	timeline := &fakeTimelineStore{tweets: map[string]domain.Tweet{"owner-1/retweet-1": {Id: "retweet-1"}}}
-	o := NewOutbox(context.Background(), newFakeStore(), tweets, timeline, &fakeChatStore{})
-	t.Cleanup(o.Close)
-
-	reply, _ := json.Marshal(domain.Tweet{Id: "reply-1", ParentId: &parent})
-	o.setStatus(event.PUBLIC_POST_REPLY, reply, domain.StatusDelivered)
-	require.Equal(t, domain.StatusDelivered, tweets.statuses["parent-1/reply-1"])
-
-	retweet, _ := json.Marshal(domain.Tweet{Id: "retweet-1", RetweetedBy: &owner})
-	o.setStatus(event.PUBLIC_POST_RETWEET, retweet, domain.StatusExpired)
-	require.Equal(t, domain.StatusExpired, timeline.tweets["owner-1/retweet-1"].Status)
-}
-
-type fakeTweetStore struct {
-	statuses map[string]string
-}
-
-func (f *fakeTweetStore) SetStatus(rootId, tweetId, status string) (domain.Tweet, error) {
-	f.statuses[rootId+"/"+tweetId] = status
-	return domain.Tweet{Id: tweetId, Status: status}, nil
-}
-
-type fakeTimelineStore struct {
-	tweets map[string]domain.Tweet
-}
-
-func (f *fakeTimelineStore) Exists(userId, tweetId string) (bool, error) {
-	_, ok := f.tweets[userId+"/"+tweetId]
-	return ok, nil
-}
-
-func (f *fakeTimelineStore) AddTweetToTimeline(userId string, tweet domain.Tweet) error {
-	f.tweets[userId+"/"+tweet.Id] = tweet
-	return nil
-}
-
-type fakeChatStore struct {
-	statuses map[string]string
-}
-
-func (f *fakeChatStore) SetMessageStatus(chatId, id, status string) error {
-	f.statuses[chatId+"/"+id] = status
-	return nil
+	require.Equal(t, []WarpRoute{routeReaction}, sender.routes(), "an expired write is not sent")
+	require.Equal(t, []string{stale}, store.expired)
 }
 
 func TestFlushKeepsResponseReadQueued(t *testing.T) {

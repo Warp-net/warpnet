@@ -35,7 +35,6 @@ import (
 	"time"
 
 	"github.com/Warp-net/warpnet/core/warpnet"
-	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
 	log "github.com/sirupsen/logrus"
@@ -57,6 +56,7 @@ type OutboxStore interface {
 	Enqueue(destNodeId, route string, payload []byte) (event.Message, error)
 	ListByNode(destNodeId string) ([]event.Message, error)
 	Delete(destNodeId, messageId string) error
+	Expire(destNodeId, messageId string) error
 	ListNodes() ([]string, error)
 }
 
@@ -64,51 +64,26 @@ type Sender interface {
 	Send(peerAddr warpnet.WarpAddrInfo, r WarpRoute, data []byte) ([]byte, error)
 }
 
-type OutboxTweetStore interface {
-	SetStatus(rootId, tweetId, status string) (domain.Tweet, error)
-}
-
-type OutboxTimelineStore interface {
-	AddTweetToTimeline(userId string, tweet domain.Tweet) error
-	Exists(userID, tweetID string) (bool, error)
-}
-
-type OutboxChatStore interface {
-	SetMessageStatus(chatId, id, status string) error
-}
-
 type Outbox struct {
-	ctx          context.Context
-	store        OutboxStore
-	tweetRepo    OutboxTweetStore
-	timelineRepo OutboxTimelineStore
-	chatRepo     OutboxChatStore
-	sf           singleflight.Group
-	trigger      chan string
-	stop         chan struct{}
-	stopped      sync.Once
+	ctx     context.Context
+	store   OutboxStore
+	sf      singleflight.Group
+	trigger chan string
+	stop    chan struct{}
+	stopped sync.Once
 
 	mu      sync.RWMutex
 	sender  Sender
 	pending map[string]struct{}
 }
 
-func NewOutbox(
-	ctx context.Context,
-	store OutboxStore,
-	tweetRepo OutboxTweetStore,
-	timelineRepo OutboxTimelineStore,
-	chatRepo OutboxChatStore,
-) *Outbox {
+func NewOutbox(ctx context.Context, store OutboxStore) *Outbox {
 	o := &Outbox{
-		ctx:          ctx,
-		store:        store,
-		tweetRepo:    tweetRepo,
-		timelineRepo: timelineRepo,
-		chatRepo:     chatRepo,
-		trigger:      make(chan string, outboxTriggerBuffer),
-		stop:         make(chan struct{}),
-		pending:      make(map[string]struct{}),
+		ctx:     ctx,
+		store:   store,
+		trigger: make(chan string, outboxTriggerBuffer),
+		stop:    make(chan struct{}),
+		pending: make(map[string]struct{}),
 	}
 	go o.run()
 	return o
@@ -130,11 +105,6 @@ func (o *Outbox) Run(sender Sender) {
 		default:
 		}
 	}
-}
-
-// Delivered reports a write the peer confirmed.
-func (o *Outbox) Delivered(route WarpRoute, payload []byte) {
-	o.setStatus(route, payload, domain.StatusDelivered)
 }
 
 func (o *Outbox) getSender() Sender {
@@ -286,10 +256,9 @@ func (o *Outbox) flush(nodeId string) {
 			return
 		}
 		if !msg.Timestamp.IsZero() && time.Since(msg.Timestamp) > outboxMessageTTL {
-			if delErr := o.store.Delete(nodeId, msg.MessageId); delErr != nil {
-				log.Errorf("outbox: delete expired %s/%s: %v", nodeId, msg.MessageId, delErr)
+			if expErr := o.store.Expire(nodeId, msg.MessageId); expErr != nil {
+				log.Errorf("outbox: expire %s/%s: %v", nodeId, msg.MessageId, expErr)
 			}
-			o.setStatus(WarpRoute(msg.Destination), msg.Body, domain.StatusExpired)
 			continue
 		}
 		if _, ok := limitedRoutes[msg.Destination]; ok {
@@ -307,7 +276,6 @@ func (o *Outbox) flush(nodeId string) {
 			if delErr := o.store.Delete(nodeId, msg.MessageId); delErr != nil {
 				log.Errorf("outbox: delete delivered %s/%s: %v", nodeId, msg.MessageId, delErr)
 			}
-			o.Delivered(WarpRoute(msg.Destination), msg.Body)
 		case errors.Is(err, warpnet.ErrNodeIsOffline):
 			return
 		default: // ErrResponseRead too: the request may never have reached the peer's handler
@@ -336,43 +304,6 @@ func (o *Outbox) clearIfDrained(nodeId string) {
 	messages, err := o.store.ListByNode(nodeId)
 	if err == nil && len(messages) == 0 {
 		delete(o.pending, nodeId)
-	}
-}
-
-func (o *Outbox) setStatus(route WarpRoute, payload []byte, status string) {
-	if o == nil || o.tweetRepo == nil || o.timelineRepo == nil || o.chatRepo == nil {
-		return
-	}
-	var err error
-	switch route {
-	case event.PUBLIC_POST_REPLY:
-		var reply domain.Tweet
-		if err = json.Unmarshal(payload, &reply); err != nil || reply.ParentId == nil {
-			break
-		}
-		_, err = o.tweetRepo.SetStatus(*reply.ParentId, reply.Id, status)
-	case event.PUBLIC_POST_RETWEET:
-		var retweet domain.Tweet
-		if err = json.Unmarshal(payload, &retweet); err != nil || retweet.RetweetedBy == nil {
-			break
-		}
-		userId := *retweet.RetweetedBy
-		if retweet, err = o.tweetRepo.SetStatus(userId, retweet.Id, status); err != nil {
-			break
-		}
-		var isInTimeline bool
-		if isInTimeline, err = o.timelineRepo.Exists(userId, retweet.Id); err == nil && isInTimeline {
-			err = o.timelineRepo.AddTweetToTimeline(userId, retweet)
-		}
-	case event.PUBLIC_POST_MESSAGE:
-		var msg domain.ChatMessage
-		if err = json.Unmarshal(payload, &msg); err != nil {
-			break
-		}
-		err = o.chatRepo.SetMessageStatus(msg.ChatId, msg.Id, status)
-	}
-	if err != nil {
-		log.Warnf("outbox: set %s status %s: %v", route, status, err)
 	}
 }
 
