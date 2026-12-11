@@ -297,9 +297,10 @@ func TestFlushReportsOnlyConfirmedWrites(t *testing.T) {
 	sender := &fakeSender{results: []error{nil, warpnet.ErrNodeIsOffline}}
 	o := newTestOutbox(t, store, sender)
 	var delivered []WarpRoute
-	o.OnDelivery(func(route WarpRoute, _ []byte, status string) {
+	o.OnDelivery(func(route WarpRoute, _ []byte, status string) error {
 		require.Equal(t, domain.StatusDelivered, status)
 		delivered = append(delivered, route)
+		return nil
 	})
 
 	o.flushNode(testPeerA)
@@ -320,7 +321,10 @@ func TestFlushExpiresStaleWritesWithoutSending(t *testing.T) {
 	sender := &fakeSender{results: []error{nil}}
 	o := newTestOutbox(t, store, sender)
 	statuses := map[WarpRoute]string{}
-	o.OnDelivery(func(route WarpRoute, _ []byte, status string) { statuses[route] = status })
+	o.OnDelivery(func(route WarpRoute, _ []byte, status string) error {
+		statuses[route] = status
+		return nil
+	})
 
 	o.flushNode(testPeerA)
 

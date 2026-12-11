@@ -36,6 +36,7 @@ import (
 	"github.com/Warp-net/warpnet/core/crdt/broadcast"
 	ratingdb "github.com/Warp-net/warpnet/core/crdt/rating"
 	"github.com/Warp-net/warpnet/core/crdt/stats"
+	"github.com/Warp-net/warpnet/core/delivery"
 	"github.com/Warp-net/warpnet/core/dht"
 	"github.com/Warp-net/warpnet/core/discovery"
 	"github.com/Warp-net/warpnet/core/handler"
@@ -56,7 +57,6 @@ import (
 	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
-	"github.com/Warp-net/warpnet/json"
 	"github.com/Warp-net/warpnet/security"
 	log "github.com/sirupsen/logrus"
 )
@@ -514,39 +514,6 @@ type memberRepos struct {
 	orderRepo        OrderProvider
 }
 
-func (r *memberRepos) setDeliveryStatus(route stream.WarpRoute, payload []byte, status string) {
-	var err error
-	switch route {
-	case event.PUBLIC_POST_REPLY:
-		var reply domain.Tweet
-		if err = json.Unmarshal(payload, &reply); err != nil || reply.ParentId == nil {
-			break
-		}
-		_, err = r.tweetRepo.SetStatus(*reply.ParentId, reply.Id, status)
-	case event.PUBLIC_POST_RETWEET:
-		var retweet domain.Tweet
-		if err = json.Unmarshal(payload, &retweet); err != nil || retweet.RetweetedBy == nil {
-			break
-		}
-		userId := *retweet.RetweetedBy
-		if retweet, err = r.tweetRepo.SetStatus(userId, retweet.Id, status); err != nil {
-			break
-		}
-		if isInTimeline, _ := r.timelineRepo.Exists(userId, retweet.Id); isInTimeline {
-			err = r.timelineRepo.AddTweetToTimeline(userId, retweet)
-		}
-	case event.PUBLIC_POST_MESSAGE:
-		var msg domain.ChatMessage
-		if err = json.Unmarshal(payload, &msg); err != nil {
-			break
-		}
-		err = r.chatRepo.SetMessageStatus(msg.ChatId, msg.Id, status)
-	}
-	if err != nil && !errors.Is(err, database.ErrTweetNotFound) && !errors.Is(err, database.ErrMessageNotFound) {
-		log.Warnf("member: set %s status %s: %v", route, status, err)
-	}
-}
-
 func (m *MemberNode) setupHandlers(
 	authRepo AuthProvider,
 	userRepo UserProvider,
@@ -576,7 +543,7 @@ func (m *MemberNode) setupHandlers(
 		filterRepo:       database.NewFilterRepo(db),
 		orderRepo:        database.NewOrderRepo(db),
 	}
-	m.node.OnDelivery(r.setDeliveryStatus)
+	m.node.OnDelivery(delivery.NewTracker(r.tweetRepo, r.timelineRepo, r.chatRepo).SetStatus)
 	m.timeline = timeline.NewTimeline(m.ownerId, r.timelineRepo, r.tweetRepo, followRepo, userRepo, m, m.pubsubService)
 
 	hs := make([]warpnet.WarpStreamHandler, 0, 80)

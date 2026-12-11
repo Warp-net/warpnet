@@ -64,7 +64,7 @@ type Sender interface {
 	Send(peerAddr warpnet.WarpAddrInfo, r WarpRoute, data []byte) ([]byte, error)
 }
 
-type DeliveryHandler func(route WarpRoute, payload []byte, status string)
+type DeliveryHandler func(route WarpRoute, payload []byte, status string) error
 
 type Outbox struct {
 	ctx     context.Context
@@ -333,8 +333,11 @@ func (o *Outbox) reportDelivery(route WarpRoute, payload []byte, status string) 
 	o.mu.RLock()
 	h := o.onDelivery
 	o.mu.RUnlock()
-	if h != nil {
-		h(route, payload, status)
+	if h == nil {
+		return
+	}
+	if err := h(route, payload, status); err != nil {
+		log.Errorf("outbox: set %s status %s: %v", route, status, err)
 	}
 }
 
