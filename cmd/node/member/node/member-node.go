@@ -36,7 +36,6 @@ import (
 	"github.com/Warp-net/warpnet/core/crdt/broadcast"
 	ratingdb "github.com/Warp-net/warpnet/core/crdt/rating"
 	"github.com/Warp-net/warpnet/core/crdt/stats"
-	"github.com/Warp-net/warpnet/core/delivery"
 	"github.com/Warp-net/warpnet/core/dht"
 	"github.com/Warp-net/warpnet/core/discovery"
 	"github.com/Warp-net/warpnet/core/handler"
@@ -269,8 +268,6 @@ func (m *MemberNode) Start() (err error) {
 	if err != nil {
 		return fmt.Errorf("member: failed to start node: %w", err)
 	}
-
-	m.node.SetOutbox(database.NewOutboxRepo(m.db))
 
 	// Discovery first: the gossip listener feeds DiscoveryHandlerPubSub, which
 	// reads the fields discService.Run sets. Starting pubsub first races them.
@@ -506,7 +503,7 @@ func (m *MemberNode) setupHandlers(
 		filterRepo:       database.NewFilterRepo(db),
 		orderRepo:        database.NewOrderRepo(db),
 	}
-	m.node.OnDelivery(delivery.NewTracker(r.tweetRepo, r.timelineRepo, r.chatRepo).SetStatus)
+	m.node.SetOutbox(database.NewOutboxRepo(db), r.tweetRepo, r.timelineRepo, r.chatRepo)
 	m.timeline = timeline.NewTimeline(m.ownerId, r.timelineRepo, r.tweetRepo, followRepo, userRepo, m, m.pubsubService)
 
 	hs := make([]warpnet.WarpStreamHandler, 0, 80)

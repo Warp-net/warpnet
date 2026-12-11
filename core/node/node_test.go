@@ -137,7 +137,7 @@ func TestWarpNode_NilReceiverIsInert(t *testing.T) {
 	assert.Error(t, err, "an uninitialised node must report, not panic")
 
 	assert.NotPanics(t, func() { n.StopNode() })
-	assert.NotPanics(t, func() { n.SetOutbox(nil) })
+	assert.NotPanics(t, func() { n.SetOutbox(nil, nil, nil, nil) })
 }
 
 func TestWarpIdentity_IsDeterministicAndSingular(t *testing.T) {
@@ -583,7 +583,7 @@ func (s *memOutboxStore) ListNodes() ([]string, error) { return nil, nil }
 func TestStream_OfflineWriteIsQueuedInOutbox(t *testing.T) {
 	n := newTestNode(t)
 	store := &memOutboxStore{items: map[string][]warpevent.Message{}}
-	n.SetOutbox(store)
+	n.SetOutbox(store, nil, nil, nil)
 
 	pub, _, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
@@ -634,7 +634,6 @@ func (o *stubOutbox) Delete(_, id string) error {
 	return nil
 }
 func (*stubOutbox) NotifyOnline(string)                {}
-func (*stubOutbox) OnDelivery(stream.DeliveryHandler)  {}
 func (*stubOutbox) Delivered(stream.WarpRoute, []byte) {}
 func (*stubOutbox) Close()                             {}
 

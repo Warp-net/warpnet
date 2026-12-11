@@ -143,7 +143,7 @@ func (s *fakeSender) callCount() int {
 
 func newTestOutbox(t *testing.T, store OutboxStore, sender Sender) *Outbox {
 	t.Helper()
-	o := NewOutbox(context.Background(), store)
+	o := NewOutbox(context.Background(), store, nil, nil, nil)
 	if sender != nil {
 		o.mu.Lock()
 		o.sender = sender
@@ -289,23 +289,19 @@ func TestFlushStopsOnOfflinePreservingFIFO(t *testing.T) {
 	require.Equal(t, 2, sender.callCount(), "stopped after offline, third not attempted")
 }
 
-func TestFlushReportsOnlyConfirmedWrites(t *testing.T) {
+func TestFlushMarksOnlyConfirmedWritesDelivered(t *testing.T) {
 	store := newFakeStore()
-	mustEnqueue(store, testPeerA, string(routeMessage))
-	mustEnqueue(store, testPeerA, string(routeReaction))
+	_, _ = store.Enqueue(testPeerA, string(routeMessage), []byte(`{"id":"m1","chat_id":"c1"}`))
+	_, _ = store.Enqueue(testPeerA, string(routeMessage), []byte(`{"id":"m2","chat_id":"c1"}`))
 
 	sender := &fakeSender{results: []error{nil, warpnet.ErrNodeIsOffline}}
 	o := newTestOutbox(t, store, sender)
-	var delivered []WarpRoute
-	o.OnDelivery(func(route WarpRoute, _ []byte, status string) error {
-		require.Equal(t, domain.StatusDelivered, status)
-		delivered = append(delivered, route)
-		return nil
-	})
+	chat := &fakeChatStore{statuses: map[string]string{}}
+	o.tweetRepo, o.timelineRepo, o.chatRepo = &fakeTweetStore{}, &fakeTimelineStore{}, chat
 
 	o.flushNode(testPeerA)
 
-	require.Equal(t, []WarpRoute{routeMessage}, delivered)
+	require.Equal(t, map[string]string{"c1/m1": domain.StatusDelivered}, chat.statuses)
 }
 
 func TestFlushExpiresStaleWritesWithoutSending(t *testing.T) {
@@ -313,28 +309,73 @@ func TestFlushExpiresStaleWritesWithoutSending(t *testing.T) {
 	store.items[testPeerA] = []event.Message{{
 		MessageId:   ulid.Make().String(),
 		Destination: string(routeMessage),
-		Body:        []byte(`{}`),
+		Body:        []byte(`{"id":"old","chat_id":"c1"}`),
 		Timestamp:   time.Now().Add(-outboxMessageTTL - time.Hour),
 	}}
-	mustEnqueue(store, testPeerA, string(routeReaction))
+	_, _ = store.Enqueue(testPeerA, string(routeMessage), []byte(`{"id":"new","chat_id":"c1"}`))
 
 	sender := &fakeSender{results: []error{nil}}
 	o := newTestOutbox(t, store, sender)
-	statuses := map[WarpRoute]string{}
-	o.OnDelivery(func(route WarpRoute, _ []byte, status string) error {
-		statuses[route] = status
-		return nil
-	})
+	chat := &fakeChatStore{statuses: map[string]string{}}
+	o.tweetRepo, o.timelineRepo, o.chatRepo = &fakeTweetStore{}, &fakeTimelineStore{}, chat
 
 	o.flushNode(testPeerA)
 
 	entries, _ := store.ListByNode(testPeerA)
 	require.Empty(t, entries)
-	require.Equal(t, []WarpRoute{routeReaction}, sender.routes(), "an expired write is not sent")
-	require.Equal(t, map[WarpRoute]string{
-		routeMessage:  domain.StatusExpired,
-		routeReaction: domain.StatusDelivered,
-	}, statuses)
+	require.Equal(t, []WarpRoute{routeMessage}, sender.routes(), "an expired write is not sent")
+	require.Equal(t, map[string]string{
+		"c1/old": domain.StatusExpired,
+		"c1/new": domain.StatusDelivered,
+	}, chat.statuses)
+}
+
+func TestSetStatusOnTweets(t *testing.T) {
+	owner, parent := "owner-1", "parent-1"
+	tweets := &fakeTweetStore{statuses: map[string]string{}}
+	timeline := &fakeTimelineStore{tweets: map[string]domain.Tweet{"owner-1/retweet-1": {Id: "retweet-1"}}}
+	o := NewOutbox(context.Background(), newFakeStore(), tweets, timeline, &fakeChatStore{})
+	t.Cleanup(o.Close)
+
+	reply, _ := json.Marshal(domain.Tweet{Id: "reply-1", ParentId: &parent})
+	o.setStatus(event.PUBLIC_POST_REPLY, reply, domain.StatusDelivered)
+	require.Equal(t, domain.StatusDelivered, tweets.statuses["parent-1/reply-1"])
+
+	retweet, _ := json.Marshal(domain.Tweet{Id: "retweet-1", RetweetedBy: &owner})
+	o.setStatus(event.PUBLIC_POST_RETWEET, retweet, domain.StatusExpired)
+	require.Equal(t, domain.StatusExpired, timeline.tweets["owner-1/retweet-1"].Status)
+}
+
+type fakeTweetStore struct {
+	statuses map[string]string
+}
+
+func (f *fakeTweetStore) SetStatus(rootId, tweetId, status string) (domain.Tweet, error) {
+	f.statuses[rootId+"/"+tweetId] = status
+	return domain.Tweet{Id: tweetId, Status: status}, nil
+}
+
+type fakeTimelineStore struct {
+	tweets map[string]domain.Tweet
+}
+
+func (f *fakeTimelineStore) Exists(userId, tweetId string) (bool, error) {
+	_, ok := f.tweets[userId+"/"+tweetId]
+	return ok, nil
+}
+
+func (f *fakeTimelineStore) AddTweetToTimeline(userId string, tweet domain.Tweet) error {
+	f.tweets[userId+"/"+tweet.Id] = tweet
+	return nil
+}
+
+type fakeChatStore struct {
+	statuses map[string]string
+}
+
+func (f *fakeChatStore) SetMessageStatus(chatId, id, status string) error {
+	f.statuses[chatId+"/"+id] = status
+	return nil
 }
 
 func TestFlushKeepsResponseReadQueued(t *testing.T) {

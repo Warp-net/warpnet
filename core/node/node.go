@@ -67,7 +67,6 @@ type OfflineOutbox interface {
 	Enqueue(nodeIdStr string, route stream.WarpRoute, payload []byte) (string, error)
 	Delete(nodeIdStr, messageId string) error
 	NotifyOnline(nodeIdStr string)
-	OnDelivery(h stream.DeliveryHandler)
 	Delivered(route stream.WarpRoute, payload []byte)
 	Close()
 }
@@ -225,20 +224,18 @@ func (n *WarpNode) Connect(p warpnet.WarpAddrInfo) error {
 	return nil
 }
 
-func (n *WarpNode) SetOutbox(store stream.OutboxStore) {
+func (n *WarpNode) SetOutbox(
+	store stream.OutboxStore,
+	tweetRepo stream.OutboxTweetStore,
+	timelineRepo stream.OutboxTimelineStore,
+	chatRepo stream.OutboxChatStore,
+) {
 	if n == nil || store == nil {
 		return
 	}
-	outbox := stream.NewOutbox(n.ctx, store)
+	outbox := stream.NewOutbox(n.ctx, store, tweetRepo, timelineRepo, chatRepo)
 	outbox.Run(n.streamer)
 	n.outbox = outbox
-}
-
-func (n *WarpNode) OnDelivery(h stream.DeliveryHandler) {
-	if n == nil || n.outbox == nil {
-		return
-	}
-	n.outbox.OnDelivery(h)
 }
 
 func (n *WarpNode) RefuseReservation(dest, src warpnet.WarpPeerID) error {
