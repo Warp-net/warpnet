@@ -71,6 +71,7 @@ actor WarpnetRepository {
   private var trust = LRUCache<String, Bool>(maxCost: 2048, ttl: 300)
   private var onlineStatus = LRUCache<String, Bool>(maxCost: 256, ttl: 60)
   private var acceptedChats: Set<String>
+  private var toggleTails = LRUCache<String, Task<Void, Never>>(maxCost: 256)
 
   init(session: WarpnetSession, defaults: UserDefaults = .standard) {
     self.session = session
@@ -86,14 +87,32 @@ actor WarpnetRepository {
     return pairing
   }
 
-  func call<Response: Decodable>(_ route: String, _ body: some Encodable) async throws -> Response {
-    let raw = try await session.client.request(route, body: WarpnetJSON.encode(body))
+  func call<Response: Decodable>(_ route: String, _ body: some Encodable, toggling key: String? = nil) async throws -> Response {
+    let raw = try await request(route, body, toggling: key)
     guard !raw.isEmpty else { throw WarpnetRoutingError.emptyResponse(route) }
     return try WarpnetJSON.decode(Response.self, from: raw)
   }
 
-  func send(_ route: String, _ body: some Encodable) async throws {
-    _ = try await session.client.request(route, body: WarpnetJSON.encode(body))
+  func send(_ route: String, _ body: some Encodable, toggling key: String? = nil) async throws {
+    _ = try await request(route, body, toggling: key)
+  }
+
+  /// A node answers a toggle before it tells the other node, in the background:
+  /// the next toggle of the same target waits a second so it can't overtake that notice.
+  private func request(_ route: String, _ body: some Encodable, toggling key: String?) async throws -> String {
+    let encoded = try WarpnetJSON.encode(body)
+    guard let key else { return try await session.client.request(route, body: encoded) }
+    let previous = toggleTails.value(for: key)
+    let client = session.client
+    let sent = Task {
+      await previous?.value
+      return try await client.request(route, body: encoded)
+    }
+    toggleTails.set(Task {
+      _ = try? await sent.value
+      try? await Task.sleep(for: .seconds(1))
+    }, for: key)
+    return try await sent.value
   }
 
   // MARK: - Users

@@ -241,7 +241,8 @@ struct WarpnetRouter: Sendable {
                                              userId: address.userId,
                                              username: author?.username ?? tweet.username,
                                              imageKeys: tweet.imageKeys,
-                                             videoKey: tweet.videoKey))
+                                             videoKey: tweet.videoKey),
+                                toggling: "retweet:\(address.tweetId)")
       await repository.setRetweeted(true, tweetId: address.tweetId)
       await adjustStats(address.tweetId) { $0.retweetsCount += 1 }
       return try await response(repository.status(at: address))
@@ -249,7 +250,8 @@ struct WarpnetRouter: Sendable {
     case let .unreblog(id):
       let address = try await repository.address(of: id).original
       try await repository.send(ProtocolIds.PUBLIC_POST_UNRETWEET,
-                                UnretweetEvent(tweetId: address.tweetId, retweeterId: pairing.userId))
+                                UnretweetEvent(tweetId: address.tweetId, retweeterId: pairing.userId),
+                                toggling: "retweet:\(address.tweetId)")
       await repository.setRetweeted(false, tweetId: address.tweetId)
       await adjustStats(address.tweetId) { $0.retweetsCount = max(0, $0.retweetsCount - 1) }
       return try await response(repository.status(at: address))
@@ -365,7 +367,8 @@ struct WarpnetRouter: Sendable {
   private func delete(_ address: StatusAddress, viewerId: String) async throws {
     if address.isRetweet, address.retweetedBy == viewerId {
       try await repository.send(ProtocolIds.PUBLIC_POST_UNRETWEET,
-                                UnretweetEvent(tweetId: address.tweetId, retweeterId: viewerId))
+                                UnretweetEvent(tweetId: address.tweetId, retweeterId: viewerId),
+                                toggling: "retweet:\(address.tweetId)")
       await repository.setRetweeted(false, tweetId: address.tweetId)
       return
     }
@@ -384,7 +387,8 @@ struct WarpnetRouter: Sendable {
                                                                    ReactionEvent(tweetId: address.tweetId,
                                                                                  userId: address.userId,
                                                                                  ownerId: viewerId,
-                                                                                 emoji: emoji))
+                                                                                 emoji: emoji),
+                                                                   toggling: "react:\(address.tweetId)")
     await adjustStats(address.tweetId) { stats in
       stats.reactionsCount = counts.reactionsCount
       stats.reactions = counts.reactions
@@ -398,7 +402,8 @@ struct WarpnetRouter: Sendable {
     let counts: ReactionsCountResponse = try await repository.call(ProtocolIds.PUBLIC_POST_UNREACT,
                                                                    ReactionEvent(tweetId: address.tweetId,
                                                                                  userId: address.userId,
-                                                                                 ownerId: viewerId))
+                                                                                 ownerId: viewerId),
+                                                                   toggling: "react:\(address.tweetId)")
     await adjustStats(address.tweetId) { stats in
       stats.reactionsCount = counts.reactionsCount
       stats.reactions = counts.reactions
@@ -447,12 +452,14 @@ struct WarpnetRouter: Sendable {
       return try response(relationships.compactMap { $0 })
 
     case let .follow(id):
-      try await repository.send(ProtocolIds.PUBLIC_POST_FOLLOW, NewFollowEvent(followerId: pairing.userId, followeeId: id))
+      try await repository.send(ProtocolIds.PUBLIC_POST_FOLLOW, NewFollowEvent(followerId: pairing.userId, followeeId: id),
+                                toggling: "follow:\(id)")
       await repository.forgetUser(id)
       return try await response(relationship(with: id, viewerId: pairing.userId))
 
     case let .unfollow(id):
-      try await repository.send(ProtocolIds.PUBLIC_POST_UNFOLLOW, NewUnfollowEvent(followerId: pairing.userId, followeeId: id))
+      try await repository.send(ProtocolIds.PUBLIC_POST_UNFOLLOW, NewUnfollowEvent(followerId: pairing.userId, followeeId: id),
+                                toggling: "follow:\(id)")
       await repository.forgetUser(id)
       return try await response(relationship(with: id, viewerId: pairing.userId))
 
