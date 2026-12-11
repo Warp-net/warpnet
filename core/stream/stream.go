@@ -34,7 +34,6 @@ import (
 	"fmt"
 	"hash/fnv"
 	"io"
-	"slices"
 	"strconv"
 	"time"
 
@@ -168,8 +167,7 @@ func (p *streamPool) SetStreamable(id warpnet.WarpPeerID) {
 }
 
 func (p *streamPool) ReportDelivery(route WarpRoute, payload []byte, isDelivered bool) {
-	pid := WarpRoute(event.PRIVATE_POST_DELIVERY).ProtocolID()
-	if p == nil || p.n == nil || !slices.Contains(p.n.Mux().Protocols(), pid) {
+	if p == nil || p.n == nil {
 		return
 	}
 	body, err := json.Marshal(event.DeliveryEvent{Path: string(route), Body: payload, IsDelivered: isDelivered})
@@ -188,6 +186,7 @@ func (p *streamPool) ReportDelivery(route WarpRoute, payload []byte, isDelivered
 	msg.Signature = security.Sign(p.privKey, msg.SigningBytes())
 	data, _ := json.Marshal(msg)
 
+	pid := WarpRoute(event.PRIVATE_POST_DELIVERY).ProtocolID()
 	client, server := NewLoopbackStream(p.n.ID(), p.n.ID(), pid)
 	defer func() { _ = client.Close() }()
 	_ = server.SetDeadline(time.Now().Add(sendTimeout))
@@ -195,7 +194,7 @@ func (p *streamPool) ReportDelivery(route WarpRoute, payload []byte, isDelivered
 	go func() { _ = p.n.Mux().Handle(server) }()
 
 	if err := multistream.SelectProtoOrFail(pid, client); err != nil {
-		log.Errorf("stream: report delivery of %s: %v", route, err)
+		log.Debugf("stream: report delivery of %s: %v", route, err)
 		return
 	}
 	if _, err := client.Write(data); err != nil {
