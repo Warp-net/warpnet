@@ -38,7 +38,7 @@ import (
 )
 
 type DeliveryTweetsStorer interface {
-	SetStatus(rootId, tweetId, status string) (domain.Tweet, error)
+	SetStatus(rootId, tweetId string, status domain.DeliveryStatus) (domain.Tweet, error)
 }
 
 type DeliveryTimelineStorer interface {
@@ -47,7 +47,7 @@ type DeliveryTimelineStorer interface {
 }
 
 type DeliveryChatStorer interface {
-	SetMessageStatus(chatId, id, status string) error
+	SetMessageStatus(chatId, id string, status domain.DeliveryStatus) error
 }
 
 func StreamDeliveryHandler(
@@ -58,9 +58,9 @@ func StreamDeliveryHandler(
 		if err := json.Unmarshal(buf, &ev); err != nil {
 			return nil, err
 		}
-		status := domain.StatusExpired
+		status := domain.DeliveryStatusExpired
 		if ev.IsDelivered {
-			status = domain.StatusDelivered
+			status = domain.DeliveryStatusDelivered
 		}
 
 		var err error

@@ -456,7 +456,7 @@ func (repo *ChatRepo) GetMessage(chatId, id string) (m domain.ChatMessage, err e
 	return m, nil
 }
 
-func (repo *ChatRepo) SetMessageStatus(chatId, id, status string) error {
+func (repo *ChatRepo) SetMessageStatus(chatId, id string, status domain.DeliveryStatus) error {
 	if chatId == "" || id == "" {
 		return local_store.DBError("chatId or id cannot be blank")
 	}

@@ -11,9 +11,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type deliveryTweets struct{ statuses map[string]string }
+type deliveryTweets struct {
+	statuses map[string]domain.DeliveryStatus
+}
 
-func (d *deliveryTweets) SetStatus(rootId, tweetId, status string) (domain.Tweet, error) {
+func (d *deliveryTweets) SetStatus(rootId, tweetId string, status domain.DeliveryStatus) (domain.Tweet, error) {
 	if _, ok := d.statuses[rootId+"/"+tweetId]; !ok {
 		return domain.Tweet{}, database.ErrTweetNotFound
 	}
@@ -33,18 +35,20 @@ func (d *deliveryTimeline) AddTweetToTimeline(userId string, tweet domain.Tweet)
 	return nil
 }
 
-type deliveryChat struct{ statuses map[string]string }
+type deliveryChat struct {
+	statuses map[string]domain.DeliveryStatus
+}
 
-func (d *deliveryChat) SetMessageStatus(chatId, id, status string) error {
+func (d *deliveryChat) SetMessageStatus(chatId, id string, status domain.DeliveryStatus) error {
 	d.statuses[chatId+"/"+id] = status
 	return nil
 }
 
 func TestStreamDeliveryHandler(t *testing.T) {
 	owner, parent := "owner-1", "parent-1"
-	tweets := &deliveryTweets{statuses: map[string]string{"parent-1/reply-1": "", "owner-1/retweet-1": ""}}
+	tweets := &deliveryTweets{statuses: map[string]domain.DeliveryStatus{"parent-1/reply-1": "", "owner-1/retweet-1": ""}}
 	timeline := &deliveryTimeline{tweets: map[string]domain.Tweet{"owner-1/retweet-1": {Id: "retweet-1"}}}
-	chat := &deliveryChat{statuses: map[string]string{}}
+	chat := &deliveryChat{statuses: map[string]domain.DeliveryStatus{}}
 	h := StreamDeliveryHandler(tweets, timeline, chat)
 
 	deliver := func(path string, body any, isDelivered bool) (any, error) {
@@ -56,15 +60,15 @@ func TestStreamDeliveryHandler(t *testing.T) {
 	resp, err := deliver(event.PUBLIC_POST_REPLY, domain.Tweet{Id: "reply-1", ParentId: &parent}, true)
 	require.NoError(t, err)
 	require.Equal(t, event.Accepted, resp)
-	require.Equal(t, domain.StatusDelivered, tweets.statuses["parent-1/reply-1"])
+	require.Equal(t, domain.DeliveryStatusDelivered, tweets.statuses["parent-1/reply-1"])
 
 	_, err = deliver(event.PUBLIC_POST_RETWEET, domain.Tweet{Id: "retweet-1", RetweetedBy: &owner}, false)
 	require.NoError(t, err)
-	require.Equal(t, domain.StatusExpired, timeline.tweets["owner-1/retweet-1"].Status)
+	require.Equal(t, domain.DeliveryStatusExpired, timeline.tweets["owner-1/retweet-1"].Status)
 
 	_, err = deliver(event.PUBLIC_POST_MESSAGE, domain.ChatMessage{Id: "m1", ChatId: "c1"}, true)
 	require.NoError(t, err)
-	require.Equal(t, domain.StatusDelivered, chat.statuses["c1/m1"])
+	require.Equal(t, domain.DeliveryStatusDelivered, chat.statuses["c1/m1"])
 
 	_, err = deliver(event.PUBLIC_POST_REPLY, domain.Tweet{Id: "gone", ParentId: &parent}, true)
 	require.NoError(t, err, "a write whose tweet is gone is not an error")

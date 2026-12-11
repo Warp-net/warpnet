@@ -85,7 +85,9 @@ func (s stubChatRepo) GetChat(chatId string) (domain.Chat, error) {
 	return domain.Chat{Id: chatId, OwnerId: "owner-1", OtherUserId: "other-1"}, nil
 }
 
-func (s stubChatRepo) SetMessageStatus(chatId, id, status string) error { return nil }
+func (s stubChatRepo) SetMessageStatus(chatId, id string, status domain.DeliveryStatus) error {
+	return nil
+}
 
 type stubUserRepo struct {
 	getByNodeIdFn func(nodeID string) (domain.User, error)
@@ -493,7 +495,7 @@ func TestStreamNewMessageHandler(t *testing.T) {
 	}}, stubUserRepo{}, stubStreamer{genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
 		return nil, warpnet.ErrNodeIsOffline
 	}})(marshal(t, event.NewMessageEvent{ChatId: chatID, Text: "ok", SenderId: owner, ReceiverId: receiver}), conn)
-	if err != nil || resp.(event.NewMessageResponse).Status != domain.StatusPending {
+	if err != nil || resp.(event.NewMessageResponse).Status != domain.DeliveryStatusPending {
 		t.Fatalf("expected pending for an offline receiver: %#v err=%v", resp, err)
 	}
 
@@ -502,7 +504,7 @@ func TestStreamNewMessageHandler(t *testing.T) {
 	}}, stubUserRepo{}, stubStreamer{genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
 		return nil, repoErr
 	}})(marshal(t, event.NewMessageEvent{ChatId: chatID, Text: "ok", SenderId: owner, ReceiverId: receiver}), conn)
-	if err != nil || resp.(event.NewMessageResponse).Status != domain.StatusPending {
+	if err != nil || resp.(event.NewMessageResponse).Status != domain.DeliveryStatusPending {
 		t.Fatalf("a failed delivery is the outbox's, not the sender's: %#v err=%v", resp, err)
 	}
 
@@ -512,7 +514,7 @@ func TestStreamNewMessageHandler(t *testing.T) {
 	}}, stubUserRepo{}, stubStreamer{genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
 		return remoteErr, nil
 	}})(marshal(t, event.NewMessageEvent{ChatId: chatID, Text: "ok", SenderId: owner, ReceiverId: receiver}), conn)
-	if err != nil || resp.(event.NewMessageResponse).Status != domain.StatusPending {
+	if err != nil || resp.(event.NewMessageResponse).Status != domain.DeliveryStatusPending {
 		t.Fatalf("a remote refusal is logged, not reported to the sender: %#v err=%v", resp, err)
 	}
 
@@ -521,7 +523,7 @@ func TestStreamNewMessageHandler(t *testing.T) {
 	}}, stubUserRepo{}, stubStreamer{genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
 		return []byte("{}"), nil
 	}})(marshal(t, event.NewMessageEvent{ChatId: chatID, Text: "ok", SenderId: owner, ReceiverId: receiver}), conn)
-	if err != nil || resp.(event.NewMessageResponse).Status != domain.StatusPending {
+	if err != nil || resp.(event.NewMessageResponse).Status != domain.DeliveryStatusPending {
 		t.Fatalf("expected pending until the outbox confirms: %#v err=%v", resp, err)
 	}
 }
@@ -583,7 +585,7 @@ func TestStreamNewMessageHandlerAttachments(t *testing.T) {
 	if valueOr(forwarded.VideoKey, "") != videoKey || !slices.Equal(forwarded.ImageKeys, []string{posterKey}) {
 		t.Fatalf("attachment keys not forwarded to the recipient node: %#v", forwarded)
 	}
-	if status := resp.(event.NewMessageResponse).Status; status != domain.StatusPending {
+	if status := resp.(event.NewMessageResponse).Status; status != domain.DeliveryStatusPending {
 		t.Fatalf("expected pending result, got status %q", status)
 	}
 

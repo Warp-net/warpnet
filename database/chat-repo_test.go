@@ -173,17 +173,17 @@ func (s *ChatRepoSuite) TestSetMessageStatus() {
 	defer s.repo.DeleteChat(chat.Id)
 
 	created, err := s.repo.CreateMessage(domain.ChatMessage{
-		ChatId: chat.Id, Text: "hello", Status: domain.StatusPending,
+		ChatId: chat.Id, Text: "hello", Status: domain.DeliveryStatusPending,
 	})
 	s.Require().NoError(err)
 
-	s.Require().NoError(s.repo.SetMessageStatus(chat.Id, created.Id, domain.StatusDelivered))
+	s.Require().NoError(s.repo.SetMessageStatus(chat.Id, created.Id, domain.DeliveryStatusDelivered))
 	got, err := s.repo.GetMessage(chat.Id, created.Id)
 	s.Require().NoError(err)
-	s.Equal(domain.StatusDelivered, got.Status)
+	s.Equal(domain.DeliveryStatusDelivered, got.Status)
 	s.Equal("hello", got.Text)
 
-	s.ErrorIs(s.repo.SetMessageStatus(chat.Id, ulid.Make().String(), domain.StatusDelivered), ErrMessageNotFound)
+	s.ErrorIs(s.repo.SetMessageStatus(chat.Id, ulid.Make().String(), domain.DeliveryStatusDelivered), ErrMessageNotFound)
 }
 
 func (s *ChatRepoSuite) TestCreateMessageBumpsChatPreview() {

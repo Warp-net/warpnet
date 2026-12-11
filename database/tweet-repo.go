@@ -340,7 +340,7 @@ func (repo *TweetRepo) setPinned(userId, tweetId string, pinned bool) (domain.Tw
 	return existing, nil
 }
 
-func (repo *TweetRepo) SetStatus(rootId, tweetId, status string) (domain.Tweet, error) {
+func (repo *TweetRepo) SetStatus(rootId, tweetId string, status domain.DeliveryStatus) (domain.Tweet, error) {
 	if rootId == "" || tweetId == "" {
 		return domain.Tweet{}, local.DBError("set status: no root or tweet id")
 	}

@@ -60,7 +60,7 @@ type ReTweetsStorer interface {
 	Get(userID, tweetID string) (tweet domain.Tweet, err error)
 	NewRetweet(tweet domain.Tweet, isTransitive bool) (_ domain.Tweet, err error)
 	UnRetweet(retweetedByUserID, tweetId string, isTransitive bool) error
-	SetStatus(rootId, tweetId, status string) (domain.Tweet, error)
+	SetStatus(rootId, tweetId string, status domain.DeliveryStatus) (domain.Tweet, error)
 	RetweetsCount(tweetId string) (uint64, error)
 	Retweeters(tweetId string, limit *uint64, cursor *string) (_ []string, cur string, err error)
 }
@@ -206,11 +206,11 @@ func StreamNewReTweetHandler(
 		forwarded := event.NewRetweetEvent(retweet)
 		forwarded.ParentId = parentId // the author's node looks the source up too
 
-		_, err = tweetRepo.SetStatus(*retweet.RetweetedBy, retweet.Id, domain.StatusPending)
+		_, err = tweetRepo.SetStatus(*retweet.RetweetedBy, retweet.Id, domain.DeliveryStatusPending)
 		if err != nil {
 			log.Errorf("retweet handler: set pending status: %v", err)
 		} else {
-			retweet.Status = domain.StatusPending
+			retweet.Status = domain.DeliveryStatusPending
 		}
 		if err == nil && isOwnerRetweeter {
 			if err := timelineRepo.AddTweetToTimeline(ownerId, retweet); err != nil {
@@ -221,7 +221,7 @@ func StreamNewReTweetHandler(
 			if !forwardToTweetOwner(streamer, tweetOwner.NodeId, event.PUBLIC_POST_RETWEET, forwarded) {
 				return
 			}
-			delivered, err := tweetRepo.SetStatus(*retweet.RetweetedBy, retweet.Id, domain.StatusDelivered)
+			delivered, err := tweetRepo.SetStatus(*retweet.RetweetedBy, retweet.Id, domain.DeliveryStatusDelivered)
 			if err != nil {
 				log.Errorf("retweet handler: set delivered status: %v", err)
 				return

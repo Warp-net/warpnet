@@ -45,10 +45,9 @@ import (
 )
 
 const (
-	messageLimit      = 5000
-	mediaKeyLimit     = 128
-	maxMessageImages  = 4
-	statusUndelivered = "undelivered"
+	messageLimit     = 5000
+	mediaKeyLimit    = 128
+	maxMessageImages = 4
 )
 
 type ChatAuthStorer interface {
@@ -74,7 +73,7 @@ type ChatStorer interface {
 	GetMessage(chatId, id string) (domain.ChatMessage, error)
 	DeleteMessage(chatId, id string) error
 	GetChat(chatId string) (chat domain.Chat, err error)
-	SetMessageStatus(chatId, id, status string) error
+	SetMessageStatus(chatId, id string, status domain.DeliveryStatus) error
 }
 
 // Handler for creating a new chat
@@ -343,7 +342,7 @@ func StreamNewMessageHandler(repo ChatStorer, userRepo ChatUserFetcher, notifyRe
 		isForwarded := !isSelfChat && !isOwnerReceiver && otherUserErr == nil &&
 			otherUser.NodeId != "" && otherUser.NodeId != ownNodeInfo.ID.String()
 		if isForwarded {
-			msg.Status = domain.StatusPending
+			msg.Status = domain.DeliveryStatusPending
 		}
 
 		msg, err = repo.CreateMessage(msg)
@@ -372,7 +371,7 @@ func StreamNewMessageHandler(repo ChatStorer, userRepo ChatUserFetcher, notifyRe
 		}
 		if otherUserErr != nil {
 			log.Errorf("chat message: resolve receiver %s: %v", ev.ReceiverId, otherUserErr)
-			msg.Status = statusUndelivered
+			msg.Status = domain.DeliveryStatusUndelivered
 			return msg, nil
 		}
 
@@ -393,7 +392,7 @@ func StreamNewMessageHandler(repo ChatStorer, userRepo ChatUserFetcher, notifyRe
 			if _ = json.Unmarshal(resp, &possibleError); possibleError.Code != 0 {
 				log.Errorf("unmarshal other message error response: %s", possibleError.Message)
 			}
-			if err := repo.SetMessageStatus(m.ChatId, m.Id, domain.StatusDelivered); err != nil {
+			if err := repo.SetMessageStatus(m.ChatId, m.Id, domain.DeliveryStatusDelivered); err != nil {
 				log.Errorf("chat message: set delivered status: %v", err)
 			}
 		}(otherUser.NodeId, domain.ChatMessage{

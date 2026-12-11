@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -71,7 +72,7 @@ func (s stubReTweetRepo) UnRetweet(retweetedByUserID, tweetId string, _ bool) er
 	}
 	return nil
 }
-func (s stubReTweetRepo) SetStatus(rootId, tweetId, status string) (domain.Tweet, error) {
+func (s stubReTweetRepo) SetStatus(rootId, tweetId string, status domain.DeliveryStatus) (domain.Tweet, error) {
 	t, err := s.Get(rootId, tweetId)
 	t.Status = status
 	return t, err
@@ -224,10 +225,10 @@ func TestStreamNewReTweetHandler(t *testing.T) {
 	})
 
 	t.Run("owner retweeter adds to timeline", func(t *testing.T) {
-		timelineAdded := false
+		var timelineAdded atomic.Bool
 		h := StreamNewReTweetHandler(actorUsers(retweeter, nil), stubReTweetRepo{}, stubTimelineRepo{
 			addFn: func(userId string, tweet domain.Tweet) error {
-				timelineAdded = true
+				timelineAdded.Store(true)
 				return nil
 			},
 		}, stubModerationNotifier{}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}})
@@ -235,7 +236,7 @@ func TestStreamNewReTweetHandler(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)
 		}
-		if !timelineAdded {
+		if !timelineAdded.Load() {
 			t.Fatal("expected timeline to be updated")
 		}
 		_ = resp

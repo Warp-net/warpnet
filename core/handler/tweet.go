@@ -102,7 +102,7 @@ type TweetsStorer interface {
 	DeleteReply(parentID, replyID string, isTransitive bool) (domain.Tweet, error)
 	GetReplies(parentID string, limit *uint64, cursor *string) ([]domain.Tweet, string, error)
 	RepliesCount(tweetId string) (uint64, error)
-	SetStatus(rootId, tweetId, status string) (domain.Tweet, error)
+	SetStatus(rootId, tweetId string, status domain.DeliveryStatus) (domain.Tweet, error)
 }
 
 type TimelineUpdater interface {
@@ -496,10 +496,10 @@ func handleNewReply(
 		return reply, nil
 	}
 
-	if _, err := replyRepo.SetStatus(parentId, reply.Id, domain.StatusPending); err != nil {
+	if _, err := replyRepo.SetStatus(parentId, reply.Id, domain.DeliveryStatusPending); err != nil {
 		log.Errorf("reply handler: set pending status: %v", err)
 	} else {
-		reply.Status = domain.StatusPending
+		reply.Status = domain.DeliveryStatusPending
 	}
 
 	// Forward the normalized/stored reply (prefix-stripped ids) so peers
@@ -521,7 +521,7 @@ func handleNewReply(
 		if !forwardToParentAuthor(parentUserId, event.PUBLIC_POST_REPLY, forwarded, userRepo, streamer) {
 			return
 		}
-		if _, err := replyRepo.SetStatus(parentId, forwarded.Id, domain.StatusDelivered); err != nil {
+		if _, err := replyRepo.SetStatus(parentId, forwarded.Id, domain.DeliveryStatusDelivered); err != nil {
 			log.Errorf("reply handler: set delivered status: %v", err)
 		}
 	}()

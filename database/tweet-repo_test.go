@@ -560,18 +560,18 @@ func (s *TweetRepoTestSuite) TestReplyStatusSurvivesRecache() {
 	_, err := s.repo.AddReply(reply, true)
 	s.Require().NoError(err)
 
-	updated, err := s.repo.SetStatus(parentID, reply.Id, domain.StatusDelivered)
+	updated, err := s.repo.SetStatus(parentID, reply.Id, domain.DeliveryStatusDelivered)
 	s.Require().NoError(err)
-	s.Equal(domain.StatusDelivered, updated.Status)
+	s.Equal(domain.DeliveryStatusDelivered, updated.Status)
 	s.Nil(updated.UpdatedAt, "a status change is not an edit")
 
 	_, err = s.repo.AddReply(reply, false)
 	s.Require().NoError(err)
 	got, err := s.repo.GetReply(parentID, reply.Id)
 	s.Require().NoError(err)
-	s.Equal(domain.StatusDelivered, got.Status)
+	s.Equal(domain.DeliveryStatusDelivered, got.Status)
 
-	_, err = s.repo.SetStatus(parentID, ulid.Make().String(), domain.StatusDelivered)
+	_, err = s.repo.SetStatus(parentID, ulid.Make().String(), domain.DeliveryStatusDelivered)
 	s.ErrorIs(err, ErrTweetNotFound)
 }
 
