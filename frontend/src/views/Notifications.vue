@@ -257,7 +257,7 @@ import DefaultRightBar from "../components/DefaultRightBar.vue";
 import {warpnetService} from "@/service/service";
 import {shortHandle} from "@/lib/network";
 import {toast} from "@/lib/toast";
-import {t, tn} from "@/i18n";
+import {currencyIcon, t, tn} from "@/i18n";
 
 const TYPE_FILTERS = [
   ['', 'Notifications'],
@@ -468,7 +468,7 @@ export default {
         follow: 'fas fa-user-plus text-blue',
         moderation: 'fas fa-shield-alt text-blue',
         message: 'fas fa-envelope text-blue',
-        order_limit: 'fas fa-pepper-hot text-blue',
+        order_limit: `${currencyIcon()} text-blue`,
       }[type] || 'fas fa-bell text-blue';
     },
     actorName(actorId) {

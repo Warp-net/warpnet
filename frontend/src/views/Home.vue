@@ -172,7 +172,7 @@ resulting from the use or misuse of this software.
                 role="img"
                 :aria-label="$t('Locked tweet')"
             >
-              <i class="fas fa-pepper-hot text-3xl" aria-hidden="true"></i>
+              <i class="text-3xl" :class="$currencyIcon()" aria-hidden="true"></i>
             </div>
           </div>
           <div class="flex items-center justify-between border-t border-lighter pt-2">
@@ -237,7 +237,7 @@ resulting from the use or misuse of this software.
                   :aria-pressed="!!sponsored"
                   :title="poll ? $t('Remove the poll to make it sponsored') : (sponsored ? $t('Make it free') : $t('Make it sponsored'))"
               >
-                <i class="fas fa-pepper-hot" aria-hidden="true"></i>
+                <i :class="$currencyIcon()" aria-hidden="true"></i>
               </button>
               <div class="relative mr-3" data-emoji-anchor>
                 <button

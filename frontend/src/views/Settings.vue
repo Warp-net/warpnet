@@ -52,7 +52,7 @@
 <script>
 import {defineAsyncComponent} from "vue";
 import {warpnetService} from "@/service/service";
-import {t} from "@/i18n";
+import {currencyIcon, t} from "@/i18n";
 
 export default {
   name: "Settings",
@@ -81,7 +81,7 @@ export default {
         { name: 'SettingsFilters', label: t('Filters'), hint: t('Hide tweets matching keywords'), icon: 'fas fa-filter' },
         { name: 'SettingsNotifications', label: t('Email notifications'), hint: t('Send notifications to your email'), icon: 'fas fa-envelope' },
         { name: 'SettingsGateway', label: t('Bridge gateway'), hint: t('Link to other social networks (advanced)'), icon: 'fas fa-network-wired' },
-        { name: 'SettingsSponsored', label: t('Sponsored tweets'), hint: t('Deposit your buyers must keep'), icon: 'fas fa-pepper-hot' },
+        { name: 'SettingsSponsored', label: t('Sponsored tweets'), hint: t('Deposit your buyers must keep'), icon: currencyIcon() },
         { name: 'SettingsRateLimiting', label: t('Rate limiting'), hint: t('Connection limits (advanced)'), icon: 'fas fa-tachometer-alt' },
         { name: 'SettingsNetwork', label: t('Network'), hint: t('Connection address and entry points (advanced)'), icon: 'fas fa-server' },
         { name: 'SettingsMeshtastic', label: t('Meshtastic'), hint: t('Radio board that helps reach nodes behind NAT (advanced)'), icon: 'fas fa-broadcast-tower' },
