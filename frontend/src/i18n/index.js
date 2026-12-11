@@ -82,6 +82,13 @@ export function t(key, params) {
   return interpolate(typeof msg === "string" ? msg : key.replace(/#\w+$/, ""), params);
 }
 
+// TODO: currency icons for the other locales.
+const CURRENCY_ICONS = { en: "fas fa-dollar-sign", ru: "fas fa-ruble-sign" };
+
+export function currencyIcon() {
+  return CURRENCY_ICONS[locale.value] || CURRENCY_ICONS.en;
+}
+
 const pluralRules = {};
 const FORM_INDEX = { one: 0, few: 1, many: 2, other: 1 };
 
@@ -100,6 +107,7 @@ export default {
   install(app) {
     app.config.globalProperties.$t = t;
     app.config.globalProperties.$tn = tn;
+    app.config.globalProperties.$currencyIcon = currencyIcon;
     app.config.globalProperties.$locale = locale;
   },
 };

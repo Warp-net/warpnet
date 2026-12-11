@@ -142,7 +142,7 @@ describe('Notifications.vue', () => {
     expect(screen.queryByText(/No notifications yet/i)).not.toBeInTheDocument();
   });
 
-  it('marks a buyer reaching the order limit with the sponsored pepper', async () => {
+  it('marks a buyer reaching the order limit with the sponsored currency icon', async () => {
     warpnetService.getNotifications.mockResolvedValueOnce({
       unread_count: 1,
       notifications: [
@@ -160,7 +160,7 @@ describe('Notifications.vue', () => {
     renderNotifications();
 
     const row = await screen.findByText(/leaker bought 10 of your tweets within an hour/);
-    expect(row.closest('[role="button"]').querySelector('.fa-pepper-hot')).not.toBeNull();
+    expect(row.closest('[role="button"]').querySelector('.fa-dollar-sign')).not.toBeNull();
   });
 
   it('opens the tweet when a reaction notification is clicked', async () => {
