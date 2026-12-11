@@ -598,7 +598,8 @@ export default {
     },
     // Each request row fills in on its own; a hanging profile leaves its
     // placeholder in place without holding back the rest of the list.
-    hydrateRequest(id) {
+    hydrateRequest(row) {
+      const id = row.id;
       warpnetService.getProfile(id).then(async (p) => {
         if (!p || !p.id) return;
         if (p.avatar_key) {
@@ -606,8 +607,7 @@ export default {
             p.avatar = await warpnetService.getImage({ userId: id, key: p.avatar_key });
           } catch (e) {}
         }
-        const i = this.followRequests.findIndex(r => r.id === id);
-        if (i !== -1) this.followRequests.splice(i, 1, p);
+        Object.assign(row, p);
       }).catch(() => {});
     },
     async loadFollowRequests() {
@@ -615,7 +615,7 @@ export default {
         const resp = await warpnetService.getFollowRequests();
         const ids = resp?.follower_ids || resp?.ids || [];
         this.followRequests = ids.map((id) => ({ id }));
-        ids.forEach((id) => this.hydrateRequest(id));
+        this.followRequests.forEach((row) => this.hydrateRequest(row));
       } catch (err) {
         console.error('Failed to load follow requests:', err);
       }
