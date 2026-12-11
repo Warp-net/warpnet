@@ -275,7 +275,7 @@ func (m *MemberNode) Start() (err error) {
 	}
 
 	m.node.SetOutbox(database.NewOutboxRepo(m.db))
-	m.node.OnDelivered(m.markDelivered)
+	m.node.OnDelivery(m.setDeliveryStatus)
 
 	// Discovery first: the gossip listener feeds DiscoveryHandlerPubSub, which
 	// reads the fields discService.Run sets. Starting pubsub first races them.
@@ -492,7 +492,7 @@ func (m *MemberNode) setUserOffline(nodeIdStr streamNodeID) {
 	}
 }
 
-func (m *MemberNode) markDelivered(route stream.WarpRoute, payload []byte) {
+func (m *MemberNode) setDeliveryStatus(route stream.WarpRoute, payload []byte, status string) {
 	var err error
 	switch route {
 	case event.PUBLIC_POST_REPLY:
@@ -500,13 +500,13 @@ func (m *MemberNode) markDelivered(route stream.WarpRoute, payload []byte) {
 		if err = json.Unmarshal(payload, &reply); err != nil || reply.ParentId == nil || reply.UserId != m.ownerId {
 			break
 		}
-		_, err = database.NewTweetRepo(m.db, nil).SetStatus(*reply.ParentId, reply.Id, domain.StatusDelivered)
+		_, err = database.NewTweetRepo(m.db, nil).SetStatus(*reply.ParentId, reply.Id, status)
 	case event.PUBLIC_POST_RETWEET:
 		var retweet domain.Tweet
 		if err = json.Unmarshal(payload, &retweet); err != nil || retweet.RetweetedBy == nil || *retweet.RetweetedBy != m.ownerId {
 			break
 		}
-		if retweet, err = database.NewTweetRepo(m.db, nil).SetStatus(m.ownerId, retweet.Id, domain.StatusDelivered); err != nil {
+		if retweet, err = database.NewTweetRepo(m.db, nil).SetStatus(m.ownerId, retweet.Id, status); err != nil {
 			break
 		}
 		timelineRepo := database.NewTimelineRepo(m.db)
@@ -518,10 +518,10 @@ func (m *MemberNode) markDelivered(route stream.WarpRoute, payload []byte) {
 		if err = json.Unmarshal(payload, &msg); err != nil || msg.SenderId != m.ownerId {
 			break
 		}
-		err = database.NewChatRepo(m.db).SetMessageStatus(msg.ChatId, msg.Id, domain.StatusDelivered)
+		err = database.NewChatRepo(m.db).SetMessageStatus(msg.ChatId, msg.Id, status)
 	}
 	if err != nil && !errors.Is(err, database.ErrTweetNotFound) && !errors.Is(err, database.ErrMessageNotFound) {
-		log.Warnf("member: mark %s delivered: %v", route, err)
+		log.Warnf("member: set %s status %s: %v", route, status, err)
 	}
 }
 

@@ -634,7 +634,7 @@ func (o *stubOutbox) Delete(_, id string) error {
 	return nil
 }
 func (*stubOutbox) NotifyOnline(string)                {}
-func (*stubOutbox) OnDelivered(stream.DeliveryHandler) {}
+func (*stubOutbox) OnDelivery(stream.DeliveryHandler)  {}
 func (*stubOutbox) Delivered(stream.WarpRoute, []byte) {}
 func (*stubOutbox) Close()                             {}
 

@@ -190,6 +190,7 @@ resulting from the use or misuse of this software.
                   {{ $filters.time(message.created_at) }}
                   <i v-if="message.status === 'pending'" class="fas fa-circle-notch fa-spin ml-1" :title="$t('Sending')" :aria-label="$t('Sending')"></i>
                   <i v-else-if="message.status === 'delivered'" class="fas fa-check ml-1" :title="$t('Delivered')" :aria-label="$t('Delivered')"></i>
+                  <i v-else-if="message.status === 'expired'" class="fas fa-exclamation-circle text-red-500 ml-1" :title="$t('Not delivered')" :aria-label="$t('Not delivered')"></i>
                 </span>
               </p>
             </div>

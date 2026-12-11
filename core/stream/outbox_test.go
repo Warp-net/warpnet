@@ -35,6 +35,7 @@ import (
 	"time"
 
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
 	"github.com/oklog/ulid/v2"
@@ -296,11 +297,40 @@ func TestFlushReportsOnlyConfirmedWrites(t *testing.T) {
 	sender := &fakeSender{results: []error{nil, warpnet.ErrNodeIsOffline}}
 	o := newTestOutbox(t, store, sender)
 	var delivered []WarpRoute
-	o.OnDelivered(func(route WarpRoute, _ []byte) { delivered = append(delivered, route) })
+	o.OnDelivery(func(route WarpRoute, _ []byte, status string) {
+		require.Equal(t, domain.StatusDelivered, status)
+		delivered = append(delivered, route)
+	})
 
 	o.flushNode(testPeerA)
 
 	require.Equal(t, []WarpRoute{routeMessage}, delivered)
+}
+
+func TestFlushExpiresStaleWritesWithoutSending(t *testing.T) {
+	store := newFakeStore()
+	store.items[testPeerA] = []event.Message{{
+		MessageId:   ulid.Make().String(),
+		Destination: string(routeMessage),
+		Body:        []byte(`{}`),
+		Timestamp:   time.Now().Add(-outboxMessageTTL - time.Hour),
+	}}
+	mustEnqueue(store, testPeerA, string(routeReaction))
+
+	sender := &fakeSender{results: []error{nil}}
+	o := newTestOutbox(t, store, sender)
+	statuses := map[WarpRoute]string{}
+	o.OnDelivery(func(route WarpRoute, _ []byte, status string) { statuses[route] = status })
+
+	o.flushNode(testPeerA)
+
+	entries, _ := store.ListByNode(testPeerA)
+	require.Empty(t, entries)
+	require.Equal(t, []WarpRoute{routeReaction}, sender.routes(), "an expired write is not sent")
+	require.Equal(t, map[WarpRoute]string{
+		routeMessage:  domain.StatusExpired,
+		routeReaction: domain.StatusDelivered,
+	}, statuses)
 }
 
 func TestFlushKeepsResponseReadQueued(t *testing.T) {

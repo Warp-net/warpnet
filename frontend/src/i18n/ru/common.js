@@ -17,4 +17,5 @@ export default {
   "I understand that photos and videos I post can be traced back to me": "Я понимаю, что опубликованные мной фото и видео можно отследить до меня",
   "Sending": "Отправляется",
   "Delivered": "Доставлено",
+  "Not delivered": "Не доставлено",
 };

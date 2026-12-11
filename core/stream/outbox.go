@@ -35,6 +35,7 @@ import (
 	"time"
 
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
 	log "github.com/sirupsen/logrus"
@@ -44,6 +45,7 @@ import (
 const (
 	outboxTriggerBuffer = 256
 	outboxFlushInterval = 5 * time.Minute
+	outboxMessageTTL    = 30 * 24 * time.Hour
 )
 
 const (
@@ -62,7 +64,7 @@ type Sender interface {
 	Send(peerAddr warpnet.WarpAddrInfo, r WarpRoute, data []byte) ([]byte, error)
 }
 
-type DeliveryHandler func(route WarpRoute, payload []byte)
+type DeliveryHandler func(route WarpRoute, payload []byte, status string)
 
 type Outbox struct {
 	ctx     context.Context
@@ -72,10 +74,10 @@ type Outbox struct {
 	stop    chan struct{}
 	stopped sync.Once
 
-	mu          sync.RWMutex
-	sender      Sender
-	onDelivered DeliveryHandler
-	pending     map[string]struct{}
+	mu         sync.RWMutex
+	sender     Sender
+	onDelivery DeliveryHandler
+	pending    map[string]struct{}
 }
 
 func NewOutbox(ctx context.Context, store OutboxStore) *Outbox {
@@ -108,26 +110,18 @@ func (o *Outbox) Run(sender Sender) {
 	}
 }
 
-func (o *Outbox) OnDelivered(h DeliveryHandler) {
+func (o *Outbox) OnDelivery(h DeliveryHandler) {
 	if o == nil {
 		return
 	}
 	o.mu.Lock()
-	o.onDelivered = h
+	o.onDelivery = h
 	o.mu.Unlock()
 }
 
 // Delivered reports a write the peer confirmed.
 func (o *Outbox) Delivered(route WarpRoute, payload []byte) {
-	if o == nil {
-		return
-	}
-	o.mu.RLock()
-	h := o.onDelivered
-	o.mu.RUnlock()
-	if h != nil {
-		h(route, payload)
-	}
+	o.reportDelivery(route, payload, domain.StatusDelivered)
 }
 
 func (o *Outbox) getSender() Sender {
@@ -278,6 +272,13 @@ func (o *Outbox) flush(nodeId string) {
 		if o.ctx.Err() != nil {
 			return
 		}
+		if !msg.Timestamp.IsZero() && time.Since(msg.Timestamp) > outboxMessageTTL {
+			if delErr := o.store.Delete(nodeId, msg.MessageId); delErr != nil {
+				log.Errorf("outbox: delete expired %s/%s: %v", nodeId, msg.MessageId, delErr)
+			}
+			o.reportDelivery(WarpRoute(msg.Destination), msg.Body, domain.StatusExpired)
+			continue
+		}
 		if _, ok := limitedRoutes[msg.Destination]; ok {
 			continue
 		}
@@ -322,6 +323,18 @@ func (o *Outbox) clearIfDrained(nodeId string) {
 	messages, err := o.store.ListByNode(nodeId)
 	if err == nil && len(messages) == 0 {
 		delete(o.pending, nodeId)
+	}
+}
+
+func (o *Outbox) reportDelivery(route WarpRoute, payload []byte, status string) {
+	if o == nil {
+		return
+	}
+	o.mu.RLock()
+	h := o.onDelivery
+	o.mu.RUnlock()
+	if h != nil {
+		h(route, payload, status)
 	}
 }
 

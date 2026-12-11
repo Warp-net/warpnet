@@ -72,6 +72,7 @@ type Chat struct {
 const (
 	StatusPending   = "pending"
 	StatusDelivered = "delivered"
+	StatusExpired   = "expired"
 )
 
 type ChatMessage struct {

@@ -467,10 +467,11 @@ resulting from the use or misuse of this software.
           <span
             v-if="deliveryStatus"
             class="ml-3 flex items-center"
-            :aria-label="deliveryStatus === 'pending' ? $t('Sending') : $t('Delivered')"
-            :title="deliveryStatus === 'pending' ? $t('Sending') : $t('Delivered')"
+            :aria-label="deliveryLabel"
+            :title="deliveryLabel"
           >
             <i v-if="deliveryStatus === 'pending'" class="fas fa-circle-notch fa-spin" aria-hidden="true"></i>
+            <i v-else-if="deliveryStatus === 'expired'" class="fas fa-exclamation-circle text-red-500" aria-hidden="true"></i>
             <i v-else class="fas fa-check" aria-hidden="true"></i>
           </span>
         </div>
@@ -617,10 +618,17 @@ export default {
     },
     deliveryStatus() {
       const status = this.tweet.status;
-      if (status !== 'pending' && status !== 'delivered') return '';
+      if (!['pending', 'delivered', 'expired'].includes(status)) return '';
       const owner = warpnetService.getOwnerProfile();
       const author = this.tweet.retweeted_by || this.tweet.user_id;
       return owner && author === owner.user_id ? status : '';
+    },
+    deliveryLabel() {
+      switch (this.deliveryStatus) {
+        case 'pending': return t('Sending');
+        case 'expired': return t('Not delivered');
+        default: return t('Delivered');
+      }
     },
     recommendationLabel() {
       switch (this.tweet.recommendation?.reason) {
