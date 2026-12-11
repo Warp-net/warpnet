@@ -279,6 +279,7 @@ type ChatProvider interface {
 	GetUserChats(userId string, limit *uint64, cursor *string) ([]domain.Chat, string, error)
 	ListMessages(chatId string, limit *uint64, cursor *string) ([]domain.ChatMessage, string, error)
 	IsParticipants(ownerId string, otherUserId string) bool
+	SetMessageStatus(chatId, id, status string) error
 }
 
 type FilterProvider interface {

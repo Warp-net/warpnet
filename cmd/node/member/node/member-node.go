@@ -275,7 +275,6 @@ func (m *MemberNode) Start() (err error) {
 	}
 
 	m.node.SetOutbox(database.NewOutboxRepo(m.db))
-	m.node.OnDelivery(m.setDeliveryStatus)
 
 	// Discovery first: the gossip listener feeds DiscoveryHandlerPubSub, which
 	// reads the fields discService.Run sets. Starting pubsub first races them.
@@ -492,7 +491,7 @@ func (m *MemberNode) setUserOffline(nodeIdStr streamNodeID) {
 	}
 }
 
-func (m *MemberNode) setDeliveryStatus(route stream.WarpRoute, payload []byte, status string) {
+func (m *MemberNode) setDeliveryStatus(r *memberRepos, route stream.WarpRoute, payload []byte, status string) {
 	var err error
 	switch route {
 	case event.PUBLIC_POST_REPLY:
@@ -500,25 +499,24 @@ func (m *MemberNode) setDeliveryStatus(route stream.WarpRoute, payload []byte, s
 		if err = json.Unmarshal(payload, &reply); err != nil || reply.ParentId == nil || reply.UserId != m.ownerId {
 			break
 		}
-		_, err = database.NewTweetRepo(m.db, nil).SetStatus(*reply.ParentId, reply.Id, status)
+		_, err = r.tweetRepo.SetStatus(*reply.ParentId, reply.Id, status)
 	case event.PUBLIC_POST_RETWEET:
 		var retweet domain.Tweet
 		if err = json.Unmarshal(payload, &retweet); err != nil || retweet.RetweetedBy == nil || *retweet.RetweetedBy != m.ownerId {
 			break
 		}
-		if retweet, err = database.NewTweetRepo(m.db, nil).SetStatus(m.ownerId, retweet.Id, status); err != nil {
+		if retweet, err = r.tweetRepo.SetStatus(m.ownerId, retweet.Id, status); err != nil {
 			break
 		}
-		timelineRepo := database.NewTimelineRepo(m.db)
-		if isInTimeline, _ := timelineRepo.Exists(m.ownerId, retweet.Id); isInTimeline {
-			err = timelineRepo.AddTweetToTimeline(m.ownerId, retweet)
+		if isInTimeline, _ := r.timelineRepo.Exists(m.ownerId, retweet.Id); isInTimeline {
+			err = r.timelineRepo.AddTweetToTimeline(m.ownerId, retweet)
 		}
 	case event.PUBLIC_POST_MESSAGE:
 		var msg domain.ChatMessage
 		if err = json.Unmarshal(payload, &msg); err != nil || msg.SenderId != m.ownerId {
 			break
 		}
-		err = database.NewChatRepo(m.db).SetMessageStatus(msg.ChatId, msg.Id, status)
+		err = r.chatRepo.SetMessageStatus(msg.ChatId, msg.Id, status)
 	}
 	if err != nil && !errors.Is(err, database.ErrTweetNotFound) && !errors.Is(err, database.ErrMessageNotFound) {
 		log.Warnf("member: set %s status %s: %v", route, status, err)
@@ -577,6 +575,9 @@ func (m *MemberNode) setupHandlers(
 		filterRepo:       database.NewFilterRepo(db),
 		orderRepo:        database.NewOrderRepo(db),
 	}
+	m.node.OnDelivery(func(route stream.WarpRoute, payload []byte, status string) {
+		m.setDeliveryStatus(r, route, payload, status)
+	})
 	m.timeline = timeline.NewTimeline(m.ownerId, r.timelineRepo, r.tweetRepo, followRepo, userRepo, m, m.pubsubService)
 
 	hs := make([]warpnet.WarpStreamHandler, 0, 80)
