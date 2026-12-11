@@ -204,22 +204,7 @@ func StreamNewReTweetHandler(
 
 		forwarded := event.NewRetweetEvent(retweet)
 		forwarded.ParentId = parentId // the author's node looks the source up too
-		retweetDataResp, err := streamer.GenericStream(
-			tweetOwner.NodeId,
-			event.PUBLIC_POST_RETWEET,
-			forwarded,
-		)
-		if errors.Is(err, warpnet.ErrNodeIsOffline) {
-			return retweet, nil
-		}
-		if err != nil {
-			return nil, err
-		}
-
-		var possibleError event.ResponseError
-		if _ = json.Unmarshal(retweetDataResp, &possibleError); possibleError.Message != "" {
-			log.Errorf("unmarshal other retweet error response: %s", possibleError.Message)
-		}
+		go forwardToTweetOwner(streamer, tweetOwner.NodeId, event.PUBLIC_POST_RETWEET, forwarded)
 
 		return retweet, nil
 	}
@@ -296,23 +281,26 @@ func StreamUnretweetHandler(
 			return event.Accepted, nil
 		}
 
-		unretweetDataResp, err := streamer.GenericStream(
-			tweetOwner.NodeId,
-			event.PUBLIC_POST_UNRETWEET,
-			ev,
-		)
-		if errors.Is(err, warpnet.ErrNodeIsOffline) {
-			return event.Accepted, nil
-		}
-		if err != nil {
-			return nil, err
-		}
-
-		var possibleError event.ResponseError
-		if _ = json.Unmarshal(unretweetDataResp, &possibleError); possibleError.Message != "" {
-			log.Errorf("unmarshal other unretweet error response: %s", possibleError.Message)
-		}
+		go forwardToTweetOwner(streamer, tweetOwner.NodeId, event.PUBLIC_POST_UNRETWEET, *ev)
 
 		return event.Accepted, nil
+	}
+}
+
+// forwardToTweetOwner runs after the local change, which stands whatever the
+// owner's node answers; the outbox redelivers to an offline node, so the
+// retweeter never waits for the dial.
+func forwardToTweetOwner(streamer RetweetStreamer, nodeId string, route stream.WarpRoute, body any) {
+	resp, err := streamer.GenericStream(nodeId, route, body)
+	if errors.Is(err, warpnet.ErrNodeIsOffline) {
+		return
+	}
+	if err != nil {
+		log.Errorf("%s: forward to %s: %v", route, nodeId, err)
+		return
+	}
+	var possibleError event.ResponseError
+	if _ = json.Unmarshal(resp, &possibleError); possibleError.Message != "" {
+		log.Errorf("%s: forward to %s: %s", route, nodeId, possibleError.Message)
 	}
 }

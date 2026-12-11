@@ -373,33 +373,29 @@ func StreamNewMessageHandler(repo ChatStorer, userRepo ChatUserFetcher, notifyRe
 		if ownNodeInfo.ID.String() == otherUser.NodeId {
 			return msg, nil
 		}
-		otherMsgData, err := streamer.GenericStream(
-			otherUser.NodeId,
-			event.PUBLIC_POST_MESSAGE,
-			domain.ChatMessage{
-				Id:         msg.Id,
-				ChatId:     ev.ChatId,
-				SenderId:   ownerId,
-				ReceiverId: ev.ReceiverId,
-				Text:       ev.Text,
-				ImageKeys:  imageKeys,
-				VideoKey:   videoKey,
-				CreatedAt:  now,
-			},
-		)
-		if err != nil {
-			log.Warnf("chat message not delivered to node %s: %v", otherUser.NodeId, err)
-			msg.Status = statusUndelivered
-			return msg, nil
-		}
+		// the outbox redelivers to an offline node, so the sender never waits for the dial
+		go func(nodeId string, m domain.ChatMessage) {
+			resp, err := streamer.GenericStream(nodeId, event.PUBLIC_POST_MESSAGE, m)
+			if err != nil {
+				log.Warnf("chat message not delivered to node %s: %v", nodeId, err)
+				return
+			}
+			var possibleError event.ResponseError
+			if _ = json.Unmarshal(resp, &possibleError); possibleError.Code != 0 {
+				log.Errorf("unmarshal other message error response: %s", possibleError.Message)
+			}
+		}(otherUser.NodeId, domain.ChatMessage{
+			Id:         msg.Id,
+			ChatId:     ev.ChatId,
+			SenderId:   ownerId,
+			ReceiverId: ev.ReceiverId,
+			Text:       ev.Text,
+			ImageKeys:  imageKeys,
+			VideoKey:   videoKey,
+			CreatedAt:  now,
+		})
 
-		var possibleError event.ResponseError
-		if _ = json.Unmarshal(otherMsgData, &possibleError); possibleError.Code != 0 {
-			log.Errorf("unmarshal other message error response: %s", possibleError.Message)
-			msg.Status = statusUndelivered
-		}
-
-		return msg, err
+		return msg, nil
 	}
 }
 

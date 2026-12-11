@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
@@ -275,8 +276,8 @@ func TestStreamReactionHandler(t *testing.T) {
 			},
 		}, nil)
 		_, err := h(marshal(t, event.ReactionEvent{TweetId: tweetId, OwnerId: owner, UserId: tweetOwner}), conn)
-		if !errors.Is(err, streamErr) {
-			t.Fatalf("expected stream error: %v", err)
+		if err != nil {
+			t.Fatalf("a failed forward must not fail the local change: %v", err)
 		}
 	})
 
@@ -350,10 +351,8 @@ func TestStreamReactionHandler(t *testing.T) {
 	})
 
 	t.Run("carries the reaction and echoes the breakdown", func(t *testing.T) {
-		var (
-			storedEmoji   string
-			forwardederev event.ReactionEvent
-		)
+		var storedEmoji string
+		forwarded := make(chan event.ReactionEvent, 1)
 		repo := stubReactionRepo{
 			reactFn: func(tweetId, userId, emoji string) (uint64, error) {
 				storedEmoji = emoji
@@ -367,7 +366,7 @@ func TestStreamReactionHandler(t *testing.T) {
 		h := StreamReactionHandler(repo, users, stubModerationNotifier{}, stubStreamer{
 			nodeInfo: warpnet.NodeInfo{OwnerId: owner},
 			genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
-				forwardederev = data.(event.ReactionEvent)
+				forwarded <- data.(event.ReactionEvent)
 				return []byte("{}"), nil
 			},
 		}, nil)
@@ -378,8 +377,13 @@ func TestStreamReactionHandler(t *testing.T) {
 		if storedEmoji != "🔥" {
 			t.Fatalf("expected the emoji to reach the repo, got %q", storedEmoji)
 		}
-		if forwardederev.Emoji != "🔥" {
-			t.Fatalf("expected the emoji to be forwarded to the author's node, got %q", forwardederev.Emoji)
+		select {
+		case ev := <-forwarded:
+			if ev.Emoji != "🔥" {
+				t.Fatalf("expected the emoji to be forwarded to the author's node, got %q", ev.Emoji)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("reaction not forwarded to the author's node")
 		}
 		countResp := resp.(event.ReactionsCountResponse)
 		if countResp.Count != 3 || countResp.Reactions["🔥"] != 2 || countResp.Reactions["❤️"] != 1 {
@@ -483,8 +487,8 @@ func TestStreamUnreactionHandler(t *testing.T) {
 			},
 		})
 		_, err := h(marshal(t, event.UnreactionEvent{TweetId: tweetId, OwnerId: owner, UserId: tweetOwner}), conn)
-		if !errors.Is(err, streamErr) {
-			t.Fatalf("expected stream error: %v", err)
+		if err != nil {
+			t.Fatalf("a failed forward must not fail the local change: %v", err)
 		}
 	})
 

@@ -230,54 +230,39 @@ func TestForwardPollRead(t *testing.T) {
 
 func TestForwardViewToAuthor(t *testing.T) {
 	ev := event.ViewEvent{TweetId: "tweet-1", UserId: "author-1", ViewerId: "viewer-1"}
+	noDial := stubStreamer{genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
+		t.Fatal("an unresolved author must not be dialed")
+		return nil, nil
+	}}
 
-	t.Run("unknown author counts nothing", func(t *testing.T) {
+	t.Run("unknown author is not dialed", func(t *testing.T) {
 		repo := stubReactionUserRepo{getFn: func(string) (domain.User, error) {
 			return domain.User{}, database.ErrUserNotFound
 		}}
-		require.Zero(t, forwardViewToAuthor(ev, repo, stubStreamer{}))
+		forwardViewToAuthor(ev, repo, noDial)
 	})
 
-	t.Run("lookup failure counts nothing", func(t *testing.T) {
+	t.Run("lookup failure is not dialed", func(t *testing.T) {
 		repo := stubReactionUserRepo{getFn: func(string) (domain.User, error) {
 			return domain.User{}, errors.New("down")
 		}}
-		require.Zero(t, forwardViewToAuthor(ev, repo, stubStreamer{}))
+		forwardViewToAuthor(ev, repo, noDial)
 	})
 
-	t.Run("offline author counts nothing", func(t *testing.T) {
-		streamer := stubStreamer{genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
-			return nil, warpnet.ErrNodeIsOffline
+	t.Run("the view reaches the author's node", func(t *testing.T) {
+		var sent stream.WarpRoute
+		var body event.ViewEvent
+		repo := stubReactionUserRepo{getFn: func(string) (domain.User, error) {
+			return domain.User{Id: "author-1", NodeId: "author-node"}, nil
 		}}
-		require.Zero(t, forwardViewToAuthor(ev, stubReactionUserRepo{}, streamer))
-	})
-
-	t.Run("stream failure counts nothing", func(t *testing.T) {
-		streamer := stubStreamer{genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
+		streamer := stubStreamer{genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
+			require.Equal(t, "author-node", nodeId)
+			sent, body = path, data.(event.ViewEvent)
 			return nil, errors.New("boom")
 		}}
-		require.Zero(t, forwardViewToAuthor(ev, stubReactionUserRepo{}, streamer))
-	})
-
-	t.Run("error response counts nothing", func(t *testing.T) {
-		streamer := stubStreamer{genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
-			return json.Marshal(event.ResponseError{Message: "nope"})
-		}}
-		require.Zero(t, forwardViewToAuthor(ev, stubReactionUserRepo{}, streamer))
-	})
-
-	t.Run("garbage response counts nothing", func(t *testing.T) {
-		streamer := stubStreamer{genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
-			return []byte("{"), nil
-		}}
-		require.Zero(t, forwardViewToAuthor(ev, stubReactionUserRepo{}, streamer))
-	})
-
-	t.Run("author's count is returned", func(t *testing.T) {
-		streamer := stubStreamer{genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
-			return json.Marshal(event.ViewsCountResponse{Count: 7})
-		}}
-		require.Equal(t, uint64(7), forwardViewToAuthor(ev, stubReactionUserRepo{}, streamer))
+		forwardViewToAuthor(ev, repo, streamer)
+		require.Equal(t, stream.WarpRoute(event.PUBLIC_POST_VIEW), sent)
+		require.Equal(t, ev, body)
 	})
 }
 

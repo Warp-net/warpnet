@@ -125,7 +125,7 @@ func StreamPollVoteHandler(
 		alreadyVoted := err != nil
 
 		if !alreadyVoted && ev.OwnerId != ev.UserId {
-			propagateVote(*ev, userRepo, streamer, ownNodeInfo)
+			go propagateVote(*ev, userRepo, streamer, ownNodeInfo)
 		}
 
 		return pollResults(repo, tweetId, ev.OwnerId, optionsNum)

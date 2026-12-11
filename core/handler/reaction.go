@@ -163,27 +163,12 @@ func StreamReactionHandler(
 			return resp, nil
 		}
 
-		reactionDataResp, err := streamer.GenericStream(
-			reactedUser.NodeId,
-			event.PUBLIC_POST_REACT,
-			event.ReactionEvent{
-				TweetId: ev.TweetId,
-				OwnerId: ev.OwnerId,
-				UserId:  ev.UserId,
-				Emoji:   ev.Emoji,
-			},
-		)
-		if errors.Is(err, warpnet.ErrNodeIsOffline) {
-			return resp, nil
-		}
-		if err != nil {
-			return nil, err
-		}
-
-		var possibleError event.ResponseError
-		if _ = json.Unmarshal(reactionDataResp, &possibleError); possibleError.Message != "" {
-			log.Errorf("unmarshal other reaction error response: %s", possibleError.Message)
-		}
+		go forwardToAuthor(streamer, reactedUser.NodeId, event.PUBLIC_POST_REACT, event.ReactionEvent{
+			TweetId: ev.TweetId,
+			OwnerId: ev.OwnerId,
+			UserId:  ev.UserId,
+			Emoji:   ev.Emoji,
+		})
 
 		return resp, nil
 	}
@@ -269,28 +254,31 @@ func StreamUnreactionHandler(repo ReactionsStorer, userRepo ReactedUserFetcher, 
 			return resp, nil
 		}
 
-		unreactionDataResp, err := streamer.GenericStream(
-			unreactedUser.NodeId,
-			event.PUBLIC_POST_UNREACT,
-			event.UnreactionEvent{
-				TweetId: ev.TweetId,
-				UserId:  ev.UserId,
-				OwnerId: ev.OwnerId,
-			},
-		)
-		if errors.Is(err, warpnet.ErrNodeIsOffline) {
-			return resp, nil
-		}
-		if err != nil {
-			return nil, err
-		}
-
-		var possibleError event.ResponseError
-		if _ = json.Unmarshal(unreactionDataResp, &possibleError); possibleError.Message != "" {
-			log.Errorf("unmarshal other unreaction error response: %s", possibleError.Message)
-		}
+		go forwardToAuthor(streamer, unreactedUser.NodeId, event.PUBLIC_POST_UNREACT, event.UnreactionEvent{
+			TweetId: ev.TweetId,
+			UserId:  ev.UserId,
+			OwnerId: ev.OwnerId,
+		})
 
 		return resp, nil
+	}
+}
+
+// forwardToAuthor runs after the local change, which stands whatever the
+// author's node answers; the outbox redelivers to an offline node, so the
+// reactor never waits for the dial.
+func forwardToAuthor(streamer ReactionStreamer, nodeId string, route stream.WarpRoute, body any) {
+	resp, err := streamer.GenericStream(nodeId, route, body)
+	if errors.Is(err, warpnet.ErrNodeIsOffline) {
+		return
+	}
+	if err != nil {
+		log.Errorf("%s: forward to %s: %v", route, nodeId, err)
+		return
+	}
+	var possibleError event.ResponseError
+	if _ = json.Unmarshal(resp, &possibleError); possibleError.Message != "" {
+		log.Errorf("%s: forward to %s: %s", route, nodeId, possibleError.Message)
 	}
 }
 

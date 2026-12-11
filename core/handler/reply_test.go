@@ -238,8 +238,8 @@ func TestStreamNewReplyHandler(t *testing.T) {
 			},
 		})
 		_, err := h(marshal(t, makeEvent()), nil)
-		if !errors.Is(err, streamErr) {
-			t.Fatalf("expected stream error: %v", err)
+		if err != nil {
+			t.Fatalf("a failed forward must not fail the local change: %v", err)
 		}
 	})
 
@@ -647,19 +647,24 @@ func TestHandleNewReply_ForwardRoute(t *testing.T) {
 	}
 
 	t.Run("uses the public reply route", func(t *testing.T) {
-		var used []stream.WarpRoute
+		used := make(chan stream.WarpRoute, 2)
 		h := build(stubStreamer{
 			nodeInfo: warpnet.NodeInfo{OwnerId: owner},
 			genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
-				used = append(used, path)
+				used <- path
 				return []byte("{}"), nil
 			},
 		})
 		if _, err := h(marshal(t, ev), nil); err != nil {
 			t.Fatalf("unexpected err: %v", err)
 		}
-		if len(used) != 1 || used[0] != event.PUBLIC_POST_REPLY {
-			t.Fatalf("expected a single %s call, got %v", event.PUBLIC_POST_REPLY, used)
+		select {
+		case path := <-used:
+			if path != event.PUBLIC_POST_REPLY {
+				t.Fatalf("expected %s, got %s", event.PUBLIC_POST_REPLY, path)
+			}
+		case <-time.After(time.Second):
+			t.Fatalf("expected a %s call", event.PUBLIC_POST_REPLY)
 		}
 	})
 

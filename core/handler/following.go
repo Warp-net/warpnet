@@ -149,36 +149,21 @@ func StreamFollowHandler(
 			return nil, err
 		}
 
-		followDataResp := []byte(event.Accepted)
-		if owner.NodeId != followingUser.NodeId {
-			// inform about me following someone now
-			followDataResp, err = streamer.GenericStream(
-				followingUser.NodeId,
-				event.PUBLIC_POST_FOLLOW,
-				event.NewFollowEvent{
-					FollowingId: ev.FollowingId,
-					FollowerId:  ev.FollowerId,
-				},
-			)
-			if errors.Is(err, stream.ErrQueuedInOutbox) {
-				followDataResp, err = []byte(event.Accepted), nil
-			}
-			if errors.Is(err, warpnet.ErrNodeIsOffline) {
-				return nil, warpnet.ErrNodeIsOffline
-			}
-			if err != nil {
-				log.Errorf("follow: stream: %s", err.Error())
-				return nil, err
-			}
-		}
-
 		// I follow someone
 		err = followRepo.Follow(ownerUserId, ev.FollowingId)
-		if errors.Is(err, database.ErrAlreadyFollowed) {
-			return event.Accepted, nil
-		}
-		if err != nil {
+		isAlreadyFollowed := errors.Is(err, database.ErrAlreadyFollowed)
+		if err != nil && !isAlreadyFollowed {
 			return nil, err
+		}
+
+		if owner.NodeId != followingUser.NodeId {
+			go notifyFollowedNode(streamer, followingUser.NodeId, event.PUBLIC_POST_FOLLOW, event.NewFollowEvent{
+				FollowingId: ev.FollowingId,
+				FollowerId:  ev.FollowerId,
+			})
+		}
+		if isAlreadyFollowed {
+			return event.Accepted, nil
 		}
 
 		// bridged networks never publish to the gossip topic
@@ -188,7 +173,7 @@ func StreamFollowHandler(
 			}
 		}
 
-		return event.Accepted, validateResponse(followDataResp)
+		return event.Accepted, nil
 	}
 }
 
@@ -302,25 +287,28 @@ func StreamUnfollowHandler(
 		}
 
 		if owner.NodeId != followingUser.NodeId {
-			// the outbox redelivers to an offline node; the owner doesn't wait for the dial
-			go func(nodeId string, notice event.NewUnfollowEvent) {
-				resp, err := streamer.GenericStream(nodeId, event.PUBLIC_POST_UNFOLLOW, notice)
-				if errors.Is(err, warpnet.ErrNodeIsOffline) {
-					return
-				}
-				if err == nil {
-					err = validateResponse(resp)
-				}
-				if err != nil {
-					log.Warnf("unfollow: notify %s: %v", nodeId, err)
-				}
-			}(followingUser.NodeId, event.NewUnfollowEvent{
+			go notifyFollowedNode(streamer, followingUser.NodeId, event.PUBLIC_POST_UNFOLLOW, event.NewUnfollowEvent{
 				FollowingId: followingUser.Id,
 				FollowerId:  ownerUserId,
 			})
 		}
 
 		return event.Accepted, nil
+	}
+}
+
+// notifyFollowedNode runs after the local change: the outbox redelivers to an
+// offline node, so the owner never waits for the dial.
+func notifyFollowedNode(streamer FollowNodeStreamer, nodeId string, route stream.WarpRoute, notice any) {
+	resp, err := streamer.GenericStream(nodeId, route, notice)
+	if errors.Is(err, warpnet.ErrNodeIsOffline) {
+		return
+	}
+	if err == nil {
+		err = validateResponse(resp)
+	}
+	if err != nil {
+		log.Warnf("%s: notify %s: %v", route, nodeId, err)
 	}
 }
 
