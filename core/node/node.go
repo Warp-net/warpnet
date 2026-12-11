@@ -196,8 +196,6 @@ func NewWarpNode(
 		ratings:          ratings,
 	}
 
-	pool.SetSelfStreamer(wn)
-
 	go wn.trackIncomingEvents()
 	return wn, nil
 }

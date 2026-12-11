@@ -34,6 +34,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"io"
+	"slices"
 	"strconv"
 	"time"
 
@@ -46,6 +47,8 @@ import (
 	"github.com/docker/go-units"
 	"github.com/hashicorp/golang-lru/v2/expirable"
 	"github.com/libp2p/go-libp2p/core/network"
+	"github.com/libp2p/go-libp2p/core/protocol"
+	"github.com/multiformats/go-multistream"
 	"github.com/oklog/ulid/v2"
 	log "github.com/sirupsen/logrus"
 	"golang.org/x/sync/singleflight"
@@ -74,16 +77,12 @@ type NodeStreamer interface {
 	NewStream(ctx context.Context, p warpnet.WarpPeerID, pids ...warpnet.WarpProtocolID) (warpnet.WarpStream, error)
 	Network() network.Network
 	ID() warpnet.WarpPeerID
-}
-
-type SelfStreamer interface {
-	SelfStream(from, to warpnet.WarpPeerID, path WarpRoute, data any) ([]byte, error)
+	Mux() protocol.Switch
 }
 
 type streamPool struct {
 	ctx               context.Context
 	n                 NodeStreamer
-	self              SelfStreamer
 	privKey           ed25519.PrivateKey
 	clientPeerID      warpnet.WarpPeerID
 	sf                singleflight.Group
@@ -168,12 +167,9 @@ func (p *streamPool) SetStreamable(id warpnet.WarpPeerID) {
 	p.unstreamablePeers.Remove(id.String())
 }
 
-func (p *streamPool) SetSelfStreamer(self SelfStreamer) {
-	p.self = self
-}
-
 func (p *streamPool) ReportDelivery(route WarpRoute, payload []byte, isDelivered bool) {
-	if p == nil || p.self == nil {
+	pid := WarpRoute(event.PRIVATE_POST_DELIVERY).ProtocolID()
+	if p == nil || p.n == nil || !slices.Contains(p.n.Mux().Protocols(), pid) {
 		return
 	}
 	body, err := json.Marshal(event.DeliveryEvent{Path: string(route), Body: payload, IsDelivered: isDelivered})
@@ -190,9 +186,24 @@ func (p *streamPool) ReportDelivery(route WarpRoute, payload []byte, isDelivered
 		Version:     "0.0.0",
 	}
 	msg.Signature = security.Sign(p.privKey, msg.SigningBytes())
-	if _, err := p.self.SelfStream(p.n.ID(), p.n.ID(), event.PRIVATE_POST_DELIVERY, msg); err != nil {
-		log.Debugf("stream: report delivery of %s: %v", route, err)
+	data, _ := json.Marshal(msg)
+
+	client, server := NewLoopbackStream(p.n.ID(), p.n.ID(), pid)
+	defer func() { _ = client.Close() }()
+	_ = server.SetDeadline(time.Now().Add(sendTimeout))
+	_ = client.SetDeadline(time.Now().Add(sendTimeout))
+	go func() { _ = p.n.Mux().Handle(server) }()
+
+	if err := multistream.SelectProtoOrFail(pid, client); err != nil {
+		log.Errorf("stream: report delivery of %s: %v", route, err)
+		return
 	}
+	if _, err := client.Write(data); err != nil {
+		log.Errorf("stream: report delivery of %s: %v", route, err)
+		return
+	}
+	closeWrite(client)
+	_, _ = io.ReadAll(client)
 }
 
 func (p *streamPool) isUnstreamable(id warpnet.WarpPeerID) bool {

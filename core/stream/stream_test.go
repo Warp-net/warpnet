@@ -22,6 +22,7 @@ import (
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
+	"github.com/libp2p/go-libp2p/core/protocol"
 	relayclient "github.com/libp2p/go-libp2p/p2p/protocol/circuitv2/client"
 	ma "github.com/multiformats/go-multiaddr"
 	"github.com/stretchr/testify/assert"
@@ -37,6 +38,7 @@ func (f *fakeNewStreamNode) NewStream(_ context.Context, _ warpnet.WarpPeerID, _
 }
 func (f *fakeNewStreamNode) Network() network.Network { return nil }
 func (f *fakeNewStreamNode) ID() warpnet.WarpPeerID   { return "" }
+func (f *fakeNewStreamNode) Mux() protocol.Switch     { return nil }
 
 // An offline peer whose addresses are still cached fails NewStream with
 // swarm.ErrAllDialsFailed (not routing.ErrNotFound). send must report that as
@@ -190,18 +192,6 @@ func TestStreamPool_SendDeliversSignedEnvelope(t *testing.T) {
 		"a receiver must be able to prove the message really came from this node")
 }
 
-type fakeSelfStreamer struct {
-	mu       sync.Mutex
-	messages []event.Message
-}
-
-func (f *fakeSelfStreamer) SelfStream(_, _ warpnet.WarpPeerID, _ WarpRoute, data any) ([]byte, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.messages = append(f.messages, data.(event.Message))
-	return []byte(event.Accepted), nil
-}
-
 func TestStreamPool_SendReportsDeliveredWrites(t *testing.T) {
 	client := newStreamHost(t)
 	server := newStreamHost(t)
@@ -223,16 +213,32 @@ func TestStreamPool_SendReportsDeliveredWrites(t *testing.T) {
 	echoServer(t, server, []byte(`{}`))
 	linkHosts(t, client, server)
 	pool := newPool(t, client)
-	self := &fakeSelfStreamer{}
-	pool.SetSelfStreamer(self)
+
+	var (
+		mu      sync.Mutex
+		reports []event.Message
+	)
+	client.SetStreamHandler(WarpRoute(event.PRIVATE_POST_DELIVERY).ProtocolID(), func(s warpnet.WarpStream) {
+		defer func() { _ = s.Close() }()
+		raw, _ := io.ReadAll(s)
+		var msg event.Message
+		if json.Unmarshal(raw, &msg) == nil {
+			mu.Lock()
+			reports = append(reports, msg)
+			mu.Unlock()
+		}
+		_, _ = s.Write([]byte(event.Accepted))
+	})
 
 	for _, route := range []WarpRoute{testRoute, limitedRoute, writeRoute} {
 		_, err := pool.Send(addrOf(server), route, []byte(`{"id":"r1"}`))
 		require.NoError(t, err)
 	}
 
-	require.Len(t, self.messages, 1, "reads and rate-limited writes are not delivered")
-	msg := self.messages[0]
+	mu.Lock()
+	defer mu.Unlock()
+	require.Len(t, reports, 1, "reads and rate-limited writes are not delivered")
+	msg := reports[0]
 	assert.Equal(t, event.PRIVATE_POST_DELIVERY, msg.Destination)
 	var report event.DeliveryEvent
 	require.NoError(t, json.Unmarshal(msg.Body, &report))
