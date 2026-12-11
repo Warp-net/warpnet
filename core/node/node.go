@@ -48,8 +48,10 @@ import (
 	"github.com/Warp-net/warpnet/core/warpnet"
 	warpevent "github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
+	"github.com/Warp-net/warpnet/security"
 	"github.com/libp2p/go-libp2p"
 	"github.com/libp2p/go-libp2p/core/event"
+	"github.com/oklog/ulid/v2"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -66,6 +68,7 @@ type Streamer interface {
 type OfflineOutbox interface {
 	Enqueue(nodeIdStr string, route stream.WarpRoute, payload []byte) (string, error)
 	Delete(nodeIdStr, messageId string) error
+	Run(sender stream.Sender)
 	NotifyOnline(nodeIdStr string)
 	Close()
 }
@@ -227,9 +230,7 @@ func (n *WarpNode) SetOutbox(store stream.OutboxStore) {
 	if n == nil || store == nil {
 		return
 	}
-	outbox := stream.NewOutbox(n.ctx, store)
-	outbox.Run(n.streamer)
-	n.outbox = outbox
+	n.outbox = stream.NewOutbox(n.ctx, store, n.reportDelivery)
 }
 
 func (n *WarpNode) RefuseReservation(dest, src warpnet.WarpPeerID) error {
@@ -262,6 +263,9 @@ func (n *WarpNode) SetStreamHandlers(handlers ...warpnet.WarpStreamHandler) {
 		streamHandler := n.unwrap(handler)
 		n.node.SetStreamHandler(h.Path, streamHandler)
 		n.internalHandlers[h.Path] = streamHandler
+	}
+	if n.outbox != nil {
+		n.outbox.Run(n.streamer)
 	}
 }
 
@@ -704,4 +708,34 @@ func (n *WarpNode) StopNode() {
 	log.Infoln("node: stopped")
 
 	// pprof.Lookup("goroutine").WriteTo(os.Stdout, 1)
+}
+
+func (n *WarpNode) reportDelivery(route stream.WarpRoute, payload []byte, isDelivered bool) {
+	privKey := n.node.Peerstore().PrivKey(n.node.ID())
+	if privKey == nil {
+		log.Errorf("node: report delivery of %s: no private key", route)
+		return
+	}
+	rawKey, err := privKey.Raw()
+	if err != nil {
+		log.Errorf("node: report delivery of %s: %v", route, err)
+		return
+	}
+	body, err := json.Marshal(warpevent.DeliveryEvent{Path: string(route), Body: payload, IsDelivered: isDelivered})
+	if err != nil {
+		log.Errorf("node: report delivery of %s: %v", route, err)
+		return
+	}
+	msg := warpevent.Message{
+		Body:        body,
+		MessageId:   ulid.Make().String(),
+		NodeId:      n.node.ID().String(),
+		Destination: warpevent.PRIVATE_POST_DELIVERY,
+		Timestamp:   time.Now().UTC(),
+		Version:     "0.0.0",
+	}
+	msg.Signature = security.Sign(rawKey, msg.SigningBytes())
+	if _, err := n.SelfStream(n.node.ID(), n.node.ID(), warpevent.PRIVATE_POST_DELIVERY, msg); err != nil {
+		log.Errorf("node: report delivery of %s: %v", route, err)
+	}
 }

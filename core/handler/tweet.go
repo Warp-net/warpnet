@@ -504,7 +504,7 @@ func handleNewReply(
 
 	// Forward the normalized/stored reply (prefix-stripped ids) so peers
 	// build identical thread keys.
-	go forwardToParentAuthor(parentUserId, event.PUBLIC_POST_REPLY, domain.Tweet{
+	forwarded := domain.Tweet{
 		CreatedAt:    reply.CreatedAt,
 		Id:           reply.Id,
 		ParentId:     reply.ParentId,
@@ -516,7 +516,15 @@ func handleNewReply(
 		ImageKeys:    reply.ImageKeys,
 		VideoKey:     reply.VideoKey,
 		Poll:         reply.Poll,
-	}, userRepo, streamer)
+	}
+	go func() {
+		if !forwardToParentAuthor(parentUserId, event.PUBLIC_POST_REPLY, forwarded, userRepo, streamer) {
+			return
+		}
+		if _, err := replyRepo.SetStatus(parentId, forwarded.Id, domain.StatusDelivered); err != nil {
+			log.Errorf("reply handler: set delivered status: %v", err)
+		}
+	}()
 
 	return reply, nil
 }
@@ -976,26 +984,30 @@ func deleteReply(
 // offline node, so the owner never waits for the dial.
 func forwardToParentAuthor(
 	parentUserId string, route stream.WarpRoute, body any, userRepo TweetUserFetcher, streamer TweetStreamer,
-) {
+) (isDelivered bool) {
 	if userRepo == nil || streamer == nil || parentUserId == "" || parentUserId == streamer.NodeInfo().OwnerId {
-		return
+		return false
 	}
 	parentUser, err := userRepo.Get(parentUserId)
 	if err != nil || parentUser.NodeId == "" || parentUser.NodeId == streamer.NodeInfo().ID.String() {
-		return
+		return false
 	}
 	resp, err := streamer.GenericStream(parentUser.NodeId, route, body)
 	if errors.Is(err, warpnet.ErrNodeIsOffline) {
-		return
+		return false
 	}
 	if err != nil {
 		log.Errorf("reply: forward %s to %s: %v", route, parentUser.NodeId, err)
-		return
+		return false
+	}
+	if stream.IsRateLimited(resp) {
+		return false
 	}
 	var possibleError event.ResponseError
 	if _ = json.Unmarshal(resp, &possibleError); possibleError.Code != 0 {
 		log.Errorf("reply: forward %s: %s", route, possibleError.Message)
 	}
+	return true
 }
 
 // StreamEditReplyHandler applies a reply author's edit to the copy of the

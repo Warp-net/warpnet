@@ -252,9 +252,8 @@ func TestPollRepoErrorPaths(t *testing.T) {
 
 func TestOutboxRepoErrorPaths(t *testing.T) {
 	const nodeId = "dest-node"
-	var seededId string
 	seedMessage := func(t *testing.T, s *faultStore) {
-		_, err := NewOutboxRepo(s, nil, nil, nil).Enqueue(nodeId, "/private/post/tweet", []byte(`{"a":1}`))
+		_, err := NewOutboxRepo(s).Enqueue(nodeId, "/private/post/tweet", []byte(`{"a":1}`))
 		require.NoError(t, err)
 	}
 
@@ -262,7 +261,7 @@ func TestOutboxRepoErrorPaths(t *testing.T) {
 		{
 			name: "Enqueue",
 			run: func(s *faultStore) error {
-				_, err := NewOutboxRepo(s, nil, nil, nil).Enqueue(nodeId, "/route", []byte("{}"))
+				_, err := NewOutboxRepo(s).Enqueue(nodeId, "/route", []byte("{}"))
 				return err
 			},
 			ops: []faultOp{op("SetWithTTL"), op("Commit")},
@@ -271,26 +270,22 @@ func TestOutboxRepoErrorPaths(t *testing.T) {
 			name: "ListByNode",
 			seed: seedMessage,
 			run: func(s *faultStore) error {
-				_, err := NewOutboxRepo(s, nil, nil, nil).ListByNode(nodeId)
+				_, err := NewOutboxRepo(s).ListByNode(nodeId)
 				return err
 			},
 			ops: []faultOp{op("List"), op("Commit")},
 		},
 		{
 			name: "Delete",
-			seed: func(t *testing.T, s *faultStore) {
-				msg, err := NewOutboxRepo(s, nil, nil, nil).Enqueue(nodeId, "/private/post/tweet", []byte(`{"a":1}`))
-				require.NoError(t, err)
-				seededId = string(msg.MessageId)
-			},
-			run: func(s *faultStore) error { return NewOutboxRepo(s, nil, nil, nil).Delete(nodeId, seededId) },
-			ops: []faultOp{op("Get"), op("Delete"), op("Commit")},
+			seed: seedMessage,
+			run:  func(s *faultStore) error { return NewOutboxRepo(s).Delete(nodeId, "some-id") },
+			ops:  []faultOp{op("Delete"), op("Commit")},
 		},
 		{
 			name: "ListNodes",
 			seed: seedMessage,
 			run: func(s *faultStore) error {
-				_, err := NewOutboxRepo(s, nil, nil, nil).ListNodes()
+				_, err := NewOutboxRepo(s).ListNodes()
 				return err
 			},
 			ops: []faultOp{op("IterateKeys"), op("Commit")},
@@ -299,7 +294,7 @@ func TestOutboxRepoErrorPaths(t *testing.T) {
 
 	t.Run("RoundTrip", func(t *testing.T) {
 		s := newFaultStore(t)
-		repo := NewOutboxRepo(s, nil, nil, nil)
+		repo := NewOutboxRepo(s)
 
 		msg, err := repo.Enqueue(nodeId, "/private/post/tweet", []byte(`{"a":1}`))
 		require.NoError(t, err)

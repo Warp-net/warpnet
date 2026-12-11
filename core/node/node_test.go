@@ -207,6 +207,24 @@ func TestSelfStream_RoundTripsThroughTheRegisteredHandler(t *testing.T) {
 	assert.Equal(t, `{"ping":true}`, string(seen), "the handler must see the message body, not the envelope")
 }
 
+func TestReportDelivery_ReachesTheDeliveryHandler(t *testing.T) {
+	n := newTestNode(t)
+
+	var seen warpevent.DeliveryEvent
+	n.SetStreamHandlers(warpnet.WarpStreamHandler{
+		Path: warpnet.WarpProtocolID(warpevent.PRIVATE_POST_DELIVERY),
+		Handler: func(msg []byte, s warpnet.WarpStream) (any, error) {
+			return warpevent.Accepted, json.Unmarshal(msg, &seen)
+		},
+	})
+
+	n.reportDelivery(warpevent.PUBLIC_POST_MESSAGE, []byte(`{"id":"m1"}`), true)
+
+	assert.Equal(t, warpevent.PUBLIC_POST_MESSAGE, seen.Path)
+	assert.JSONEq(t, `{"id":"m1"}`, string(seen.Body))
+	assert.True(t, seen.IsDelivered)
+}
+
 func TestSelfStream_RejectsUnsignedAndForgedEnvelopes(t *testing.T) {
 	n := newTestNode(t)
 
@@ -578,8 +596,6 @@ func (s *memOutboxStore) ListByNode(dest string) ([]warpevent.Message, error) {
 
 func (s *memOutboxStore) Delete(string, string) error { return nil }
 
-func (s *memOutboxStore) Expire(string, string) error { return nil }
-
 func (s *memOutboxStore) ListNodes() ([]string, error) { return nil, nil }
 
 func TestStream_OfflineWriteIsQueuedInOutbox(t *testing.T) {
@@ -637,6 +653,7 @@ func (o *stubOutbox) Delete(_, id string) error {
 }
 func (*stubOutbox) NotifyOnline(string) {}
 func (*stubOutbox) Close()              {}
+func (*stubOutbox) Run(stream.Sender)   {}
 
 func TestStream_WriteStaysQueuedUntilConfirmed(t *testing.T) {
 	limited, err := json.Marshal(warpevent.ResponseError{Code: warpevent.RateLimitErrorCode, Message: "slow down"})

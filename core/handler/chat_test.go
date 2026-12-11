@@ -85,6 +85,8 @@ func (s stubChatRepo) GetChat(chatId string) (domain.Chat, error) {
 	return domain.Chat{Id: chatId, OwnerId: "owner-1", OtherUserId: "other-1"}, nil
 }
 
+func (s stubChatRepo) SetMessageStatus(chatId, id, status string) error { return nil }
+
 type stubUserRepo struct {
 	getByNodeIdFn func(nodeID string) (domain.User, error)
 	getFn         func(userId string) (domain.User, error)

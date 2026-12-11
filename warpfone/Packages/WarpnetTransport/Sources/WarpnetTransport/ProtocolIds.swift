@@ -52,6 +52,7 @@ public enum ProtocolIds {
   public static let PRIVATE_GET_UPDATE = "/private/get/update/0.0.0"
   public static let PRIVATE_POST_UPDATE = "/private/post/update/0.0.0"
   public static let PRIVATE_POST_TWEET = "/private/post/tweet/0.0.0"
+  public static let PRIVATE_POST_DELIVERY = "/private/post/delivery/0.0.0"
   public static let PRIVATE_GET_WALLET = "/private/get/wallet/0.0.0"
   public static let PRIVATE_GET_WALLET_ADDRESS = "/private/get/wallet/address/0.0.0"
   public static let PRIVATE_GET_WALLET_CONTACTS = "/private/get/wallet/contacts/0.0.0"

@@ -269,6 +269,8 @@ func (m *MemberNode) Start() (err error) {
 		return fmt.Errorf("member: failed to start node: %w", err)
 	}
 
+	m.node.SetOutbox(database.NewOutboxRepo(m.db))
+
 	// Discovery first: the gossip listener feeds DiscoveryHandlerPubSub, which
 	// reads the fields discService.Run sets. Starting pubsub first races them.
 	if err := m.discService.Run(m); err != nil {
@@ -503,7 +505,6 @@ func (m *MemberNode) setupHandlers(
 		filterRepo:       database.NewFilterRepo(db),
 		orderRepo:        database.NewOrderRepo(db),
 	}
-	m.node.SetOutbox(database.NewOutboxRepo(db, r.tweetRepo, r.timelineRepo, r.chatRepo))
 	m.timeline = timeline.NewTimeline(m.ownerId, r.timelineRepo, r.tweetRepo, followRepo, userRepo, m, m.pubsubService)
 
 	hs := make([]warpnet.WarpStreamHandler, 0, 80)
@@ -584,6 +585,10 @@ func (m *MemberNode) tweetHandlers(
 		{
 			event.PRIVATE_GET_TIMELINE,
 			handler.StreamTimelineHandler(r.timelineRepo),
+		},
+		{
+			event.PRIVATE_POST_DELIVERY,
+			handler.StreamDeliveryHandler(r.tweetRepo, r.timelineRepo, r.chatRepo),
 		},
 		{
 			event.PRIVATE_POST_TWEET,

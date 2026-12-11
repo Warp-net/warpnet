@@ -217,7 +217,21 @@ func StreamNewReTweetHandler(
 				log.Infof("fail updating retweet in timeline: %v", err)
 			}
 		}
-		go forwardToTweetOwner(streamer, tweetOwner.NodeId, event.PUBLIC_POST_RETWEET, forwarded)
+		go func() {
+			if !forwardToTweetOwner(streamer, tweetOwner.NodeId, event.PUBLIC_POST_RETWEET, forwarded) {
+				return
+			}
+			delivered, err := tweetRepo.SetStatus(*retweet.RetweetedBy, retweet.Id, domain.StatusDelivered)
+			if err != nil {
+				log.Errorf("retweet handler: set delivered status: %v", err)
+				return
+			}
+			if isOwnerRetweeter {
+				if err := timelineRepo.AddTweetToTimeline(ownerId, delivered); err != nil {
+					log.Infof("fail updating retweet in timeline: %v", err)
+				}
+			}
+		}()
 
 		return retweet, nil
 	}
@@ -303,20 +317,24 @@ func StreamUnretweetHandler(
 // forwardToTweetOwner runs after the local change, which stands whatever the
 // owner's node answers; the outbox redelivers to an offline node, so the
 // retweeter never waits for the dial.
-func forwardToTweetOwner(streamer RetweetStreamer, nodeId string, route stream.WarpRoute, body any) {
+func forwardToTweetOwner(streamer RetweetStreamer, nodeId string, route stream.WarpRoute, body any) (isDelivered bool) {
 	resp, err := streamer.GenericStream(nodeId, route, body)
 	if errors.Is(err, warpnet.ErrNodeIsOffline) {
-		return
+		return false
 	}
 	if err != nil {
 		log.Errorf("%s: forward to %s: %v", route, nodeId, err)
-		return
+		return false
+	}
+	if stream.IsRateLimited(resp) {
+		return false
 	}
 	if strings.TrimSpace(string(resp)) == event.Accepted {
-		return
+		return true
 	}
 	var possibleError event.ResponseError
 	if _ = json.Unmarshal(resp, &possibleError); possibleError.Message != "" {
 		log.Errorf("%s: forward to %s: %s", route, nodeId, possibleError.Message)
 	}
+	return true
 }

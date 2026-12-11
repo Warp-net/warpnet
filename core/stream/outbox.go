@@ -56,7 +56,6 @@ type OutboxStore interface {
 	Enqueue(destNodeId, route string, payload []byte) (event.Message, error)
 	ListByNode(destNodeId string) ([]event.Message, error)
 	Delete(destNodeId, messageId string) error
-	Expire(destNodeId, messageId string) error
 	ListNodes() ([]string, error)
 }
 
@@ -64,26 +63,30 @@ type Sender interface {
 	Send(peerAddr warpnet.WarpAddrInfo, r WarpRoute, data []byte) ([]byte, error)
 }
 
+type DeliveryHandler func(route WarpRoute, payload []byte, isDelivered bool)
+
 type Outbox struct {
-	ctx     context.Context
-	store   OutboxStore
-	sf      singleflight.Group
-	trigger chan string
-	stop    chan struct{}
-	stopped sync.Once
+	ctx        context.Context
+	store      OutboxStore
+	onDelivery DeliveryHandler
+	sf         singleflight.Group
+	trigger    chan string
+	stop       chan struct{}
+	stopped    sync.Once
 
 	mu      sync.RWMutex
 	sender  Sender
 	pending map[string]struct{}
 }
 
-func NewOutbox(ctx context.Context, store OutboxStore) *Outbox {
+func NewOutbox(ctx context.Context, store OutboxStore, onDelivery DeliveryHandler) *Outbox {
 	o := &Outbox{
-		ctx:     ctx,
-		store:   store,
-		trigger: make(chan string, outboxTriggerBuffer),
-		stop:    make(chan struct{}),
-		pending: make(map[string]struct{}),
+		ctx:        ctx,
+		store:      store,
+		onDelivery: onDelivery,
+		trigger:    make(chan string, outboxTriggerBuffer),
+		stop:       make(chan struct{}),
+		pending:    make(map[string]struct{}),
 	}
 	go o.run()
 	return o
@@ -256,8 +259,12 @@ func (o *Outbox) flush(nodeId string) {
 			return
 		}
 		if !msg.Timestamp.IsZero() && time.Since(msg.Timestamp) > outboxMessageTTL {
-			if expErr := o.store.Expire(nodeId, msg.MessageId); expErr != nil {
-				log.Errorf("outbox: expire %s/%s: %v", nodeId, msg.MessageId, expErr)
+			if delErr := o.store.Delete(nodeId, msg.MessageId); delErr != nil {
+				log.Errorf("outbox: delete expired %s/%s: %v", nodeId, msg.MessageId, delErr)
+				continue
+			}
+			if o.onDelivery != nil {
+				o.onDelivery(WarpRoute(msg.Destination), msg.Body, false)
 			}
 			continue
 		}
@@ -275,6 +282,10 @@ func (o *Outbox) flush(nodeId string) {
 			}
 			if delErr := o.store.Delete(nodeId, msg.MessageId); delErr != nil {
 				log.Errorf("outbox: delete delivered %s/%s: %v", nodeId, msg.MessageId, delErr)
+				continue
+			}
+			if o.onDelivery != nil {
+				o.onDelivery(WarpRoute(msg.Destination), msg.Body, true)
 			}
 		case errors.Is(err, warpnet.ErrNodeIsOffline):
 			return
