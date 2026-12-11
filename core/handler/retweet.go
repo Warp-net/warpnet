@@ -299,6 +299,9 @@ func forwardToTweetOwner(streamer RetweetStreamer, nodeId string, route stream.W
 		log.Errorf("%s: forward to %s: %v", route, nodeId, err)
 		return
 	}
+	if strings.TrimSpace(string(resp)) == event.Accepted {
+		return
+	}
 	var possibleError event.ResponseError
 	if _ = json.Unmarshal(resp, &possibleError); possibleError.Message != "" {
 		log.Errorf("%s: forward to %s: %s", route, nodeId, possibleError.Message)
