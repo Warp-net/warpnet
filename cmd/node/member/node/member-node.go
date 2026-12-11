@@ -80,9 +80,6 @@ type MemberNode struct {
 	userRepo         UserProvider
 	aliasesRepo      AliasesProvider
 	followRepo       FollowStorer
-	tweetRepo        TweetsProvider
-	timelineRepo     TimelineProvider
-	chatRepo         ChatProvider
 	notifier         notifications.Notifier
 	db               Storer
 	statsDb          StatsStorer
@@ -250,8 +247,6 @@ func NewMemberNode(
 		ratingRepo:    ratingRepo,
 		userRepo:      userRepo,
 		followRepo:    followRepo,
-		timelineRepo:  database.NewTimelineRepo(db),
-		chatRepo:      database.NewChatRepo(db),
 		aliasesRepo:   aliasesRepo,
 		authRepo:      authRepo,
 		notifier:      notifier,
@@ -496,45 +491,16 @@ func (m *MemberNode) setUserOffline(nodeIdStr streamNodeID) {
 	}
 }
 
-func (m *MemberNode) setDeliveryStatus(route stream.WarpRoute, payload []byte, status string) {
-	var err error
-	switch route {
-	case event.PUBLIC_POST_REPLY:
-		var reply domain.Tweet
-		if err = json.Unmarshal(payload, &reply); err != nil || reply.ParentId == nil || reply.UserId != m.ownerId {
-			break
-		}
-		_, err = m.tweetRepo.SetStatus(*reply.ParentId, reply.Id, status)
-	case event.PUBLIC_POST_RETWEET:
-		var retweet domain.Tweet
-		if err = json.Unmarshal(payload, &retweet); err != nil || retweet.RetweetedBy == nil || *retweet.RetweetedBy != m.ownerId {
-			break
-		}
-		if retweet, err = m.tweetRepo.SetStatus(m.ownerId, retweet.Id, status); err != nil {
-			break
-		}
-		if isInTimeline, _ := m.timelineRepo.Exists(m.ownerId, retweet.Id); isInTimeline {
-			err = m.timelineRepo.AddTweetToTimeline(m.ownerId, retweet)
-		}
-	case event.PUBLIC_POST_MESSAGE:
-		var msg domain.ChatMessage
-		if err = json.Unmarshal(payload, &msg); err != nil || msg.SenderId != m.ownerId {
-			break
-		}
-		err = m.chatRepo.SetMessageStatus(msg.ChatId, msg.Id, status)
-	}
-	if err != nil && !errors.Is(err, database.ErrTweetNotFound) && !errors.Is(err, database.ErrMessageNotFound) {
-		log.Warnf("member: set %s status %s: %v", route, status, err)
-	}
-}
-
 // memberRepos bundles every repo the member node's handlers need.
 // Built once in setupHandlers and threaded through the per-feature
 // handler-list builders below so the registration func itself stays
 // small (golangci-lint maintidx).
 type memberRepos struct {
+	timelineRepo     TimelineProvider
+	tweetRepo        TweetsProvider
 	reactionRepo     ReactionsProvider
 	pollRepo         PollProvider
+	chatRepo         ChatProvider
 	mediaRepo        MediaProvider
 	chatMediaRepo    MediaProvider
 	copyRepo         MediaProvider
@@ -548,6 +514,39 @@ type memberRepos struct {
 	orderRepo        OrderProvider
 }
 
+func (r *memberRepos) setDeliveryStatus(route stream.WarpRoute, payload []byte, status string) {
+	var err error
+	switch route {
+	case event.PUBLIC_POST_REPLY:
+		var reply domain.Tweet
+		if err = json.Unmarshal(payload, &reply); err != nil || reply.ParentId == nil {
+			break
+		}
+		_, err = r.tweetRepo.SetStatus(*reply.ParentId, reply.Id, status)
+	case event.PUBLIC_POST_RETWEET:
+		var retweet domain.Tweet
+		if err = json.Unmarshal(payload, &retweet); err != nil || retweet.RetweetedBy == nil {
+			break
+		}
+		userId := *retweet.RetweetedBy
+		if retweet, err = r.tweetRepo.SetStatus(userId, retweet.Id, status); err != nil {
+			break
+		}
+		if isInTimeline, _ := r.timelineRepo.Exists(userId, retweet.Id); isInTimeline {
+			err = r.timelineRepo.AddTweetToTimeline(userId, retweet)
+		}
+	case event.PUBLIC_POST_MESSAGE:
+		var msg domain.ChatMessage
+		if err = json.Unmarshal(payload, &msg); err != nil {
+			break
+		}
+		err = r.chatRepo.SetMessageStatus(msg.ChatId, msg.Id, status)
+	}
+	if err != nil && !errors.Is(err, database.ErrTweetNotFound) && !errors.Is(err, database.ErrMessageNotFound) {
+		log.Warnf("member: set %s status %s: %v", route, status, err)
+	}
+}
+
 func (m *MemberNode) setupHandlers(
 	authRepo AuthProvider,
 	userRepo UserProvider,
@@ -559,12 +558,12 @@ func (m *MemberNode) setupHandlers(
 		panic("member: setup handlers: nil node")
 	}
 
-	m.tweetRepo = database.NewTweetRepo(db, statsDB)
-	m.node.OnDelivery(m.setDeliveryStatus)
-
 	r := &memberRepos{
+		timelineRepo:     database.NewTimelineRepo(db),
+		tweetRepo:        database.NewTweetRepo(db, statsDB),
 		reactionRepo:     database.NewReactionRepo(db, statsDB),
 		pollRepo:         database.NewPollRepo(db, statsDB),
+		chatRepo:         database.NewChatRepo(db),
 		mediaRepo:        database.NewMediaRepo(db),
 		chatMediaRepo:    database.NewChatMediaRepo(db),
 		copyRepo:         database.NewSponsoredMediaRepo(db),
@@ -577,17 +576,18 @@ func (m *MemberNode) setupHandlers(
 		filterRepo:       database.NewFilterRepo(db),
 		orderRepo:        database.NewOrderRepo(db),
 	}
-	m.timeline = timeline.NewTimeline(m.ownerId, m.timelineRepo, m.tweetRepo, followRepo, userRepo, m, m.pubsubService)
+	m.node.OnDelivery(r.setDeliveryStatus)
+	m.timeline = timeline.NewTimeline(m.ownerId, r.timelineRepo, r.tweetRepo, followRepo, userRepo, m, m.pubsubService)
 
 	hs := make([]warpnet.WarpStreamHandler, 0, 80)
-	hs = append(hs, m.adminHandlers(authRepo, db)...)
+	hs = append(hs, m.adminHandlers(authRepo, db, r)...)
 	hs = append(hs, m.tweetHandlers(authRepo, userRepo, r)...)
 	hs = append(hs, m.engagementHandlers(userRepo, r)...)
 	hs = append(hs, m.followHandlers(authRepo, userRepo, followRepo)...)
 	hs = append(hs, m.followRequestHandlers(followRepo)...)
 	hs = append(hs, m.filterHandlers(r)...)
 	hs = append(hs, m.userHandlers(authRepo, userRepo, followRepo, r)...)
-	hs = append(hs, m.chatHandlers(authRepo, userRepo)...)
+	hs = append(hs, m.chatHandlers(authRepo, userRepo, r)...)
 	hs = append(hs, m.mediaHandlers(userRepo, r)...)
 	hs = append(hs, m.notificationHandlers(authRepo, r)...)
 	hs = append(hs, m.settingsHandlers(authRepo, r)...)
@@ -603,6 +603,7 @@ func (m *MemberNode) setupHandlers(
 func (m *MemberNode) adminHandlers(
 	authRepo AuthProvider,
 	db Storer,
+	r *memberRepos,
 ) []warpnet.WarpStreamHandler {
 	return []warpnet.WarpStreamHandler{
 		{
@@ -636,7 +637,7 @@ func (m *MemberNode) adminHandlers(
 		{
 			event.PUBLIC_POST_MODERATION_RESULT,
 			handler.StreamModerationResultHandler(
-				m.notifier, m.tweetRepo, m.userRepo, m.timelineRepo, authRepo, m.events,
+				m.notifier, r.tweetRepo, m.userRepo, r.timelineRepo, authRepo, m.events,
 			),
 		},
 		{
@@ -655,31 +656,31 @@ func (m *MemberNode) tweetHandlers(
 	return []warpnet.WarpStreamHandler{
 		{
 			event.PRIVATE_GET_TIMELINE,
-			handler.StreamTimelineHandler(m.timelineRepo),
+			handler.StreamTimelineHandler(r.timelineRepo),
 		},
 		{
 			event.PRIVATE_POST_TWEET,
-			handler.StreamNewTweetHandler(m.pubsubService, authRepo, m.tweetRepo, m.timelineRepo, m.followRepo, userRepo, m.notifier, m, m.timeline),
+			handler.StreamNewTweetHandler(m.pubsubService, authRepo, r.tweetRepo, r.timelineRepo, m.followRepo, userRepo, m.notifier, m, m.timeline),
 		},
 		{
 			event.PUBLIC_POST_REPLY,
-			handler.StreamNewReplyHandler(m.tweetRepo, userRepo, m.notifier, m, m.ratings),
+			handler.StreamNewReplyHandler(r.tweetRepo, userRepo, m.notifier, m, m.ratings),
 		},
 		{
 			event.PUBLIC_POST_REPLY_EDIT,
-			handler.StreamEditReplyHandler(m.tweetRepo, userRepo, m),
+			handler.StreamEditReplyHandler(r.tweetRepo, userRepo, m),
 		},
 		{
 			event.PUBLIC_DELETE_REPLY,
-			handler.StreamDeleteReplyHandler(m.tweetRepo, userRepo, m),
+			handler.StreamDeleteReplyHandler(r.tweetRepo, userRepo, m),
 		},
 		{
 			event.PRIVATE_POST_IMPORT_TWITTER_TWEET,
-			handler.StreamImportTweetHandler(m, m.privKey, m.tweetRepo, r.mediaRepo, userRepo),
+			handler.StreamImportTweetHandler(m, m.privKey, r.tweetRepo, r.mediaRepo, userRepo),
 		},
 		{
 			event.PRIVATE_DELETE_TWEET,
-			handler.StreamDeleteTweetHandler(m.pubsubService, authRepo, m.tweetRepo, m.timelineRepo, r.reactionRepo, r.mediaRepo, m, userRepo),
+			handler.StreamDeleteTweetHandler(m.pubsubService, authRepo, r.tweetRepo, r.timelineRepo, r.reactionRepo, r.mediaRepo, m, userRepo),
 		},
 		{
 			event.PUBLIC_POST_TIMELINE,
@@ -691,35 +692,35 @@ func (m *MemberNode) tweetHandlers(
 		},
 		{
 			event.PUBLIC_GET_TWEETS,
-			handler.StreamGetTweetsHandler(m.tweetRepo, userRepo, m, r.copyRepo),
+			handler.StreamGetTweetsHandler(r.tweetRepo, userRepo, m, r.copyRepo),
 		},
 		{
 			event.PUBLIC_GET_TWEET,
-			handler.StreamGetTweetHandler(m.tweetRepo, authRepo, userRepo, m),
+			handler.StreamGetTweetHandler(r.tweetRepo, authRepo, userRepo, m),
 		},
 		{
 			event.PUBLIC_GET_TWEET_STATS,
-			handler.StreamGetTweetStatsHandler(m.tweetRepo, authRepo, r.reactionRepo, m.tweetRepo, m.tweetRepo, userRepo, m),
+			handler.StreamGetTweetStatsHandler(r.tweetRepo, authRepo, r.reactionRepo, r.tweetRepo, r.tweetRepo, userRepo, m),
 		},
 		{
 			event.PRIVATE_POST_TWEET_EDIT,
-			handler.StreamEditTweetHandler(m.tweetRepo, m.timelineRepo, userRepo, m),
+			handler.StreamEditTweetHandler(r.tweetRepo, r.timelineRepo, userRepo, m),
 		},
 		{
 			event.PUBLIC_POST_PIN,
-			handler.StreamPinTweetHandler(m.tweetRepo, userRepo),
+			handler.StreamPinTweetHandler(r.tweetRepo, userRepo),
 		},
 		{
 			event.PUBLIC_POST_UNPIN,
-			handler.StreamUnpinTweetHandler(m.tweetRepo, userRepo),
+			handler.StreamUnpinTweetHandler(r.tweetRepo, userRepo),
 		},
 		{
 			event.PUBLIC_POST_RETWEET,
-			handler.StreamNewReTweetHandler(userRepo, m.tweetRepo, m.timelineRepo, m.notifier, m),
+			handler.StreamNewReTweetHandler(userRepo, r.tweetRepo, r.timelineRepo, m.notifier, m),
 		},
 		{
 			event.PUBLIC_POST_UNRETWEET,
-			handler.StreamUnretweetHandler(m.tweetRepo, userRepo, m.timelineRepo, m),
+			handler.StreamUnretweetHandler(r.tweetRepo, userRepo, r.timelineRepo, m),
 		},
 	}
 }
@@ -740,7 +741,7 @@ func (m *MemberNode) engagementHandlers(
 		},
 		{
 			event.PUBLIC_POST_VIEW,
-			handler.StreamViewHandler(m.tweetRepo, userRepo, m),
+			handler.StreamViewHandler(r.tweetRepo, userRepo, m),
 		},
 		{
 			event.PUBLIC_GET_TWEET_REACTORS,
@@ -748,7 +749,7 @@ func (m *MemberNode) engagementHandlers(
 		},
 		{
 			event.PUBLIC_GET_TWEET_RETWEETERS,
-			handler.StreamGetTweetRetweetersHandler(m.tweetRepo, userRepo, m),
+			handler.StreamGetTweetRetweetersHandler(r.tweetRepo, userRepo, m),
 		},
 		{
 			event.PRIVATE_GET_REACTIONS,
@@ -756,11 +757,11 @@ func (m *MemberNode) engagementHandlers(
 		},
 		{
 			event.PUBLIC_POST_POLL_VOTE,
-			handler.StreamPollVoteHandler(r.pollRepo, m.tweetRepo, userRepo, m),
+			handler.StreamPollVoteHandler(r.pollRepo, r.tweetRepo, userRepo, m),
 		},
 		{
 			event.PUBLIC_GET_POLL,
-			handler.StreamGetPollHandler(r.pollRepo, m.tweetRepo, userRepo, m),
+			handler.StreamGetPollHandler(r.pollRepo, r.tweetRepo, userRepo, m),
 		},
 	}
 }
@@ -871,11 +872,11 @@ func (m *MemberNode) sponsoredHandlers(
 	return []warpnet.WarpStreamHandler{
 		{
 			event.PRIVATE_POST_SPONSORED_TWEET,
-			handler.StreamNewSponsoredTweetHandler(m.pubsubService, authRepo, m.tweetRepo, m.timelineRepo, r.mediaRepo, r.copyRepo, m.walletClient),
+			handler.StreamNewSponsoredTweetHandler(m.pubsubService, authRepo, r.tweetRepo, r.timelineRepo, r.mediaRepo, r.copyRepo, m.walletClient),
 		},
 		{
 			event.PUBLIC_GET_SPONSORED_TWEET,
-			handler.StreamGetSponsoredTweetHandler(authRepo, m.privKey, m.tweetRepo, r.orderRepo, r.mediaRepo, r.copyRepo, userRepo, m, m.videoEditor),
+			handler.StreamGetSponsoredTweetHandler(authRepo, m.privKey, r.tweetRepo, r.orderRepo, r.mediaRepo, r.copyRepo, userRepo, m, m.videoEditor),
 		},
 		{
 			event.PRIVATE_POST_SPONSORED_ORDER,
@@ -887,11 +888,11 @@ func (m *MemberNode) sponsoredHandlers(
 		},
 		{
 			event.PUBLIC_POST_SPONSORED_ORDER,
-			handler.StreamVerifyOrderHandler(authRepo, m.privKey, m.walletClient, m.tweetRepo, r.orderRepo, userRepo, m.notifier, m, r.settingsRepo),
+			handler.StreamVerifyOrderHandler(authRepo, m.privKey, m.walletClient, r.tweetRepo, r.orderRepo, userRepo, m.notifier, m, r.settingsRepo),
 		},
 		{
 			event.PRIVATE_GET_SPONSORED_BUYER,
-			handler.StreamGetCopyBuyerHandler(authRepo, m.privKey, m.tweetRepo, r.orderRepo, r.mediaRepo, r.copyRepo, m.videoEditor),
+			handler.StreamGetCopyBuyerHandler(authRepo, m.privKey, r.tweetRepo, r.orderRepo, r.mediaRepo, r.copyRepo, m.videoEditor),
 		},
 		{
 			event.PUBLIC_GET_SPONSORED_IMAGE,
@@ -1038,7 +1039,7 @@ func (m *MemberNode) userHandlers(
 	return []warpnet.WarpStreamHandler{
 		{
 			event.PUBLIC_GET_USER,
-			handler.StreamGetUserHandler(m.tweetRepo, followRepo, userRepo, authRepo, m),
+			handler.StreamGetUserHandler(r.tweetRepo, followRepo, userRepo, authRepo, m),
 		},
 		{
 			event.PRIVATE_GET_USER_STATUS,
@@ -1079,39 +1080,40 @@ func (m *MemberNode) userHandlers(
 func (m *MemberNode) chatHandlers(
 	authRepo AuthProvider,
 	userRepo UserProvider,
+	r *memberRepos,
 ) []warpnet.WarpStreamHandler {
 	return []warpnet.WarpStreamHandler{
 		{
 			event.PUBLIC_POST_CHAT,
-			handler.StreamCreateChatHandler(m.chatRepo, userRepo, m),
+			handler.StreamCreateChatHandler(r.chatRepo, userRepo, m),
 		},
 		{
 			event.PRIVATE_DELETE_CHAT,
-			handler.StreamDeleteChatHandler(m.chatRepo, authRepo),
+			handler.StreamDeleteChatHandler(r.chatRepo, authRepo),
 		},
 		{
 			event.PRIVATE_GET_CHATS,
-			handler.StreamGetUserChatsHandler(m.chatRepo, authRepo),
+			handler.StreamGetUserChatsHandler(r.chatRepo, authRepo),
 		},
 		{
 			event.PUBLIC_POST_MESSAGE,
-			handler.StreamNewMessageHandler(m.chatRepo, userRepo, m.notifier, m),
+			handler.StreamNewMessageHandler(r.chatRepo, userRepo, m.notifier, m),
 		},
 		{
 			event.PRIVATE_DELETE_MESSAGE,
-			handler.StreamDeleteMessageHandler(m.chatRepo, authRepo),
+			handler.StreamDeleteMessageHandler(r.chatRepo, authRepo),
 		},
 		{
 			event.PRIVATE_GET_MESSAGE,
-			handler.StreamGetMessageHandler(m.chatRepo, authRepo),
+			handler.StreamGetMessageHandler(r.chatRepo, authRepo),
 		},
 		{
 			event.PRIVATE_GET_MESSAGES,
-			handler.StreamGetMessagesHandler(m.chatRepo, authRepo),
+			handler.StreamGetMessagesHandler(r.chatRepo, authRepo),
 		},
 		{
 			event.PRIVATE_GET_CHAT,
-			handler.StreamGetUserChatHandler(m.chatRepo, authRepo),
+			handler.StreamGetUserChatHandler(r.chatRepo, authRepo),
 		},
 	}
 }
@@ -1144,7 +1146,7 @@ func (m *MemberNode) mediaHandlers(
 		},
 		{
 			event.PUBLIC_GET_CHAT_IMAGE,
-			handler.StreamGetChatImageHandler(m, r.chatMediaRepo, m.chatRepo, userRepo),
+			handler.StreamGetChatImageHandler(m, r.chatMediaRepo, r.chatRepo, userRepo),
 		},
 		{
 			event.PRIVATE_POST_UPLOAD_CHAT_VIDEO,
@@ -1152,7 +1154,7 @@ func (m *MemberNode) mediaHandlers(
 		},
 		{
 			event.PUBLIC_GET_CHAT_VIDEO,
-			handler.StreamGetChatVideoHandler(m, r.chatMediaRepo, m.chatRepo, userRepo),
+			handler.StreamGetChatVideoHandler(m, r.chatMediaRepo, r.chatRepo, userRepo),
 		},
 	}
 }

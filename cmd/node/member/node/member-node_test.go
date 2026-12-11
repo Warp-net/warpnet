@@ -259,12 +259,12 @@ func TestHandlerListsAreComplete(t *testing.T) {
 	m, db, authRepo := newTestMemberNode(t)
 
 	statsDB := database.NewStatsRepo(db)
-	m.timelineRepo = database.NewTimelineRepo(db)
-	m.tweetRepo = database.NewTweetRepo(db, nil)
-	m.chatRepo = database.NewChatRepo(db)
 	r := &memberRepos{
+		timelineRepo:     database.NewTimelineRepo(db),
+		tweetRepo:        database.NewTweetRepo(db, nil),
 		reactionRepo:     database.NewReactionRepo(db, nil),
 		pollRepo:         database.NewPollRepo(db, nil),
+		chatRepo:         database.NewChatRepo(db),
 		mediaRepo:        database.NewMediaRepo(db),
 		notificationRepo: database.NewNotificationsRepo(db),
 		settingsRepo:     database.NewSettingsRepo(db),
@@ -274,21 +274,21 @@ func TestHandlerListsAreComplete(t *testing.T) {
 		subsRepo:         database.NewSubscriptionsRepo(db),
 		filterRepo:       database.NewFilterRepo(db),
 	}
-	m.timeline = timeline.NewTimeline(m.ownerId, m.timelineRepo, m.tweetRepo, m.followRepo, m.userRepo, m, m.pubsubService)
+	m.timeline = timeline.NewTimeline(m.ownerId, r.timelineRepo, r.tweetRepo, m.followRepo, m.userRepo, m, m.pubsubService)
 	_ = statsDB
 
 	followRepo := database.NewFollowRepo(db)
 	userRepo := database.NewUserRepo(db)
 
 	lists := map[string][]warpnet.WarpStreamHandler{
-		"admin":         m.adminHandlers(authRepo, db),
+		"admin":         m.adminHandlers(authRepo, db, r),
 		"tweet":         m.tweetHandlers(authRepo, userRepo, r),
 		"engagement":    m.engagementHandlers(userRepo, r),
 		"follow":        m.followHandlers(authRepo, userRepo, followRepo),
 		"followRequest": m.followRequestHandlers(followRepo),
 		"filter":        m.filterHandlers(r),
 		"user":          m.userHandlers(authRepo, userRepo, followRepo, r),
-		"chat":          m.chatHandlers(authRepo, userRepo),
+		"chat":          m.chatHandlers(authRepo, userRepo, r),
 		"media":         m.mediaHandlers(userRepo, r),
 		"notification":  m.notificationHandlers(authRepo, r),
 		"settings":      m.settingsHandlers(authRepo, r),
