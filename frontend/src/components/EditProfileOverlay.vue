@@ -170,7 +170,7 @@ resulting from the use or misuse of this software.
                   class="flex-1 min-w-0 bg-lightest text-lg focus:outline-none"
                   type="text"
                   autocomplete="off"
-                  :placeholder="$t('Username on {platform}', { platform: platform.name })"
+                  :placeholder="platform.isChannel ? $t('Public channel on {platform}', { platform: platform.name }) : $t('Username on {platform}', { platform: platform.name })"
                 />
                 <i
                   v-if="linked[platform.id].isVerified"
@@ -191,7 +191,8 @@ resulting from the use or misuse of this software.
                 </button>
               </div>
               <div v-if="linked[platform.id].emoji && !linked[platform.id].isVerified" class="text-sm text-dark mt-1">
-                <p>{{ $t('Add these emoji to your {platform} name or bio, then press Check:', { platform: platform.name }) }}</p>
+                <p v-if="platform.isChannel">{{ $t('Add these emoji to your {platform} channel name or description, then press Check:', { platform: platform.name }) }}</p>
+                <p v-else>{{ $t('Add these emoji to your {platform} name or bio, then press Check:', { platform: platform.name }) }}</p>
                 <div class="flex flex-row items-center mt-1">
                   <span class="text-xl select-all break-all">{{ linked[platform.id].emoji }}</span>
                   <button type="button" class="ml-2 text-blue font-semibold" @click="copyEmoji(platform.id)">
@@ -272,10 +273,12 @@ export default {
       linkedPlatforms: [
         { id: "boosty", name: "Boosty" },
         { id: "fansly", name: "Fansly" },
+        { id: "telegram", name: "Telegram", isChannel: true },
       ],
       linked: {
         boosty: { username: "", emoji: "", isVerified: false, checked: false, checking: false, copied: false, error: "" },
         fansly: { username: "", emoji: "", isVerified: false, checked: false, checking: false, copied: false, error: "" },
+        telegram: { username: "", emoji: "", isVerified: false, checked: false, checking: false, copied: false, error: "" },
       },
       saving: false,
       showDiscardConfirm: false,
@@ -293,6 +296,7 @@ export default {
         this.birthdate !== i.birthdate ||
         this.linked.boosty.username !== i.boosty ||
         this.linked.fansly.username !== i.fansly ||
+        this.linked.telegram.username !== i.telegram ||
         this.avatar !== i.avatar ||
         this.background_image !== i.background_image
       );
@@ -332,7 +336,7 @@ export default {
     },
     async checkLinked(platform) {
       const account = this.linked[platform];
-      const name = this.linkedPlatforms.find((p) => p.id === platform).name;
+      const { name, isChannel } = this.linkedPlatforms.find((p) => p.id === platform);
       const username = account.username;
       account.checking = true;
       account.error = "";
@@ -342,14 +346,18 @@ export default {
         account.emoji = resp.emoji;
         account.isVerified = resp.is_verified === true;
         if (!account.isVerified && account.checked) {
-          account.error = t("The emoji are not in the {platform} name or bio yet.", { platform: name });
+          account.error = isChannel
+            ? t("The emoji are not in the {platform} channel name or description yet.", { platform: name })
+            : t("The emoji are not in the {platform} name or bio yet.", { platform: name });
         }
         account.checked = true;
       } catch (err) {
         if (account.username !== username) return;
         const message = err?.message || "";
         if (message.includes("account not found")) {
-          account.error = t("There is no such account on {platform}.", { platform: name });
+          account.error = isChannel
+            ? t("There is no such public channel on {platform}.", { platform: name })
+            : t("There is no such account on {platform}.", { platform: name });
         } else if (message.includes("invalid username")) {
           account.error = t("This username can't exist on {platform}.", { platform: name });
         } else if (message.includes("try again later")) {
@@ -458,6 +466,7 @@ export default {
       birthdate: this.birthdate,
       boosty: this.linked.boosty.username,
       fansly: this.linked.fansly.username,
+      telegram: this.linked.telegram.username,
       avatar: this.avatar,
       background_image: this.background_image,
     };

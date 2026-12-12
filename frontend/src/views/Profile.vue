@@ -183,11 +183,11 @@ resulting from the use or misuse of this software.
                 :href="`https://${linkedHost(account)}/${account.username}`"
                 target="_blank"
                 class="ml-2 text-xs font-medium px-2 py-0.5 rounded-full text-white whitespace-nowrap inline-flex items-center gap-1 align-middle"
-                :class="account.platform === 'fansly' ? 'bg-[#0369a1]' : 'bg-[#c2410c]'"
+                :class="linkedPlatforms[account.platform].color"
                 :title="$t('Confirmed account {link}', { link: `${linkedHost(account)}/${account.username}` })"
               >
                 <i class="fas fa-check-circle text-white" aria-hidden="true"></i>
-                <span class="text-white">{{ account.platform === 'fansly' ? 'Fansly' : 'Boosty' }}</span>
+                <span class="text-white">{{ linkedPlatforms[account.platform].name }}</span>
               </a>
             </p>
             <p class="text-dark">
@@ -443,6 +443,11 @@ export default {
   data() {
     return {
       verifiedAccounts: [],
+      linkedPlatforms: {
+        boosty: { name: "Boosty", host: "boosty.to", color: "bg-[#c2410c]" },
+        fansly: { name: "Fansly", host: "fansly.com", color: "bg-[#0369a1]" },
+        telegram: { name: "Telegram", host: "t.me", color: "bg-[#2481cc]" },
+      },
       linkedKey: "",
       showSetUpProfileModal: false,
       showEditProfileModal: false,
@@ -518,7 +523,7 @@ export default {
   },
   methods: {
     linkedHost(account) {
-      return account.platform === "fansly" ? "fansly.com" : "boosty.to";
+      return this.linkedPlatforms[account.platform].host;
     },
     // The viewer's own node reads the bio on the platform, so a profile can't
     // claim a confirmation it doesn't have.

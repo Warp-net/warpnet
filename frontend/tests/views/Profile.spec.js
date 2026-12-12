@@ -368,25 +368,29 @@ describe('Profile.vue linked accounts', () => {
   const linked = [
     { platform: 'boosty', username: 'jane' },
     { platform: 'fansly', username: 'janef' },
+    { platform: 'telegram', username: 'janechan' },
   ];
   const jane = { id: 'jane', user_id: 'jane', username: 'Jane', created_at: '2025-12-01T10:00:00Z', linked_accounts: linked };
 
   it('shows only the accounts the own node confirmed, and checks each once', async () => {
     warpnetService.getProfile.mockResolvedValue(jane);
     warpnetService.checkLinkedAccount.mockImplementation((userId, platform) =>
-      platform === 'boosty'
-        ? Promise.resolve({ emoji: '🌸', is_verified: true })
-        : Promise.resolve({ emoji: '🍒', is_verified: false })
+      platform === 'fansly'
+        ? Promise.resolve({ emoji: '🍒', is_verified: false })
+        : Promise.resolve({ emoji: '🌸', is_verified: true })
     );
     renderProfile('jane');
 
     const badge = await screen.findByTitle('Confirmed account boosty.to/jane');
     expect(badge.getAttribute('href')).toBe('https://boosty.to/jane');
     expect(badge.textContent.trim()).toBe('Boosty');
+    const channel = await screen.findByTitle('Confirmed account t.me/janechan');
+    expect(channel.getAttribute('href')).toBe('https://t.me/janechan');
+    expect(channel.textContent.trim()).toBe('Telegram');
     await waitFor(() => expect(screen.queryAllByRole('status', { name: 'Loading' })).toHaveLength(0));
     expect(screen.queryByTitle('Confirmed account fansly.com/janef')).toBeNull();
     expect(warpnetService.checkLinkedAccount).toHaveBeenCalledWith('jane', 'boosty', 'jane');
-    expect(warpnetService.checkLinkedAccount).toHaveBeenCalledTimes(2);
+    expect(warpnetService.checkLinkedAccount).toHaveBeenCalledTimes(3);
   });
 
   it('shows nothing when the check fails', async () => {
@@ -395,7 +399,7 @@ describe('Profile.vue linked accounts', () => {
     renderProfile('jane');
 
     await screen.findAllByText('Jane');
-    await waitFor(() => expect(warpnetService.checkLinkedAccount).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(warpnetService.checkLinkedAccount).toHaveBeenCalledTimes(3));
     await Promise.resolve();
     expect(screen.queryByTitle(/Confirmed account/)).toBeNull();
   });
