@@ -390,6 +390,7 @@ type TweetsProvider interface {
 	Get(userID string, tweetID string) (tweet domain.Tweet, err error)
 	GetReplies(parentID string, limit *uint64, cursor *string) ([]domain.Tweet, string, error)
 	GetReply(parentID string, replyID string) (domain.Tweet, error)
+	GetUserReplies(userID string, limit *uint64, cursor *string) ([]domain.Tweet, string, error)
 	GetViewsCount(tweetId string) (uint64, error)
 	IsBlocklisted(tweetId string) bool
 	List(string, *uint64, *string) ([]domain.Tweet, string, error)

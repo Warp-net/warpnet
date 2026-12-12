@@ -105,6 +105,10 @@ type TweetsStorer interface {
 	SetStatus(rootId, tweetId string, status domain.DeliveryStatus) (domain.Tweet, error)
 }
 
+type UserRepliesStorer interface {
+	GetUserReplies(userID string, limit *uint64, cursor *string) ([]domain.Tweet, string, error)
+}
+
 type TimelineUpdater interface {
 	AddTweetToTimeline(userId string, tweet domain.Tweet) error
 	DeleteTweetFromTimeline(userID, tweetID string) error
@@ -592,6 +596,58 @@ func StreamGetTweetHandler(
 		}
 
 		return tweet, nil
+	}
+}
+
+// StreamGetUserRepliesHandler serves the replies a user left under any tweet.
+// Only the author's node has them all; the local index answers when that
+// node can't.
+func StreamGetUserRepliesHandler(
+	repo UserRepliesStorer,
+	userRepo TweetUserFetcher,
+	streamer TweetStreamer,
+) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.GetAllTweetsEvent]()
+	return func(buf []byte, _ warpnet.WarpStream) (any, error) {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
+			return nil, err
+		}
+		if ev.UserId == "" {
+			return nil, warpnet.WarpError("empty user id")
+		}
+
+		ownNodeInfo := streamer.NodeInfo()
+		var author domain.User
+		if ev.UserId != ownNodeInfo.OwnerId {
+			author, _ = userRepo.Get(ev.UserId)
+		}
+		if author.NodeId != "" && author.NodeId != ownNodeInfo.ID.String() {
+			data, err := streamer.GenericStream(author.NodeId, event.PUBLIC_GET_REPLIES, ev)
+			var (
+				possibleError event.ResponseError
+				resp          event.TweetsResponse
+			)
+			_ = json.Unmarshal(data, &possibleError)
+			switch {
+			case errors.Is(err, warpnet.ErrNodeIsOffline):
+			case err != nil || possibleError.Message != "":
+				log.Errorf("get user replies: forward to %s: %v %s", author.NodeId, err, possibleError.Message)
+			case json.Unmarshal(data, &resp) == nil:
+				return resp, nil
+			}
+		}
+
+		replies, cursor, err := repo.GetUserReplies(ev.UserId, ev.Limit, ev.Cursor)
+		if err != nil {
+			return nil, err
+		}
+		return event.TweetsResponse{
+			Cursor: cursor,
+			Tweets: replies,
+			UserId: ev.UserId,
+		}, nil
 	}
 }
 

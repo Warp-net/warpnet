@@ -907,6 +907,46 @@ func (s *TweetRepoTestSuite) TestGetReplies() {
 	}
 }
 
+func (s *TweetRepoTestSuite) TestGetUserRepliesAcrossThreads() {
+	author := ulid.Make().String()
+	first, second := ulid.Make().String(), ulid.Make().String()
+	now := time.Now()
+
+	older, err := s.repo.AddReply(domain.Tweet{
+		Id: ulid.Make().String(), RootId: first, ParentId: &first,
+		UserId: author, Text: "older", CreatedAt: now.Add(-time.Minute),
+	}, true)
+	s.Require().NoError(err)
+	newer, err := s.repo.AddReply(domain.Tweet{
+		Id: ulid.Make().String(), RootId: second, ParentId: &second,
+		UserId: author, Text: "newer", CreatedAt: now,
+	}, true)
+	s.Require().NoError(err)
+	_, err = s.repo.AddReply(domain.Tweet{
+		Id: ulid.Make().String(), RootId: first, ParentId: &first,
+		UserId: "someone-else", Text: "other", CreatedAt: now,
+	}, true)
+	s.Require().NoError(err)
+	// A thread refresh stores the same reply again.
+	_, err = s.repo.AddReply(older, false)
+	s.Require().NoError(err)
+
+	limit := uint64(10)
+	replies, cursor, err := s.repo.GetUserReplies(author, &limit, nil)
+	s.Require().NoError(err)
+	s.Equal("end", cursor)
+	s.Require().Len(replies, 2)
+	s.Equal(newer.Id, replies[0].Id)
+	s.Equal(older.Id, replies[1].Id)
+
+	_, err = s.repo.DeleteReply(second, newer.Id, true)
+	s.Require().NoError(err)
+	replies, _, err = s.repo.GetUserReplies(author, &limit, nil)
+	s.Require().NoError(err)
+	s.Require().Len(replies, 1)
+	s.Equal(older.Id, replies[0].Id)
+}
+
 func TestTweetRepoTestSuite(t *testing.T) {
 	defer goleak.VerifyNone(t)
 
