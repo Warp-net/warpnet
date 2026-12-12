@@ -22,6 +22,7 @@
       </div>
 
       <div v-if="!loading && tweet && !notFound">
+        <TweetBlock v-for="a in ancestors" :key="a.id" :tweet="a" :autoloadVideo="autoloadVideo" :ownRootId="ownRootId" />
         <TweetBlock ref="rootTweet" :tweet="tweet" :autoloadVideo="autoloadVideo" :ownRootId="ownRootId" />
 
         <!-- Replies are not offered for a post the target network will not take
@@ -104,6 +105,7 @@ export default {
       loading: true,
       notFound: false,
       tweet: null,
+      ancestors: [],
       replies: [],
       ownRootId: '',
       ownerProfile: {},
@@ -199,6 +201,33 @@ export default {
       // thread page must not hold back the tweet itself.
       this.loadReplies();
       this.loadThreadOwner();
+      this.loadAncestors();
+    },
+    // A reply names its parent but not the grandparent its parent is stored
+    // under, so a parent is looked up as a reply to the root: the chain stops
+    // at the first one that answers deeper in the thread.
+    async loadAncestors() {
+      const chain = [];
+      let current = this.tweet;
+      while (current.parent_id && chain.length < 20) {
+        const isRoot = current.parent_id === current.root_id;
+        let parent = null;
+        try {
+          parent = isRoot
+            ? await warpnetService.getTweet({userId: current.parent_user_id, tweetId: current.parent_id})
+            : await warpnetService.getReply({
+              parentId: current.root_id, rootId: current.root_id,
+              replyId: current.parent_id, userId: current.parent_user_id,
+            });
+        } catch (err) {
+          console.warn(`failed to load the parent of ${current.id}:`, err);
+        }
+        if (parent && parent.reply) parent = parent.reply;
+        if (!parent || parent.code || !parent.id) break;
+        chain.unshift(parent);
+        this.ancestors = [...chain];
+        current = parent;
+      }
     },
     async loadThreadOwner() {
       const owner = this.ownerProfile;
