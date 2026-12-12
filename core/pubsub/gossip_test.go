@@ -658,6 +658,13 @@ func TestGossip_PublishPeerInfoAlwaysAdvertisesSelf(t *testing.T) {
 	}
 }
 
+func TestGossip_PublishPeerInfoOnStoppedNode(t *testing.T) {
+	g := NewGossip(context.Background(), nil)
+	g.node = &liveNode{} // a stopped WarpNode hands out a nil host
+
+	assert.ErrorIs(t, g.publishPeerInfo(), warpnet.ErrNodeIsOffline)
+}
+
 func TestGossip_PublishPeerInfoIncludesConnectedPeerAndRespectsLimit(t *testing.T) {
 	g, node := runningGossip(t)
 	received := captureTopic(t, g, pubSubDiscoveryTopic)
