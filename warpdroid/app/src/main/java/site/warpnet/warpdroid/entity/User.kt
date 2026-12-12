@@ -50,7 +50,9 @@ data class User(
     val network: String = "",
     // Peer ID of the node hosting this account; required to address a
     // moderation report at the offender's home node.
-    @Json(name = "node_id") val nodeId: String = ""
+    @Json(name = "node_id") val nodeId: String = "",
+    /** Set when Warpnet moderators hid the profile: their reason, "" when none was given. */
+    @Json(name = "hidden_reason") val hiddenReason: String? = null
 ) {
 
     val name: String

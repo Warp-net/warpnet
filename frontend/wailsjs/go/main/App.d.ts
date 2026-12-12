@@ -15,3 +15,5 @@ export function NotifyDeepLink(arg1:string):Promise<void>;
 export function SelectNetwork(arg1:string):Promise<void>;
 
 export function SetPendingDeepLink(arg1:string):Promise<void>;
+
+export function ShowNotification(arg1:string,arg2:string,arg3:string,arg4:string):Promise<void>;

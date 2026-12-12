@@ -54,15 +54,6 @@ const routes = [
     meta: { protected: true },
   },
   {
-    // Hashtag links (#tag) resolve into the working Search screen, carrying
-    // the query. The standalone Hashtag view was a never-completing shell
-    // (empty submit/loadMore, loading stuck true), so unify rather than ship
-    // a dead-end screen.
-    path: "/hashtag",
-    name: "Hashtag",
-    redirect: (to) => ({ name: "Search", query: { q: to.query.q } }),
-  },
-  {
     path: "/notifications",
     name: "Notifications",
     // route level code-splitting
@@ -259,6 +250,13 @@ const routes = [
     name: "SettingsWallet",
     component: () =>
       import(/* webpackChunkName: "settings-wallet" */ "../views/Settings/Wallet.vue"),
+    meta: { protected: true },
+  },
+  {
+    path: "/settings/meshtastic",
+    name: "SettingsMeshtastic",
+    component: () =>
+      import(/* webpackChunkName: "settings-meshtastic" */ "../views/Settings/Meshtastic.vue"),
     meta: { protected: true },
   },
   {

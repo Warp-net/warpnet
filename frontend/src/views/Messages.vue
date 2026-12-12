@@ -186,7 +186,12 @@ resulting from the use or misuse of this software.
               </div>
               <p class="text-xs text-dark ml-2 flex-none whitespace-nowrap">
                 <span v-if="message.pending"><i class="fas fa-clock" aria-hidden="true"></i> {{ $t('Sending…') }}</span>
-                <span v-else>{{ $filters.time(message.created_at) }}</span>
+                <span v-else>
+                  {{ $filters.time(message.created_at) }}
+                  <i v-if="message.status === 'pending'" class="fas fa-circle-notch fa-spin ml-1" :title="$t('Sending')" :aria-label="$t('Sending')"></i>
+                  <i v-else-if="message.status === 'delivered'" class="fas fa-check ml-1" :title="$t('Delivered')" :aria-label="$t('Delivered')"></i>
+                  <i v-else-if="message.status === 'expired'" class="fas fa-exclamation-circle text-red-500 ml-1" :title="$t('Not delivered')" :aria-label="$t('Not delivered')"></i>
+                </span>
               </p>
             </div>
             <!-- Incoming message -->
@@ -343,6 +348,8 @@ resulting from the use or misuse of this software.
       @cancel="showDeleteMessageConfirm = false; messagePendingDelete = null"
       @confirm="deleteMessage"
     />
+
+    <MediaTraceDialog ref="mediaNotice" />
   </div>
 </template>
 
@@ -354,6 +361,7 @@ import {toast} from "@/lib/toast";
 import {t, tn} from "@/i18n";
 import {isBridgedUser} from "@/lib/network";
 import UserStatusDot from "@/components/UserStatusDot.vue";
+import MediaTraceDialog from "@/components/MediaTraceDialog.vue";
 import chatRequests from "@/lib/chat-requests.mixin";
 import {clampRunes, focusCaret, insertEmoji} from "@/lib/emoji";
 import {pastedFiles} from "@/lib/clipboard";
@@ -370,6 +378,7 @@ export default {
   mixins: [chatRequests],
   components: {
     UserStatusDot,
+    MediaTraceDialog,
     SideNav: defineAsyncComponent(() => import('@/components/SideNav.vue')),
     Loader: defineAsyncComponent(() => import('@/components/Loader.vue')),
     NewMessageOverlay: defineAsyncComponent(() => import('@/components/NewMessageOverlay.vue')),
@@ -493,7 +502,8 @@ export default {
       this.addImageFiles(images);
     },
     // Upload as they are picked, so send only has to hand over the keys.
-    addImageFiles(files) {
+    async addImageFiles(files) {
+      if (!await this.$refs.mediaNotice.ask()) return;
       for (const file of files.slice(0, maxMessageImages - this.imageAttachments.length)) {
         const reader = new FileReader();
         reader.onload = async () => {
@@ -547,6 +557,7 @@ export default {
         toast.error(problem);
         return;
       }
+      if (!await this.$refs.mediaNotice.ask()) return;
 
       this.removeVideoAttachment();
       // The blob URL identifies this attachment: if the user removes the clip
@@ -571,18 +582,8 @@ export default {
     async uploadVideoAttachment(file, poster) {
       this.videoUploading = true;
       try {
-        // Best effort: a clip the browser cannot decode must still send
-        // without a preview frame.
-        let posterKey = '';
-        if (poster) {
-          try {
-            posterKey = await this.uploadAttachment(poster) || '';
-          } catch (err) {
-            console.error('Failed to upload video poster:', err);
-          }
-        }
         const dataUrl = normalizeVideoDataUrl(await this.readFileAsDataURL(file), file);
-        const videoKey = await warpnetService.uploadChatVideo(dataUrl);
+        const {key: videoKey, thumbnailKey: posterKey} = await warpnetService.uploadChatVideo(dataUrl, poster || '');
         if (!videoKey) {
           throw new Error(t('node returned an empty video key'));
         }
@@ -974,6 +975,10 @@ export default {
         warpnetService.setCursor('messages', savedMessagesCursor);
         // The user may have switched chats while the fetch was in flight.
         if (this.active?.id !== activeId) return;
+        const statuses = new Map(page.map((m) => [m && m.id, m && m.status]));
+        for (const m of this.messages) {
+          if (m && statuses.has(m.id) && m.status !== statuses.get(m.id)) m.status = statuses.get(m.id);
+        }
         const known = new Set(this.messages.map((m) => m && m.id));
         const fresh = page.filter((m) => m && m.id && !known.has(m.id));
         if (fresh.length === 0) return;

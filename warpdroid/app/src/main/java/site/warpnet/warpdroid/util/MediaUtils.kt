@@ -16,10 +16,12 @@
 package site.warpnet.warpdroid.util
 
 import android.content.ContentResolver
+import android.content.Context
 import android.database.Cursor
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.exifinterface.media.ExifInterface
@@ -65,6 +67,18 @@ fun getMediaSize(contentResolver: ContentResolver, uri: Uri?): Long {
 }
 
 @Throws(FileNotFoundException::class)
+/** The video's length in seconds, null when it can't be read. */
+fun getVideoSeconds(context: Context, uri: Uri): Double? = runCatching {
+    MediaMetadataRetriever().run {
+        try {
+            setDataSource(context, uri)
+            extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+        } finally {
+            release()
+        }
+    }
+}.getOrNull()?.div(1000.0)
+
 fun getImageSquarePixels(contentResolver: ContentResolver, uri: Uri): Int {
     val input = contentResolver.openInputStream(uri) ?: throw FileNotFoundException("Unavailable ContentProvider")
 

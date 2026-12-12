@@ -102,6 +102,11 @@ type TweetsStorer interface {
 	DeleteReply(parentID, replyID string, isTransitive bool) (domain.Tweet, error)
 	GetReplies(parentID string, limit *uint64, cursor *string) ([]domain.Tweet, string, error)
 	RepliesCount(tweetId string) (uint64, error)
+	SetStatus(rootId, tweetId string, status domain.DeliveryStatus) (domain.Tweet, error)
+}
+
+type UserRepliesStorer interface {
+	GetUserReplies(userID string, limit *uint64, cursor *string) ([]domain.Tweet, string, error)
 }
 
 type TimelineUpdater interface {
@@ -491,40 +496,31 @@ func handleNewReply(
 		}
 		return reply, nil
 	}
-	if ownNodeInfo.ID.String() == parentUser.NodeId {
+	if parentUser.NodeId == "" || ownNodeInfo.ID.String() == parentUser.NodeId {
 		return reply, nil
+	}
+
+	if _, err := replyRepo.SetStatus(parentId, reply.Id, domain.DeliveryStatusPending); err != nil {
+		log.Errorf("reply handler: set pending status: %v", err)
+	} else {
+		reply.Status = domain.DeliveryStatusPending
 	}
 
 	// Forward the normalized/stored reply (prefix-stripped ids) so peers
 	// build identical thread keys.
-	replyDataResp, err := streamer.GenericStream(
-		parentUser.NodeId,
-		event.PUBLIC_POST_REPLY,
-		domain.Tweet{
-			CreatedAt:    reply.CreatedAt,
-			Id:           reply.Id,
-			ParentId:     reply.ParentId,
-			ParentUserId: reply.ParentUserId,
-			RootId:       reply.RootId,
-			Text:         reply.Text,
-			UserId:       reply.UserId,
-			Username:     reply.Username,
-			ImageKeys:    reply.ImageKeys,
-			VideoKey:     reply.VideoKey,
-			Poll:         reply.Poll,
-		},
-	)
-	if errors.Is(err, warpnet.ErrNodeIsOffline) {
-		return reply, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-
-	var possibleError event.ResponseError
-	if _ = json.Unmarshal(replyDataResp, &possibleError); possibleError.Message != "" {
-		log.Errorf("unmarshal other reply error response: %s", possibleError.Message)
-	}
+	go forwardToParentAuthor(parentUserId, event.PUBLIC_POST_REPLY, domain.Tweet{
+		CreatedAt:    reply.CreatedAt,
+		Id:           reply.Id,
+		ParentId:     reply.ParentId,
+		ParentUserId: reply.ParentUserId,
+		RootId:       reply.RootId,
+		Text:         reply.Text,
+		UserId:       reply.UserId,
+		Username:     reply.Username,
+		ImageKeys:    reply.ImageKeys,
+		VideoKey:     reply.VideoKey,
+		Poll:         reply.Poll,
+	}, userRepo, streamer)
 
 	return reply, nil
 }
@@ -600,6 +596,58 @@ func StreamGetTweetHandler(
 		}
 
 		return tweet, nil
+	}
+}
+
+// StreamGetUserRepliesHandler serves the replies a user left under any tweet.
+// Only the author's node has them all; the local index answers when that
+// node can't.
+func StreamGetUserRepliesHandler(
+	repo UserRepliesStorer,
+	userRepo TweetUserFetcher,
+	streamer TweetStreamer,
+) warpnet.WarpHandlerFunc {
+	pool := warpnet.NewObjectPool[event.GetAllTweetsEvent]()
+	return func(buf []byte, _ warpnet.WarpStream) (any, error) {
+		ev := pool.Get()
+		defer pool.Release(ev)
+		if err := json.Unmarshal(buf, ev); err != nil {
+			return nil, err
+		}
+		if ev.UserId == "" {
+			return nil, warpnet.WarpError("empty user id")
+		}
+
+		ownNodeInfo := streamer.NodeInfo()
+		var author domain.User
+		if ev.UserId != ownNodeInfo.OwnerId {
+			author, _ = userRepo.Get(ev.UserId)
+		}
+		if author.NodeId != "" && author.NodeId != ownNodeInfo.ID.String() {
+			data, err := streamer.GenericStream(author.NodeId, event.PUBLIC_GET_REPLIES, ev)
+			var (
+				possibleError event.ResponseError
+				resp          event.TweetsResponse
+			)
+			_ = json.Unmarshal(data, &possibleError)
+			switch {
+			case errors.Is(err, warpnet.ErrNodeIsOffline):
+			case err != nil || possibleError.Message != "":
+				log.Errorf("get user replies: forward to %s: %v %s", author.NodeId, err, possibleError.Message)
+			case json.Unmarshal(data, &resp) == nil:
+				return resp, nil
+			}
+		}
+
+		replies, cursor, err := repo.GetUserReplies(ev.UserId, ev.Limit, ev.Cursor)
+		if err != nil {
+			return nil, err
+		}
+		return event.TweetsResponse{
+			Cursor: cursor,
+			Tweets: replies,
+			UserId: ev.UserId,
+		}, nil
 	}
 }
 
@@ -967,7 +1015,7 @@ func deleteReply(
 		return nil, err
 	}
 	if isOwnReply && reply.ParentUserId != nil {
-		forwardToParentAuthor(*reply.ParentUserId, event.PUBLIC_DELETE_REPLY, event.DeleteTweetEvent{
+		go forwardToParentAuthor(*reply.ParentUserId, event.PUBLIC_DELETE_REPLY, event.DeleteTweetEvent{
 			TweetId:  id,
 			UserId:   reply.UserId,
 			ParentId: parentId,
@@ -979,8 +1027,9 @@ func deleteReply(
 }
 
 // forwardToParentAuthor hands a change of an own reply to the parent tweet
-// author's node, which serves the thread. The local change stands whatever
-// that node answers.
+// author's node, which serves the thread. It runs after the local change,
+// which stands whatever that node answers; the outbox redelivers to an
+// offline node, so the owner never waits for the dial.
 func forwardToParentAuthor(
 	parentUserId string, route stream.WarpRoute, body any, userRepo TweetUserFetcher, streamer TweetStreamer,
 ) {
@@ -1336,7 +1385,7 @@ func StreamEditTweetHandler(
 			return nil, err
 		}
 		if isReply && existing.ParentUserId != nil {
-			forwardToParentAuthor(*existing.ParentUserId, event.PUBLIC_POST_REPLY_EDIT, event.EditTweetEvent{
+			go forwardToParentAuthor(*existing.ParentUserId, event.PUBLIC_POST_REPLY_EDIT, event.EditTweetEvent{
 				TweetId:  existing.Id,
 				UserId:   existing.UserId,
 				ParentId: parent,

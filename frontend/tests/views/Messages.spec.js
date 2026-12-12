@@ -24,6 +24,11 @@ vi.mock('@/service/service', () => ({
   },
 }));
 
+const { askMediaNotice } = vi.hoisted(() => ({ askMediaNotice: vi.fn(() => Promise.resolve(true)) }));
+vi.mock('@/components/MediaTraceDialog.vue', () => ({
+  default: { name: 'MediaTraceDialog', template: '<i />', methods: { ask: () => askMediaNotice() } },
+}));
+
 vi.mock('@/lib/video', async (importOriginal) => ({
   ...(await importOriginal()),
   captureVideoPoster: vi.fn().mockResolvedValue(null),
@@ -122,6 +127,21 @@ describe('Messages.vue', () => {
     await waitFor(() => expect(screen.queryByTestId('loader')).not.toBeInTheDocument());
   });
 
+  it('updates the delivery status of a sent message on refresh', async () => {
+    warpnetService.getChats.mockResolvedValue([
+      { id: 'chat-1', owner_id: ALICE, other_user_id: BOB, last_message: 'hi bob' },
+    ]);
+    const sent = { id: 'm1', sender_id: ALICE, text: 'hi bob', created_at: '2026-01-01T10:00:00Z' };
+    warpnetService.getDirectMessages
+      .mockResolvedValueOnce([{ ...sent, status: 'pending' }])
+      .mockResolvedValue([{ ...sent, status: 'delivered' }]);
+
+    renderMessages({ chatId: 'chat-1' });
+
+    expect(await screen.findByLabelText('Sending')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Delivered', undefined, { timeout: 5000 })).toBeInTheDocument();
+  }, 10000);
+
   it('renders message text before its attachments resolve', async () => {
     warpnetService.getChats.mockResolvedValue([
       { id: 'chat-1', owner_id: ALICE, other_user_id: BOB, last_message: '' },
@@ -181,15 +201,18 @@ describe('Messages.vue', () => {
       const clip = new File(['mp4'], 'clip.mp4', { type: 'video/mp4' });
       Object.defineProperty(input, 'files', { value: [clip], configurable: true });
       await fireEvent.change(input);
+    };
+
+    const attachDecodedClip = async () => {
+      await attachClip();
       await waitFor(() => expect(captureVideoPoster).toHaveBeenCalled());
     };
 
     it('uploads the video and its frame only when the message is sent', async () => {
       captureVideoPoster.mockResolvedValueOnce('data:image/jpeg;base64,BBBB');
-      warpnetService.uploadChatImages.mockResolvedValue(['poster-key']);
-      warpnetService.uploadChatVideo.mockResolvedValue('video-key');
+      warpnetService.uploadChatVideo.mockResolvedValue({ key: 'video-key', thumbnailKey: 'poster-key' });
       warpnetService.sendDirectMessage.mockResolvedValue({ id: 'm1' });
-      await attachClip();
+      await attachDecodedClip();
 
       expect(warpnetService.uploadChatVideo).not.toHaveBeenCalled();
       expect(warpnetService.uploadChatImages).not.toHaveBeenCalled();
@@ -199,20 +222,29 @@ describe('Messages.vue', () => {
       await waitFor(() => expect(warpnetService.sendDirectMessage).toHaveBeenCalledWith(
         expect.objectContaining({ imageKeys: ['poster-key'], videoKey: 'video-key' }),
       ));
-      expect(warpnetService.uploadChatVideo).toHaveBeenCalledWith(expect.stringMatching(/^data:video\/mp4;base64,/));
-      expect(warpnetService.uploadChatImages).toHaveBeenCalledWith(['data:image/jpeg;base64,BBBB']);
+      expect(warpnetService.uploadChatVideo).toHaveBeenCalledWith(expect.stringMatching(/^data:video\/mp4;base64,/), 'data:image/jpeg;base64,BBBB');
+      expect(warpnetService.uploadChatImages).not.toHaveBeenCalled();
+    });
+
+    it('drops the picked video when the trace notice is declined', async () => {
+      askMediaNotice.mockResolvedValueOnce(false);
+      await attachClip();
+
+      await waitFor(() => expect(askMediaNotice).toHaveBeenCalled());
+      expect(captureVideoPoster).not.toHaveBeenCalled();
+      expect(screen.queryByTitle('Remove video')).toBeNull();
     });
 
     it('warns when the browser cannot decode the picked video', async () => {
-      await attachClip();
+      await attachDecodedClip();
 
       expect(await screen.findByText(/can't play this video/)).toBeInTheDocument();
     });
 
     it('keeps the uploaded video for the retry when the send fails', async () => {
-      warpnetService.uploadChatVideo.mockResolvedValue('video-key');
+      warpnetService.uploadChatVideo.mockResolvedValue({ key: 'video-key', thumbnailKey: '' });
       warpnetService.sendDirectMessage.mockRejectedValueOnce(new Error('node is busy'));
-      await attachClip();
+      await attachDecodedClip();
 
       await fireEvent.click(screen.getByLabelText('Send message'));
       await waitFor(() => expect(warpnetService.sendDirectMessage).toHaveBeenCalledTimes(1));

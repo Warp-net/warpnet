@@ -18,6 +18,7 @@ import site.warpnet.warpdroid.entity.Tweet
 import site.warpnet.warpdroid.entity.TimelineUser
 import site.warpnet.warpdroid.entity.notificationTypeFromString
 import java.util.Date
+import site.warpnet.transport.dto.WarpnetModeration
 import site.warpnet.transport.dto.WarpnetNotification
 import site.warpnet.transport.dto.WarpnetPoll
 import site.warpnet.transport.dto.WarpnetTweet
@@ -49,7 +50,7 @@ object WarpnetMapper {
         username = id,
         displayName = username,
         createdAt = parseDate(createdAt),
-        note = bio,
+        note = if (moderation.hiddenReason() == null) bio else "",
         // Warpnet bios are plain text, so mirror [note] into [source.note];
         // Edit Profile prefills its Bio field from source.note (the editable
         // plaintext), which would otherwise be null and silently blank it.
@@ -61,7 +62,7 @@ object WarpnetMapper {
             fields = profileFields().map { (name, value) -> StringField(name, value) },
             language = metadata?.get("language"),
         ),
-        fields = profileFields().map { (name, value) -> Field(name, value) },
+        fields = if (moderation.hiddenReason() == null) profileFields().map { (name, value) -> Field(name, value) } else emptyList(),
         url = "$FAKE_BASE_URL/users/$id",
         avatar = warpnetImageUrl(id, avatarKey),
         header = warpnetImageUrl(id, backgroundImageKey),
@@ -71,7 +72,11 @@ object WarpnetMapper {
         statusesCount = tweetsCount.toInt(),
         network = network,
         nodeId = nodeId,
+        hiddenReason = moderation.hiddenReason(),
     )
+
+    private fun WarpnetModeration?.hiddenReason(): String? =
+        if (this == null || isOk) null else reason?.trim().orEmpty()
 
     // Warpnet has fixed profile fields instead of free-form name/value pairs.
     const val FIELD_WEBSITE = "Website"
@@ -90,7 +95,7 @@ object WarpnetMapper {
         url = "$FAKE_BASE_URL/users/$id",
         avatar = warpnetImageUrl(id, avatarKey),
         staticAvatar = warpnetImageUrl(id, avatarKey),
-        note = bio,
+        note = if (moderation.hiddenReason() == null) bio else "",
         network = network,
     )
 
@@ -139,6 +144,7 @@ object WarpnetMapper {
 
     fun WarpnetTweet.toTweet(author: WarpnetUser?): Tweet {
         val account = author?.toTimelineUser() ?: stubTimelineUser(userId, username)
+        val hiddenReason = moderation.hiddenReason()
         return Tweet(
             id = id,
             url = "$FAKE_BASE_URL/tweets/$id",
@@ -146,7 +152,7 @@ object WarpnetMapper {
             inReplyToId = parentId,
             inReplyToAccountId = null,
             retweet = null,
-            content = text,
+            content = if (hiddenReason == null) text else "",
             createdAt = parseDate(createdAt.orEmpty()),
             editedAt = updatedAt?.let(::parseDate),
             emojis = emptyList(),
@@ -160,10 +166,15 @@ object WarpnetMapper {
             sensitive = false,
             spoilerText = "",
             visibility = Tweet.Visibility.PUBLIC,
-            attachments = toAttachments(),
+            attachments = if (hiddenReason == null) toAttachments() else emptyList(),
             mentions = emptyList(),
             quote = null,
-            poll = poll?.toPoll(),
+            poll = if (hiddenReason == null) poll?.toPoll() else null,
+            pinned = pinned,
+            acceptsReplies = WarpnetNetworks.acceptsReplies(network, userId),
+            hiddenReason = hiddenReason,
+            sponsoredTeaser = hiddenReason == null && price != null && text.isEmpty() &&
+                imageKeys.orEmpty().all { it.isBlank() } && videoKey.isNullOrBlank(),
         )
     }
 

@@ -19,11 +19,17 @@ import site.warpnet.warpdroid.warpnet.WarpnetMapper.toTweet
 import site.warpnet.warpdroid.warpnet.WarpnetMapper.toTimelineUser
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.adapter
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import site.warpnet.transport.ProtocolIds
 import site.warpnet.transport.WarpnetClient
 import site.warpnet.transport.dto.DeleteTweetEvent
@@ -85,6 +91,8 @@ class WarpnetRepository @Inject constructor(
     moshi: Moshi,
 ) {
     private val userAdapter = moshi.adapter<WarpnetUser>()
+    private val toggleLocks = ConcurrentHashMap<String, Mutex>()
+    private val toggleReadyAt = ConcurrentHashMap<String, Long>()
     private val tweetAdapter = moshi.adapter<WarpnetTweet>()
     private val tweetsRespAdapter = moshi.adapter<TweetsResponse>()
     private val notificationsRespAdapter = moshi.adapter<GetNotificationsResponse>()
@@ -120,6 +128,7 @@ class WarpnetRepository @Inject constructor(
     private val getBlocksRespAdapter = moshi.adapter<site.warpnet.transport.dto.GetBlocksResponse>()
     private val getTweetReactorsAdapter = moshi.adapter<site.warpnet.transport.dto.GetTweetReactorsEvent>()
     private val subscribeUserAdapter = moshi.adapter<site.warpnet.transport.dto.SubscribeUserEvent>()
+    private val deleteDeviceAdapter = moshi.adapter<site.warpnet.transport.dto.DeleteDeviceEvent>()
     private val getImageEventAdapter = moshi.adapter<site.warpnet.transport.dto.GetImageEvent>()
     private val uploadImageAdapter = moshi.adapter<site.warpnet.transport.dto.UploadImageEvent>()
     private val uploadImageRespAdapter = moshi.adapter<site.warpnet.transport.dto.UploadImageResponse>()
@@ -224,19 +233,149 @@ class WarpnetRepository @Inject constructor(
     // Timelines
     // -----------------------------------------------------------------
 
-    /** Aggregated home feed. Second element is the next-page cursor, empty when exhausted. */
+    @Volatile
+    private var homeMerger: HomeTimelineMerger? = null
+
+    // The identity whose follows [homeMerger] interleaves.
+    @Volatile
+    private var homeMergerOwner: String? = null
+
+    // The merged first page still being built after the local page was shown.
+    @Volatile
+    private var pendingHomePage: Deferred<HomeTimelineMerger.Page>? = null
+
+    private val currentHomeMerger: HomeTimelineMerger?
+        get() = homeMerger?.takeIf { homeMergerOwner == pairedNodeStore.load()?.userId }
+
+    /** True while the home feed interleaves followed fediverse handles; a refresh then rebuilds it. */
+    val isHomeMerged: Boolean get() = currentHomeMerger != null
+
+    /**
+     * Aggregated home feed. Second element is the next-page cursor, empty when exhausted.
+     * With followed fediverse handles the local timeline is merged with one source per
+     * handle, as the desktop does, and paging goes on through [MERGED_CURSOR].
+     */
     suspend fun getHomeTimeline(cursor: String = "", limit: Int = 40): Pair<List<Tweet>, String> {
+        if (cursor == MERGED_CURSOR) {
+            val merger = currentHomeMerger ?: return emptyList<Tweet>() to ""
+            pendingHomePage?.join()
+            return mergedHomePage(merger.nextFilledPage())
+        }
         // The fat-node timeline handler rejects an empty user id; scope the
         // request to the user we paired with so the server can build the
         // "home" feed for that identity.
         val userId = pairedNodeStore.load()?.userId
             ?: throw IllegalStateException("getHomeTimeline called before a node has been paired")
-        val raw = client.request(
-            ProtocolIds.PRIVATE_GET_TIMELINE,
-            getAllTweetsAdapter.toJson(GetAllTweetsEvent(userId = userId, cursor = cursor, limit = limit)),
+        if (cursor.isNotEmpty()) {
+            val (tweets, next) = localHomePage(userId, cursor, limit)
+            return hydrateTweets(tweets) to next
+        }
+        homeMerger?.close()
+        homeMerger = null
+        pendingHomePage = null
+        val (first, handles) = coroutineScope {
+            val handles = async { bridgedHomeHandles(userId) }
+            localHomePage(userId, "", limit) to handles.await()
+        }
+        if (handles.isEmpty()) return hydrateTweets(first.first) to first.second
+        var seeded: Pair<List<WarpnetTweet>, String>? = first
+        val local = HomeTimelineMerger.Source("warpnet", skipRefresh = true) { c ->
+            (seeded ?: localHomePage(userId, c, limit)).also { seeded = null }
+        }
+        val merger = HomeTimelineMerger(
+            listOf(local) + handles.map { h -> HomeTimelineMerger.Source(h) { c -> bridgedPage(h, c, userId, limit) } },
+            pageSize = limit,
         )
-        val page = tweetsRespAdapter.fromJson(raw) ?: return emptyList<Tweet>() to ""
-        return hydrateTweets(page.tweets) to page.cursor
+        homeMerger = merger
+        homeMergerOwner = userId
+        // As the desktop does: wait up to a second for the merged first page, then show the
+        // local page and let the merged one replace it when it lands ([awaitMergedHomePage]).
+        val firstPage = merger.nextFilledPageAsync()
+        val ready = if (first.first.isEmpty()) {
+            firstPage.await()
+        } else {
+            withTimeoutOrNull(FIRST_PAGE_HOLD_MS) { firstPage.await() }
+        }
+        if (ready != null) return mergedHomePage(ready)
+        pendingHomePage = firstPage
+        return hydrateTweets(first.first) to MERGED_CURSOR
+    }
+
+    /** The merged first page that replaces the local page shown first, or null when none is due. */
+    suspend fun awaitMergedHomePage(): Pair<List<Tweet>, String>? {
+        val pending = pendingHomePage ?: return null
+        val page = pending.await()
+        if (pendingHomePage !== pending || currentHomeMerger == null) return null
+        pendingHomePage = null
+        return mergedHomePage(page)
+    }
+
+    /** What the followed fediverse handles posted since the merged feed last saw them, newest first. */
+    suspend fun refreshBridgedHome(): List<Tweet> = currentHomeMerger?.let { hydrateTweets(it.refreshNewest()) }.orEmpty()
+
+    private suspend fun mergedHomePage(page: HomeTimelineMerger.Page): Pair<List<Tweet>, String> =
+        hydrateTweets(page.tweets) to if (page.done) "" else MERGED_CURSOR
+
+    // A followee boosting the owner's own federated tweet echoes it back; such a page
+    // must not read as the end of the feed.
+    private suspend fun localHomePage(userId: String, cursor: String, limit: Int): Pair<List<WarpnetTweet>, String> {
+        var next = cursor
+        repeat(LOCAL_PAGE_ATTEMPTS) {
+            val raw = client.request(
+                ProtocolIds.PRIVATE_GET_TIMELINE,
+                getAllTweetsAdapter.toJson(GetAllTweetsEvent(userId = userId, cursor = next, limit = limit)),
+            )
+            val page = tweetsRespAdapter.fromJson(raw) ?: return emptyList<WarpnetTweet>() to ""
+            next = page.cursor
+            val kept = page.tweets.filterNot { WarpnetNetworks.isOwnTweetEcho(it, userId) }
+            if (kept.isNotEmpty() || page.tweets.isEmpty() || next.isEmpty() || next == HomeTimelineMerger.END_CURSOR) {
+                return kept to next
+            }
+        }
+        return emptyList<WarpnetTweet>() to next
+    }
+
+    private suspend fun bridgedPage(handle: String, cursor: String, ownerId: String, limit: Int): Pair<List<WarpnetTweet>, String> {
+        val raw = client.request(
+            ProtocolIds.PUBLIC_GET_TWEETS,
+            getAllTweetsAdapter.toJson(GetAllTweetsEvent(userId = handle, cursor = cursor, limit = limit)),
+        )
+        val page = tweetsRespAdapter.fromJson(raw) ?: throw IllegalStateException("no tweets response for $handle")
+        return page.tweets.filterNot { WarpnetNetworks.isOwnTweetEcho(it, ownerId) } to page.cursor
+    }
+
+    // The owner's followed fediverse handles minus blocked and muted ones; any
+    // failure leaves the home feed Warpnet-only.
+    private suspend fun bridgedHomeHandles(userId: String): List<String> = runCatching {
+        val handles = collectIds { c -> followingIdsPage(userId, c) }.filter(WarpnetNetworks::isBridgedId).distinct()
+        if (handles.isEmpty()) return@runCatching handles
+        val hidden = collectIds { c -> getBlocks(userId, c) }.toHashSet()
+        hidden += collectIds { c -> getMutes(userId, c) }
+        handles.filterNot { it in hidden }
+    }.getOrElse {
+        Timber.tag(TAG).w(it, "bridged followees unavailable")
+        emptyList()
+    }
+
+    private suspend fun followingIdsPage(userId: String, cursor: String): Pair<List<String>, String> {
+        val raw = client.request(
+            ProtocolIds.PUBLIC_GET_FOLLOWINGS,
+            getFollowingsAdapter.toJson(GetFollowingsEvent(userId = userId, cursor = cursor, limit = 40)),
+        )
+        val page = followingsRespAdapter.fromJson(raw) ?: return emptyList<String>() to ""
+        return page.followings.filter { it != userId } to page.cursor
+    }
+
+    private suspend fun collectIds(page: suspend (String) -> Pair<List<String>, String>): List<String> {
+        val ids = ArrayList<String>()
+        var cursor = ""
+        repeat(MAX_ID_PAGES) {
+            val (batch, next) = page(cursor)
+            ids += batch
+            if (batch.isEmpty() || next.isEmpty() || next == HomeTimelineMerger.END_CURSOR) return ids
+            cursor = next
+        }
+        return ids
     }
 
     /** Public per-user feed. Second element is the next-page cursor, empty when exhausted. */
@@ -247,6 +386,25 @@ class WarpnetRepository @Inject constructor(
         )
         val page = tweetsRespAdapter.fromJson(raw) ?: return emptyList<Tweet>() to ""
         return hydrateTweets(page.tweets) to page.cursor
+    }
+
+    // The node has no pinned-only listing, and an empty page would end the
+    // pagination before pins further down, so scan the raw pages and hydrate
+    // only the pins.
+    suspend fun getPinnedTweets(userId: String, cursor: String = "", limit: Int = 40): Pair<List<Tweet>, String> {
+        var next = cursor
+        var pins: List<WarpnetTweet>
+        do {
+            val raw = client.request(
+                ProtocolIds.PUBLIC_GET_TWEETS,
+                getAllTweetsAdapter.toJson(GetAllTweetsEvent(userId = userId, cursor = next, limit = limit)),
+            )
+            val page = tweetsRespAdapter.fromJson(raw) ?: return emptyList<Tweet>() to ""
+            next = page.cursor
+            pins = page.tweets.filter { it.pinned }
+            val isLast = page.tweets.isEmpty() || next.isEmpty() || next == HomeTimelineMerger.END_CURSOR
+        } while (pins.isEmpty() && !isLast)
+        return hydrateTweets(pins) to next
     }
 
     suspend fun getStatus(tweetId: String, userId: String): Tweet {
@@ -453,20 +611,24 @@ class WarpnetRepository @Inject constructor(
      * must supply both.
      */
     suspend fun reactToStatus(tweetId: String, userId: String, ownerId: String, emoji: String = ""): ReactionsCountResponse {
-        val raw = client.request(
-            ProtocolIds.PUBLIC_POST_REACT,
-            reactionEventAdapter.toJson(
-                ReactionEvent(tweetId = tweetId, userId = userId, ownerId = ownerId, emoji = emoji),
-            ),
-        )
+        val raw = holdToggle("react:$tweetId") {
+            client.request(
+                ProtocolIds.PUBLIC_POST_REACT,
+                reactionEventAdapter.toJson(
+                    ReactionEvent(tweetId = tweetId, userId = userId, ownerId = ownerId, emoji = emoji),
+                ),
+            )
+        }
         return reactionsCountAdapter.fromJson(raw) ?: ReactionsCountResponse()
     }
 
     suspend fun unreactStatus(tweetId: String, userId: String, ownerId: String): ReactionsCountResponse {
-        val raw = client.request(
-            ProtocolIds.PUBLIC_POST_UNREACT,
-            reactionEventAdapter.toJson(ReactionEvent(tweetId = tweetId, userId = userId, ownerId = ownerId)),
-        )
+        val raw = holdToggle("react:$tweetId") {
+            client.request(
+                ProtocolIds.PUBLIC_POST_UNREACT,
+                reactionEventAdapter.toJson(ReactionEvent(tweetId = tweetId, userId = userId, ownerId = ownerId)),
+            )
+        }
         return reactionsCountAdapter.fromJson(raw) ?: ReactionsCountResponse()
     }
 
@@ -689,18 +851,19 @@ class WarpnetRepository @Inject constructor(
                 retweetedBy = retweeterId,
             )
         }
-        val raw = client.request(
-            ProtocolIds.PUBLIC_POST_RETWEET,
-            newTweetAdapter.toJson(payload),
-        )
+        val send = suspend { client.request(ProtocolIds.PUBLIC_POST_RETWEET, newTweetAdapter.toJson(payload)) }
+        // A quote is a tweet of its own, not a toggle of the retweet.
+        val raw = if (isQuote) send() else holdToggle("retweet:$tweetId", send)
         return reactionsCountAdapter.fromJson(raw)?.reactionsCount ?: 0
     }
 
     suspend fun unretweetStatus(tweetId: String, retweeterId: String): Long {
-        val raw = client.request(
-            ProtocolIds.PUBLIC_POST_UNRETWEET,
-            unretweetAdapter.toJson(UnretweetEvent(tweetId = tweetId, retweeterId = retweeterId)),
-        )
+        val raw = holdToggle("retweet:$tweetId") {
+            client.request(
+                ProtocolIds.PUBLIC_POST_UNRETWEET,
+                unretweetAdapter.toJson(UnretweetEvent(tweetId = tweetId, retweeterId = retweeterId)),
+            )
+        }
         return reactionsCountAdapter.fromJson(raw)?.reactionsCount ?: 0
     }
 
@@ -709,18 +872,22 @@ class WarpnetRepository @Inject constructor(
     // -----------------------------------------------------------------
 
     suspend fun followAccount(followerId: String, followeeId: String): Relationship {
-        client.request(
-            ProtocolIds.PUBLIC_POST_FOLLOW,
-            newFollowAdapter.toJson(NewFollowEvent(followerId = followerId, followeeId = followeeId)),
-        )
+        holdToggle("follow:$followeeId") {
+            client.request(
+                ProtocolIds.PUBLIC_POST_FOLLOW,
+                newFollowAdapter.toJson(NewFollowEvent(followerId = followerId, followeeId = followeeId)),
+            )
+        }
         return WarpnetMapper.relationshipFrom(targetUserId = followeeId, following = true, followedBy = false)
     }
 
     suspend fun unfollowAccount(followerId: String, followeeId: String): Relationship {
-        client.request(
-            ProtocolIds.PUBLIC_POST_UNFOLLOW,
-            newUnfollowAdapter.toJson(NewUnfollowEvent(followerId = followerId, followeeId = followeeId)),
-        )
+        holdToggle("follow:$followeeId") {
+            client.request(
+                ProtocolIds.PUBLIC_POST_UNFOLLOW,
+                newUnfollowAdapter.toJson(NewUnfollowEvent(followerId = followerId, followeeId = followeeId)),
+            )
+        }
         return WarpnetMapper.relationshipFrom(targetUserId = followeeId, following = false, followedBy = false)
     }
 
@@ -968,18 +1135,12 @@ class WarpnetRepository @Inject constructor(
     }
 
     suspend fun lookupFediverseUser(query: String): TimelineUser? {
-        val handle = fediverseHandle(query) ?: return null
+        val handle = WarpnetNetworks.fediverseHandle(query) ?: return null
         val raw = client.request(ProtocolIds.PRIVATE_GET_SETTINGS_GATEWAY, "{}")
         val gatewayId = gatewaySettingsAdapter.fromJson(raw)?.nodeId.orEmpty()
         if (gatewayId.isEmpty()) return null
         val user = getUser(handle, gatewayId)
         return if (user.username.isEmpty()) null else user.toTimelineUser()
-    }
-
-    private fun fediverseHandle(query: String): String? {
-        val q = query.trim()
-        FEDI_HANDLE_RE.matchEntire(q)?.let { return "${it.groupValues[1]}@${it.groupValues[2].lowercase()}" }
-        return FEDI_PROFILE_RE.matchEntire(q)?.let { "${it.groupValues[2]}@${it.groupValues[1].lowercase()}" }
     }
 
     // -----------------------------------------------------------------
@@ -1001,6 +1162,14 @@ class WarpnetRepository @Inject constructor(
             subscribeUserAdapter.toJson(
                 site.warpnet.transport.dto.SubscribeUserEvent(selfId = selfId, targetId = targetId),
             ),
+        )
+    }
+
+    /** Ask the paired node to forget this device, as Settings → Devices would. */
+    suspend fun unpairThisDevice() {
+        client.request(
+            ProtocolIds.PRIVATE_DELETE_DEVICE,
+            deleteDeviceAdapter.toJson(site.warpnet.transport.dto.DeleteDeviceEvent(nodeId = client.peerId)),
         )
     }
 
@@ -1499,10 +1668,12 @@ class WarpnetRepository @Inject constructor(
             }
 
         // Media from authors outside the owner's trust circle is marked
-        // sensitive, so the existing sensitive-media blur covers it.
+        // sensitive: it waits for a tap and is not downloaded until then,
+        // unless "Show media from unfamiliar authors" is on.
         val mediaAuthors = tweets
             .filter { !it.imageKeys.isNullOrEmpty() || !it.videoKey.isNullOrEmpty() }
             .map { it.userId }
+            .filter { it != viewerId }
             .distinct()
             .take(100) // the node's batch limit
         val trustJob = async { runCatching { getTrust(mediaAuthors) }.getOrNull().orEmpty() }
@@ -1689,8 +1860,24 @@ class WarpnetRepository @Inject constructor(
         override fun sizeOf(key: String, value: ByteArray): Int = value.size
     }
 
+    // A node answers a toggle before it tells the other node, in the
+    // background: the next toggle of the same target waits a second so it
+    // can't overtake that notice.
+    private suspend fun <T> holdToggle(key: String, send: suspend () -> T): T =
+        toggleLocks.getOrPut(key) { Mutex() }.withLock {
+            val wait = (toggleReadyAt[key] ?: 0L) - System.nanoTime() / NANOS_PER_MILLI
+            if (wait > 0) delay(wait)
+            try {
+                send()
+            } finally {
+                toggleReadyAt[key] = System.nanoTime() / NANOS_PER_MILLI + TOGGLE_GAP_MILLIS
+            }
+        }
+
     private companion object {
         const val TAG = "WarpnetRepository"
+        const val TOGGLE_GAP_MILLIS = 1000L
+        const val NANOS_PER_MILLI = 1_000_000L
         // Minimum tweet age before its body is eligible for caching.
         const val TWEET_CACHE_MIN_AGE_MILLIS = 60L * 60L * 1000L
         // Backstop expiry for cached tweet bodies.
@@ -1699,7 +1886,12 @@ class WarpnetRepository @Inject constructor(
         const val IMAGE_CACHE_MAX_BYTES = 8 * 1024 * 1024
         val VIDEO_FILE_FIELD = "\"file\":\"".toByteArray()
         const val VIDEO_FIELD_SEARCH_BYTES = 64
-        val FEDI_HANDLE_RE = Regex("""@?([\w.-]+)@([a-z0-9-]+(?:\.[a-z0-9-]+)+)""", RegexOption.IGNORE_CASE)
-        val FEDI_PROFILE_RE = Regex("""https?://(?:www\.)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)/@([\w.-]+)/?""", RegexOption.IGNORE_CASE)
+        // Next-page cursor of the merged home feed; the merger keeps each source's own.
+        const val MERGED_CURSOR = "merged"
+        const val LOCAL_PAGE_ATTEMPTS = 5
+        const val MAX_ID_PAGES = 50
+
+        // How long a refresh waits for the merged home page before showing the local one.
+        const val FIRST_PAGE_HOLD_MS = 1_000L
     }
 }

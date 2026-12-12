@@ -22,12 +22,8 @@ import android.widget.BaseAdapter
 import android.widget.Filter
 import android.widget.Filterable
 import androidx.annotation.WorkerThread
-import com.bumptech.glide.Glide
 import site.warpnet.warpdroid.R
 import site.warpnet.warpdroid.databinding.ItemAutocompleteAccountBinding
-import site.warpnet.warpdroid.databinding.ItemAutocompleteEmojiBinding
-import site.warpnet.warpdroid.databinding.ItemAutocompleteHashtagBinding
-import site.warpnet.warpdroid.entity.Emoji
 import site.warpnet.warpdroid.entity.TimelineUser
 import site.warpnet.warpdroid.util.loadAvatar
 import site.warpnet.warpdroid.util.visible
@@ -35,9 +31,8 @@ import site.warpnet.warpdroid.util.visible
 class ComposeAutoCompleteAdapter(
     private val autocompletionProvider: AutocompletionProvider,
     private val animateAvatar: Boolean,
-    @Suppress("UNUSED_PARAMETER") animateEmojis: Boolean,
     private val showBotBadge: Boolean,
-    // if true, @ # : are returned in the result, otherwise only the raw value
+    // if true, @ is returned in the result, otherwise only the raw value
     private val withDecoration: Boolean = true,
 ) : BaseAdapter(), Filterable {
 
@@ -58,8 +53,6 @@ class ComposeAutoCompleteAdapter(
         override fun convertResultToString(resultValue: Any): CharSequence {
             return when (resultValue) {
                 is AutocompleteResult.AccountResult -> if (withDecoration) "@${resultValue.account.username}" else resultValue.account.username
-                is AutocompleteResult.HashtagResult -> if (withDecoration) "#${resultValue.hashtag}" else resultValue.hashtag
-                is AutocompleteResult.EmojiResult -> if (withDecoration) ":${resultValue.emoji.shortcode}:" else resultValue.emoji.shortcode
                 else -> ""
             }
         }
@@ -87,17 +80,11 @@ class ComposeAutoCompleteAdapter(
     }
 
     override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-        val itemViewType = getItemViewType(position)
         val context = parent.context
 
         val view: View = convertView ?: run {
             val layoutInflater = LayoutInflater.from(context)
-            val binding = when (itemViewType) {
-                ACCOUNT_VIEW_TYPE -> ItemAutocompleteAccountBinding.inflate(layoutInflater)
-                HASHTAG_VIEW_TYPE -> ItemAutocompleteHashtagBinding.inflate(layoutInflater)
-                EMOJI_VIEW_TYPE -> ItemAutocompleteEmojiBinding.inflate(layoutInflater)
-                else -> throw AssertionError("unknown view type")
-            }
+            val binding = ItemAutocompleteAccountBinding.inflate(layoutInflater)
             binding.root.tag = binding
             binding.root
         }
@@ -119,47 +106,15 @@ class ComposeAutoCompleteAdapter(
                 )
                 binding.avatarBadge.visible(showBotBadge && account.bot)
             }
-            is ItemAutocompleteHashtagBinding -> {
-                val result = getItem(position) as AutocompleteResult.HashtagResult
-                binding.root.text = context.getString(R.string.hashtag_format, result.hashtag)
-            }
-            is ItemAutocompleteEmojiBinding -> {
-                val emojiResult = getItem(position) as AutocompleteResult.EmojiResult
-                val (shortcode, url) = emojiResult.emoji
-                binding.shortcode.text = context.getString(R.string.emoji_shortcode_format, shortcode)
-                Glide.with(binding.preview)
-                    .load(url)
-                    .into(binding.preview)
-            }
         }
         return view
     }
 
-    override fun getViewTypeCount() = 3
-
-    override fun getItemViewType(position: Int): Int {
-        return when (getItem(position)) {
-            is AutocompleteResult.AccountResult -> ACCOUNT_VIEW_TYPE
-            is AutocompleteResult.HashtagResult -> HASHTAG_VIEW_TYPE
-            is AutocompleteResult.EmojiResult -> EMOJI_VIEW_TYPE
-        }
-    }
-
     sealed interface AutocompleteResult {
         class AccountResult(val account: TimelineUser) : AutocompleteResult
-
-        class HashtagResult(val hashtag: String) : AutocompleteResult
-
-        class EmojiResult(val emoji: Emoji) : AutocompleteResult
     }
 
     interface AutocompletionProvider {
         fun search(token: String): List<AutocompleteResult>
-    }
-
-    companion object {
-        private const val ACCOUNT_VIEW_TYPE = 0
-        private const val HASHTAG_VIEW_TYPE = 1
-        private const val EMOJI_VIEW_TYPE = 2
     }
 }

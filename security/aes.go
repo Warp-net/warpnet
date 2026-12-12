@@ -128,7 +128,7 @@ func DecryptAES(sealed, password []byte) ([]byte, error) {
 	if len(rest) < aesGCM.NonceSize() {
 		return nil, ErrCiphertextTooShort
 	}
-	nonce, ciphertext := rest[:aesGCM.NonceSize()], rest[aesGCM.NonceSize():]
+	nonce, ciphertext := rest[:aesGCM.NonceSize()], rest[aesGCM.NonceSize():] //nolint:gosec // len(rest) is checked above
 
 	plain, err := aesGCM.Open(nil, nonce, ciphertext, nil)
 	if err != nil {

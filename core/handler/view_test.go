@@ -4,6 +4,7 @@ package handler
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
@@ -121,7 +122,7 @@ func TestStreamViewHandler(t *testing.T) {
 	})
 
 	t.Run("non-author view forwards to remote author", func(t *testing.T) {
-		forwarded := false
+		forwarded := make(chan struct{}, 1)
 		users, conn := actorStream(t, owner, func(userId string) (domain.User, error) {
 			return domain.User{Id: userId, NodeId: "remote-node"}, nil
 		})
@@ -130,7 +131,7 @@ func TestStreamViewHandler(t *testing.T) {
 		}, users, stubStreamer{
 			nodeInfo: warpnet.NodeInfo{OwnerId: owner},
 			genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
-				forwarded = true
+				forwarded <- struct{}{}
 				return []byte(`{"count":5}`), nil
 			},
 		})
@@ -139,7 +140,9 @@ func TestStreamViewHandler(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)
 		}
-		if !forwarded {
+		select {
+		case <-forwarded:
+		case <-time.After(time.Second):
 			t.Fatal("expected forwarding to remote author")
 		}
 		if resp.(event.ViewsCountResponse).Count != 5 {

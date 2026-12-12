@@ -71,6 +71,12 @@ class ChatsActivity : BaseActivity() {
         }
     }
 
+    // Answering a request in an opened chat moves it to the owner's chats.
+    override fun onRestart() {
+        super.onRestart()
+        viewModel.reload()
+    }
+
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     private fun ChatsContent() {
@@ -119,7 +125,13 @@ class ChatsActivity : BaseActivity() {
                             modifier = Modifier.align(Alignment.Center),
                         )
                     else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
-                        items(state.chats, key = { it.chat.id }) { row ->
+                        if (state.requestCount > 0 || state.showRequests) {
+                            item(key = "requests") {
+                                RequestsToggle(state.showRequests, state.requestCount, viewModel::toggleRequests)
+                                HorizontalDivider()
+                            }
+                        }
+                        items(state.visibleChats, key = { it.chat.id }) { row ->
                             ChatRow(row) { openChat(row) }
                             HorizontalDivider()
                         }
@@ -209,6 +221,32 @@ class ChatsActivity : BaseActivity() {
                     otherUserName = name,
                 ),
             )
+        }
+    }
+
+    @Composable
+    private fun RequestsToggle(showingRequests: Boolean, count: Int, onToggle: () -> Unit) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onToggle)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(if (showingRequests) R.string.chats_back_to_chats else R.string.chats_message_requests),
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                if (!showingRequests) Text(count.toString())
+            }
+            if (showingRequests) {
+                Text(
+                    text = stringResource(R.string.chats_message_requests_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
         }
     }
 

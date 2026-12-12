@@ -62,6 +62,7 @@ type Metadata struct {
 	NodeId        string
 	OwnerId       string
 	EncryptedMeta []byte
+	jurisdiction  string
 }
 
 func (m Metadata) Sign(rawHash []byte) ([]byte, error) {

@@ -12,7 +12,7 @@ services:
     oom_score_adj: 500
     environment:
       - NODE_PORT=4044
-      - NODE_NETWORK=testnet
+      - NODE_NETWORK=warpnet
       - LOGGING_LEVEL=info
       - LOGGING_FORMAT=json
       - GOMEMLIMIT=64MiB
@@ -34,7 +34,7 @@ services:
     oom_score_adj: 500
     environment:
       - NODE_PORT=4045
-      - NODE_NETWORK=testnet
+      - NODE_NETWORK=warpnet
       - LOGGING_LEVEL=info
       - LOGGING_FORMAT=json
       - GOMEMLIMIT=64MiB
@@ -55,7 +55,7 @@ services:
     oom_score_adj: 500
     environment:
       - NODE_PORT=4046
-      - NODE_NETWORK=testnet
+      - NODE_NETWORK=warpnet
       - LOGGING_LEVEL=info
       - LOGGING_FORMAT=json
       - GOMEMLIMIT=64MiB

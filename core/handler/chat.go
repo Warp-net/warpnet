@@ -35,7 +35,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/Warp-net/warpnet/core/node"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
@@ -46,10 +45,9 @@ import (
 )
 
 const (
-	messageLimit      = 5000
-	mediaKeyLimit     = 128
-	maxMessageImages  = 4
-	statusUndelivered = "undelivered"
+	messageLimit     = 5000
+	mediaKeyLimit    = 128
+	maxMessageImages = 4
 )
 
 type ChatAuthStorer interface {
@@ -95,7 +93,7 @@ func StreamCreateChatHandler(
 			return nil, warpnet.WarpError("owner ID or other user ID is empty")
 		}
 
-		otherUser, otherUserErr := userRepo.Get(ev.OtherUserId)
+		otherUser, _ := userRepo.Get(ev.OtherUserId)
 		if bridge.IsBridged(otherUser.Network) {
 			return nil, bridge.ErrNotSupported
 		}
@@ -105,61 +103,21 @@ func StreamCreateChatHandler(
 			return nil, err
 		}
 
-		ownNodeInfo := streamer.NodeInfo()
-		isSelfChat := ev.OwnerId == ev.OtherUserId
-		isOtherUserChat := ev.OwnerId != ownNodeInfo.OwnerId
+		// The other side stores the chat with its first message: an empty
+		// chat pushed by older nodes would sit there as a message request.
+		isOtherUserChat := ev.OwnerId != streamer.NodeInfo().OwnerId
+		if isOtherUserChat {
+			chat := domain.Chat{OwnerId: ev.OwnerId, OtherUserId: ev.OtherUserId}
+			if ev.ChatId != nil {
+				chat.Id = *ev.ChatId
+			}
+			return event.ChatCreatedResponse(chat), nil
+		}
 
 		ownerChat, err := repo.CreateChat(ev.ChatId, ev.OwnerId, ev.OtherUserId)
 		if err != nil {
 			return nil, err
 		}
-
-		if isSelfChat {
-			return event.ChatCreatedResponse(ownerChat), nil
-		}
-
-		if isOtherUserChat {
-			log.Infoln("new chat!")
-			return event.ChatCreatedResponse(ownerChat), nil
-		}
-
-		if errors.Is(otherUserErr, database.ErrUserNotFound) {
-			return event.ChatCreatedResponse(ownerChat), nil
-		}
-		if otherUserErr != nil {
-			return nil, otherUserErr
-		}
-
-		if ownNodeInfo.ID.String() == otherUser.NodeId {
-			return event.ChatCreatedResponse(ownerChat), nil
-		}
-
-		otherChatData, err := streamer.GenericStream(
-			otherUser.NodeId,
-			event.PUBLIC_POST_CHAT,
-			domain.Chat{
-				CreatedAt:   ownerChat.CreatedAt,
-				Id:          ownerChat.Id,
-				OtherUserId: ownerChat.OtherUserId,
-				OwnerId:     ownerChat.OwnerId,
-			},
-		)
-		if errors.Is(err, warpnet.ErrNodeIsOffline) {
-			return event.ChatCreatedResponse(ownerChat), nil
-		}
-		if errors.Is(err, node.ErrSelfRequest) {
-			return event.ChatCreatedResponse(ownerChat), nil
-		}
-		if err != nil {
-			log.Errorf("create chat: stream: %v", err)
-			return event.ChatCreatedResponse(ownerChat), nil
-		}
-
-		var possibleError event.ResponseError
-		if _ = json.Unmarshal(otherChatData, &possibleError); possibleError.Code != 0 {
-			log.Errorf("create chat: unmarshal other reply response: %s", possibleError.Message)
-		}
-
 		return event.ChatCreatedResponse(ownerChat), nil
 	}
 }
@@ -380,6 +338,11 @@ func StreamNewMessageHandler(repo ChatStorer, userRepo ChatUserFetcher, notifyRe
 			VideoKey:   videoKey,
 			CreatedAt:  now,
 		}
+		isForwarded := !isSelfChat && !isOwnerReceiver && otherUserErr == nil &&
+			otherUser.NodeId != "" && otherUser.NodeId != ownNodeInfo.ID.String()
+		if isForwarded {
+			msg.Status = domain.DeliveryStatusPending
+		}
 
 		msg, err = repo.CreateMessage(msg)
 		if err != nil {
@@ -407,40 +370,36 @@ func StreamNewMessageHandler(repo ChatStorer, userRepo ChatUserFetcher, notifyRe
 		}
 		if otherUserErr != nil {
 			log.Errorf("chat message: resolve receiver %s: %v", ev.ReceiverId, otherUserErr)
-			msg.Status = statusUndelivered
+			msg.Status = domain.DeliveryStatusUndelivered
 			return msg, nil
 		}
 
 		if ownNodeInfo.ID.String() == otherUser.NodeId {
 			return msg, nil
 		}
-		otherMsgData, err := streamer.GenericStream(
-			otherUser.NodeId,
-			event.PUBLIC_POST_MESSAGE,
-			domain.ChatMessage{
-				Id:         msg.Id,
-				ChatId:     ev.ChatId,
-				SenderId:   ownerId,
-				ReceiverId: ev.ReceiverId,
-				Text:       ev.Text,
-				ImageKeys:  imageKeys,
-				VideoKey:   videoKey,
-				CreatedAt:  now,
-			},
-		)
-		if err != nil {
-			log.Warnf("chat message not delivered to node %s: %v", otherUser.NodeId, err)
-			msg.Status = statusUndelivered
-			return msg, nil
-		}
+		// the outbox redelivers to an offline node, so the sender never waits for the dial
+		go func(nodeId string, m domain.ChatMessage) {
+			resp, err := streamer.GenericStream(nodeId, event.PUBLIC_POST_MESSAGE, m)
+			if err != nil {
+				log.Warnf("chat message not delivered to node %s: %v", nodeId, err)
+				return
+			}
+			var possibleError event.ResponseError
+			if _ = json.Unmarshal(resp, &possibleError); possibleError.Code != 0 {
+				log.Errorf("unmarshal other message error response: %s", possibleError.Message)
+			}
+		}(otherUser.NodeId, domain.ChatMessage{
+			Id:         msg.Id,
+			ChatId:     ev.ChatId,
+			SenderId:   ownerId,
+			ReceiverId: ev.ReceiverId,
+			Text:       ev.Text,
+			ImageKeys:  imageKeys,
+			VideoKey:   videoKey,
+			CreatedAt:  now,
+		})
 
-		var possibleError event.ResponseError
-		if _ = json.Unmarshal(otherMsgData, &possibleError); possibleError.Code != 0 {
-			log.Errorf("unmarshal other message error response: %s", possibleError.Message)
-			msg.Status = statusUndelivered
-		}
-
-		return msg, err
+		return msg, nil
 	}
 }
 

@@ -106,6 +106,12 @@ type DeleteMessageEvent = GetMessageEvent
 // DeleteTweetEvent defines model for DeleteTweetEvent.
 type DeleteTweetEvent = GetTweetEvent
 
+type DeliveryEvent struct {
+	Path        string          `json:"path"`
+	Body        json.RawMessage `json:"body"`
+	IsDelivered bool            `json:"is_delivered"`
+}
+
 // ErrorEvent defines model for ErrorEvent.
 type ErrorEvent struct {
 	Code    int    `json:"code"`
@@ -273,6 +279,19 @@ type GetTweetEvent struct {
 	UserId   domain.ID `json:"user_id"`
 	ParentId domain.ID `json:"parent_id,omitempty"`
 	RootId   domain.ID `json:"root_id,omitempty"`
+}
+
+// GetUserLinkedEvent defines model for GetUserLinkedEvent.
+type GetUserLinkedEvent struct {
+	UserId   domain.ID `json:"user_id"`
+	Platform string    `json:"platform"`
+	Username string    `json:"username"`
+}
+
+// GetUserLinkedResponse defines model for GetUserLinkedResponse.
+type GetUserLinkedResponse struct {
+	Emoji      string `json:"emoji"`
+	IsVerified bool   `json:"is_verified"`
 }
 
 // GetUserEvent defines model for GetUserEvent.
@@ -557,12 +576,14 @@ type GetImageResponse struct {
 
 // UploadVideoEvent defines model for UploadVideoEvent.
 type UploadVideoEvent struct {
-	Video string `json:"video"`
+	Video     string `json:"video"`
+	Thumbnail string `json:"thumbnail,omitempty"`
 }
 
 // UploadVideoResponse defines model for UploadVideoResponse.
 type UploadVideoResponse struct {
-	Key string `json:"key"`
+	Key          string `json:"key"`
+	ThumbnailKey string `json:"thumbnail_key,omitempty"`
 }
 
 // GetVideoEvent defines model for GetVideoEvent.
@@ -932,6 +953,15 @@ type GetWalletSettingsResponse = domain.WalletSettings
 
 // UpdateWalletSettingsEvent defines model for UpdateWalletSettingsEvent.
 type UpdateWalletSettingsEvent = domain.WalletSettings
+
+// GetMeshtasticSettingsEvent defines model for GetMeshtasticSettingsEvent.
+type GetMeshtasticSettingsEvent struct{}
+
+// GetMeshtasticSettingsResponse defines model for GetMeshtasticSettingsResponse.
+type GetMeshtasticSettingsResponse = domain.MeshtasticSettings
+
+// UpdateMeshtasticSettingsEvent defines model for UpdateMeshtasticSettingsEvent.
+type UpdateMeshtasticSettingsEvent = domain.MeshtasticSettings
 
 // BookmarkEvent defines model for BookmarkEvent.
 type BookmarkEvent struct {

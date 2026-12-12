@@ -26,20 +26,7 @@
           >
             <option v-for="l in locales" :key="l.code" :value="l.code">{{ l.label }}</option>
           </select>
-          <span class="text-sm text-dark">{{ $t('Interface language and the default language of your posts') }}</span>
-        </label>
-        <label class="block">
-          <span class="font-bold">{{ $t('Default visibility') }}</span>
-          <select v-model="prefs.privacy" class="mt-1 w-full rounded border border-lighter bg-white p-2">
-            <option value="public">{{ $t('Public') }}</option>
-            <option value="unlisted">{{ $t('Unlisted') }}</option>
-            <option value="private">{{ $t('Followers only') }}</option>
-            <option value="direct">{{ $t('Direct') }}</option>
-          </select>
-        </label>
-        <label class="flex items-center">
-          <input type="checkbox" v-model="prefs.sensitive" class="mr-2" />
-          <span class="font-bold">{{ $t('Mark media as sensitive by default') }}</span>
+          <span class="text-sm text-dark">{{ $t('Interface language') }}</span>
         </label>
         <label class="flex items-start">
           <input type="checkbox" v-model="prefs.dataSaver" class="mr-2 mt-1" />
@@ -97,7 +84,7 @@ export default {
       saveError: false,
       ownerProfile: {},
       locales: LOCALES,
-      prefs: { privacy: 'public', sensitive: false, language: locale.value, dataSaver: false, strangerMedia: false },
+      prefs: { language: locale.value, dataSaver: false, strangerMedia: false },
     };
   },
   methods: {
@@ -134,8 +121,6 @@ export default {
       const profile = await warpnetService.getProfile(this.ownerProfile?.user_id);
       const meta = profile?.metadata;
       if (meta) {
-        this.prefs.privacy = meta.privacy || 'public';
-        this.prefs.sensitive = meta.sensitive === 'true';
         this.prefs.dataSaver = meta.data_saver === 'true';
         warpnetService.cacheDataSaver(this.prefs.dataSaver);
       }

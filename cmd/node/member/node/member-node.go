@@ -39,7 +39,9 @@ import (
 	"github.com/Warp-net/warpnet/core/dht"
 	"github.com/Warp-net/warpnet/core/discovery"
 	"github.com/Warp-net/warpnet/core/handler"
+	"github.com/Warp-net/warpnet/core/linked-account"
 	"github.com/Warp-net/warpnet/core/mdns"
+	"github.com/Warp-net/warpnet/core/meshrelay"
 	"github.com/Warp-net/warpnet/core/middleware"
 	"github.com/Warp-net/warpnet/core/node"
 	"github.com/Warp-net/warpnet/core/notifications"
@@ -67,6 +69,7 @@ type MemberNode struct {
 
 	discService      DiscoveryHandler
 	mdnsService      MDNSStarterCloser
+	meshRelay        MeshRelayStarterCloser
 	pubsubService    PubSubProvider
 	dHashTable       DistributedHashTableCloser
 	nodeRepo         NodeProvider
@@ -154,6 +157,16 @@ func NewMemberNode(
 	if walletSettings.BinaryPath == "" {
 		walletSettings.BinaryPath = config.Config().Wallet.BinaryPath
 	}
+	meshtasticSettings, err := database.NewSettingsRepo(db).GetMeshtasticSettings()
+	if err != nil {
+		return nil, err
+	}
+	if meshtasticSettings.Device == "" {
+		meshtasticSettings.Device = config.Config().Node.MeshRelay.Device
+	}
+	if meshtasticSettings.Channel == 0 {
+		meshtasticSettings.Channel = config.Config().Node.MeshRelay.Channel
+	}
 
 	// Seed the mastodon gateway user with a plain repo so it doesn't notify.
 	bridge.SeedEntryUser(database.NewUserRepo(db))
@@ -167,18 +180,18 @@ func NewMemberNode(
 	ratings := rating.NewPeersRatings()
 	discService := discovery.NewDiscoveryService(ctx, userRepo, nodeRepo, ratelimit.NewIPLimiter(rateLimits))
 	mdnsService := mdns.NewMulticastDNS(ctx, discService.DiscoveryHandlerMDNS)
+	meshRelay := meshrelay.NewMeshRelay(
+		ctx, discService.DiscoveryHandlerMeshtastic,
+		meshtasticSettings.Device, meshtasticSettings.Channel,
+	)
 
-	followingIds, err := fetchFollowingIds(owner.UserId, followRepo, userRepo)
+	pubsubService, err := memberPubSub.NewPubSub(
+		ctx, ratings, nodeRepo, owner.UserId, followRepo, userRepo,
+		memberPubSub.NewMemberDiscoveryTopicHandler(discService.DiscoveryHandlerPubSub),
+	)
 	if err != nil {
 		return nil, err
 	}
-
-	pubSubHandlers := memberPubSub.PrefollowHandlers(followingIds...)
-	pubSubHandlers = append(
-		pubSubHandlers,
-		memberPubSub.NewMemberDiscoveryTopicHandler(discService.DiscoveryHandlerPubSub),
-	)
-	pubsubService := memberPubSub.NewPubSub(ctx, ratings, nodeRepo, pubSubHandlers...)
 
 	warpNetwork := config.Config().Node.Network
 
@@ -219,6 +232,7 @@ func NewMemberNode(
 		opts:          opts,
 		discService:   discService,
 		mdnsService:   mdnsService,
+		meshRelay:     meshRelay,
 		pubsubService: pubsubService,
 		dHashTable:    dHashTable,
 		nodeRepo:      nodeRepo,
@@ -265,6 +279,7 @@ func (m *MemberNode) Start() (err error) {
 	m.pubsubService.Run(m)
 
 	m.mdnsService.Start(m)
+	m.meshRelay.Start(m)
 
 	nodeInfo := m.NodeInfo()
 
@@ -327,39 +342,6 @@ func (m *MemberNode) Start() (err error) {
 	println()
 
 	return nil
-}
-
-func fetchFollowingIds(ownerId string, followRepo FollowStorer, userRepo UserProvider) (ids []string, err error) {
-	if followRepo == nil {
-		return ids, nil
-	}
-
-	var (
-		nextCursor string
-		limit      = uint64(20)
-	)
-	for {
-		followings, cur, err := followRepo.GetFollowings(ownerId, &limit, &nextCursor)
-		if err != nil {
-			return ids, err
-		}
-		users, err := userRepo.GetBatch(followings...)
-		if err != nil {
-			return ids, err
-		}
-		for _, u := range users {
-			// bridged networks never publish to the gossip topic
-			if u.Id == ownerId || bridge.IsBridged(u.Network) {
-				continue
-			}
-			ids = append(ids, u.Id)
-		}
-		if uint64(len(followings)) < limit {
-			break
-		}
-		nextCursor = cur
-	}
-	return ids, nil
 }
 
 func (m *MemberNode) Connect(p warpnet.WarpAddrInfo) error {
@@ -605,6 +587,10 @@ func (m *MemberNode) tweetHandlers(
 			handler.StreamTimelineHandler(r.timelineRepo),
 		},
 		{
+			event.PRIVATE_POST_DELIVERY,
+			handler.StreamDeliveryHandler(r.tweetRepo, r.timelineRepo, r.chatRepo),
+		},
+		{
 			event.PRIVATE_POST_TWEET,
 			handler.StreamNewTweetHandler(m.pubsubService, authRepo, r.tweetRepo, r.timelineRepo, m.followRepo, userRepo, m.notifier, m, m.timeline),
 		},
@@ -639,6 +625,10 @@ func (m *MemberNode) tweetHandlers(
 		{
 			event.PUBLIC_GET_TWEETS,
 			handler.StreamGetTweetsHandler(r.tweetRepo, userRepo, m, r.copyRepo),
+		},
+		{
+			event.PUBLIC_GET_REPLIES,
+			handler.StreamGetUserRepliesHandler(r.tweetRepo, userRepo, m),
 		},
 		{
 			event.PUBLIC_GET_TWEET,
@@ -911,6 +901,10 @@ func (m *MemberNode) settingsHandlers(authRepo AuthProvider, r *memberRepos) []w
 		Endpoint:   config.Config().Wallet.Endpoint,
 		BinaryPath: config.Config().Wallet.BinaryPath,
 	}
+	meshtasticDefaults := domain.MeshtasticSettings{
+		Device:  config.Config().Node.MeshRelay.Device,
+		Channel: config.Config().Node.MeshRelay.Channel,
+	}
 	return []warpnet.WarpStreamHandler{
 		{
 			event.PRIVATE_GET_SETTINGS_NOTIFICATION,
@@ -960,6 +954,14 @@ func (m *MemberNode) settingsHandlers(authRepo AuthProvider, r *memberRepos) []w
 			event.PRIVATE_POST_SETTINGS_WALLET,
 			handler.StreamUpdateWalletSettingsHandler(r.settingsRepo, m.walletClient),
 		},
+		{
+			event.PRIVATE_GET_SETTINGS_MESHTASTIC,
+			handler.StreamGetMeshtasticSettingsHandler(r.settingsRepo, meshtasticDefaults),
+		},
+		{
+			event.PRIVATE_POST_SETTINGS_MESHTASTIC,
+			handler.StreamUpdateMeshtasticSettingsHandler(r.settingsRepo),
+		},
 	}
 }
 
@@ -978,6 +980,10 @@ func (m *MemberNode) userHandlers(
 		{
 			event.PRIVATE_GET_USER_STATUS,
 			handler.StreamGetUserStatusHandler(userRepo, authRepo, m),
+		},
+		{
+			event.PRIVATE_GET_USER_LINKED,
+			handler.StreamGetUserLinkedHandler(userRepo, linked_account.NewChecker()),
 		},
 		{
 			event.PUBLIC_GET_USERS,
@@ -1213,6 +1219,14 @@ func (m *MemberNode) Stop() {
 	if m == nil {
 		return
 	}
+	if m.rating != nil {
+		_ = m.rating.Close()
+	}
+	if m.pubsubService != nil {
+		if err := m.pubsubService.Close(); err != nil {
+			log.Errorf("member: failed to close pubsub: %v", err)
+		}
+	}
 	m.node.StopNode()
 
 	if m.trustCircle != nil {
@@ -1227,13 +1241,8 @@ func (m *MemberNode) Stop() {
 	if m.mdnsService != nil {
 		m.mdnsService.Close()
 	}
-	if m.rating != nil {
-		_ = m.rating.Close()
-	}
-	if m.pubsubService != nil {
-		if err := m.pubsubService.Close(); err != nil {
-			log.Errorf("member: failed to close pubsub: %v", err)
-		}
+	if m.meshRelay != nil {
+		m.meshRelay.Close()
 	}
 	if m.dHashTable != nil {
 		m.dHashTable.Close()

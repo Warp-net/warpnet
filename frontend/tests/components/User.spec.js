@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
-import { render, screen } from '@testing-library/vue';
+import { render, screen, fireEvent } from '@testing-library/vue';
 
 vi.mock('@/service/service', () => ({
   warpnetService: {
@@ -14,11 +14,11 @@ vi.mock('@/service/service', () => ({
 import User from '@/components/User.vue';
 import { warpnetService } from '@/service/service';
 
-const renderUser = (user) =>
+const renderUser = (user, push = vi.fn()) =>
   render(User, {
     props: { user },
     global: {
-      mocks: { $router: { push: vi.fn() } },
+      mocks: { $router: { push } },
       stubs: { ConfirmDialog: true },
     },
   });
@@ -56,5 +56,16 @@ describe('User.vue bio', () => {
     renderUser({ id: '01ARZ3NDEKTSV4RRFFQ69G5FAV', username: 'Alice', bio: 'Tom &amp; Jerry' });
 
     expect(await screen.findByText('Tom &amp; Jerry')).toBeInTheDocument();
+  });
+});
+
+describe('User.vue row', () => {
+  it('opens the profile from the name, not only the avatar', async () => {
+    const push = vi.fn();
+    renderUser({ id: 'alice-id', username: 'Alice' }, push);
+
+    await fireEvent.click(await screen.findByText('Alice'));
+
+    expect(push).toHaveBeenCalledWith({ name: 'Profile', params: { id: 'alice-id' } });
   });
 });

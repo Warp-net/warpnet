@@ -50,8 +50,6 @@
     <string name="compose_save_draft">ড্রাফট সংরক্ষণ?</string>
     <string name="lock_account_label_description">অনুসারী অনুমোদন করার জন্য আপনাকে প্রয়োজন</string>
     <string name="lock_account_label">অ্যাকাউন্ট লক করুন</string>
-    <string name="action_set_caption">ক্যাপশন সেট করুন</string>
-    <string name="hint_describe_for_visually_impaired">&gt;দৃষ্টি প্রতিবন্ধী জন্য বর্ণনা করুন</string>
     <string name="compose_active_account_description">অ্যাকাউন্ট %1$s থেকে পোস্ট করা হচ্ছে</string>
     <string name="action_remove_from_list">তালিকা থেকে অ্যাকাউন্ট সরান</string>
     <string name="action_add_to_list">তালিকায় অ্যাকাউন্ট যোগ করুন</string>
@@ -76,7 +74,6 @@
     <string name="load_more_placeholder_text">আরো লোড কর</string>
     <string name="replying_to">\'@%1$s কে উত্তর দিচ্ছে\'</string>
     <string name="title_media">মিডিয়া</string>
-    <string name="pref_title_alway_show_sensitive_media">সর্বদা সংবেদনশীল কন্টেন্ট প্রদর্শন করুন</string>
     <string name="follows_you">আপনাকে অনুসরন করে</string>
     <string name="abbreviated_in_seconds">\'%1$ds এ\'</string>
     <string name="abbreviated_in_minutes">\'%1$dm এ\'</string>
@@ -114,22 +111,12 @@
     <string name="post_privacy_followers_only">শুধুমাত্র অনুগামিবৃন্দ</string>
     <string name="post_privacy_unlisted">অতালিকাভুক্ত</string>
     <string name="post_privacy_public">সর্বজনীন</string>
-    <string name="pref_failed_to_sync">সেটিংস সিঙ্ক করতে ব্যর্থ</string>
-    <string name="pref_publishing">প্রকাশনা (সার্ভারের সাথে সিঙ্ক করা)</string>
-    <string name="pref_default_media_sensitivity">সর্বদা সংবেদনশীল হিসাবে মিডিয়া চিহ্নিত করুন</string>
-    <string name="pref_default_post_privacy">ডিফল্ট পোস্ট গোপনীয়তা</string>
-    <string name="pref_title_http_proxy_port">HTTP প্রক্সি পোর্ট</string>
-    <string name="pref_title_http_proxy_server">HTTP প্রক্সি সার্ভার</string>
-    <string name="pref_title_http_proxy_enable">HTTP প্রক্সি সক্ষম কর</string>
-    <string name="pref_title_http_proxy_settings">HTTP প্রক্সি</string>
-    <string name="pref_title_proxy_settings">প্রক্সি</string>
     <string name="pref_title_show_media_preview">মিডিয়া পূর্বরূপ ডাউনলোড করুন</string>
     <string name="pref_title_show_replies">উত্তর প্রদর্শন করুন</string>
     <string name="pref_title_show_retweets">সমর্থন দেখান</string>
     <string name="pref_title_post_tabs">ট্যাবগুলি</string>
     <string name="pref_title_post_filter">টাইমলাইন ফিল্টারিং</string>
     <string name="pref_title_animate_gif_avatars">GIF অবতার অ্যানিমেশন করুন</string>
-    <string name="pref_title_bot_overlay">বট জন্য সূচক প্রদর্শন করুন</string>
     <string name="pref_title_language">ভাষা</string>
     <string name="pref_title_custom_tabs">ক্রোম কাস্টম ট্যাব ব্যবহার করুন</string>
     <string name="pref_title_browser_settings">ব্রাউজার</string>
@@ -273,7 +260,6 @@
     <string name="pref_main_nav_position_option_bottom">সবচেয়ে শেষ</string>
     <string name="pref_main_nav_position_option_top">সর্বপ্রথম</string>
     <string name="pref_main_nav_position">মূল ন্যাভিগেশন জায়গা</string>
-    <string name="pref_title_gradient_for_media">লুকানো মিডিয়ার জন্য রঙিন গ্রেডিয়েন্ট ব্যবহার করি</string>
     <string name="hashtags">হ্যাশট্যাগ</string>
     <string name="add_hashtag_title">হ্যাশট্যাগ যোগ করো</string>
     <string name="pref_title_confirm_retweets">বুস্ট করার আগে নিশ্চিত করো</string>
@@ -285,7 +271,6 @@
     <string name="dialog_block_warning">অবরুদ্ধ @%1$s?</string>
     <string name="action_unmute_conversation">আলাপ বন্ধ করো</string>
     <string name="action_mute_conversation">আলাপ বন্ধ করো</string>
-    <string name="warning_scheduling_interval">মাস্টোডনের সর্বনিম্ন ৫ মিনিটের সময়সূচীর বিরতি আছে।</string>
     <string name="no_drafts">তোমার কোনো খসড়া নেই।</string>
     <string name="no_scheduled_posts">তোমার কোনো সময়সূচীত স্ট্যাটাস নেই।</string>
     <string name="list">তালিকা</string>
@@ -296,7 +281,6 @@
     <string name="title_bookmarks">বুকমার্কগুলি</string>
     <string name="about_powered_by_tusky">টাস্কি দ্বারা চালিত</string>
     <string name="post_lookup_error_format">\'%1$s পোস্ট অনুসন্ধানে ত্রুটি\'</string>
-    <string name="action_reset_schedule">রিসেট</string>
     <string name="action_schedule_post">নির্ধারিত টুট</string>
     <string name="action_access_scheduled_posts">নির্ধারিত টুটগুলি</string>
     <string name="action_edit">সম্পাদন</string>
@@ -315,7 +299,6 @@
     <string name="create_poll_title">ভোটগ্রহণ</string>
     <string name="action_remove">সরান</string>
     <string name="action_add_poll">পোল যুক্ত করুন</string>
-    <string name="pref_title_alway_open_spoiler">সর্বদা সামগ্রী সতর্কতা সহ চিহ্নিত টুটগুলি প্রসারিত করুন</string>
     <string name="failed_search">অনুসন্ধান করতে ব্যর্থ</string>
     <string name="title_accounts">অ্যাকাউন্টগুলো</string>
     <string name="filter_dialog_whole_word_description">যখন শব্দ বা বাক্যাংশটি শুধুমাত্র আলফানিউমেরিক হয় তখন এটি শুধুমাত্র তখনই প্রয়োগ করা হবে যদি এটি সম্পূর্ণ শব্দটির সাথে মেলে</string>
@@ -394,7 +377,6 @@
     <string name="notification_summary_large">%1$s,%2$s,%3$s এবং %4$d অন্যরা</string>
     <string name="notification_subscription_description">যখন আমার সদস্যতা নেওয়া কেউ টুট দেয় তখন বিজ্ঞপ্তি দিবে</string>
     <string name="notification_subscription_name">নতুন টুট</string>
-    <string name="pref_title_animate_custom_emojis">বিশেষ আবেগ বানাও</string>
     <string name="no_announcements">কোনো ঘোষণা নেই।</string>
     <string name="follow_requests_info">যদিও তোমার অ্যাকাউন্ট রুদ্ধকৃত না, %1$s রা ভেবেছে এই অ্যাকাউন্টগুলোর অনুসরণ অনুরোধ তোমার পরীক্ষা করা উচিত।</string>
     <string name="drafts_post_reply_removed">যে টুটের উত্তর খসড়া করেছিলে তা মুছে ফেলা হয়েছে</string>

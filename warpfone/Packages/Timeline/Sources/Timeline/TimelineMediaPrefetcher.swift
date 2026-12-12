@@ -30,7 +30,9 @@ import UIKit
 }
 
 private func getImages(for status: Status) -> [URL] {
-  status.mediaAttachments.compactMap {
+  // Media of authors outside the trust circle waits for a tap.
+  guard status.isFromUnfamiliar != true else { return [] }
+  return status.mediaAttachments.compactMap {
     if $0.supportedType == .image {
       return status.mediaAttachments.count > 1 ? $0.previewUrl ?? $0.url : $0.url
     }

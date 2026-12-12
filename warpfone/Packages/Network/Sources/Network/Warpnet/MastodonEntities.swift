@@ -25,6 +25,8 @@ final class MastodonStatus: Encodable, @unchecked Sendable {
   var filtered: [MastodonFilterResult]?
   var viewsCount: Int?
   var reactions: [String: Int]?
+  var isFromUnfamiliar: Bool?
+  var acceptsReplies: Bool?
 
   init(id: String,
        content: String,
@@ -208,6 +210,7 @@ struct MastodonNotification: Encodable, Sendable {
   let account: MastodonAccount
   let status: MastodonStatus?
   let text: String?
+  var isFromUnfamiliar: Bool? = nil
 }
 
 struct MastodonContext: Encodable, Sendable {
@@ -247,6 +250,11 @@ struct MastodonConversation: Encodable, Sendable {
   let unread: Bool
   let lastStatus: MastodonStatus?
   let accounts: [MastodonAccount]
+  var isRequest: Bool? = nil
+}
+
+struct MastodonUserStatus: Encodable, Sendable {
+  let isOnline: Bool
 }
 
 struct MastodonSearchResults: Encodable, Sendable {

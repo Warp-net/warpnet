@@ -17,7 +17,6 @@
     <string name="title_reactions">Likes</string>
     <string name="error_authorization_denied">Authorisation was denied. If you\'re sure that you supplied the correct credentials, try Login in Browser from the menu.</string>
     <string name="error_authorization_unknown">An unidentified authorisation error occurred.</string>
-    <string name="pref_title_gradient_for_media">Show colourful gradients for hidden media</string>
     <string name="error_multimedia_size_limit">Video and audio files cannot exceed %1$s MB in size.</string>
     <string name="error_media_upload_opening">That file could not be opened.</string>
     <string name="error_media_upload_permission">Permission to read media is required.</string>

@@ -103,7 +103,7 @@ describe('Notifications.vue', () => {
       await screen.findByRole('heading', { name: 'Notifications' })
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'All' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Mentions' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Replies' })).toBeInTheDocument();
   });
 
   it('shows the empty state when there are no notifications', async () => {
@@ -142,7 +142,7 @@ describe('Notifications.vue', () => {
     expect(screen.queryByText(/No notifications yet/i)).not.toBeInTheDocument();
   });
 
-  it('marks a buyer reaching the order limit with the sponsored pepper', async () => {
+  it('marks a buyer reaching the order limit with the sponsored currency icon', async () => {
     warpnetService.getNotifications.mockResolvedValueOnce({
       unread_count: 1,
       notifications: [
@@ -160,7 +160,7 @@ describe('Notifications.vue', () => {
     renderNotifications();
 
     const row = await screen.findByText(/leaker bought 10 of your tweets within an hour/);
-    expect(row.closest('[role="button"]').querySelector('.fa-pepper-hot')).not.toBeNull();
+    expect(row.closest('[role="button"]').querySelector('.fa-dollar-sign')).not.toBeNull();
   });
 
   it('opens the tweet when a reaction notification is clicked', async () => {
@@ -392,15 +392,15 @@ describe('Notifications.vue', () => {
     });
   });
 
-  it('switches to the Mentions tab when Mentions is clicked', async () => {
+  it('switches to the Replies tab when Replies is clicked', async () => {
     warpnetService.getNotifications.mockResolvedValueOnce({
       unread_count: 1,
       notifications: [
         {
           id: 'n1',
-          type: 'mention',
+          type: 'reply',
           user_id: 'bob',
-          text: 'bob mentioned you',
+          text: 'bob replied to your tweet',
           created_at: new Date().toISOString(),
         },
         {
@@ -416,10 +416,10 @@ describe('Notifications.vue', () => {
     renderNotifications();
     await screen.findByText('carol reacted your tweet');
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Mentions' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Replies' }));
 
     await waitFor(() => {
-      expect(screen.getByText('bob mentioned you')).toBeInTheDocument();
+      expect(screen.getByText(/bob replied to your tweet/)).toBeInTheDocument();
       expect(
         screen.queryByText('carol reacted your tweet')
       ).not.toBeInTheDocument();
@@ -427,12 +427,12 @@ describe('Notifications.vue', () => {
     expect(routerReplace).toHaveBeenCalledWith(
       expect.objectContaining({
         name: 'Notifications',
-        query: expect.objectContaining({ m: 'Mentions' }),
+        query: expect.objectContaining({ m: 'Replies' }),
       })
     );
   });
 
-  it('shows the empty-mentions state when Mentions has no items', async () => {
+  it('shows the empty-replies state when Replies has no items', async () => {
     warpnetService.getNotifications.mockResolvedValueOnce({
       unread_count: 0,
       notifications: [
@@ -446,9 +446,9 @@ describe('Notifications.vue', () => {
       ],
     });
 
-    renderNotifications({ query: { m: 'Mentions' } });
+    renderNotifications({ query: { m: 'Replies' } });
 
-    expect(await screen.findByText(/No mentions yet/i)).toBeInTheDocument();
+    expect(await screen.findByText(/No replies yet/i)).toBeInTheDocument();
     expect(screen.queryByText('bob reacted your tweet')).not.toBeInTheDocument();
   });
 

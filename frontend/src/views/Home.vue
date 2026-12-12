@@ -172,7 +172,7 @@ resulting from the use or misuse of this software.
                 role="img"
                 :aria-label="$t('Locked tweet')"
             >
-              <i class="fas fa-pepper-hot text-3xl" aria-hidden="true"></i>
+              <i class="text-3xl" :class="$currencyIcon()" aria-hidden="true"></i>
             </div>
           </div>
           <div class="flex items-center justify-between border-t border-lighter pt-2">
@@ -237,7 +237,7 @@ resulting from the use or misuse of this software.
                   :aria-pressed="!!sponsored"
                   :title="poll ? $t('Remove the poll to make it sponsored') : (sponsored ? $t('Make it free') : $t('Make it sponsored'))"
               >
-                <i class="fas fa-pepper-hot" aria-hidden="true"></i>
+                <i :class="$currencyIcon()" aria-hidden="true"></i>
               </button>
               <div class="relative mr-3" data-emoji-anchor>
                 <button
@@ -320,14 +320,9 @@ resulting from the use or misuse of this software.
     <!-- default right bar -->
     <DefaultRightBar
         :profile="profile"
-    >
-      <div v-if="imageAttachments.length > 0 || videoAttachment" role="alert" class="bg-red-700 text-white rounded-lg px-4 py-3">
-        <p class="font-bold mb-1"><i class="fas fa-exclamation-triangle mr-1" aria-hidden="true"></i>{{ $t('Media on Warpnet can be traced back to you') }}</p>
-        <p>
-          {{ $t('Warpnet doesn\'t hide who uploaded a file, so anyone, including the police, can find out who posted it. Never upload illegal content, such as child sexual abuse material (CSAM).') }}
-        </p>
-      </div>
-    </DefaultRightBar>
+    />
+
+    <MediaTraceDialog ref="mediaNotice" />
 
     <ImportTweetsModal
         :show="showImportModal"
@@ -357,6 +352,7 @@ import {isBridgedTweet, isBridgedUser, isOwnTweetEcho} from "@/lib/network";
 import {startQueuedOnboarding} from "@/lib/onboarding";
 import {hasWalletNetwork, walletOn} from "@/lib/wallet";
 import {locale, t, tn} from "@/i18n";
+import MediaTraceDialog from "@/components/MediaTraceDialog.vue";
 
 const tweetByteLimit = 2048;
 // Bridged sources are polled much slower than the 10s local-timeline poll:
@@ -394,6 +390,7 @@ function toPriceUnits(value) {
 export default {
   name: "Home",
   components: {
+    MediaTraceDialog,
     SideNav: defineAsyncComponent(() => import('@/components/SideNav.vue')),
     DefaultRightBar: defineAsyncComponent(() => import('@/components/DefaultRightBar.vue')),
     Tweets: defineAsyncComponent(() => import('@/components/Tweets.vue')),
@@ -606,7 +603,8 @@ export default {
       }
       this.addImageFiles(images);
     },
-    addImageFiles(files) {
+    async addImageFiles(files) {
+      if (!await this.$refs.mediaNotice.ask()) return;
       const remaining = 4 - this.imageAttachments.length;
       const toAdd = files.slice(0, remaining);
       for (const file of toAdd) {
@@ -654,6 +652,7 @@ export default {
         toast.error(problem);
         return;
       }
+      if (!await this.$refs.mediaNotice.ask()) return;
 
       this.removeVideoAttachment();
       const url = URL.createObjectURL(file);
@@ -674,28 +673,15 @@ export default {
       const {file} = this.videoAttachment;
       this.videoUploading = true;
       try {
-        if (!this.videoPosterKey) {
-          this.videoPosterKey = await this.uploadVideoPoster(await this._videoPoster);
-        }
         const dataUrl = normalizeVideoDataUrl(await this.readFileAsDataURL(file), file);
-        const key = await warpnetService.uploadVideo(dataUrl);
+        const {key, thumbnailKey} = await warpnetService.uploadVideo(dataUrl, await this._videoPoster || '');
         if (!key) {
           throw new Error(t('node returned an empty video key'));
         }
         this.videoKey = key;
+        this.videoPosterKey = thumbnailKey;
       } finally {
         this.videoUploading = false;
-      }
-    },
-    // Best effort: a still beats an empty placeholder in the feed, but a clip
-    // the browser cannot decode must still post without one.
-    async uploadVideoPoster(poster) {
-      if (!poster) return '';
-      try {
-        return await warpnetService.uploadImage(poster) || '';
-      } catch (err) {
-        console.error('Failed to upload video poster:', err);
-        return '';
       }
     },
     readFileAsDataURL(file) {

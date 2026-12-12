@@ -125,6 +125,7 @@ struct StatusRowActionsView: View {
             .accessibilityLabel("status.action.context-menu")
           } else {
             actionButton(action: action)
+              .disabled(action == .respond && !viewModel.acceptsReplies)
             Spacer()
           }
         }

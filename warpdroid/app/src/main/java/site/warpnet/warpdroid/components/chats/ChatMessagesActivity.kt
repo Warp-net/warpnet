@@ -74,8 +74,10 @@ import site.warpnet.transport.dto.WarpnetMessage
 import site.warpnet.warpdroid.BaseActivity
 import site.warpnet.warpdroid.R
 import site.warpnet.warpdroid.ViewMediaActivity
+import site.warpnet.warpdroid.components.compose.VideoTooLongException
 import site.warpnet.warpdroid.entity.Attachment
 import site.warpnet.warpdroid.ui.WarpdroidTheme
+import site.warpnet.warpdroid.util.MediaTraceNotice
 import site.warpnet.warpdroid.viewdata.AttachmentViewData
 import site.warpnet.warpdroid.warpnet.WarpnetMapper
 
@@ -104,8 +106,13 @@ class ChatMessagesActivity : BaseActivity() {
         val pickMedia = rememberLauncherForActivityResult(
             ActivityResultContracts.PickMultipleVisualMedia(WarpnetLimits.MAX_IMAGES_PER_TWEET),
         ) { uris ->
-            if (!viewModel.attach(uris)) {
-                Toast.makeText(this, R.string.error_media_upload_image_or_video, Toast.LENGTH_LONG).show()
+            val error = try {
+                if (viewModel.attach(uris)) null else R.string.error_media_upload_image_or_video
+            } catch (_: VideoTooLongException) {
+                R.string.error_video_too_long
+            }
+            if (error != null) {
+                Toast.makeText(this, error, Toast.LENGTH_LONG).show()
             }
         }
 
@@ -216,11 +223,19 @@ class ChatMessagesActivity : BaseActivity() {
                     attachments = state.attachments.size,
                     onChange = { draft = it },
                     onAttach = {
-                        pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                        MediaTraceNotice.ask(this@ChatMessagesActivity) {
+                            pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                        }
                     },
                     onClearAttachments = viewModel::clearAttachments,
                     onSend = {
-                        if (draft.isNotBlank() || state.attachments.isNotEmpty()) {
+                        if (draft.codePointCount(0, draft.length) > WarpnetLimits.MAX_MESSAGE_CHARS) {
+                            Toast.makeText(
+                                this@ChatMessagesActivity,
+                                getString(R.string.error_message_too_long, WarpnetLimits.MAX_MESSAGE_CHARS),
+                                Toast.LENGTH_LONG,
+                            ).show()
+                        } else if (draft.isNotBlank() || state.attachments.isNotEmpty()) {
                             viewModel.send(draft)
                             draft = ""
                         }

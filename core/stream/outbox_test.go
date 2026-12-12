@@ -142,7 +142,7 @@ func (s *fakeSender) callCount() int {
 
 func newTestOutbox(t *testing.T, store OutboxStore, sender Sender) *Outbox {
 	t.Helper()
-	o := NewOutbox(context.Background(), store)
+	o := NewOutbox(context.Background(), store, nil)
 	if sender != nil {
 		o.mu.Lock()
 		o.sender = sender
@@ -286,6 +286,35 @@ func TestFlushStopsOnOfflinePreservingFIFO(t *testing.T) {
 	require.Len(t, entries, 2, "only the first delivered; rest kept")
 	require.Equal(t, string(routeReaction), entries[0].Destination, "FIFO order preserved")
 	require.Equal(t, 2, sender.callCount(), "stopped after offline, third not attempted")
+}
+
+func TestFlushReportsRedeliveredAndExpiredWrites(t *testing.T) {
+	store := newFakeStore()
+	store.items[testPeerA] = []event.Message{{
+		MessageId:   ulid.Make().String(),
+		Destination: string(routeMessage),
+		Body:        []byte(`{"id":"old"}`),
+		Timestamp:   time.Now().Add(-outboxMessageTTL - time.Hour),
+	}}
+	mustEnqueue(store, testPeerA, string(routeReaction))
+	mustEnqueue(store, testPeerA, string(routeFollow))
+
+	sender := &fakeSender{results: []error{nil, warpnet.ErrNodeIsOffline}}
+	reports := map[WarpRoute]bool{}
+	o := NewOutbox(context.Background(), store, func(route WarpRoute, _ []byte, isDelivered bool) {
+		reports[route] = isDelivered
+	})
+	t.Cleanup(o.Close)
+	o.mu.Lock()
+	o.sender = sender
+	o.mu.Unlock()
+
+	o.flushNode(testPeerA)
+
+	require.Equal(t, []WarpRoute{routeReaction, routeFollow}, sender.routes(), "an expired write is not sent")
+	require.Equal(t, map[WarpRoute]bool{routeMessage: false, routeReaction: true}, reports)
+	entries, _ := store.ListByNode(testPeerA)
+	require.Len(t, entries, 1, "the offline write stays queued")
 }
 
 func TestFlushKeepsResponseReadQueued(t *testing.T) {

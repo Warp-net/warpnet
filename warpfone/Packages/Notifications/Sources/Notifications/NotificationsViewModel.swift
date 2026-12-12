@@ -36,6 +36,14 @@ import SwiftUI
   private let filterKey = "notification-filter"
   var state: State = .loading
   var isLockedType: Bool = false
+  // Message notifications from unfamiliar people are kept apart from the rest.
+  var isUnfamiliarSelected: Bool = false {
+    didSet {
+      if oldValue != isUnfamiliarSelected {
+        consolidatedNotifications = []
+      }
+    }
+  }
   var selectedType: Models.Notification.NotificationType? {
     didSet {
       guard oldValue != selectedType,
@@ -63,6 +71,7 @@ import SwiftUI
   var scrollToTopVisible: Bool = false
 
   private var queryTypes: [String]? {
+    let selectedType = isUnfamiliarSelected ? Models.Notification.NotificationType.message : self.selectedType
     if let selectedType {
       var excludedTypes = Models.Notification.NotificationType.allCases
       excludedTypes.removeAll(where: { $0 == selectedType })
@@ -72,6 +81,10 @@ import SwiftUI
   }
 
   private var consolidatedNotifications: [ConsolidatedNotification] = []
+
+  private func shown(_ notifications: [Models.Notification]) -> [Models.Notification] {
+    notifications.filter { ($0.isFromUnfamiliar == true) == isUnfamiliarSelected }
+  }
 
   func fetchNotifications() async {
     guard let client else { return }
@@ -84,13 +97,13 @@ import SwiftUI
                                                                      maxId: nil,
                                                                      types: queryTypes,
                                                                      limit: Constants.notificationLimit))
-        consolidatedNotifications = await notifications.consolidated(selectedType: selectedType)
+        consolidatedNotifications = await shown(notifications).consolidated(selectedType: selectedType)
         markAsRead()
         nextPageState = notifications.count < Constants.notificationLimit ? .none : .hasNextPage
       } else if let firstId = consolidatedNotifications.first?.id {
         var newNotifications: [Models.Notification] = await fetchNewPages(minId: firstId, maxPages: 10)
         nextPageState = consolidatedNotifications.notificationCount < Constants.notificationLimit ? .none : .hasNextPage
-        newNotifications = newNotifications.filter { notification in
+        newNotifications = shown(newNotifications).filter { notification in
           !consolidatedNotifications.contains(where: { $0.id == notification.id })
         }
         
@@ -146,7 +159,7 @@ import SwiftUI
                                                                    maxId: lastId,
                                                                    types: queryTypes,
                                                                    limit: Constants.notificationLimit))
-      await consolidatedNotifications.append(contentsOf: newNotifications.consolidated(selectedType: selectedType))
+      await consolidatedNotifications.append(contentsOf: shown(newNotifications).consolidated(selectedType: selectedType))
       state = .display(notifications: consolidatedNotifications,
                        nextPageState: newNotifications.count < Constants.notificationLimit ? .none : .hasNextPage)
     } catch {
@@ -181,6 +194,7 @@ import SwiftUI
     // and if it can be shown (no selected type or the same as the received notification type)
     if let event = event as? StreamEventNotification,
        !consolidatedNotifications.flatMap(\.notificationIds).contains(event.notification.id),
+       (event.notification.isFromUnfamiliar == true) == isUnfamiliarSelected,
        selectedType == nil || selectedType?.rawValue == event.notification.type
     {
       if event.notification.isConsolidable(selectedType: selectedType),

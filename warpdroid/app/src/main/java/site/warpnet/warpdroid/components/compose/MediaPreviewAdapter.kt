@@ -31,7 +31,6 @@ import site.warpnet.warpdroid.components.compose.view.ProgressImageView
 
 class MediaPreviewAdapter(
     context: Context,
-    private val onAddCaption: (ComposeViewModel.QueuedMedia) -> Unit,
     private val onAddFocus: (ComposeViewModel.QueuedMedia) -> Unit,
     private val onEditImage: (ComposeViewModel.QueuedMedia) -> Unit,
     private val onRemove: (ComposeViewModel.QueuedMedia) -> Unit
@@ -51,12 +50,10 @@ class MediaPreviewAdapter(
 
     private fun onMediaClick(item: ComposeViewModel.QueuedMedia, view: View) {
         val popup = PopupMenu(view.context, view)
-        val addCaptionId = 1
         val addFocusId = 2
         val editImageId = 3
         val removeId = 4
 
-        popup.menu.add(0, addCaptionId, 0, R.string.action_set_caption)
         if (item.type == ComposeViewModel.QueuedMedia.Type.IMAGE) {
             popup.menu.add(0, addFocusId, 0, R.string.action_set_focus)
             if (item.state != ComposeViewModel.QueuedMedia.State.PUBLISHED) {
@@ -67,7 +64,6 @@ class MediaPreviewAdapter(
         popup.menu.add(0, removeId, 0, R.string.action_remove)
         popup.setOnMenuItemClickListener { menuItem ->
             when (menuItem.itemId) {
-                addCaptionId -> onAddCaption(item)
                 addFocusId -> onAddFocus(item)
                 editImageId -> onEditImage(item)
                 removeId -> onRemove(item)
@@ -86,7 +82,6 @@ class MediaPreviewAdapter(
 
     override fun onBindViewHolder(holder: PreviewViewHolder, position: Int) {
         val item = getItem(position)
-        holder.progressImageView.setChecked(!item.description.isNullOrEmpty())
         holder.progressImageView.setProgress(item.uploadPercent)
         if (item.type == ComposeViewModel.QueuedMedia.Type.AUDIO) {
             // TODO: Fancy waveform display?

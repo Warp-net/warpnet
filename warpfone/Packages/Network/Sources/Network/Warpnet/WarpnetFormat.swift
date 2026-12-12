@@ -20,6 +20,40 @@ enum WarpnetFormat {
     return paragraphs.map { "<p>\($0)</p>" }.joined()
   }
 
+  /// The gateway leaves character references (&#39;, &amp;, …) in bridged text;
+  /// unknown ones stay as they are.
+  static func decodeHTMLEntities(_ text: String) -> String {
+    guard text.contains("&") else { return text }
+    var out = ""
+    var rest = Substring(text)
+    while let amp = rest.firstIndex(of: "&") {
+      out += rest[..<amp]
+      let reference = rest[rest.index(after: amp)...]
+      if let semicolon = reference.prefix(32).firstIndex(of: ";"), let char = character(reference[..<semicolon]) {
+        out.append(char)
+        rest = reference[reference.index(after: semicolon)...]
+      } else {
+        out.append("&")
+        rest = reference
+      }
+    }
+    return out + rest
+  }
+
+  private static let namedEntities: [String: Character] = [
+    "amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": "\u{00A0}",
+    "hellip": "…", "mdash": "—", "ndash": "–", "lsquo": "‘", "rsquo": "’", "ldquo": "“", "rdquo": "”",
+    "laquo": "«", "raquo": "»", "copy": "©", "reg": "®", "trade": "™", "middot": "·", "bull": "•",
+  ]
+
+  private static func character(_ reference: Substring) -> Character? {
+    guard reference.first == "#" else { return namedEntities[String(reference)] }
+    let digits = reference.dropFirst()
+    let value = digits.first == "x" || digits.first == "X" ? UInt32(digits.dropFirst(), radix: 16) : UInt32(digits, radix: 10)
+    guard let value, value != 0, let scalar = Unicode.Scalar(value) else { return nil }
+    return Character(scalar)
+  }
+
   static func date(fromRFC3339 raw: String?) -> Date? {
     guard let raw, raw.count >= 19 else { return nil }
     let chars = Array(raw)

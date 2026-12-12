@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/Warp-net/warpnet/core/bridge"
-	"github.com/Warp-net/warpnet/core/node"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
@@ -191,7 +190,7 @@ func TestStreamCreateChatHandler(t *testing.T) {
 		repoErr := errors.New("db failed")
 		_, err := StreamCreateChatHandler(stubChatRepo{createChatFn: func(chatId *string, ownerId, otherUserId string) (domain.Chat, error) {
 			return domain.Chat{}, repoErr
-		}}, stubUserRepo{}, stubStreamer{})(marshal(t, event.NewChatEvent{OwnerId: owner, OtherUserId: other, ChatId: &chatID}), conn)
+		}}, stubUserRepo{}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}})(marshal(t, event.NewChatEvent{OwnerId: owner, OtherUserId: other, ChatId: &chatID}), conn)
 		if !errors.Is(err, repoErr) {
 			t.Fatalf("expected repo error, got: %v", err)
 		}
@@ -207,10 +206,11 @@ func TestStreamCreateChatHandler(t *testing.T) {
 		}
 	})
 
-	t.Run("chat created by other user", func(t *testing.T) {
+	t.Run("chat created by other user is not stored", func(t *testing.T) {
 		resp, err := StreamCreateChatHandler(stubChatRepo{createChatFn: func(chatId *string, ownerId, otherUserId string) (domain.Chat, error) {
-			return chat, nil
-		}}, stubUserRepo{}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: "another-owner"}})(marshal(t, event.NewChatEvent{OwnerId: owner, OtherUserId: other, ChatId: &chatID}), conn)
+			t.Fatal("a chat without messages must not be stored for the other user")
+			return domain.Chat{}, nil
+		}}, stubUserRepo{}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: other}})(marshal(t, event.NewChatEvent{OwnerId: owner, OtherUserId: other, ChatId: &chatID}), conn)
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)
 		}
@@ -219,43 +219,23 @@ func TestStreamCreateChatHandler(t *testing.T) {
 		}
 	})
 
-	t.Run("local other user not found", func(t *testing.T) {
-		resp, err := StreamCreateChatHandler(stubChatRepo{}, stubUserRepo{getFn: func(userId string) (domain.User, error) {
-			if userId == owner {
-				return domain.User{Id: userId, NodeId: senderNodeId}, nil
-			}
-			return domain.User{}, database.ErrUserNotFound
-		}}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}})(marshal(t, event.NewChatEvent{OwnerId: owner, OtherUserId: other, ChatId: &chatID}), conn)
-		if err != nil || resp == nil {
-			t.Fatalf("unexpected: resp=%v err=%v", resp, err)
-		}
-	})
-
-	t.Run("generic stream error branches", func(t *testing.T) {
-		tests := []error{warpnet.ErrNodeIsOffline, node.ErrSelfRequest, errors.New("broken")}
-		for _, streamErr := range tests {
-			resp, err := StreamCreateChatHandler(stubChatRepo{}, stubUserRepo{}, stubStreamer{
-				nodeInfo: warpnet.NodeInfo{OwnerId: owner},
-				genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
-					return nil, streamErr
-				},
-			})(marshal(t, event.NewChatEvent{OwnerId: owner, OtherUserId: other, ChatId: &chatID}), conn)
-			if err != nil || resp == nil {
-				t.Fatalf("streamErr=%v resp=%v err=%v", streamErr, resp, err)
-			}
-		}
-	})
-
-	t.Run("remote response contains error payload", func(t *testing.T) {
-		respErr, _ := json.Marshal(event.ResponseError{Code: 500, Message: "oops"})
-		resp, err := StreamCreateChatHandler(stubChatRepo{}, stubUserRepo{}, stubStreamer{
+	t.Run("own chat is not pushed to the other node", func(t *testing.T) {
+		resp, err := StreamCreateChatHandler(stubChatRepo{createChatFn: func(chatId *string, ownerId, otherUserId string) (domain.Chat, error) {
+			return chat, nil
+		}}, stubUserRepo{getFn: func(userId string) (domain.User, error) {
+			return domain.User{Id: userId, NodeId: senderNodeId}, nil
+		}}, stubStreamer{
 			nodeInfo: warpnet.NodeInfo{OwnerId: owner},
 			genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
-				return respErr, nil
+				t.Fatalf("chat must not be streamed to %s", nodeId)
+				return nil, nil
 			},
 		})(marshal(t, event.NewChatEvent{OwnerId: owner, OtherUserId: other, ChatId: &chatID}), conn)
-		if err != nil || resp == nil {
-			t.Fatalf("unexpected: resp=%v err=%v", resp, err)
+		if err != nil {
+			t.Fatalf("unexpected err: %v", err)
+		}
+		if resp.(event.ChatCreatedResponse).Id != chatID {
+			t.Fatalf("unexpected response: %#v", resp)
 		}
 	})
 }
@@ -511,8 +491,8 @@ func TestStreamNewMessageHandler(t *testing.T) {
 	}}, stubUserRepo{}, stubStreamer{genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
 		return nil, warpnet.ErrNodeIsOffline
 	}})(marshal(t, event.NewMessageEvent{ChatId: chatID, Text: "ok", SenderId: owner, ReceiverId: receiver}), conn)
-	if err != nil || resp.(event.NewMessageResponse).Status != "undelivered" {
-		t.Fatalf("expected undelivered offline: %#v err=%v", resp, err)
+	if err != nil || resp.(event.NewMessageResponse).Status != domain.DeliveryStatusPending {
+		t.Fatalf("expected pending for an offline receiver: %#v err=%v", resp, err)
 	}
 
 	resp, err = makeHandler(stubChatRepo{getChatFn: func(chatId string) (domain.Chat, error) {
@@ -520,8 +500,8 @@ func TestStreamNewMessageHandler(t *testing.T) {
 	}}, stubUserRepo{}, stubStreamer{genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
 		return nil, repoErr
 	}})(marshal(t, event.NewMessageEvent{ChatId: chatID, Text: "ok", SenderId: owner, ReceiverId: receiver}), conn)
-	if err != nil || resp.(event.NewMessageResponse).Status != "undelivered" {
-		t.Fatalf("expected undelivered on stream error: %#v err=%v", resp, err)
+	if err != nil || resp.(event.NewMessageResponse).Status != domain.DeliveryStatusPending {
+		t.Fatalf("a failed delivery is the outbox's, not the sender's: %#v err=%v", resp, err)
 	}
 
 	remoteErr, _ := json.Marshal(event.ResponseError{Message: "remote failed", Code: 400})
@@ -530,8 +510,8 @@ func TestStreamNewMessageHandler(t *testing.T) {
 	}}, stubUserRepo{}, stubStreamer{genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
 		return remoteErr, nil
 	}})(marshal(t, event.NewMessageEvent{ChatId: chatID, Text: "ok", SenderId: owner, ReceiverId: receiver}), conn)
-	if err != nil || resp.(event.NewMessageResponse).Status != "undelivered" {
-		t.Fatalf("expected undelivered due to remote payload err: %#v err=%v", resp, err)
+	if err != nil || resp.(event.NewMessageResponse).Status != domain.DeliveryStatusPending {
+		t.Fatalf("a remote refusal is logged, not reported to the sender: %#v err=%v", resp, err)
 	}
 
 	resp, err = makeHandler(stubChatRepo{getChatFn: func(chatId string) (domain.Chat, error) {
@@ -539,8 +519,8 @@ func TestStreamNewMessageHandler(t *testing.T) {
 	}}, stubUserRepo{}, stubStreamer{genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
 		return []byte("{}"), nil
 	}})(marshal(t, event.NewMessageEvent{ChatId: chatID, Text: "ok", SenderId: owner, ReceiverId: receiver}), conn)
-	if err != nil || resp.(event.NewMessageResponse).Status != "" {
-		t.Fatalf("expected delivered result: %#v err=%v", resp, err)
+	if err != nil || resp.(event.NewMessageResponse).Status != domain.DeliveryStatusPending {
+		t.Fatalf("expected pending until the outbox confirms: %#v err=%v", resp, err)
 	}
 }
 
@@ -560,23 +540,33 @@ func TestStreamNewMessageHandlerAttachments(t *testing.T) {
 
 	posterKey, videoKey := "poster-key", "video-key"
 
-	capture := func(stored *domain.ChatMessage, forwarded *event.NewMessageEvent) (stubChatRepo, stubStreamer) {
+	// the message reaches the recipient's node in the background: wait for it
+	capture := func(stored *domain.ChatMessage, forwarded *event.NewMessageEvent) (stubChatRepo, stubStreamer, func()) {
+		sent := make(chan event.NewMessageEvent, 1)
+		wait := func() {
+			select {
+			case *forwarded = <-sent:
+			case <-time.After(time.Second):
+				t.Fatal("message not forwarded to the recipient node")
+			}
+		}
 		return stubChatRepo{getChatFn: ownChat, createMessageFn: func(msg domain.ChatMessage) (domain.ChatMessage, error) {
 				*stored = msg
 				msg.Id = "msg-1"
 				return msg, nil
 			}},
 			stubStreamer{genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
-				*forwarded, _ = data.(event.NewMessageEvent)
+				m, _ := data.(event.NewMessageEvent)
+				sent <- m
 				return []byte("{}"), nil
-			}}
+			}}, wait
 	}
 
 	// A video says enough on its own, so an attached message needs no text —
 	// and the keys have to reach the recipient's node, not just the local one.
 	var stored domain.ChatMessage
 	var forwarded event.NewMessageEvent
-	repo, streamer := capture(&stored, &forwarded)
+	repo, streamer, waitForwarded := capture(&stored, &forwarded)
 	resp, err := makeHandler(repo, streamer)(marshal(t, event.NewMessageEvent{
 		ChatId: chatID, SenderId: owner, ReceiverId: receiver,
 		ImageKeys: []string{posterKey}, VideoKey: &videoKey,
@@ -587,18 +577,19 @@ func TestStreamNewMessageHandlerAttachments(t *testing.T) {
 	if valueOr(stored.VideoKey, "") != videoKey || !slices.Equal(stored.ImageKeys, []string{posterKey}) {
 		t.Fatalf("attachment keys not stored: %#v", stored)
 	}
+	waitForwarded()
 	if valueOr(forwarded.VideoKey, "") != videoKey || !slices.Equal(forwarded.ImageKeys, []string{posterKey}) {
 		t.Fatalf("attachment keys not forwarded to the recipient node: %#v", forwarded)
 	}
-	if status := resp.(event.NewMessageResponse).Status; status != "" {
-		t.Fatalf("expected delivered result, got status %q", status)
+	if status := resp.(event.NewMessageResponse).Status; status != domain.DeliveryStatusPending {
+		t.Fatalf("expected pending result, got status %q", status)
 	}
 
 	// A gallery of images travels the same way, and the padding an empty slot
 	// leaves behind is dropped rather than stored as a blank key.
 	gallery := []string{"k1", "", "k2", "k3"}
 	stored, forwarded = domain.ChatMessage{}, event.NewMessageEvent{}
-	repo, streamer = capture(&stored, &forwarded)
+	repo, streamer, waitForwarded = capture(&stored, &forwarded)
 	_, err = makeHandler(repo, streamer)(marshal(t, event.NewMessageEvent{
 		ChatId: chatID, SenderId: owner, ReceiverId: receiver, ImageKeys: gallery,
 	}), conn)
@@ -608,6 +599,7 @@ func TestStreamNewMessageHandlerAttachments(t *testing.T) {
 	if want := []string{"k1", "k2", "k3"}; !slices.Equal(stored.ImageKeys, want) {
 		t.Fatalf("image keys = %v, want %v", stored.ImageKeys, want)
 	}
+	waitForwarded()
 	if want := []string{"k1", "k2", "k3"}; !slices.Equal(forwarded.ImageKeys, want) {
 		t.Fatalf("forwarded image keys = %v, want %v", forwarded.ImageKeys, want)
 	}

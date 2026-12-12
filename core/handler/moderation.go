@@ -30,6 +30,7 @@ package handler
 import (
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/Warp-net/warpnet/core/warpnet"
@@ -46,6 +47,8 @@ const (
 	ErrNoModeratorID         warpnet.WarpError = "moderation result without valid moderator id"
 	ErrBadModeratorSignature warpnet.WarpError = "moderation result signature invalid"
 )
+
+const reporterVerdictWindow = 5 * time.Minute
 
 type ModerationNotifier interface {
 	Add(not domain.Notification) error
@@ -90,6 +93,10 @@ func StreamModerationResultHandler(
 	events warpnet.PeerEmitter,
 ) warpnet.WarpHandlerFunc {
 	pool := warpnet.NewObjectPool[event.ModerationVerdictEvent]()
+	var (
+		notifiedMx sync.Mutex
+		notified   = make(map[string]time.Time)
+	)
 	return func(buf []byte, _ warpnet.WarpStream) (any, error) {
 		ev := pool.Get()
 		defer pool.Release(ev)
@@ -129,7 +136,28 @@ func StreamModerationResultHandler(
 			ev.Type.String(), ev.UserID, bool(ev.Verdict), ev.ReporterID)
 
 		// Before the switch, which early-returns for users not cached locally.
-		notifyReporter(notifier, authRepo, *ev)
+		if ev.ReporterID != "" {
+			objectID := ""
+			if ev.ObjectID != nil {
+				objectID = *ev.ObjectID
+			}
+			key := ev.ReporterID + "|" + ev.Type.String() + "|" + ev.UserID + "|" + objectID
+			now := time.Now()
+			notifiedMx.Lock()
+			for k, at := range notified {
+				if now.Sub(at) > reporterVerdictWindow {
+					delete(notified, k)
+				}
+			}
+			_, isDuplicate := notified[key]
+			if !isDuplicate {
+				notified[key] = now
+			}
+			notifiedMx.Unlock()
+			if !isDuplicate {
+				notifyReporter(notifier, authRepo, *ev)
+			}
+		}
 
 		// An OK verdict only ever arrives on the reporter-bound delivery
 		// (the followers broadcast carries FAIL verdicts exclusively) and

@@ -10,6 +10,7 @@ vi.mock('@/service/service', () => ({
     getUsers: vi.fn(),
     getTweets: vi.fn(),
     getReplies: vi.fn(),
+    getUserRepliesPage: vi.fn(),
     getReactions: vi.fn(),
     getFollowers: vi.fn(),
     getFollowings: vi.fn(),
@@ -18,6 +19,7 @@ vi.mock('@/service/service', () => ({
     isUserBlocked: vi.fn(),
     isUserMuted: vi.fn(),
     isTrusted: vi.fn(),
+    checkLinkedAccount: vi.fn(),
   },
 }));
 
@@ -85,6 +87,7 @@ beforeEach(() => {
     created_at: '2025-12-01T10:00:00Z',
   });
   warpnetService.getImage.mockResolvedValue('');
+  warpnetService.getUserRepliesPage.mockResolvedValue({ tweets: [], cursor: 'end' });
   warpnetService.getGatewaySettings.mockResolvedValue({ node_id: 'GW' });
   warpnetService.getUsers.mockResolvedValue([]);
   warpnetService.getFollowers.mockResolvedValue([]);
@@ -258,11 +261,27 @@ describe('Profile.vue tabs', () => {
     renderProfile();
     await waitFor(() => expect(screen.getByText('plain tweet')).toBeInTheDocument());
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Tweets and threads' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Tweets and replies' }));
 
     await waitFor(() => expect(screen.getByText('my own follow-up')).toBeInTheDocument());
     expect(screen.getByText('plain tweet')).toBeInTheDocument();
     expect(screen.queryByText('someone else answer')).not.toBeInTheDocument();
+  });
+
+  it('shows the owner replies under other people tweets', async () => {
+    warpnetService.getReplies.mockResolvedValue([]);
+    warpnetService.getUserRepliesPage.mockResolvedValue({
+      tweets: [{ id: 'r3', user_id: 'alice', parent_id: 'fedi-1', root_id: 'fedi-1', text: 'reply to a fediverse post', created_at: '2026-01-01T13:00:00Z' }],
+      cursor: 'end',
+    });
+
+    renderProfile();
+    await waitFor(() => expect(screen.getByText('plain tweet')).toBeInTheDocument());
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Tweets and replies' }));
+
+    await waitFor(() => expect(screen.getByText('reply to a fediverse post')).toBeInTheDocument());
+    expect(warpnetService.getUserRepliesPage).toHaveBeenCalledWith({ userId: 'alice', cursor: '' });
   });
 
   it('leaves the tweets tab free of replies', async () => {
@@ -273,7 +292,7 @@ describe('Profile.vue tabs', () => {
     renderProfile();
     await waitFor(() => expect(screen.getByText('plain tweet')).toBeInTheDocument());
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Tweets and threads' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Tweets and replies' }));
     await waitFor(() => expect(screen.getByText('my own follow-up')).toBeInTheDocument());
 
     await fireEvent.click(screen.getByRole('button', { name: 'Tweets' }));
@@ -342,5 +361,42 @@ describe('Profile.vue circle medal', () => {
     // The background image is asked for right after the circle would be.
     await waitFor(() => expect(warpnetService.getImage).toHaveBeenCalled());
     expect(warpnetService.isTrusted).not.toHaveBeenCalled();
+  });
+});
+
+describe('Profile.vue linked accounts', () => {
+  const linked = [
+    { platform: 'boosty', username: 'jane' },
+    { platform: 'fansly', username: 'janef' },
+  ];
+  const jane = { id: 'jane', user_id: 'jane', username: 'Jane', created_at: '2025-12-01T10:00:00Z', linked_accounts: linked };
+
+  it('shows only the accounts the own node confirmed, and checks each once', async () => {
+    warpnetService.getProfile.mockResolvedValue(jane);
+    warpnetService.checkLinkedAccount.mockImplementation((userId, platform) =>
+      platform === 'boosty'
+        ? Promise.resolve({ emoji: '🌸', is_verified: true })
+        : Promise.resolve({ emoji: '🍒', is_verified: false })
+    );
+    renderProfile('jane');
+
+    const badge = await screen.findByTitle('Confirmed account boosty.to/jane');
+    expect(badge.getAttribute('href')).toBe('https://boosty.to/jane');
+    expect(badge.textContent.trim()).toBe('Boosty');
+    await waitFor(() => expect(screen.queryAllByRole('status', { name: 'Loading' })).toHaveLength(0));
+    expect(screen.queryByTitle('Confirmed account fansly.com/janef')).toBeNull();
+    expect(warpnetService.checkLinkedAccount).toHaveBeenCalledWith('jane', 'boosty', 'jane');
+    expect(warpnetService.checkLinkedAccount).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows nothing when the check fails', async () => {
+    warpnetService.getProfile.mockResolvedValue(jane);
+    warpnetService.checkLinkedAccount.mockRejectedValue(new Error('linked account: account not found'));
+    renderProfile('jane');
+
+    await screen.findAllByText('Jane');
+    await waitFor(() => expect(warpnetService.checkLinkedAccount).toHaveBeenCalledTimes(2));
+    await Promise.resolve();
+    expect(screen.queryByTitle(/Confirmed account/)).toBeNull();
   });
 });

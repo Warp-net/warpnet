@@ -1,3 +1,5 @@
+// Modified by Warpnet. See NOTICE.
+
 import SwiftUI
 import Env
 import AppAccount
@@ -39,7 +41,6 @@ struct NavigationTab<Content: View>: View {
         .onAppear {
           routerPath.client = client
         }
-        .withSafariRouter()
     }
     .environment(routerPath)
   }

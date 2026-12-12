@@ -35,7 +35,6 @@
     <string name="action_hide_media">මාධ්‍ය සඟවන්න</string>
     <string name="title_edit_profile">පැතිකඩ සංස්කරණය</string>
     <string name="confirmation_reported">යැවිණි!</string>
-    <string name="action_reset_schedule">යළි සකසන්න</string>
     <string name="post_content_warning_show_less">අඩුවෙන් පෙන්වන්න</string>
     <string name="abbreviated_in_seconds">තත්. %1$d කින්</string>
     <string name="action_view_mutes">නිහඬ කළ පරිශීලකයින්</string>
@@ -139,7 +138,6 @@
     <string name="limit_notifications">කාලරේඛා දැනුම්දීම් සීමාකරන්න</string>
     <string name="send_post_notification_error_title">ටූට් යැවීමේ දෝෂයකි</string>
     <string name="filter_addition_title">පෙරහන එකතු කරන්න</string>
-    <string name="pref_default_media_sensitivity">සැමවිටම මාධ්‍ය සංවේදී ලෙස සලකුණු කරන්න</string>
     <string name="app_theme_black">කළු</string>
     <string name="abbreviated_in_years">වර්. %1$d කින්</string>
     <string name="action_edit">සංස්කරණය</string>
@@ -154,7 +152,6 @@
     <string name="download_media">මාධ්‍ය බාගන්න</string>
     <string name="action_view_domain_mutes">සැඟවුනු වසම්</string>
     <string name="post_text_size_small">කුඩා</string>
-    <string name="pref_title_alway_open_spoiler">අන්තර්ගත අවවාද සමඟ ඇති ටූට්ස් සැමවිටම විහිදන්න</string>
     <string name="action_undo">පෙරසේ</string>
     <string name="post_content_show_more">විහිදන්න</string>
     <string name="action_mute">නිහඬ කරන්න</string>
@@ -170,7 +167,6 @@
     <string name="action_open_post">ටූට් විවෘත කරන්න</string>
     <string name="title_domain_mutes">සැඟවුනු වසම්</string>
     <string name="abbreviated_hours_ago">පැය %1$d</string>
-    <string name="pref_failed_to_sync">සැකසුම් සමමුහූර්ත වීමට අසමත් විය</string>
     <string name="pref_title_show_replies">පිළිතුරු පෙන්වන්න</string>
     <string name="action_view_profile">පැතිකඩ</string>
     <string name="caption_systememoji">ඔබගේ උපාංගයේ පෙරනිමි ඉමෝජි කට්ටලය</string>
@@ -213,7 +209,6 @@
     </plurals>
     <string name="pref_title_notification_alert_sound">ශබ්දය සමඟ දන්වන්න</string>
     <string name="about_powered_by_tusky">ටුස්කි මගින් බලගන්වා ඇත</string>
-    <string name="pref_title_alway_show_sensitive_media">සැමවිටම සංවේදී අන්තර්ගත පෙන්වන්න</string>
     <string name="title_announcements">නිවේදන</string>
     <plurals name="poll_timespan_minutes">
         <item quantity="one">විනාඩි %1$d ක් ඉතිරිය</item>
@@ -221,7 +216,6 @@
     </plurals>
     <string name="action_access_drafts">කටුපිටපත්</string>
     <string name="poll_ended_created">ඔබ සෑදූ මත විමසුම නිම වී ඇත</string>
-    <string name="pref_title_bot_overlay">ස්වයංක්‍රමලේඛ සඳහා දර්ශකය පෙන්වන්න</string>
     <plurals name="reactions_plural">
         <item quantity="one">ප්‍රියතමයන් <b>%1$s</b></item>
         <item quantity="other">ප්‍රියතමයන් <b>%1$s</b></item>

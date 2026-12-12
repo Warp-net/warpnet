@@ -460,8 +460,17 @@ class AccountActivity : BottomSheetActivity(), ActionButtonActivity, MenuProvide
             }
         }
 
-        val parsedNote = account.note.parseAsWarpnetHtml()
-        setClickableText(binding.accountNoteTextView, parsedNote, emptyList(), null, this)
+        val hiddenReason = account.hiddenReason
+        if (hiddenReason != null) {
+            binding.accountNoteTextView.text = if (hiddenReason.isEmpty()) {
+                getString(R.string.tweet_hidden_by_moderators)
+            } else {
+                getString(R.string.tweet_hidden_by_moderators_reason, hiddenReason)
+            }
+        } else {
+            val parsedNote = account.note.parseAsWarpnetHtml()
+            setClickableText(binding.accountNoteTextView, parsedNote, emptyList(), this)
+        }
 
         accountFieldAdapter.fields = account.fields
         accountFieldAdapter.emojis = account.emojis
@@ -883,8 +892,6 @@ class AccountActivity : BottomSheetActivity(), ActionButtonActivity, MenuProvide
             startActivity(intent)
         }
     }
-
-    override fun onViewTag(tag: String) = Unit
 
     override fun onViewAccount(accountId: String) {
         val intent = Intent(this, AccountActivity::class.java)

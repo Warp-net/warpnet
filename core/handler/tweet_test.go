@@ -48,6 +48,12 @@ func (s stubTweetRepo) RepliesCount(tweetId string) (uint64, error) {
 	return 0, nil
 }
 
+func (s stubTweetRepo) SetStatus(rootId, tweetId string, status domain.DeliveryStatus) (domain.Tweet, error) {
+	t, err := s.Get(rootId, tweetId)
+	t.Status = status
+	return t, err
+}
+
 func (s stubTweetRepo) TweetsCount(userId string) (uint64, error) {
 	if s.tweetsCountFn != nil {
 		return s.tweetsCountFn(userId)
@@ -1141,6 +1147,12 @@ func (m *mockTweetsStorer) GetReply(p, id string) (domain.Tweet, error) {
 	return domain.Tweet{}, errNotFound
 }
 
+func (m *mockTweetsStorer) SetStatus(rootId, tweetId string, status domain.DeliveryStatus) (domain.Tweet, error) {
+	t, err := m.GetReply(rootId, tweetId)
+	t.Status = status
+	return t, err
+}
+
 func (m *mockTweetsStorer) DeleteReply(p, id string, isTransitive bool) (domain.Tweet, error) {
 	if m.DeleteReplyFunc != nil {
 		return m.DeleteReplyFunc(p, id, isTransitive)
@@ -2011,4 +2023,54 @@ func TestTweetLimitCountsUTF8Bytes(t *testing.T) {
 			}
 		})
 	}
+}
+
+type userRepliesFunc func(string, *uint64, *string) ([]domain.Tweet, string, error)
+
+func (f userRepliesFunc) GetUserReplies(id string, l *uint64, c *string) ([]domain.Tweet, string, error) {
+	return f(id, l, c)
+}
+
+func TestStreamGetUserRepliesHandler(t *testing.T) {
+	local := userRepliesFunc(func(id string, _ *uint64, _ *string) ([]domain.Tweet, string, error) {
+		return []domain.Tweet{{Id: "local-" + id, UserId: id}}, "end", nil
+	})
+	authors := &mockUserFetcher{GetFunc: func(id string) (domain.User, error) {
+		return domain.User{Id: id, NodeId: "node-" + id}, nil
+	}}
+
+	t.Run("own replies come from the local index", func(t *testing.T) {
+		s := &mockStreamer{GenericStreamFunc: func(string, stream.WarpRoute, any) ([]byte, error) {
+			t.Fatal("own replies must not be forwarded")
+			return nil, nil
+		}}
+		resp, err := StreamGetUserRepliesHandler(local, authors, s)(marshal(t, event.GetAllTweetsEvent{UserId: "owner123"}), nil)
+		require.NoError(t, err)
+		assert.Equal(t, "local-owner123", resp.(event.TweetsResponse).Tweets[0].Id)
+	})
+
+	t.Run("another user's replies come from their node", func(t *testing.T) {
+		s := &mockStreamer{GenericStreamFunc: func(node string, path stream.WarpRoute, _ any) ([]byte, error) {
+			assert.Equal(t, "node-alice", node)
+			assert.Equal(t, stream.WarpRoute(event.PUBLIC_GET_REPLIES), path)
+			return json.Marshal(event.TweetsResponse{Cursor: "end", Tweets: []domain.Tweet{{Id: "remote"}}, UserId: "alice"})
+		}}
+		resp, err := StreamGetUserRepliesHandler(local, authors, s)(marshal(t, event.GetAllTweetsEvent{UserId: "alice"}), nil)
+		require.NoError(t, err)
+		assert.Equal(t, "remote", resp.(event.TweetsResponse).Tweets[0].Id)
+	})
+
+	t.Run("an offline author falls back to the local index", func(t *testing.T) {
+		s := &mockStreamer{GenericStreamFunc: func(string, stream.WarpRoute, any) ([]byte, error) {
+			return nil, warpnet.ErrNodeIsOffline
+		}}
+		resp, err := StreamGetUserRepliesHandler(local, authors, s)(marshal(t, event.GetAllTweetsEvent{UserId: "alice"}), nil)
+		require.NoError(t, err)
+		assert.Equal(t, "local-alice", resp.(event.TweetsResponse).Tweets[0].Id)
+	})
+
+	t.Run("empty user id", func(t *testing.T) {
+		_, err := StreamGetUserRepliesHandler(local, authors, &mockStreamer{})(marshal(t, event.GetAllTweetsEvent{}), nil)
+		require.Error(t, err)
+	})
 }

@@ -79,6 +79,31 @@ final class WarpnetDtosTests: XCTestCase {
     }
   }
 
+  func testTrustAndStatusReadTheNodeAnswers() throws {
+    let trust = try WarpnetJSON.decode(GetTrustResponse.self,
+                                       from: #"{"users":{"u1":{"is_trusted":true,"score":0.5,"vouchers":2},"u2":{"is_trusted":false}}}"#)
+    XCTAssertEqual(trust.users.mapValues(\.isTrusted), ["u1": true, "u2": false])
+    XCTAssertTrue(try WarpnetJSON.decode(GetTrustResponse.self, from: "{}").users.isEmpty)
+    let status = try WarpnetJSON.decode(UserStatusResponse.self, from: #"{"user_id":"u1","is_online":true}"#)
+    XCTAssertTrue(status.isOnline)
+    XCTAssertNil(status.lastSeen)
+    let event = try WarpnetJSON.encode(GetTrustEvent(userIds: ["u1", "u2"]))
+    XCTAssertEqual(try XCTUnwrap(JSONSerialization.jsonObject(with: Data(event.utf8)) as? [String: [String]]), ["user_ids": ["u1", "u2"]])
+  }
+
+  func testMessageAndProfileEventsSendOnlyWhatIsSet() throws {
+    let plain = try WarpnetJSON.encode(NewMessageEvent(chatId: "c", senderId: "a", receiverId: "b", text: "hi"))
+    XCTAssertFalse(plain.contains("image_keys"))
+    XCTAssertFalse(plain.contains("video_key"))
+    let media = try WarpnetJSON.encode(NewMessageEvent(chatId: "c", senderId: "a", receiverId: "b", text: "",
+                                                       imageKeys: ["still"], videoKey: "clip"))
+    let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(media.utf8)) as? [String: Any])
+    XCTAssertEqual(object["image_keys"] as? [String], ["still"])
+    XCTAssertEqual(object["video_key"] as? String, "clip")
+    XCTAssertTrue(try WarpnetJSON.encode(UpdateProfileEvent(birthdate: "1990-02-03")).contains(#""birthdate":"1990-02-03""#))
+    XCTAssertFalse(try WarpnetJSON.encode(UpdateProfileEvent(bio: "x")).contains("birthdate"))
+  }
+
   func testVideoIsDecodedFromTheRawResponse() {
     let video = Data((0 ..< 1000).map { UInt8($0 % 256) })
     let raw = Data(#"{"file":"data:video/mp4;base64,\#(video.base64EncodedString())","size":1}"#.utf8)

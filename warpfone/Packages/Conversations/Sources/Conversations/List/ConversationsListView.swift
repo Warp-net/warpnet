@@ -15,6 +15,7 @@ public struct ConversationsListView: View {
 
   @State private var viewModel = ConversationsListViewModel()
   @State private var isNewConversationPresented = false
+  @State private var showsRequests = false
 
   @Binding var scrollToTopSignal: Int
 
@@ -36,18 +37,23 @@ public struct ConversationsListView: View {
         scrollToTopView
         LazyVStack {
           Group {
-            if !conversations.isEmpty || viewModel.isLoadingFirstPage {
+            if showsRequests || requestCount > 0, !viewModel.isLoadingFirstPage {
+              requestsRow
+              Divider()
+            }
+            if conversations.wrappedValue.contains(where: isShown) || viewModel.isLoadingFirstPage {
               ForEach(conversations) { $conversation in
                 if viewModel.isLoadingFirstPage {
                   ConversationsListRow(conversation: $conversation, viewModel: viewModel)
                     .padding(.horizontal, .layoutPadding)
                     .redacted(reason: .placeholder)
                     .allowsHitTesting(false)
-                } else {
+                  Divider()
+                } else if isShown(conversation) {
                   ConversationsListRow(conversation: $conversation, viewModel: viewModel)
                     .padding(.horizontal, .layoutPadding)
+                  Divider()
                 }
-                Divider()
               }
             } else if conversations.isEmpty, !viewModel.isLoadingFirstPage, !viewModel.isError {
               EmptyView(iconName: "envelope",
@@ -124,6 +130,46 @@ public struct ConversationsListView: View {
         }
       }
     }
+  }
+
+  private var requestCount: Int {
+    viewModel.conversations.filter { $0.isRequest == true }.count
+  }
+
+  private func isShown(_ conversation: Conversation) -> Bool {
+    (conversation.isRequest == true) == showsRequests
+  }
+
+  private var requestsRow: some View {
+    Button {
+      withAnimation {
+        showsRequests.toggle()
+      }
+    } label: {
+      HStack(alignment: .top, spacing: 8) {
+        Image(systemName: showsRequests ? "chevron.backward" : "tray")
+          .frame(width: 24)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(showsRequests ? "warpnet.conversations.requests.back" : "warpnet.conversations.requests")
+            .font(.scaledSubheadline)
+            .fontWeight(.semibold)
+          Text("warpnet.conversations.requests.hint")
+            .font(.scaledFootnote)
+            .foregroundStyle(.secondary)
+        }
+        Spacer()
+        if !showsRequests {
+          Text("\(requestCount)")
+            .font(.scaledFootnote)
+            .foregroundStyle(.secondary)
+        }
+      }
+      .foregroundColor(theme.labelColor)
+      .padding(.vertical, 4)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .padding(.horizontal, .layoutPadding)
   }
 
   private var scrollToTopView: some View {

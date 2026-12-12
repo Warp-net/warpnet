@@ -96,21 +96,21 @@ func StreamViewHandler(repo ViewsStorer, userRepo ViewUserFetcher, streamer View
 			return event.ViewsCountResponse{Count: count}, nil
 		}
 
-		if remote := forwardViewToAuthor(*ev, userRepo, streamer); remote > count {
-			count = remote
-		}
+		go forwardViewToAuthor(*ev, userRepo, streamer)
 		return event.ViewsCountResponse{Count: count}, nil
 	}
 }
 
-func forwardViewToAuthor(ev event.ViewEvent, userRepo ViewUserFetcher, streamer ViewStreamer) uint64 {
+// forwardViewToAuthor runs after the local count: the outbox redelivers to an
+// offline author, so the viewer never waits for the dial.
+func forwardViewToAuthor(ev event.ViewEvent, userRepo ViewUserFetcher, streamer ViewStreamer) {
 	author, err := userRepo.Get(ev.UserId)
 	if errors.Is(err, database.ErrUserNotFound) {
-		return 0
+		return
 	}
 	if err != nil {
 		log.Errorf("view handler: lookup author %s: %v", ev.UserId, err)
-		return 0
+		return
 	}
 
 	viewResp, err := streamer.GenericStream(
@@ -123,23 +123,15 @@ func forwardViewToAuthor(ev event.ViewEvent, userRepo ViewUserFetcher, streamer 
 		},
 	)
 	if errors.Is(err, warpnet.ErrNodeIsOffline) {
-		return 0
+		return
 	}
 	if err != nil {
 		log.Errorf("view handler: forwarding to author failed: %v", err)
-		return 0
+		return
 	}
 
 	var possibleError event.ResponseError
 	if _ = json.Unmarshal(viewResp, &possibleError); possibleError.Message != "" {
 		log.Errorf("view handler: remote response error: %s", possibleError.Message)
-		return 0
 	}
-
-	var resp event.ViewsCountResponse
-	if err := json.Unmarshal(viewResp, &resp); err != nil {
-		log.Errorf("view handler: parse remote response: %v", err)
-		return 0
-	}
-	return resp.Count
 }

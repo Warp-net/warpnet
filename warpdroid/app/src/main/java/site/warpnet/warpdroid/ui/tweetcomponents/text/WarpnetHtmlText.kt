@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.LinkInteractionListener
 import androidx.compose.ui.text.SpanStyle
@@ -27,34 +28,26 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withLink
 import site.warpnet.warpdroid.entity.Emoji
-import site.warpnet.warpdroid.entity.HashTag
 import site.warpnet.warpdroid.entity.Tweet
 import site.warpnet.warpdroid.ui.tweetcomponents.text.background.QuotePainter
 import site.warpnet.warpdroid.ui.tweetcomponents.text.html.AnnotatedStringHtmlHandler
 import site.warpnet.warpdroid.ui.tweetcomponents.text.html.FilteringHtmlHandler
 import site.warpnet.warpdroid.ui.tweetcomponents.text.html.KtXmlParser
 import site.warpnet.warpdroid.ui.warpdroidColors
-import site.warpnet.warpdroid.util.HASHTAG_EXPRESSION
-import site.warpnet.warpdroid.util.normalizeToASCII
 import site.warpnet.warpdroid.viewdata.TweetViewData
-import java.util.regex.Pattern
 
 /**
- * Parses Tweet content into an [AnnotatedString] and optionally splits off trailing hashtags.
- * Supports custom emojis.
+ * Parses Tweet content into an [AnnotatedString]. Supports custom emojis; hashtags read as plain text.
  * The Text where the parsed content is displayed must have [QuotePainter] and inlineContent for emojis and link icon set.
- * @param splitOffTrailingHashtags true to remove trailing hashtags from the parsed content
- * @return The parsed content and the list of hashtags that are not part of the content, if [splitOffTrailingHashtags] was true
  */
+@OptIn(ExperimentalTextApi::class)
 @Composable
 fun warpnetHtmlText(
     status: TweetViewData.Concrete,
     onMentionClick: (userid: String) -> Unit,
-    onHashtagClick: (tag: String) -> Unit,
     onUrlClick: (url: String) -> Unit,
-    splitOffTrailingHashtags: Boolean,
     linkStyles: TextLinkStyles = linkStyles()
-): Pair<AnnotatedString, List<String>> {
+): AnnotatedString {
     val actionable = status.actionable
     val quoteColor = warpdroidColors.tertiaryTextColor
 
@@ -72,47 +65,33 @@ fun warpnetHtmlText(
             emojis = actionable.emojis
         )
 
-        val mappedHtml = html.mapAnnotations { annotationRange ->
+        html.flatMapAnnotations { annotationRange ->
             val annotation = annotationRange.item
             if (annotation is LinkAnnotation.Url) {
                 val linkText = html.text.substring(annotationRange.start, annotationRange.end).trim()
                 if (linkText.startsWith("@")) {
                     val mention = actionable.mentions.find { mention -> mention.url == annotation.url }
                     if (mention != null) {
-                        return@mapAnnotations AnnotatedString.Range(
-                            item = LinkAnnotation.Clickable(
-                                tag = mention.username,
-                                styles = linkStyles,
-                                linkInteractionListener = {
-                                    onMentionClick(mention.id)
-                                }
-                            ),
-                            start = annotationRange.start,
-                            end = annotationRange.end
+                        return@flatMapAnnotations listOf(
+                            AnnotatedString.Range(
+                                item = LinkAnnotation.Clickable(
+                                    tag = mention.username,
+                                    styles = linkStyles,
+                                    linkInteractionListener = {
+                                        onMentionClick(mention.id)
+                                    }
+                                ),
+                                start = annotationRange.start,
+                                end = annotationRange.end
+                            )
                         )
                     }
                 } else if (linkText.startsWith("#")) {
-                    return@mapAnnotations AnnotatedString.Range(
-                        item = LinkAnnotation.Clickable(
-                            tag = linkText,
-                            styles = linkStyles,
-                            linkInteractionListener = {
-                                onHashtagClick(linkText.substring(1, linkText.length))
-                            }
-                        ),
-                        start = annotationRange.start,
-                        end = annotationRange.end
-                    )
+                    return@flatMapAnnotations emptyList()
                 }
             }
 
-            annotationRange
-        }
-
-        if (splitOffTrailingHashtags) {
-            getTrailingHashtags(mappedHtml, actionable.tags)
-        } else {
-            mappedHtml to emptyList()
+            listOf(annotationRange)
         }
     }
 }
@@ -163,57 +142,6 @@ fun htmlToAnnotatedString(
     )
 
     return builder.toAnnotatedString()
-}
-
-private val hashtagWithHashPattern = "^#$HASHTAG_EXPRESSION$".toPattern()
-private val whitespacePattern = Regex("""\s+""")
-
-/**
- * Find the "trailing" hashtags in an AnnotatedString.
- * These are hashtags in lines consisting *only* of hashtags at the end of the post.
- * @param content The [AnnotatedString] to search for hashtags.
- * @param serverTags Tags from the server. Sometimes these contain additional tags not in the content.
- * @param hashtagPattern The [Pattern] to use for finding hashtags. Only for testing.
- * @return The content without trailing hashtags and a list of the trailing hashtags.
- */
-internal fun getTrailingHashtags(
-    content: AnnotatedString,
-    serverTags: List<HashTag>,
-    hashtagPattern: Pattern = hashtagWithHashPattern
-): Pair<AnnotatedString, List<String>> {
-    // split() instead of lines() because we need to be able to account for the length of the removed delimiter
-    val trailingContentLength = content.split('\r', '\n').asReversed().takeWhile { line ->
-        line.splitToSequence(whitespacePattern).all { it.isBlank() || hashtagPattern.matcher(it).matches() }
-    }.sumOf { it.length + 1 } // length + 1 to include the stripped line ending character
-
-    val trailingContentOffset = (content.length - trailingContentLength).coerceAtLeast(0)
-
-    val inlineHashtags = content.getHashtagsInRange(0, trailingContentOffset)
-
-    val trailingHashtags = content.getHashtagsInRange(trailingContentOffset, content.length)
-
-    val missingServerTags = serverTags.filterNot { serverTag ->
-        inlineHashtags.any { inlineTag -> serverTag.name.equals(normalizeToASCII(inlineTag), ignoreCase = true) } ||
-            trailingHashtags.any { inlineTag -> serverTag.name.equals(normalizeToASCII(inlineTag), ignoreCase = true) }
-    }.map { tag -> tag.name }
-
-    return content.subSequence(0, trailingContentOffset) to trailingHashtags + missingServerTags
-}
-
-/** returns the list of hashtags (without #) that are found in the specified range of the AnnotatedString.
- * @param startIndex The start index (inclusive), must be > 0.
- * @param endIndex The end index (exclusive), must be less than the length of the AnnotatedString.
- * */
-private fun AnnotatedString.getHashtagsInRange(startIndex: Int, endIndex: Int): List<String> {
-    return getLinkAnnotations(startIndex, endIndex)
-        .mapNotNull { annotation ->
-            val annotationContent = subSequence(annotation.start, annotation.end).trim()
-            if (annotationContent.firstOrNull() == '#') {
-                annotationContent.drop(1).toString()
-            } else {
-                null
-            }
-        }
 }
 
 @Composable

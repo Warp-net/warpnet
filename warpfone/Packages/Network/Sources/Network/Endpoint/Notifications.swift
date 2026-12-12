@@ -5,9 +5,18 @@ public enum Notifications: Endpoint {
                      maxId: String?,
                      types: [String]?,
                      limit: Int)
+  case notification(id: String)
+  case markRead(id: String)
 
   public func path() -> String {
-    "notifications"
+    switch self {
+    case .notifications:
+      "notifications"
+    case let .notification(id):
+      "notifications/\(id)"
+    case let .markRead(id):
+      "notifications/\(id)/read"
+    }
   }
 
   public func queryItems() -> [URLQueryItem]? {
@@ -21,6 +30,8 @@ public enum Notifications: Endpoint {
         }
       }
       return params
+    case .notification, .markRead:
+      return nil
     }
   }
 }

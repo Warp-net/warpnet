@@ -32,14 +32,16 @@ struct StatusRowContextMenu: View {
 
   var body: some View {
     ControlGroup {
-      Button {
-        #if targetEnvironment(macCatalyst)
-          openWindow(value: WindowDestinationEditor.replyToStatusEditor(status: viewModel.status))
-        #else
-          viewModel.routerPath.presentedSheet = .replyToStatusEditor(status: viewModel.status)
-        #endif
-      } label: {
-        Label("status.action.reply", systemImage: "arrowshape.turn.up.left")
+      if viewModel.acceptsReplies {
+        Button {
+          #if targetEnvironment(macCatalyst)
+            openWindow(value: WindowDestinationEditor.replyToStatusEditor(status: viewModel.status))
+          #else
+            viewModel.routerPath.presentedSheet = .replyToStatusEditor(status: viewModel.status)
+          #endif
+        } label: {
+          Label("status.action.reply", systemImage: "arrowshape.turn.up.left")
+        }
       }
       Button { Task {
         HapticManager.shared.fireHaptic(.notification(.success))

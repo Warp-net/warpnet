@@ -4,8 +4,10 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  *
  * Simple notifications screen mirroring the Vue frontend's Notifications view.
- * Tabs: All / Mentions / Follow Requests. The Follow Requests tab is only
- * shown when the active account is locked (manually-approve followers).
+ * Tabs: All / Replies / Unfamiliar / Follow Requests. Unfamiliar holds the
+ * messages from people outside the circle and shows only when there are some;
+ * the Follow Requests tab is only shown when the active account is locked
+ * (manually-approve followers).
  */
 package site.warpnet.warpdroid.components.notifications
 
@@ -104,7 +106,7 @@ class NotificationsActivity : BaseActivity() {
 
     private val viewModel: NotificationsViewModel by viewModels()
 
-    private enum class Tab { ALL, MENTIONS, FOLLOW_REQUESTS }
+    private enum class Tab { ALL, REPLIES, UNFAMILIAR, FOLLOW_REQUESTS }
 
     private var resumedOnce = false
 
@@ -195,6 +197,7 @@ class NotificationsActivity : BaseActivity() {
             ) {
                 TabBar(
                     selected = selectedTab,
+                    showUnfamiliar = state.notifications.any(state::isFromUnfamiliar),
                     showFollowRequests = state.locked,
                     onSelect = { rawTab = it },
                 )
@@ -205,16 +208,22 @@ class NotificationsActivity : BaseActivity() {
                     } else {
                         when (selectedTab) {
                             Tab.ALL -> NotificationList(
-                                state.notifications.filter { typeFilter.isEmpty() || it.type.name == typeFilter },
+                                state.notifications.filter {
+                                    !state.isFromUnfamiliar(it) && (typeFilter.isEmpty() || it.type.name == typeFilter)
+                                },
                                 typeFilter,
                                 state,
                             )
-                            Tab.MENTIONS -> NotificationList(
-                                // Warpnet emits "reply" (never "mention") when someone responds
-                                // to you, so the Mentions tab keys off replies too.
+                            Tab.REPLIES -> NotificationList(
+                                // Warpnet emits "reply", never "mention", when someone responds to you.
                                 state.notifications.filter {
                                     it.type is Notification.Type.Mention || it.type is Notification.Type.Reply
                                 },
+                                "",
+                                state,
+                            )
+                            Tab.UNFAMILIAR -> NotificationList(
+                                state.notifications.filter(state::isFromUnfamiliar),
                                 "",
                                 state,
                             )
@@ -233,6 +242,7 @@ class NotificationsActivity : BaseActivity() {
     @Composable
     private fun TabBar(
         selected: Tab,
+        showUnfamiliar: Boolean,
         showFollowRequests: Boolean,
         onSelect: (Tab) -> Unit,
     ) {
@@ -243,8 +253,13 @@ class NotificationsActivity : BaseActivity() {
             TabButton(stringResource(R.string.notifications_tab_all), selected == Tab.ALL) {
                 onSelect(Tab.ALL)
             }
-            TabButton(stringResource(R.string.notifications_tab_mentions), selected == Tab.MENTIONS) {
-                onSelect(Tab.MENTIONS)
+            TabButton(stringResource(R.string.notifications_tab_replies), selected == Tab.REPLIES) {
+                onSelect(Tab.REPLIES)
+            }
+            if (showUnfamiliar || selected == Tab.UNFAMILIAR) {
+                TabButton(stringResource(R.string.notifications_tab_unfamiliar), selected == Tab.UNFAMILIAR) {
+                    onSelect(Tab.UNFAMILIAR)
+                }
             }
             if (showFollowRequests) {
                 TabButton(

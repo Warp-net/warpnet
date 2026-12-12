@@ -34,7 +34,7 @@ resulting from the use or misuse of this software.
     </div>
     <div class="ml-2 flex flex-col w-full">
       <div class="flex flex-row justify-between w-full">
-        <div class="flex flex-col">
+        <div class="flex flex-col cursor-pointer" @click="pushToProfilePage(user.id)">
 
           <p v-if="!user.moderation || user.moderation.is_ok">
             <p class="font-bold">{{ user.username }}</p>

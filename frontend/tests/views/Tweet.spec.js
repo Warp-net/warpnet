@@ -64,6 +64,23 @@ beforeEach(() => {
 });
 
 describe('Tweet.vue', () => {
+  it('shows the thread above a reply opened from a notification', async () => {
+    warpnetService.getReply.mockImplementation(({ replyId }) => Promise.resolve(
+      replyId === 'theirs'
+        ? { id: 'theirs', user_id: 'fedi', parent_id: 'mine', parent_user_id: 'me', root_id: 'post', text: 'their answer' }
+        : { id: 'mine', user_id: 'me', parent_id: 'post', parent_user_id: 'fedi', root_id: 'post', text: 'my reply' }
+    ));
+    warpnetService.getTweet.mockImplementation(({ userId, tweetId }) => Promise.resolve(
+      userId === 'fedi' && tweetId === 'post' ? { id: 'post', user_id: 'fedi', text: 'fediverse post' } : {}
+    ));
+    renderTweet({ params: { id: 'theirs' }, query: { u: 'me', parent: 'mine', root: 'post' } });
+
+    expect(await screen.findByText('fediverse post')).toBeInTheDocument();
+    const texts = [...document.querySelectorAll('[data-own-root]')].map((el) => el.textContent);
+    expect(texts.slice(0, 3)).toEqual(['fediverse post', 'my reply', 'their answer']);
+    expect(warpnetService.getReply).toHaveBeenCalledWith({ parentId: 'post', rootId: 'post', replyId: 'mine', userId: 'me' });
+  });
+
   it('folds replies from unfamiliar people under the owner\'s own tweet', async () => {
     warpnetService.getTweet.mockResolvedValue({ id: 't1', user_id: 'me', text: 'my tweet' });
     warpnetService.getReplies.mockResolvedValue([

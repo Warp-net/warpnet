@@ -9,7 +9,6 @@
     <string name="search_no_results">Δεν υπάρχουν αποτελέσματα</string>
     <string name="title_edit_profile">Επεργασία προφίλ</string>
     <string name="title_follows">Ακολουθεί</string>
-    <string name="action_reset_schedule">Επαναφορά</string>
     <string name="notification_follow_format">%1$s σας ακολούθησε</string>
     <string name="action_view_mutes">Χρήστες σε σίγαση</string>
     <string name="action_logout">Αποσύνδεση</string>
@@ -114,7 +113,6 @@
     <string name="description_post_media_no_description_placeholder">Χωρίς περιγραφή</string>
     <string name="delete_scheduled_post_warning">Διαγραφή της προγραμματισμένης ανάρτησης;</string>
     <string name="post_media_attachments">Συνημμένα</string>
-    <string name="hint_media_description_missing">Τα πολυμέσα πρέπει να έχουν μια περιγραφή.</string>
     <string name="error_multimedia_size_limit">Το μέγεθος των αρχείων βίντεο και ήχου δεν μπορεί να υπερβαίνει τα %1$s MB.</string>
     <string name="error_media_upload_permission">Απαιτείται άδεια ανάγνωσης των πολυμέσων.</string>
     <string name="notification_mention_descriptions">Ειδοποιήσεις για νέες μνείες</string>
@@ -137,7 +135,6 @@
     <string name="dialog_message_uploading_media">Ανέβασμα…</string>
     <string name="about_title_activity">Σχετικά</string>
     <string name="about_tusky_version">Warpnet %1$s</string>
-    <string name="pref_title_alway_show_sensitive_media">Να εμφανίζετε πάντα το ευαίσθητο περιεχόμενο</string>
     <string name="description_post_media">Πολυμέσα: %1$s</string>
     <string name="title_mentions_dialog">Μνείες</string>
     <string name="title_hashtags_dialog">Ετικέτες</string>

@@ -97,7 +97,7 @@ abstract class TweetActionsViewModel(
                         ?: source.account.username,
                 )
             } else {
-                warpnetApi.unretweetStatus(source.id)
+                warpnetApi.unretweetStatus(source.id, source.account.id)
             }.fold(
                 onSuccess = { status ->
                     if (status.retweet != null) {

@@ -135,6 +135,16 @@ public struct TimelineView: View {
     .onChange(of: contentFilter.showQuotePosts) { _, _ in
       Task { await viewModel.refreshTimelineContentFilter() }
     }
+    .task(id: scenePhase) {
+      // Followed bridged accounts have no push, so the home timeline polls while on screen.
+      guard scenePhase == .active else { return }
+      while !Task.isCancelled {
+        try? await Task.sleep(for: .seconds(75))
+        if !Task.isCancelled, timeline == .home, viewModel.isTimelineVisible {
+          viewModel.refreshTimeline()
+        }
+      }
+    }
     .onChange(of: scenePhase) { _, newValue in
       switch newValue {
       case .active:

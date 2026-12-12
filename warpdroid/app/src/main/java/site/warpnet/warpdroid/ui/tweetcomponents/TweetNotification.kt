@@ -193,20 +193,18 @@ fun TweetNotification(
                     pressedStyle = activeLinkStyle
                 )
 
-                val (content, _) = if (isExpanded || status.spoilerText.isEmpty()) {
+                val content = if (isExpanded || status.spoilerText.isEmpty()) {
                     warpnetHtmlText(
                         status = statusViewData,
                         onMentionClick = { accountId -> listener.onViewAccount(accountId) },
-                        onHashtagClick = { tag -> listener.onViewTag(tag) },
                         onUrlClick = { url -> listener.onViewUrl(url) },
-                        splitOffTrailingHashtags = false,
                         linkStyles = linkStyles
                     )
                 } else {
                     status.mentions.toAnnotatedString(
                         onMentionClick = { accountId -> listener.onViewAccount(accountId) },
                         linkStyles = linkStyles
-                    ) to emptyList()
+                    )
                 }
 
                 TweetText(

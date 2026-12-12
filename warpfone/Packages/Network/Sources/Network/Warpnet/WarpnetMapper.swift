@@ -9,11 +9,16 @@ struct ViewerState: Sendable {
 }
 
 enum WarpnetMapper {
+  static let websiteField = "Website"
+  static let birthdateField = "Birthdate"
+
   static func account(_ user: WarpnetUser) -> MastodonAccount {
     let website = user.website?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-    let fields = website.isEmpty ? [] : [
-      MastodonField(name: "Website", value: WarpnetFormat.html(fromPlainText: website), verifiedAt: nil),
-    ]
+    let birthdate = user.birthdate.trimmingCharacters(in: .whitespacesAndNewlines)
+    let fields = [(websiteField, website), (birthdateField, birthdate)].filter { !$0.1.isEmpty }.map { name, value in
+      MastodonField(name: name, value: WarpnetFormat.html(fromPlainText: value), verifiedAt: nil)
+    }
+    let bio = user.isBridged ? WarpnetFormat.decodeHTMLEntities(user.bio) : user.bio
     return MastodonAccount(id: user.id,
                            username: user.id,
                            displayName: user.username,
@@ -22,7 +27,7 @@ enum WarpnetMapper {
                            header: WarpnetFormat.imageURL(userId: user.id, key: user.backgroundImageKey)
                              ?? WarpnetFormat.missingImageURL(userId: user.id),
                            acct: user.id,
-                           note: WarpnetFormat.html(fromPlainText: user.bio),
+                           note: WarpnetFormat.html(fromPlainText: bio),
                            createdAt: WarpnetFormat.serverDate(fromRFC3339: user.createdAt),
                            followersCount: user.followersCount,
                            followingCount: user.followingsCount,
@@ -68,7 +73,9 @@ enum WarpnetMapper {
     let parent = parentAddress(tweet)
     let stats = viewer.stats
     let hiddenNotice = notice(tweet)
-    var content = WarpnetFormat.html(fromPlainText: hiddenNotice ?? tweet.text)
+    let tweetNetwork = Self.network(tag: tweet.network, userId: tweet.userId)
+    let text = tweetNetwork.isEmpty ? tweet.text : WarpnetFormat.decodeHTMLEntities(tweet.text)
+    var content = WarpnetFormat.html(fromPlainText: hiddenNotice ?? text)
     if let quote, hiddenNotice == nil {
       content += "<a href=\"\(quote)\"></a>"
     }
@@ -93,7 +100,30 @@ enum WarpnetMapper {
                           myReaction: stats.flatMap { $0.myReaction.isEmpty ? nil : $0.myReaction })
     status.viewsCount = stats?.viewsCount
     status.reactions = stats?.reactions.filter { $0.value > 0 }
+    status.acceptsReplies = tweetNetwork != threadsNetwork
     return status
+  }
+
+  static let threadsNetwork = "threads"
+  private static let warpnetNetworks: Set<String> = ["warpnet", "testnet", "mainnet"]
+
+  /// The foreign network a tag names, "" for Warpnet. Untagged rows fall back
+  /// to the id: a bridged id is a handle whose host tells the network.
+  static func network(tag: String, userId: String) -> String {
+    let tagged = tag.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    if !tagged.isEmpty {
+      return warpnetNetworks.contains(tagged) ? "" : tagged
+    }
+    guard let at = userId.lastIndex(of: "@"), at > userId.startIndex else { return "" }
+    let host = userId[userId.index(after: at)...].lowercased()
+    guard !host.isEmpty else { return "" }
+    return host.contains(#/(^|\.)threads\.(net|com)$/#) ? threadsNetwork : "mastodon"
+  }
+
+  /// The owner's own tweet coming back as a fediverse boost.
+  static func isOwnTweetEcho(_ tweet: WarpnetTweet, ownerId: String) -> Bool {
+    guard !ownerId.isEmpty, let booster = tweet.retweetedBy, !network(tag: "", userId: booster).isEmpty else { return false }
+    return tweet.userId == ownerId || tweet.userId.hasPrefix("\(ownerId)@") || tweet.id.contains("/\(ownerId)/statuses/")
   }
 
   static func notice(_ tweet: WarpnetTweet) -> String? {

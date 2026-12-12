@@ -41,7 +41,7 @@ import (
 
 const OutboxNamespace = "/OUTBOX"
 
-const outboxTTL = 30 * 24 * time.Hour
+const outboxTTL = 31 * 24 * time.Hour
 
 type OutboxStorer interface {
 	NewTxn() (local_store.WarpTransactioner, error)

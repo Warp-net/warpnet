@@ -45,6 +45,7 @@ export const PRIVATE_POST_WALLET_STAKE = "/private/post/wallet/stake/0.0.0"
 export const PRIVATE_POST_WALLET_UNSTAKE = "/private/post/wallet/unstake/0.0.0"
 export const PRIVATE_POST_WALLET_WITHDRAW = "/private/post/wallet/withdraw/0.0.0"
 export const PUBLIC_GET_TWEETS = "/public/get/tweets/0.0.0"
+export const PUBLIC_GET_REPLIES = "/public/get/replies/0.0.0"
 export const PRIVATE_GET_NOTIFICATIONS = "/private/get/notifications/0.0.0"
 export const PRIVATE_GET_NOTIFICATION = "/private/get/notification/0.0.0"
 export const PRIVATE_POST_NOTIFICATION_READ = "/private/post/notification/read/0.0.0"
@@ -61,6 +62,8 @@ export const PRIVATE_GET_SETTINGS_NETWORK = "/private/get/settings/network/0.0.0
 export const PRIVATE_POST_SETTINGS_NETWORK = "/private/post/settings/network/0.0.0"
 export const PRIVATE_GET_SETTINGS_WALLET = "/private/get/settings/wallet/0.0.0"
 export const PRIVATE_POST_SETTINGS_WALLET = "/private/post/settings/wallet/0.0.0"
+export const PRIVATE_GET_SETTINGS_MESHTASTIC = "/private/get/settings/meshtastic/0.0.0"
+export const PRIVATE_POST_SETTINGS_MESHTASTIC = "/private/post/settings/meshtastic/0.0.0"
 export const PRIVATE_POST_BOOKMARK = "/private/post/bookmark/0.0.0"
 export const PRIVATE_POST_UNBOOKMARK = "/private/post/unbookmark/0.0.0"
 export const PRIVATE_GET_BOOKMARKS = "/private/get/bookmarks/0.0.0"
@@ -111,6 +114,7 @@ export const PRIVATE_POST_USER = "/private/post/user/0.0.0"
 export const PUBLIC_POST_UNFOLLOW = "/public/post/unfollow/0.0.0"
 export const PUBLIC_GET_USER = "/public/get/user/0.0.0"
 export const PRIVATE_GET_USER_STATUS = "/private/get/user/status/0.0.0"
+export const PRIVATE_GET_USER_LINKED = "/private/get/user/linked/0.0.0"
 export const PUBLIC_GET_USERS = "/public/get/users/0.0.0"
 export const PUBLIC_GET_WHOTOFOLLOW = "/public/get/whotofollow/0.0.0"
 export const PUBLIC_GET_FOLLOWERS = "/public/get/followers/0.0.0"
@@ -234,6 +238,22 @@ function sourceTweetId(tweetId) {
         return tweetId.slice(retweetPrefix.length);
     }
     return tweetId;
+}
+
+// A node answers a toggle before it tells the other node, in the background:
+// the next toggle of the same target waits a second so it can't overtake
+// that notice.
+const toggleGap = 1000
+const toggleTails = new Map()
+
+function holdToggle(key, send) {
+    const sent = (toggleTails.get(key) || Promise.resolve()).then(send)
+    const tail = sent.catch(() => {}).then(() => new Promise(resolve => setTimeout(resolve, toggleGap)))
+    toggleTails.set(key, tail)
+    tail.then(() => {
+        if (toggleTails.get(key) === tail) toggleTails.delete(key)
+    })
+    return sent
 }
 
 function retweeterCacheKey(tweetId, profileId) {
@@ -513,6 +533,23 @@ export const warpnetService = {
         return this.sendToNode(request);
     },
 
+    // checkLinkedAccount asks this node for the emoji code of the account and
+    // whether the account's bio on the platform holds it.
+    async checkLinkedAccount(userId, platform, username) {
+        const resp = await this.sendToNode({
+            path: PRIVATE_GET_USER_LINKED,
+            body: {
+                user_id: userId,
+                platform: platform,
+                username: username,
+            },
+        });
+        if (!resp || !resp.emoji) {
+            throw new Error(resp?.message || '');
+        }
+        return resp;
+    },
+
     async getUserStatus(userId) {
         const request = {
             path: PRIVATE_GET_USER_STATUS,
@@ -699,9 +736,9 @@ export const warpnetService = {
         return result.file;
     },
 
-    async uploadChatVideo(videoFile) {
+    async uploadChatVideo(videoFile, thumbnail = '') {
         if (!videoFile) {
-            return ''
+            return {key: '', thumbnailKey: ''}
         }
 
         const request = {
@@ -709,6 +746,7 @@ export const warpnetService = {
             timestamp: new Date().toISOString(),
             body: {
                 video: videoFile,
+                thumbnail: thumbnail,
             },
         }
 
@@ -716,7 +754,7 @@ export const warpnetService = {
         if (result && !result.key && result.message) {
             throw new Error(result.message);
         }
-        return result && result.key ? result.key : '';
+        return {key: result?.key || '', thumbnailKey: result?.thumbnail_key || ''};
     },
 
     async getChatVideo({userId, key, deferred = false}) {
@@ -794,9 +832,9 @@ export const warpnetService = {
         };
     },
 
-    async uploadVideo(videoFile) {
+    async uploadVideo(videoFile, thumbnail = '') {
         if (!videoFile) {
-            return ''
+            return {key: '', thumbnailKey: ''}
         }
 
         const request = {
@@ -804,6 +842,7 @@ export const warpnetService = {
             timestamp: new Date().toISOString(),
             body: {
                 video: videoFile,
+                thumbnail: thumbnail,
             },
         }
 
@@ -811,7 +850,7 @@ export const warpnetService = {
         if (result && !result.key && result.message) {
             throw new Error(result.message);
         }
-        return result && result.key ? result.key : '';
+        return {key: result?.key || '', thumbnailKey: result?.thumbnail_key || ''};
     },
 
     async getVideo({userId, key, deferred = false}) {
@@ -1418,6 +1457,28 @@ export const warpnetService = {
         return resp;
     },
 
+    async getMeshtasticSettings() {
+        const resp = await this.sendToNode({
+            path: PRIVATE_GET_SETTINGS_MESHTASTIC,
+            body: {},
+        });
+        return resp || {};
+    },
+
+    async updateMeshtasticSettings(settings) {
+        const resp = await this.sendToNode({
+            path: PRIVATE_POST_SETTINGS_MESHTASTIC,
+            body: {
+                device: String(settings.device ?? '').trim(),
+                channel: Number(settings.channel) || 0,
+            },
+        });
+        if (!resp || resp.code || !('device' in resp)) {
+            throw new Error(resp?.message || t('Failed to save Meshtastic settings'));
+        }
+        return resp;
+    },
+
     async getSponsoredSettings() {
         const resp = await this.sendToNode({
             path: PRIVATE_GET_SETTINGS_SPONSORED,
@@ -1934,6 +1995,18 @@ export const warpnetService = {
         return {tweets: resp.tweets || [], cursor: resp.cursor || endCursor};
     },
 
+    // Every reply a user left under any tweet, newest first.
+    async getUserRepliesPage({userId, cursor = '', limit = defaultLimit}) {
+        if (cursor === endCursor) {
+            return {tweets: [], cursor: endCursor};
+        }
+        const resp = await this.sendToNode({
+            path: PUBLIC_GET_REPLIES,
+            body: {limit, cursor, user_id: userId},
+        });
+        return {tweets: (resp?.tweets || []).filter(t => t && t.id), cursor: resp?.cursor || endCursor};
+    },
+
     // price is in the wallet token's base units.
     async createTweet({text, imageKeys, videoKey, poll, price}) {
         const owner = this.getOwnerProfile()
@@ -2074,7 +2147,7 @@ export const warpnetService = {
             },
         }
 
-        return await this.sendToNode(request);
+        return await holdToggle("follow:" + profileId, () => this.sendToNode(request));
     },
 
     async isFollowing(profileId) {
@@ -2112,7 +2185,7 @@ export const warpnetService = {
             },
         }
 
-        return await this.sendToNode(request);
+        return await holdToggle("follow:" + profileId, () => this.sendToNode(request));
     },
 
     async getFollowers({userId, cursorReset}) {
@@ -2324,7 +2397,7 @@ export const warpnetService = {
             },
         }
 
-        const reactResp = await this.sendToNode(request);
+        const reactResp = await holdToggle("react:" + sourceTweetId(tweetId), () => this.sendToNode(request));
         return {count: reactResp.count || 0, reactions: reactResp.reactions || {}};
     },
 
@@ -2340,7 +2413,7 @@ export const warpnetService = {
             },
         }
 
-        const unreactResp = await this.sendToNode(request);
+        const unreactResp = await holdToggle("react:" + sourceTweetId(tweetId), () => this.sendToNode(request));
         return {count: unreactResp.count || 0, reactions: unreactResp.reactions || {}};
     },
 
@@ -2495,7 +2568,7 @@ export const warpnetService = {
                 },
             });
         }
-        return await this.sendToNode({
+        return await holdToggle("retweet:" + tweetId, () => this.sendToNode({
             path: PUBLIC_POST_RETWEET,
             body: {
                 id: tweetId,
@@ -2507,7 +2580,7 @@ export const warpnetService = {
                 created_at: new Date().toISOString(),
                 root_id: "",
             },
-        });
+        }));
     },
 
     async unretweetTweet(tweetId) {
@@ -2522,7 +2595,7 @@ export const warpnetService = {
             },
         }
 
-        return await this.sendToNode(request);
+        return await holdToggle("retweet:" + sourceTweetId(tweetId), () => this.sendToNode(request));
     },
 
     async setRetweeter(tweetId, profileId, profileObj) {
@@ -2706,14 +2779,14 @@ export const warpnetService = {
                 background_image_key: newProfile.background_image_key,
                 website: newProfile.website,
                 birthdate: newProfile.birthdate,
+                linked_accounts: newProfile.linked_accounts,
             },
         }
 
         return await this.sendToNode(request);
     },
 
-    // updateAccountSource persists the account preferences (default post
-    // visibility, sensitive-media default, default language) into the owner's
+    // updateAccountSource persists the data saver preference into the owner's
     // user metadata via the profile-update route. The node merges the metadata
     // map key-by-key, so this doesn't clobber the rest of the profile.
     async updateAccountSource(prefs) {
@@ -2724,9 +2797,6 @@ export const warpnetService = {
             path: PRIVATE_POST_USER,
             body: {
                 metadata: {
-                    privacy: prefs.privacy || 'public',
-                    sensitive: prefs.sensitive ? 'true' : 'false',
-                    language: prefs.language || 'en',
                     data_saver: prefs.dataSaver ? 'true' : 'false',
                 },
             },

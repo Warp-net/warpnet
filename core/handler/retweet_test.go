@@ -71,6 +71,12 @@ func (s stubReTweetRepo) UnRetweet(retweetedByUserID, tweetId string, _ bool) er
 	}
 	return nil
 }
+func (s stubReTweetRepo) SetStatus(rootId, tweetId string, status domain.DeliveryStatus) (domain.Tweet, error) {
+	t, err := s.Get(rootId, tweetId)
+	t.Status = status
+	return t, err
+}
+
 func (s stubReTweetRepo) RetweetsCount(tweetId string) (uint64, error) {
 	if s.retweetsCountFn != nil {
 		return s.retweetsCountFn(tweetId)
@@ -270,8 +276,8 @@ func TestStreamNewReTweetHandler(t *testing.T) {
 			},
 		})
 		_, err := h(marshal(t, makeTweet()), actorConn)
-		if !errors.Is(err, streamErr) {
-			t.Fatalf("expected stream error: %v", err)
+		if err != nil {
+			t.Fatalf("a failed forward must not fail the local change: %v", err)
 		}
 	})
 
@@ -412,8 +418,8 @@ func TestStreamUnretweetHandler(t *testing.T) {
 			},
 		})
 		_, err := h(marshal(t, event.UnretweetEvent{TweetId: tweetId, RetweeterId: owner}), actorConn)
-		if !errors.Is(err, streamErr) {
-			t.Fatalf("expected stream error: %v", err)
+		if err != nil {
+			t.Fatalf("a failed forward must not fail the local change: %v", err)
 		}
 	})
 
@@ -430,7 +436,7 @@ func TestStreamUnretweetHandler(t *testing.T) {
 	} {
 		t.Run("owner unretweet of "+tc.name, func(t *testing.T) {
 			var gotGet, gotUnretweet, gotTimeline string
-			forwarded := false
+			forwardCh := make(chan struct{}, 1)
 			h := StreamUnretweetHandler(stubReTweetRepo{
 				getFn: func(userID, tweetID string) (domain.Tweet, error) {
 					gotGet = tweetID
@@ -449,7 +455,7 @@ func TestStreamUnretweetHandler(t *testing.T) {
 			}}, stubStreamer{
 				nodeInfo: warpnet.NodeInfo{OwnerId: owner},
 				genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
-					forwarded = true
+					forwardCh <- struct{}{}
 					return nil, nil
 				},
 			})
@@ -466,6 +472,16 @@ func TestStreamUnretweetHandler(t *testing.T) {
 			}
 			if gotTimeline != tc.wantTimeline {
 				t.Fatalf("expected timeline delete of %q, got %q", tc.wantTimeline, gotTimeline)
+			}
+			wait := 100 * time.Millisecond
+			if tc.wantForwarded {
+				wait = time.Second
+			}
+			forwarded := false
+			select {
+			case <-forwardCh:
+				forwarded = true
+			case <-time.After(wait):
 			}
 			if forwarded != tc.wantForwarded {
 				t.Fatalf("forwarded=%v, want %v", forwarded, tc.wantForwarded)
@@ -1034,11 +1050,11 @@ func TestRetweetOfForeignReplyIsForwardedWithItsParent(t *testing.T) {
 	f := newOwnRetweetFixture(t)
 	by, parent := f.owner, "bobs-root"
 
-	var forwarded event.NewRetweetEvent
+	forwardCh := make(chan event.NewRetweetEvent, 1)
 	streamer := stubStreamer{
 		nodeInfo: warpnet.NodeInfo{OwnerId: f.owner},
 		genericStreamFn: func(_ string, _ stream.WarpRoute, data any) ([]byte, error) {
-			forwarded = data.(event.NewRetweetEvent)
+			forwardCh <- data.(event.NewRetweetEvent)
 			return nil, nil
 		},
 	}
@@ -1048,6 +1064,12 @@ func TestRetweetOfForeignReplyIsForwardedWithItsParent(t *testing.T) {
 	}
 	if _, err := h(marshal(t, payload), f.conn); err != nil {
 		t.Fatalf("retweet: %v", err)
+	}
+	var forwarded event.NewRetweetEvent
+	select {
+	case forwarded = <-forwardCh:
+	case <-time.After(time.Second):
+		t.Fatal("retweet not forwarded to the author's node")
 	}
 	if forwarded.ParentId == nil || *forwarded.ParentId != parent {
 		t.Fatalf("the author's node needs the parent to find its reply, got %+v", forwarded.ParentId)

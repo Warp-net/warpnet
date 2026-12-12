@@ -1,6 +1,6 @@
 {
   "name": "warpnet-frontend",
-  "version": "0.8.143",
+  "version": "0.8.150",
   "private": true,
   "scripts": {
     "serve": "vue-cli-service serve",
@@ -19,7 +19,6 @@
     "diffie-hellman": "^5.0.3",
     "fflate": "^0.8.3",
     "linkify-html": "^3.0.4",
-    "linkify-plugin-hashtag": "^3.0.4",
     "linkify-plugin-mention": "^3.0.4",
     "linkifyjs": "^3.0.4",
     "moment": "^2.29.1",

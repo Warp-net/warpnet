@@ -32,9 +32,11 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/Warp-net/warpnet/core/bridge"
 	"github.com/Warp-net/warpnet/core/pubsub"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
 	"github.com/google/uuid"
@@ -67,6 +69,14 @@ type PeerBlocklister interface {
 	IsBlocklisted(peerId string) bool
 }
 
+type FollowingsGetter interface {
+	GetFollowings(userId string, limit *uint64, cursor *string) ([]domain.ID, string, error)
+}
+
+type UsersGetter interface {
+	GetBatch(userIds ...string) (users []domain.User, err error)
+}
+
 type peerBlocklist struct {
 	blocklist PeerBlocklister
 }
@@ -80,10 +90,43 @@ func (b peerBlocklist) Contains(id warpnet.WarpPeerID) bool {
 }
 
 func NewPubSub(
-	ctx context.Context, ratings pubsub.PeersRatings, blocklist PeerBlocklister, handlers ...pubsub.TopicHandler,
-) *MemberPubSub {
+	ctx context.Context,
+	ratings pubsub.PeersRatings,
+	blocklist PeerBlocklister,
+	ownerId string,
+	followRepo FollowingsGetter,
+	userRepo UsersGetter,
+	handlers ...pubsub.TopicHandler,
+) (*MemberPubSub, error) {
 	mps := &MemberPubSub{
 		ctx: ctx,
+	}
+
+	var (
+		cursor string
+		limit  = uint64(20)
+	)
+	for followRepo != nil {
+		followings, cur, err := followRepo.GetFollowings(ownerId, &limit, &cursor)
+		if err != nil {
+			return nil, err
+		}
+		users, err := userRepo.GetBatch(followings...)
+		if err != nil {
+			return nil, err
+		}
+		for _, u := range users {
+			if u.Id == ownerId || bridge.IsBridged(u.Network) {
+				continue
+			}
+			handlers = append(handlers, pubsub.TopicHandler{
+				TopicName: fmt.Sprintf("%s-%s", userUpdateTopicPrefix, u.Id),
+			})
+		}
+		if uint64(len(followings)) < limit {
+			break
+		}
+		cursor = cur
 	}
 
 	opts := []pubsub.Option{pubsub.WithTopicHandlers(handlers...)}
@@ -91,7 +134,7 @@ func NewPubSub(
 		opts = append(opts, pubsub.WithBlocklist(peerBlocklist{blocklist: blocklist}))
 	}
 	mps.pubsub = pubsub.NewGossip(ctx, ratings, opts...)
-	return mps
+	return mps, nil
 }
 
 func (g *MemberPubSub) Run(node PubsubServerNodeConnector) {
@@ -117,18 +160,6 @@ func (g *MemberPubSub) NodeID() string {
 		return ""
 	}
 	return g.pubsub.NodeInfo().ID.String()
-}
-
-func PrefollowHandlers(userIds ...string) (handlers []pubsub.TopicHandler) {
-	for _, userId := range userIds {
-		handler := pubsub.TopicHandler{
-			TopicName: fmt.Sprintf("%s-%s", userUpdateTopicPrefix, userId),
-			Handler:   nil,
-		}
-		handlers = append(handlers, handler)
-	}
-
-	return handlers
 }
 
 // SubscribeUserUpdate - follow someone

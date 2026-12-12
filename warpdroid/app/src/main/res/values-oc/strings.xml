@@ -142,12 +142,6 @@
     <string name="pref_title_show_retweets">Mostrar los retuts</string>
     <string name="pref_title_show_replies">Mostrar las responsas</string>
     <string name="pref_title_show_media_preview">Mostrar los apercebuts</string>
-    <string name="pref_title_http_proxy_settings">Proxy HTTP</string>
-    <string name="pref_title_http_proxy_enable">Activar lo proxy HTTP</string>
-    <string name="pref_title_http_proxy_server">Servidor proxy HTTP</string>
-    <string name="pref_title_http_proxy_port">Pòrt del servidor proxy HTTP</string>
-    <string name="pref_default_post_privacy">Privacitat dels tuts (alinhat sul servidor)</string>
-    <string name="pref_publishing">Publicacion predeterminada</string>
     <string name="post_privacy_public">Publica</string>
     <string name="post_privacy_unlisted">Pas listat</string>
     <string name="post_privacy_followers_only">Seguidors solament</string>
@@ -198,7 +192,6 @@
     <string name="abbreviated_in_seconds">en %1$ds</string>
     <string name="abbreviated_years_ago">%1$d ans</string>
     <string name="follows_you">Vos sèc</string>
-    <string name="pref_title_alway_show_sensitive_media">Mostrar totjorn los mèdias sensibles</string>
     <string name="title_media">Mèdia</string>
     <string name="replying_to">En responsa a @%1$s</string>
     <string name="load_more_placeholder_text">Cargar mai</string>
@@ -207,7 +200,6 @@
     <string name="action_lists">Listas</string>
     <string name="title_lists">Listas</string>
     <string name="compose_active_account_description">Publicar coma %1$s</string>
-    <string name="action_set_caption">Apondre una legenda</string>
     <string name="action_remove">Levar</string>
     <string name="lock_account_label">Clavar lo compte</string>
     <string name="lock_account_label_description">Demanda que validetz manualament los seguidors</string>
@@ -269,9 +261,6 @@
     <string name="pref_title_timelines">Flux d’actualitats</string>
     <string name="pref_title_timeline_filters">Filtres</string>
     <string name="pref_title_language">Lenga</string>
-    <string name="pref_title_proxy_settings">Servidor mandatari</string>
-    <string name="pref_default_media_sensitivity">Totjorn marcar los mèdias coma sensibles (alinhat sul servidor)</string>
-    <string name="pref_failed_to_sync">Fracàs de la sincronizacion de las preferéncias</string>
     <string name="about_tusky_version">Warpnet %1$s</string>
     <string name="abbreviated_days_ago">%1$dd</string>
     <string name="abbreviated_hours_ago">%1$dh</string>
@@ -293,7 +282,6 @@
     <string name="hint_search_people_list">Cercar lo monde que seguètz</string>
     <string name="action_add_to_list">Ajustar un compte a la lista</string>
     <string name="action_remove_from_list">Suprimir aqueste compte de la lista</string>
-    <string name="hint_describe_for_visually_impaired">quantity="one"&gt;Descriure lo contengut pels mal vesents</string>
     <string name="license_cc_by_4">CC-BY 4.0</string>
     <string name="license_cc_by_sa_4">CC-BY-SA 4.0</string>
     <plurals name="reactions_plural">
@@ -328,7 +316,6 @@
     <string name="notifications_clear">Suprimir</string>
     <string name="notifications_apply_filter">Filtrar</string>
     <string name="filter_apply">Aplicar</string>
-    <string name="pref_title_bot_overlay">Mostrar coma indicator pels robòts</string>
     <string name="notification_clear_text">Netejar totas las notificacions d’un biais permanent ?</string>
     <plurals name="poll_info_votes">
         <item quantity="one">%1$s vòte</item>
@@ -380,7 +367,6 @@
     <string name="mute_domain_warning_dialog_ok">Rescondre tot lo domeni</string>
     <string name="filter_dialog_whole_word">Mot complèt</string>
     <string name="filter_dialog_whole_word_description">Quand un mot clau o una frasa es solament alfanumeric, serà pas qu’aplicat se correspond al mot complèt</string>
-    <string name="pref_title_alway_open_spoiler">Totjorn desplegar las publicacions marcadas amb un avertiment de contengut</string>
     <string name="title_accounts">Comptes</string>
     <string name="failed_search">Fracàs de la recèrca</string>
     <string name="action_add_poll">Ajustar un sondatge</string>
@@ -400,7 +386,6 @@
     <string name="action_edit">Modificar</string>
     <string name="action_access_scheduled_posts">Tuts planificats</string>
     <string name="action_schedule_post">Planificar de tuts</string>
-    <string name="action_reset_schedule">Escafar</string>
     <string name="post_lookup_error_format">Error en cercant la publicacion %1$s</string>
     <string name="about_powered_by_tusky">Propulsat per Warpnet</string>
     <string name="title_bookmarks">Marcapaginas</string>
@@ -411,7 +396,6 @@
     <string name="list">Lista</string>
     <string name="no_drafts">Avètz pas cap de borrolhon.</string>
     <string name="no_scheduled_posts">Avètz pas cap de tut planificat.</string>
-    <string name="warning_scheduling_interval">L’interval minimum de planificacion sus Warpnet e de 5 minutas.</string>
     <string name="notification_follow_request_name">Demandas d’abonament</string>
     <string name="hashtags">Etiquetas</string>
     <string name="action_unmute_desc">Amagar pas mai a %1$s</string>
@@ -444,8 +428,6 @@
     <string name="pref_main_nav_position_option_bottom">Enbàs</string>
     <string name="pref_main_nav_position_option_top">Ennaut</string>
     <string name="pref_main_nav_position">Posicion de navigacion principala</string>
-    <string name="pref_title_animate_custom_emojis">Emoji animats personalizats</string>
-    <string name="pref_title_gradient_for_media">Afichar un degradat colorat pels mèdias amagats</string>
     <string name="dialog_mute_warning">Amagar @%1$s ?</string>
     <string name="dialog_block_warning">Blocar @%1$s ?</string>
     <string name="dialog_mute_hide_notifications">Amagar las notificacions</string>
@@ -526,12 +508,9 @@
     <string name="follow_requests_info">Malgrat que vòstre compte siá pas verrolhat, l\'equipa de %1$s a pensat que volriatz validar manualament las demandas de d\'abonament provenent d\'aqueles comptes.</string>
     <string name="pref_title_enable_swipe_for_tabs">Activar lo limpament per se desplaçar demest los onglets</string>
     <string name="compose_save_draft_loses_media">Enregistrar lo borrolhon ? (Las pèças juntas seràn enviadas tornamai quand restauretz lo borrolhon.)</string>
-    <string name="pref_default_post_language">Lenga de publicacion (alinhat sul servidor)</string>
     <string name="report_category_spam">Messatge indesirable</string>
     <string name="language_display_name_format">%1$s (%2$s)</string>
     <string name="wellbeing_mode_notice">D\'unas informacions susceptiblas d\'afectar vòstre benestar mental seràn amagadas. S\'agís : \n \n - de notificacions de favorits, de partatge e de seguiment \n - del nombre dels favorits/partatges de las publicacions \n - de las estatisticas suls perfils \n \n Las notificacions « push » seràn pas afectadas, mas podètz reveire vòstras preferéncias de notificacion manualament.</string>
-    <string name="hint_media_description_missing">Los mèdias devon aver una descripcion.</string>
-    <string name="pref_title_http_proxy_port_message">Lo pòrt deu èsser entre %1$d e %2$d</string>
     <string name="error_muting_hashtag_format">Fracàs en silenciant #%1$s</string>
     <string name="error_unmuting_hashtag_format">Fracàs en quitant de silenciar #%1$s</string>
     <string name="notification_summary_report_format">%1$s · %2$d publicacions juntadas</string>
@@ -550,9 +529,6 @@
     <string name="pref_title_reading_order">Òrdre de lectura</string>
     <string name="pref_reading_order_oldest_first">Mai ancians en primièr</string>
     <string name="pref_reading_order_newest_first">Mai recents primièr</string>
-    <string name="pref_summary_http_proxy_disabled">Desactivat</string>
-    <string name="pref_summary_http_proxy_missing">&lt;pas definit&gt;</string>
-    <string name="pref_summary_http_proxy_invalid">&lt;invalid&gt;</string>
     <string name="action_share_account_link">Partejar lo ligam al compte</string>
     <string name="action_share_account_username">Partejar lo nom d’utilizaire del compte</string>
     <string name="send_account_link_to">Partejar l’URL del compte amb…</string>
@@ -661,8 +637,6 @@
     <string name="report_category_legal">Avís legal</string>
     <string name="action_follow_hashtag">Seguir una etiqueta novèla</string>
     <string name="pref_match_default_post_privacy">Far correspondre la privacitat de las publicacions</string>
-    <string name="pref_default_reply_privacy_explanation">La privacitat preseleccionada dependra de la publicacion a la quala respondètz.</string>
-    <string name="pref_default_reply_privacy">Privacitat de las responsas (alinhat sul servidor)</string>
     <string name="label_expires_after">Expira aprèp</string>
     <string name="notification_policies_title">Politica de notificacion</string>
     <string name="notification_policies_filter_out">Gerir las notificacions de…</string>
@@ -724,7 +698,6 @@
     <string name="error_deleting_status">Fracàs de la supression de la publicacion.</string>
     <string name="notification_quote_name">Citacions</string>
     <string name="filter_description_blur">Amagar lo mèdia amb un avertiment</string>
-    <string name="pref_default_quote_policy">Politica de citacion (sincro. amb lo servidor)</string>
     <plurals name="replies">
         <item quantity="one">%1$s responsa</item>
         <item quantity="other">%1$s responsas</item>

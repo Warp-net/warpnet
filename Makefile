@@ -75,8 +75,8 @@ copy-gguf:
 
 tag:
 	git fetch origin
-	git tag -a "v0.8.128" -m "Release version 0.8.128" origin/main
-	git push origin "v0.8.128"
+	git tag -a "v0.8.143" -m "Release version 0.8.143" origin/main
+	git push origin "v0.8.143"
 
 
 warpdroid-version:
@@ -89,3 +89,6 @@ warpdroid-version:
 
 ios-dev-mode:
 	sudo ~/.local/share/pymobiledevice3/bin/pymobiledevice3 remote tunneld
+
+mesh-logs:
+	uvx meshtastic --port /dev/serial/by-id/usb-1a86_USB_Single_Serial_5927003171-if00 --noproto

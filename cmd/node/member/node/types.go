@@ -31,6 +31,7 @@ import (
 	"github.com/Warp-net/warpnet/cmd/node/member/pubsub"
 	"github.com/Warp-net/warpnet/core/discovery"
 	"github.com/Warp-net/warpnet/core/mdns"
+	"github.com/Warp-net/warpnet/core/meshrelay"
 	"github.com/Warp-net/warpnet/core/ratelimit"
 	"github.com/Warp-net/warpnet/core/rating"
 	"github.com/Warp-net/warpnet/core/video"
@@ -51,6 +52,11 @@ type DiscoveryHandler interface {
 
 type MDNSStarterCloser interface {
 	Start(n mdns.NodeConnector)
+	Close()
+}
+
+type MeshRelayStarterCloser interface {
+	Start(n meshrelay.NodeConnector)
 	Close()
 }
 
@@ -273,6 +279,7 @@ type ChatProvider interface {
 	GetUserChats(userId string, limit *uint64, cursor *string) ([]domain.Chat, string, error)
 	ListMessages(chatId string, limit *uint64, cursor *string) ([]domain.ChatMessage, string, error)
 	IsParticipants(ownerId string, otherUserId string) bool
+	SetMessageStatus(chatId, id string, status domain.DeliveryStatus) error
 }
 
 type FilterProvider interface {
@@ -337,12 +344,14 @@ type PollProvider interface {
 
 type SettingsProvider interface {
 	GetGatewaySettings() (domain.GatewaySettings, error)
+	GetMeshtasticSettings() (domain.MeshtasticSettings, error)
 	GetNetworkSettings() (domain.NetworkSettings, error)
 	GetNotificationSettings(userId string) (domain.NotificationSettings, error)
 	GetRateLimitSettings() (ratelimit.Settings, error)
 	GetSponsoredSettings() (domain.SponsoredSettings, error)
 	GetWalletSettings() (domain.WalletSettings, error)
 	SetGatewaySettings(s domain.GatewaySettings) error
+	SetMeshtasticSettings(s domain.MeshtasticSettings) error
 	SetNetworkSettings(s domain.NetworkSettings) error
 	SetNotificationSettings(userId string, s domain.NotificationSettings) error
 	SetRateLimitSettings(s ratelimit.Settings) error
@@ -381,6 +390,7 @@ type TweetsProvider interface {
 	Get(userID string, tweetID string) (tweet domain.Tweet, err error)
 	GetReplies(parentID string, limit *uint64, cursor *string) ([]domain.Tweet, string, error)
 	GetReply(parentID string, replyID string) (domain.Tweet, error)
+	GetUserReplies(userID string, limit *uint64, cursor *string) ([]domain.Tweet, string, error)
 	GetViewsCount(tweetId string) (uint64, error)
 	IsBlocklisted(tweetId string) bool
 	List(string, *uint64, *string) ([]domain.Tweet, string, error)
@@ -395,4 +405,5 @@ type TweetsProvider interface {
 	Unpin(userId string, tweetId string) (domain.Tweet, error)
 	Update(tweet domain.Tweet) error
 	UpdateReply(parentID string, reply domain.Tweet) error
+	SetStatus(rootId, tweetId string, status domain.DeliveryStatus) (domain.Tweet, error)
 }

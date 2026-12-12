@@ -13,6 +13,8 @@ vi.mock('@/service/service', () => ({
 vi.mock('@/lib/transport', () => ({
   EventsOn: vi.fn(),
   EventsOff: vi.fn(),
+  IsDesktop: vi.fn(() => false),
+  ShowNotification: vi.fn(),
 }));
 
 import App from '@/App.vue';

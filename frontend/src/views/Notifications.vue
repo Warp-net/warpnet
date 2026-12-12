@@ -94,11 +94,11 @@ resulting from the use or misuse of this software.
               {{ $t('All') }}
             </button>
             <button
-              @click="submit('Mentions')"
+              @click="submit('Replies')"
               class="w-full text-dark font-bold border-b-2 p-1 md:px-3 md:py-4 hover:bg-lightblue sm:truncate"
-              :class="`${this.mode === 'Mentions' ? 'border-blue' : ''}`"
+              :class="`${this.mode === 'Replies' ? 'border-blue' : ''}`"
             >
-              {{ $t('Mentions') }}
+              {{ $t('Replies') }}
             </button>
             <button
               v-if="unfamiliar.length > 0 || mode === 'Unfamiliar'"
@@ -122,7 +122,7 @@ resulting from the use or misuse of this software.
 
         <!-- notifications -->
         <Loader :loading="loading" />
-        <div v-if="mode === 'All' || mode === 'Mentions' || mode === 'Unfamiliar'">
+        <div v-if="mode === 'All' || mode === 'Replies' || mode === 'Unfamiliar'">
           <div
             v-if="!loading && groups.length === 0"
             class="flex flex-col items-center justify-center w-full pt-10"
@@ -257,7 +257,7 @@ import DefaultRightBar from "../components/DefaultRightBar.vue";
 import {warpnetService} from "@/service/service";
 import {shortHandle} from "@/lib/network";
 import {toast} from "@/lib/toast";
-import {t, tn} from "@/i18n";
+import {currencyIcon, t, tn} from "@/i18n";
 
 const TYPE_FILTERS = [
   ['', 'Notifications'],
@@ -336,19 +336,17 @@ export default {
     unfamiliarUnread() {
       return this.unfamiliar.filter(n => !n.is_read).length;
     },
-    mentions() {
-      // Warpnet emits "reply" (never "mention") when someone responds to you,
-      // so the Mentions tab keys off replies too.
-      return this.familiar.filter(n => n.type === 'mention' || n.type === 'reply');
+    replies() {
+      return this.familiar.filter(n => n.type === 'reply');
     },
     shown() {
       if (this.mode === 'Unfamiliar') return this.unfamiliar;
-      if (this.mode === 'Mentions') return this.mentions;
+      if (this.mode === 'Replies') return this.replies;
       if (!this.typeFilter) return this.familiar;
       return this.familiar.filter(n => n.type === this.typeFilter);
     },
     emptyTitle() {
-      if (this.mode === 'Mentions') return t('No mentions yet');
+      if (this.mode === 'Replies') return t('No replies yet');
       if (this.mode === 'Unfamiliar') return t('Nothing from unfamiliar people');
       return t('No notifications yet');
     },
@@ -470,7 +468,7 @@ export default {
         follow: 'fas fa-user-plus text-blue',
         moderation: 'fas fa-shield-alt text-blue',
         message: 'fas fa-envelope text-blue',
-        order_limit: 'fas fa-pepper-hot text-blue',
+        order_limit: `${currencyIcon()} text-blue`,
       }[type] || 'fas fa-bell text-blue';
     },
     actorName(actorId) {
@@ -600,7 +598,8 @@ export default {
     },
     // Each request row fills in on its own; a hanging profile leaves its
     // placeholder in place without holding back the rest of the list.
-    hydrateRequest(id) {
+    hydrateRequest(row) {
+      const id = row.id;
       warpnetService.getProfile(id).then(async (p) => {
         if (!p || !p.id) return;
         if (p.avatar_key) {
@@ -608,8 +607,7 @@ export default {
             p.avatar = await warpnetService.getImage({ userId: id, key: p.avatar_key });
           } catch (e) {}
         }
-        const i = this.followRequests.findIndex(r => r.id === id);
-        if (i !== -1) this.followRequests.splice(i, 1, p);
+        Object.assign(row, p);
       }).catch(() => {});
     },
     async loadFollowRequests() {
@@ -617,7 +615,7 @@ export default {
         const resp = await warpnetService.getFollowRequests();
         const ids = resp?.follower_ids || resp?.ids || [];
         this.followRequests = ids.map((id) => ({ id }));
-        ids.forEach((id) => this.hydrateRequest(id));
+        this.followRequests.forEach((row) => this.hydrateRequest(row));
       } catch (err) {
         console.error('Failed to load follow requests:', err);
       }

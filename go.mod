@@ -9,6 +9,7 @@ tool (
 
 require (
 	github.com/Masterminds/semver/v3 v3.5.0
+	github.com/Warp-net/jurisdiction v0.0.0-20261208143708-94d22af7bbb7
 	github.com/Warp-net/keepalive v0.0.0-20261108115934-582f57fecb24
 	github.com/Warp-net/libp2p-camouflage-transport v0.0.4
 	github.com/Warp-net/payment-engine-lib v0.0.10
@@ -48,6 +49,12 @@ require (
 	golang.org/x/sync v0.24.0
 	golang.org/x/sys v0.49.0
 	gonum.org/v1/gonum v0.17.0
+)
+
+require (
+	buf.build/gen/go/meshtastic/protobufs/protocolbuffers/go v1.36.12-20261117154025-8a3e7044b9b2.1 // indirect
+	github.com/Warp-net/meshrelay v0.0.0-20261210202607-bff4157d7c0a
+	go.bug.st/serial v1.8.0 // indirect
 )
 
 require (

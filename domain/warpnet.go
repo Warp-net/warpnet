@@ -69,6 +69,15 @@ type Chat struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 }
 
+type DeliveryStatus string
+
+const (
+	DeliveryStatusPending     DeliveryStatus = "pending"
+	DeliveryStatusDelivered   DeliveryStatus = "delivered"
+	DeliveryStatusExpired     DeliveryStatus = "expired"
+	DeliveryStatusUndelivered DeliveryStatus = "undelivered"
+)
+
 type ChatMessage struct {
 	ChatId     string    `json:"chat_id"`
 	CreatedAt  time.Time `json:"created_at"`
@@ -82,7 +91,7 @@ type ChatMessage struct {
 	ImageKeys []string `json:"image_keys,omitempty"`
 	VideoKey  *string  `json:"video_key,omitempty"`
 
-	Status string `json:"status,omitempty"`
+	Status DeliveryStatus `json:"status,omitempty"`
 }
 
 func (m ChatMessage) IsEmpty() bool {
@@ -160,6 +169,7 @@ type Tweet struct {
 	QuotedUserId  *string          `json:"quoted_user_id,omitempty"`
 	Poll          *Poll            `json:"poll,omitempty"`
 	Price         *Price           `json:"price,omitempty"`
+	Status        DeliveryStatus   `json:"status,omitempty"`
 
 	Recommendation *TweetRecommendation `json:"recommendation,omitempty"`
 }
@@ -338,6 +348,12 @@ type FilterKeyword struct {
 }
 
 // User defines model for User.
+// LinkedAccount is an account on another platform claimed by a user.
+type LinkedAccount struct {
+	Platform string `json:"platform"`
+	Username string `json:"username"`
+}
+
 type User struct {
 	// Avatar mime type + "," + base64
 	AvatarKey string `json:"avatar_key,omitempty"`
@@ -362,6 +378,7 @@ type User struct {
 	Website            *string           `json:"website,omitempty"`
 	Moderation         *UserModeration   `json:"moderation"`
 	Metadata           map[string]string `json:"metadata"`
+	LinkedAccounts     []LinkedAccount   `json:"linked_accounts"`
 	// Locked is the "manually-approve followers" flag. When true, an
 	// inbound follow lands in the follow-request queue instead of being
 	// accepted automatically.
@@ -444,6 +461,11 @@ type WalletSettings struct {
 	Endpoint   string            `json:"endpoint"`
 	BinaryPath string            `json:"binary_path"`
 	Headers    map[string]string `json:"headers,omitempty"`
+}
+
+type MeshtasticSettings struct {
+	Device  string `json:"device"`
+	Channel uint32 `json:"channel"`
 }
 
 type SponsoredSettings struct {

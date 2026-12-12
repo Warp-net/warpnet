@@ -207,6 +207,24 @@ func TestSelfStream_RoundTripsThroughTheRegisteredHandler(t *testing.T) {
 	assert.Equal(t, `{"ping":true}`, string(seen), "the handler must see the message body, not the envelope")
 }
 
+func TestReportDelivery_ReachesTheDeliveryHandler(t *testing.T) {
+	n := newTestNode(t)
+
+	var seen warpevent.DeliveryEvent
+	n.SetStreamHandlers(warpnet.WarpStreamHandler{
+		Path: warpnet.WarpProtocolID(warpevent.PRIVATE_POST_DELIVERY),
+		Handler: func(msg []byte, s warpnet.WarpStream) (any, error) {
+			return warpevent.Accepted, json.Unmarshal(msg, &seen)
+		},
+	})
+
+	n.reportDelivery(warpevent.PUBLIC_POST_MESSAGE, []byte(`{"id":"m1"}`), true)
+
+	assert.Equal(t, warpevent.PUBLIC_POST_MESSAGE, seen.Path)
+	assert.JSONEq(t, `{"id":"m1"}`, string(seen.Body))
+	assert.True(t, seen.IsDelivered)
+}
+
 func TestSelfStream_RejectsUnsignedAndForgedEnvelopes(t *testing.T) {
 	n := newTestNode(t)
 
@@ -635,6 +653,7 @@ func (o *stubOutbox) Delete(_, id string) error {
 }
 func (*stubOutbox) NotifyOnline(string) {}
 func (*stubOutbox) Close()              {}
+func (*stubOutbox) Run(stream.Sender)   {}
 
 func TestStream_WriteStaysQueuedUntilConfirmed(t *testing.T) {
 	limited, err := json.Marshal(warpevent.ResponseError{Code: warpevent.RateLimitErrorCode, Message: "slow down"})
@@ -662,12 +681,21 @@ func TestStream_WriteStaysQueuedUntilConfirmed(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			n := newTestNode(t)
+			var isReported bool
+			n.SetStreamHandlers(warpnet.WarpStreamHandler{
+				Path: warpnet.WarpProtocolID(warpevent.PRIVATE_POST_DELIVERY),
+				Handler: func([]byte, warpnet.WarpStream) (any, error) {
+					isReported = true
+					return warpevent.Accepted, nil
+				},
+			})
 			box := &stubOutbox{}
 			n.streamer, n.outbox = tc.send, box
 
 			resp, err := n.Stream(otherPeerID(t), tc.route, []byte(`{}`))
 			require.Equal(t, tc.queued, len(box.queued) == 1, "queued before sending")
 			require.Equal(t, tc.queued && !tc.kept, len(box.deleted) == 1, "removed only once confirmed")
+			require.Equal(t, tc.queued && !tc.kept, isReported, "reported only once delivered")
 			if len(tc.wantErrs) == 0 {
 				require.NoError(t, err)
 				require.Equal(t, tc.send.resp, resp, "the caller still sees the peer's answer")

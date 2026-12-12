@@ -456,6 +456,57 @@ func (repo *ChatRepo) GetMessage(chatId, id string) (m domain.ChatMessage, err e
 	return m, nil
 }
 
+func (repo *ChatRepo) SetMessageStatus(chatId, id string, status domain.DeliveryStatus) error {
+	if chatId == "" || id == "" {
+		return local_store.DBError("chatId or id cannot be blank")
+	}
+	fixedKey := local_store.NewPrefixBuilder(MessageNamespace).
+		AddRootID(chatId).
+		AddRange(local_store.FixedRangeKey).
+		AddParentId(id).
+		Build()
+
+	repo.mx.Lock()
+	defer repo.mx.Unlock()
+
+	txn, err := repo.db.NewTxn()
+	if err != nil {
+		return err
+	}
+	defer txn.Rollback()
+
+	sortableKey, err := txn.Get(fixedKey)
+	if local_store.IsNotFoundError(err) || (err == nil && len(sortableKey) == 0) {
+		return ErrMessageNotFound
+	}
+	if err != nil {
+		return err
+	}
+	data, err := txn.Get(local_store.DatabaseKey(sortableKey))
+	if local_store.IsNotFoundError(err) {
+		return ErrMessageNotFound
+	}
+	if err != nil {
+		return err
+	}
+
+	var m domain.ChatMessage
+	if err := json.Unmarshal(data, &m); err != nil {
+		return err
+	}
+	if m.Status == status {
+		return txn.Commit()
+	}
+	m.Status = status
+	if data, err = json.Marshal(m); err != nil {
+		return err
+	}
+	if err := txn.Set(local_store.DatabaseKey(sortableKey), data); err != nil {
+		return err
+	}
+	return txn.Commit()
+}
+
 func (repo *ChatRepo) DeleteMessage(chatId, id string) error {
 	fixedKey := local_store.NewPrefixBuilder(MessageNamespace).
 		AddRootID(chatId).

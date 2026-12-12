@@ -33,6 +33,7 @@ import filters from "./filters";
 import i18n from "./i18n";
 import { warpnetService } from "./service/service";
 import { blockStrayDrops } from "./lib/drop-guard";
+import { OpenURL } from "./lib/transport";
 
 // Apply the saved dark theme before the first view mounts: SideNav restores it
 // too, but it isn't mounted on the logged-out screens, so login and signup
@@ -42,6 +43,16 @@ if (localStorage.getItem("theme") === "dark") {
 }
 
 blockStrayDrops(window);
+
+// The desktop webview ignores target="_blank": send external links to the OS browser.
+// The remote dashboard runs in a real browser, where _blank already works.
+document.addEventListener("click", (event) => {
+    if (!window.runtime) return;
+    const link = event.target.closest && event.target.closest("a[href]");
+    if (!link || !/^https?:\/\//i.test(link.getAttribute("href"))) return;
+    event.preventDefault();
+    OpenURL(link.href);
+}, true);
 
 const app = createApp(App);
 

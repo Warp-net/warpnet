@@ -5,6 +5,7 @@ import Env
 import Models
 import Network
 import NukeUI
+import PhotosUI
 import SwiftUI
 
 @MainActor
@@ -77,16 +78,27 @@ public struct ConversationDetailView: View {
         if viewModel.conversation.accounts.count == 1,
            let account = viewModel.conversation.accounts.first
         {
-          EmojiTextApp(.init(stringValue: account.safeDisplayName), emojis: account.emojis)
-            .font(.scaledHeadline)
-            .foregroundColor(theme.labelColor)
-            .emojiText.size(Font.scaledHeadlineFont.emojiSize)
-            .emojiText.baselineOffset(Font.scaledHeadlineFont.emojiBaselineOffset)
+          HStack(spacing: 6) {
+            EmojiTextApp(.init(stringValue: account.safeDisplayName), emojis: account.emojis)
+              .font(.scaledHeadline)
+              .foregroundColor(theme.labelColor)
+              .emojiText.size(Font.scaledHeadlineFont.emojiSize)
+              .emojiText.baselineOffset(Font.scaledHeadlineFont.emojiBaselineOffset)
+            OnlineDot(accountId: account.id)
+          }
         } else {
           Text("Direct message with \(viewModel.conversation.accounts.count) people")
             .font(.scaledHeadline)
         }
       }
+    }
+    .alert("alert.error",
+           isPresented: Binding(get: { viewModel.sendError != nil },
+                                set: { if !$0 { viewModel.sendError = nil } }))
+    {
+      Button("alert.button.ok") {}
+    } message: {
+      Text(viewModel.sendError ?? "")
     }
     .onChange(of: watcher.latestEvent?.id) {
       if let latestEvent = watcher.latestEvent {
@@ -124,7 +136,30 @@ public struct ConversationDetailView: View {
 
   private var inputTextView: some View {
     VStack {
+      if !viewModel.pickedMedia.isEmpty {
+        HStack {
+          Label("warpnet.conversations.media.attached \(viewModel.pickedMedia.count)", systemImage: "paperclip")
+            .font(.scaledFootnote)
+          Spacer()
+          Button {
+            viewModel.pickedMedia = []
+          } label: {
+            Image(systemName: "xmark.circle.fill")
+          }
+          .accessibilityLabel("action.cancel")
+        }
+        .padding(.horizontal, 8)
+        .padding(.top, 8)
+      }
       HStack(alignment: .bottom, spacing: 8) {
+        PhotosPicker(selection: $viewModel.pickedMedia,
+                     maxSelectionCount: 4,
+                     matching: .any(of: [.images, .videos]))
+        {
+          Image(systemName: "photo")
+        }
+        .accessibilityLabel("warpnet.conversations.media.add")
+        .padding(.bottom, 6)
         TextField("conversations.new.message.placeholder", text: $viewModel.newMessageText, axis: .vertical)
           .focused($isMessageFieldFocused)
           .keyboardType(.default)
@@ -135,7 +170,7 @@ public struct ConversationDetailView: View {
               .stroke(.gray, lineWidth: 1)
           )
           .font(.scaledBody)
-        if !viewModel.newMessageText.isEmpty {
+        if !viewModel.newMessageText.isEmpty || !viewModel.pickedMedia.isEmpty {
           Button {
             Task {
               guard !viewModel.isSendingMessage else { return }

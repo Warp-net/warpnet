@@ -22,7 +22,7 @@ import android.widget.MultiAutoCompleteTextView
 
 class ComposeTokenizer : MultiAutoCompleteTextView.Tokenizer {
 
-    private fun isMentionOrHashtagAllowedCharacter(character: Char): Boolean {
+    private fun isMentionAllowedCharacter(character: Char): Boolean {
         return Character.isLetterOrDigit(character) ||
             character == '_' ||
             // simple usernames
@@ -38,9 +38,9 @@ class ComposeTokenizer : MultiAutoCompleteTextView.Tokenizer {
         var i = cursor
         var character = text[i - 1]
 
-        // go up to first illegal character or character we're looking for (@, # or :)
-        while (i > 0 && !(character == '@' || character == '#' || character == ':')) {
-            if (!isMentionOrHashtagAllowedCharacter(character)) {
+        // go up to first illegal character or the mention symbol
+        while (i > 0 && character != '@') {
+            if (!isMentionAllowedCharacter(character)) {
                 return cursor
             }
 
@@ -55,7 +55,7 @@ class ComposeTokenizer : MultiAutoCompleteTextView.Tokenizer {
 
             // again go up to first illegal character or tag "@"
             while (j > 0 && character2 != '@') {
-                if (!isMentionOrHashtagAllowedCharacter(character2)) {
+                if (!isMentionAllowedCharacter(character2)) {
                     break
                 }
 
@@ -71,7 +71,7 @@ class ComposeTokenizer : MultiAutoCompleteTextView.Tokenizer {
         }
 
         if (i < 1 ||
-            (character != '@' && character != '#' && character != ':') ||
+            character != '@' ||
             i > 1 &&
             !Character.isWhitespace(text[i - 2])
         ) {

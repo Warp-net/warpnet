@@ -1,3 +1,5 @@
+buf.build/gen/go/meshtastic/protobufs/protocolbuffers/go v1.36.12-20261117154025-8a3e7044b9b2.1 h1:d9ndmPh+2uUTsqITPW4nSK9JmIizeFR00qLwDdmiQ/k=
+buf.build/gen/go/meshtastic/protobufs/protocolbuffers/go v1.36.12-20261117154025-8a3e7044b9b2.1/go.mod h1:BpiZcuhyk2z3FKkOaeGzF1g7a0p18Ur+GlHkVFjobfo=
 filippo.io/bigmod v0.1.1-0.20260103110540-f8a47775ebe5 h1:JA0fFr+kxpqTdxR9LOBiTWpGNchqmkcsgmdeJZRclZ0=
 filippo.io/bigmod v0.1.1-0.20260103110540-f8a47775ebe5/go.mod h1:OjOXDNlClLblvXdwgFFOQFJEocLhhtai8vGLy0JCZlI=
 filippo.io/keygen v1.0.0 h1:u0/Fhxlgz3uPv+XxhfgTq3BJt5VesIPM5ue/OuG7qjQ=
@@ -14,10 +16,14 @@ github.com/RaduBerinde/btreemap v0.0.0-20250419174037-3d62b7205d54 h1:bsU8Tzxr/P
 github.com/RaduBerinde/btreemap v0.0.0-20250419174037-3d62b7205d54/go.mod h1:0tr7FllbE9gJkHq7CVeeDDFAFKQVy5RnCSSNBOvdqbc=
 github.com/Warp-net/ffmpeg-stripped v0.1.0 h1:AMsz8qxRepD7WBYJUYodKbRIfbMJlvuB56FGUqiksZc=
 github.com/Warp-net/ffmpeg-stripped v0.1.0/go.mod h1:9KhuqJK8NDzFvgBjHzO/U+G7hpxMEQZxKMq4H8xvPac=
+github.com/Warp-net/jurisdiction v0.0.0-20261208143708-94d22af7bbb7 h1:9ShE/baq71t6xxq/FcCEY1oWetmCzFu+AORJ3CYwJz8=
+github.com/Warp-net/jurisdiction v0.0.0-20261208143708-94d22af7bbb7/go.mod h1:NHWddi/4s3zi9Zm5+az2c3S7wctj6NKo4TAGcWLFb4w=
 github.com/Warp-net/keepalive v0.0.0-20261108115934-582f57fecb24 h1:m8paJWDzvGixT3gzJfT6qBNT8LEnWpzBR20psTn16LA=
 github.com/Warp-net/keepalive v0.0.0-20261108115934-582f57fecb24/go.mod h1:n8euKyIV+7lD9OyqfAoH8Agby51oibOEP7+i80KCKA4=
 github.com/Warp-net/libp2p-camouflage-transport v0.0.4 h1:eigkbIBOpQ+1X0qArICap1YtVKZpz4avXBjRM1Jovxc=
 github.com/Warp-net/libp2p-camouflage-transport v0.0.4/go.mod h1:Ki1TfLYtJgF4vxRYfZwfk8m4FJOVxP8eVmr6VemVkpQ=
+github.com/Warp-net/meshrelay v0.0.0-20261210202607-bff4157d7c0a h1:kCse7NjO0jOKjzg9eTO+bxLFqMcdzoSO1h4LWJbec/A=
+github.com/Warp-net/meshrelay v0.0.0-20261210202607-bff4157d7c0a/go.mod h1:yQqR2N6RV0gbVZIS9QjATHD7y/VtMSe++iUd3gc7Umc=
 github.com/Warp-net/payment-engine-lib v0.0.9 h1:v33vapOlUvch/NVnpCi3g6bvS9P0txCorcSW/GariTY=
 github.com/Warp-net/payment-engine-lib v0.0.9/go.mod h1:+F42zv7UEhDyLAJN/NPBRhTu18LUbiYolezJ8of+olw=
 github.com/Warp-net/payment-engine-lib v0.0.10 h1:P+0ioU24NGqse6yBv4cnqY4t2kHD24h25grTK4CKqNM=
@@ -489,6 +495,8 @@ github.com/xyproto/randomstring v1.0.5 h1:YtlWPoRdgMu3NZtP45drfy1GKoojuR7hmRcnhZ
 github.com/xyproto/randomstring v1.0.5/go.mod h1:rgmS5DeNXLivK7YprL0pY+lTuhNQW3iGxZ18UQApw/E=
 github.com/yusufpapurcu/wmi v1.2.4 h1:zFUKzehAFReQwLys1b/iSMl+JQGSCSjtVqQn9bBrPo0=
 github.com/yusufpapurcu/wmi v1.2.4/go.mod h1:SBZ9tNy3G9/m5Oi98Zks0QjeHVDvuK0qfxQmPyzfmi0=
+go.bug.st/serial v1.8.0 h1:ZtnmN8aYXtPlTghwSvDWPHKBHL9TM6oFDa+KpSn4SQE=
+go.bug.st/serial v1.8.0/go.mod h1:d0MmS16Qt9b1m06yoYRNUXhRRTJV5Qg2S5EKqQtnayQ=
 go.opentelemetry.io/auto/sdk v1.2.1 h1:jXsnJ4Lmnqd11kwkBV2LgLoFMZKizbCi5fNZ/ipaZ64=
 go.opentelemetry.io/auto/sdk v1.2.1/go.mod h1:KRTj+aOaElaLi+wW1kO/DZRXwkF4C5xPbEe3ZiIhN7Y=
 go.opentelemetry.io/otel v1.47.0 h1:j7ALJ/zgkS7Z6aeJW09p8VC9804bC+PpeTfCD4XPnOM=

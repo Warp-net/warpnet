@@ -26,4 +26,10 @@ final class RouterTests: XCTestCase {
     _ = router.handle(url: url)
     XCTAssertTrue(router.path.isEmpty)
   }
+
+  func testRouterOpensWarpnetUserURL() {
+    let router = RouterPath()
+    _ = router.handle(url: URL(string: "warpnet://user/01ABC")!)
+    XCTAssertEqual(router.path, [.accountDetail(id: "01ABC")])
+  }
 }

@@ -130,19 +130,10 @@
     <string name="pref_title_custom_tabs">Выкарыстоўваць укладкі браўзера Chrome</string>
     <string name="pref_title_animate_gif_avatars">Анімаваць GIF-аватаркі</string>
     <string name="pref_title_language">Мова</string>
-    <string name="pref_title_bot_overlay">Паказваць індыкатар для ботаў</string>
-    <string name="pref_title_gradient_for_media">Паказваць каляровыя градыенты замест скрытых медыя</string>
-    <string name="pref_title_animate_custom_emojis">Анімаваць уласныя эмодзі</string>
     <string name="pref_title_post_filter">Фільтраванне стужкі</string>
     <string name="pref_title_post_tabs">Укладкі</string>
     <string name="pref_title_show_replies">Паказваць адказы</string>
     <string name="pref_title_show_media_preview">Спампаваць медыя для наступнага прагляду</string>
-    <string name="pref_title_proxy_settings">Проксі</string>
-    <string name="pref_title_http_proxy_settings">HTTP проксі</string>
-    <string name="pref_title_http_proxy_enable">Уключыць HTTP проксі</string>
-    <string name="pref_title_http_proxy_server">HTTP проксі сервер</string>
-    <string name="pref_publishing">Публікацыя (сінхранізавана з серверам)</string>
-    <string name="pref_failed_to_sync">Не атрымалася сінхранізаваць налады</string>
     <string name="pref_main_nav_position">Месца для галоўнай навігацыі</string>
     <string name="pref_main_nav_position_option_top">Зверху</string>
     <string name="pref_main_nav_position_option_bottom">Знізу</string>
@@ -227,7 +218,6 @@
     <string name="action_accept">Прыняць</string>
     <string name="action_reject">Адхіліць</string>
     <string name="action_schedule_post">Запланаваць допіс</string>
-    <string name="action_reset_schedule">Скінуць</string>
     <string name="action_add_tab">Дадаць укладку</string>
     <string name="action_copy_link">Капіяваць спасылку</string>
     <string name="action_open_as">Адкрыць як %1$s</string>
@@ -236,7 +226,6 @@
     <string name="confirmation_hashtag_unfollowed">адпісаны(-ая) ад #%1$s</string>
     <string name="hint_note">Пра сябе</string>
     <string name="hint_search">Пошук…</string>
-    <string name="hint_media_description_missing">Медыя павінна мець апісанне.</string>
     <string name="search_no_results">Няма рэзультатаў</string>
     <string name="label_quick_reply">Адказаць…</string>
     <string name="label_avatar">Аватар</string>
@@ -264,11 +253,6 @@
     <string name="pref_title_app_theme">Тэма</string>
     <string name="pref_title_timelines">Стужкі</string>
     <string name="pref_title_show_retweets">Паказаць пашырэнні</string>
-    <string name="pref_title_http_proxy_port">HTTP проксі порт</string>
-    <string name="pref_title_http_proxy_port_message">Порт павінен быць паміж %1$d і %2$d</string>
-    <string name="pref_default_post_privacy">Прыватнасць допісаў па змаўчанні</string>
-    <string name="pref_default_post_language">Мова допісаў па змаўчанні</string>
-    <string name="pref_default_media_sensitivity">Лічыць усе медыя далікатнымі</string>
     <string name="pref_post_text_size">Памер шрыфту допісу</string>
     <string name="post_text_size_smallest">Найменшы</string>
     <string name="notification_mention_name">Новыя згадкі</string>
@@ -309,7 +293,6 @@
     <string name="abbreviated_minutes_ago">%1$dхв</string>
     <string name="abbreviated_seconds_ago">%1$dс</string>
     <string name="title_media">Медыя</string>
-    <string name="pref_title_alway_open_spoiler">Заўсёды разгортваць допіс з далікатным зместам</string>
     <string name="replying_to">Адказ для @%1$s</string>
     <string name="pref_title_public_filter_keywords">Публічныя стужкі</string>
     <string name="pref_title_thread_filter_keywords">Размовы</string>
@@ -318,7 +301,6 @@
     <string name="about_bug_feature_request_site">Справаздачы аб памылках і пажаданні: \n https://github.com/tuskyapp/Warpnet/issues</string>
     <string name="filter_addition_title">Дадаць фільтр</string>
     <string name="follows_you">Вашы падпісчыкі</string>
-    <string name="pref_title_alway_show_sensitive_media">Заўсёды паказваць далікатны змест</string>
     <string name="filter_edit_title">Рэдагаваць фільтр</string>
     <string name="filter_dialog_remove_button">Выдаліць</string>
     <string name="filter_dialog_update_button">Абнавіць</string>
@@ -331,7 +313,6 @@
     <string name="license_cc_by_sa_4">CC-BY-SA 4.0</string>
     <string name="filter_expiration_format">%1$s (%2$s)</string>
     <string name="action_add_to_list">Дадаць уліковы запіс у спіс</string>
-    <string name="hint_describe_for_visually_impaired">Апісанне змесціва для людзей з дэфектам зроку</string>
     <string name="compose_save_draft_loses_media">Захаваць чарнавік? (Далучэнні будуць запампаваныя зноў, калі Вы аднавіце чарнавік.)</string>
     <string name="performing_lookup_title">Выконваю пошук…</string>
     <string name="caption_notoemoji">Бягучы набор эмодзі ад Google</string>
@@ -351,7 +332,6 @@
     <string name="action_remove_from_list">Выдаліць уліковы запіс са спіса</string>
     <string name="compose_active_account_description">Публікаваць як %1$s</string>
     <string name="set_focus_description">Націсніце або перацягніце кола каб абраць пункт фокусу, які будзе заўсёды бачны на паменшаных выявах.</string>
-    <string name="action_set_caption">Задаць подпіс</string>
     <string name="action_set_focus">Задаць пункт фокуса</string>
     <string name="action_edit_image">Рэдагаваць выяву</string>
     <string name="failed_to_remove_from_list">Не атрымалася выдаліць уліковы запіс са спіса</string>
@@ -564,12 +544,8 @@
     <string name="poll_new_choice_hint">Варыянт %1$d</string>
     <string name="drafts_post_failed_to_send">Не атрымалася даслаць гэты допіс!</string>
     <string name="mute_notifications_switch">Бязгучныя апавяшчэнні</string>
-    <string name="warning_scheduling_interval">Найменшы час планавання ў Warpnet складае 5 хвілін.</string>
     <string name="pref_reading_order_oldest_first">Спачатку старэйшыя</string>
     <string name="pref_title_reading_order">Кірунак чытання</string>
-    <string name="pref_summary_http_proxy_disabled">Адключана</string>
-    <string name="pref_summary_http_proxy_invalid">&lt;нядзейсны&gt;</string>
-    <string name="pref_summary_http_proxy_missing">&lt;не задана&gt;</string>
     <string name="pref_reading_order_newest_first">Спачатку навейшыя</string>
     <string name="dialog_follow_hashtag_title">Падпісацца на хэштэг</string>
     <string name="action_post_failed">Не атрымалася запампаваць</string>

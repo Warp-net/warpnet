@@ -220,9 +220,11 @@ public struct StatusRowView: View {
   @ViewBuilder
   private var accessibilityActions: some View {
     // Add reply and quote, which are lost when the swipe actions are removed
-    Button("status.action.reply") {
-      HapticManager.shared.fireHaptic(.notification(.success))
-      viewModel.routerPath.presentedSheet = .replyToStatusEditor(status: viewModel.status)
+    if viewModel.acceptsReplies {
+      Button("status.action.reply") {
+        HapticManager.shared.fireHaptic(.notification(.success))
+        viewModel.routerPath.presentedSheet = .replyToStatusEditor(status: viewModel.status)
+      }
     }
 
     Button("settings.swipeactions.status.action.quote") {

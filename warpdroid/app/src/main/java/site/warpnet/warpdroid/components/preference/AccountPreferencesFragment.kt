@@ -16,53 +16,29 @@
 package site.warpnet.warpdroid.components.preference
 
 import android.content.Intent
-import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Bundle
-import androidx.lifecycle.lifecycleScope
-import androidx.preference.ListPreference
-import at.connyduck.calladapter.networkresult.fold
-import com.google.android.material.snackbar.Snackbar
 import site.warpnet.warpdroid.BaseActivity
 import site.warpnet.warpdroid.BuildConfig
 import site.warpnet.warpdroid.R
-import site.warpnet.warpdroid.appstore.EventHub
-import site.warpnet.warpdroid.appstore.PreferenceChangedEvent
 import site.warpnet.warpdroid.components.accountlist.AccountListActivity
 import site.warpnet.warpdroid.components.filters.FiltersActivity
 import site.warpnet.warpdroid.db.AccountManager
-import site.warpnet.warpdroid.entity.User
-import site.warpnet.warpdroid.entity.Tweet
-import site.warpnet.warpdroid.network.WarpnetApi
 import site.warpnet.warpdroid.settings.AccountPreferenceDataStore
-import site.warpnet.warpdroid.settings.DefaultReplyVisibility
 import site.warpnet.warpdroid.settings.PrefKeys
-import site.warpnet.warpdroid.settings.QuotePolicy
-import site.warpnet.warpdroid.settings.listPreference
 import site.warpnet.warpdroid.settings.makePreferenceScreen
 import site.warpnet.warpdroid.settings.preference
 import site.warpnet.warpdroid.settings.preferenceCategory
 import site.warpnet.warpdroid.settings.switchPreference
-import site.warpnet.warpdroid.util.getInitialLanguages
-import site.warpnet.warpdroid.util.getLocaleList
-import site.warpnet.warpdroid.util.getWarpdroidDisplayName
 import site.warpnet.warpdroid.util.icon
 import site.warpnet.warpdroid.util.startActivityWithSlideInAnimation
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
-import kotlinx.coroutines.launch
-import timber.log.Timber
 
 @AndroidEntryPoint
 class AccountPreferencesFragment : BasePreferencesFragment() {
     @Inject
     lateinit var accountManager: AccountManager
-
-    @Inject
-    lateinit var warpnetApi: WarpnetApi
-
-    @Inject
-    lateinit var eventHub: EventHub
 
     @Inject
     lateinit var accountPreferenceDataStore: AccountPreferenceDataStore
@@ -112,113 +88,6 @@ class AccountPreferencesFragment : BasePreferencesFragment() {
                 }
             }
 
-            preferenceCategory(R.string.pref_publishing) {
-                listPreference {
-                    setTitle(R.string.pref_default_post_privacy)
-                    setEntries(R.array.post_privacy_names)
-                    setEntryValues(R.array.post_privacy_values)
-                    key = PrefKeys.DEFAULT_POST_PRIVACY
-                    setSummaryProvider { entry }
-                    val visibility = accountManager.activeAccount?.defaultPostPrivacy ?: Tweet.Visibility.PUBLIC
-                    value = visibility.stringValue
-                    icon = getIconForVisibility(visibility)
-                    isPersistent = false // its saved to the account and shouldn't be in shared preferences
-                    setOnPreferenceChangeListener { _, newValue ->
-                        icon = getIconForVisibility(Tweet.Visibility.fromStringValue(newValue as String))
-                        if (accountManager.activeAccount?.defaultReplyPrivacy == DefaultReplyVisibility.MATCH_DEFAULT_POST_VISIBILITY) {
-                            findPreference<ListPreference>(PrefKeys.DEFAULT_REPLY_PRIVACY)?.icon = icon
-                        }
-                        syncWithServer(visibility = newValue)
-                        true
-                    }
-                }
-
-                val activeAccount = accountManager.activeAccount
-                if (activeAccount != null) {
-                    listPreference {
-                        setTitle(R.string.pref_default_reply_privacy)
-                        setEntries(R.array.reply_privacy_names)
-                        setEntryValues(R.array.reply_privacy_values)
-                        key = PrefKeys.DEFAULT_REPLY_PRIVACY
-                        setSummaryProvider { entry }
-                        val visibility = activeAccount.defaultReplyPrivacy
-                        value = visibility.stringValue
-                        icon = getIconForVisibility(visibility.toVisibilityOr(activeAccount.defaultPostPrivacy))
-                        isPersistent = false // its saved to the account and shouldn't be in shared preferences
-                        setOnPreferenceChangeListener { _, newValue ->
-                            val newVisibility = DefaultReplyVisibility.fromStringValue(newValue as String)
-
-                            icon = getIconForVisibility(newVisibility.toVisibilityOr(activeAccount.defaultPostPrivacy))
-
-                            viewLifecycleOwner.lifecycleScope.launch {
-                                accountManager.updateAccount(activeAccount) { copy(defaultReplyPrivacy = newVisibility) }
-                                eventHub.dispatch(PreferenceChangedEvent(key))
-                            }
-                            true
-                        }
-                    }
-                    preference {
-                        setSummary(R.string.pref_default_reply_privacy_explanation)
-                        shouldDisableView = false
-                        isEnabled = false
-                    }
-                }
-
-                listPreference {
-                    setTitle(R.string.pref_default_quote_policy)
-                    setEntries(R.array.quote_policy_names)
-                    setEntryValues(R.array.quote_policy_values)
-                    key = PrefKeys.DEFAULT_QUOTE_POLICY
-                    setSummaryProvider { entry }
-                    val policy = accountManager.activeAccount?.defaultQuotePolicy ?: QuotePolicy.FOLLOWERS
-                    value = policy.text
-                    icon = getIconForQuotePolicy(policy)
-                    isPersistent = false // its saved to the account and shouldn't be in shared preferences
-                    setOnPreferenceChangeListener { _, newValue ->
-                        icon = getIconForQuotePolicy(QuotePolicy.forValue(newValue as String) ?: QuotePolicy.FOLLOWERS)
-                        syncWithServer(quotePolicy = newValue)
-                        true
-                    }
-                }
-
-                listPreference {
-                    val locales =
-                        getLocaleList(getInitialLanguages(null, accountManager.activeAccount))
-                    setTitle(R.string.pref_default_post_language)
-                    // Explicitly add "System default" to the start of the list
-                    entries = (
-                        listOf(context.getString(R.string.system_default)) + locales.map {
-                            it.getWarpdroidDisplayName(context)
-                        }
-                        ).toTypedArray()
-                    entryValues = (listOf("") + locales.map { it.language }).toTypedArray()
-                    key = PrefKeys.DEFAULT_POST_LANGUAGE
-                    icon = icon(R.drawable.ic_translate_24dp)
-                    value = accountManager.activeAccount?.defaultPostLanguage.orEmpty()
-                    isPersistent = false // This will be entirely server-driven
-                    setSummaryProvider { entry }
-
-                    setOnPreferenceChangeListener { _, newValue ->
-                        syncWithServer(language = (newValue as String))
-                        true
-                    }
-                }
-
-                switchPreference {
-                    setTitle(R.string.pref_default_media_sensitivity)
-                    icon = icon(R.drawable.ic_visibility_24dp)
-                    key = PrefKeys.DEFAULT_MEDIA_SENSITIVITY
-                    val sensitivity = accountManager.activeAccount?.defaultMediaSensitivity == true
-                    setDefaultValue(sensitivity)
-                    icon = getIconForSensitivity(sensitivity)
-                    setOnPreferenceChangeListener { _, newValue ->
-                        icon = getIconForSensitivity(newValue as Boolean)
-                        syncWithServer(sensitive = newValue)
-                        true
-                    }
-                }
-            }
-
             preferenceCategory(R.string.pref_title_timelines) {
                 // TODO having no activeAccount in this fragment does not really make sense, enforce it?
                 //   All other locations here make it optional, however.
@@ -231,13 +100,8 @@ class AccountPreferencesFragment : BasePreferencesFragment() {
 
                 switchPreference {
                     key = PrefKeys.ALWAYS_SHOW_SENSITIVE_MEDIA
-                    setTitle(R.string.pref_title_alway_show_sensitive_media)
-                    preferenceDataStore = accountPreferenceDataStore
-                }
-
-                switchPreference {
-                    key = PrefKeys.ALWAYS_OPEN_SPOILER
-                    setTitle(R.string.pref_title_alway_open_spoiler)
+                    setTitle(R.string.pref_title_show_unfamiliar_media)
+                    setSummary(R.string.pref_summary_show_unfamiliar_media)
                     preferenceDataStore = accountPreferenceDataStore
                 }
             }
@@ -269,67 +133,6 @@ class AccountPreferencesFragment : BasePreferencesFragment() {
                 )
                 it.startActivityWithSlideInAnimation(intent)
             }
-        }
-    }
-
-    private fun syncWithServer(
-        visibility: String? = null,
-        sensitive: Boolean? = null,
-        language: String? = null,
-        quotePolicy: String? = null,
-    ) {
-        // TODO these could also be "datastore backed" preferences (a ServerPreferenceDataStore); follow-up of issue #3204
-
-        viewLifecycleOwner.lifecycleScope.launch {
-            warpnetApi.accountUpdateSource(visibility, sensitive, language, quotePolicy)
-                .fold({ account: User ->
-                    accountManager.activeAccount?.let {
-                        accountManager.updateAccount(it) {
-                            copy(
-                                defaultPostPrivacy = account.source?.privacy
-                                    ?: Tweet.Visibility.PUBLIC,
-                                defaultMediaSensitivity = account.source?.sensitive == true,
-                                defaultPostLanguage = language.orEmpty(),
-                                defaultQuotePolicy = quotePolicy?.let { QuotePolicy.forValue(it) } ?: QuotePolicy.FOLLOWERS,
-                            )
-                        }
-                    }
-                }, { t ->
-                    Timber.tag("AccountPreferences").e(t, "failed updating settings on server")
-                    showErrorSnackbar(visibility, sensitive)
-                })
-        }
-    }
-
-    private fun showErrorSnackbar(visibility: String?, sensitive: Boolean?) {
-        view?.let { view ->
-            Snackbar.make(view, R.string.pref_failed_to_sync, Snackbar.LENGTH_LONG)
-                .setAction(R.string.action_retry) { syncWithServer(visibility, sensitive) }
-                .show()
-        }
-    }
-
-    private fun getIconForVisibility(visibility: Tweet.Visibility): Drawable? {
-        val iconRes = when (visibility) {
-            Tweet.Visibility.PRIVATE -> R.drawable.ic_lock_24dp
-            Tweet.Visibility.UNLISTED -> R.drawable.ic_lock_open_24dp
-            Tweet.Visibility.DIRECT -> R.drawable.ic_mail_24dp
-            else -> R.drawable.ic_public_24dp
-        }
-        return icon(iconRes)
-    }
-
-    private fun getIconForQuotePolicy(policy: QuotePolicy) = when (policy) {
-        QuotePolicy.NOBODY -> R.drawable.ic_lock_24dp
-        QuotePolicy.PUBLIC -> R.drawable.ic_public_24dp
-        else -> R.drawable.ic_group_24dp
-    }.let { icon(it) }
-
-    private fun getIconForSensitivity(sensitive: Boolean): Drawable? {
-        return if (sensitive) {
-            icon(R.drawable.ic_visibility_off_24dp)
-        } else {
-            icon(R.drawable.ic_visibility_24dp)
         }
     }
 

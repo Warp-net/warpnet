@@ -73,6 +73,11 @@ resulting from the use or misuse of this software.
         </p>
         <p class="text-sm text-dark ml-2 flex-none">·</p>
         <p class="text-sm text-dark ml-2 flex-none whitespace-nowrap">{{ $filters.timeago(tweet.created_at) }}</p>
+        <p
+          v-if="isEdited"
+          class="text-sm text-dark ml-2 flex-none whitespace-nowrap"
+          :title="new Date(tweet.updated_at).toLocaleString()"
+        >{{ $t('Edited') }}</p>
         <span
           v-if="isBridged"
           class="ml-2 text-xs px-1.5 py-0.5 rounded-full bg-[#5d1a98] text-white whitespace-nowrap flex-none inline-flex items-center gap-1"
@@ -85,7 +90,7 @@ resulting from the use or misuse of this software.
           <i class="fas fa-thumbtack" aria-hidden="true"></i> {{ $t('Pinned') }}
         </span>
         <span v-if="tweet.price" class="ml-2 text-xs text-blue flex-none whitespace-nowrap" :title="$t('Sponsored tweet, {amount} USDT', { amount: tweet.price.amount })">
-          <i class="fas fa-pepper-hot" aria-hidden="true"></i> {{ tweet.price.amount }} USDT
+          <i :class="$currencyIcon()" aria-hidden="true"></i> {{ tweet.price.amount }} USDT
         </span>
         <div class="relative ml-auto flex-none">
           <button type="button" @click.stop="toggleDropdown" class="rounded-full w-7 h-7 flex items-center justify-center hover:bg-lighter flat-btn" :aria-label="$t('Tweet options')" :aria-expanded="showDropdown">
@@ -150,7 +155,7 @@ resulting from the use or misuse of this software.
             role="img"
             :aria-label="$t('Locked tweet')"
         >
-          <i class="fas fa-pepper-hot text-3xl" aria-hidden="true"></i>
+          <i class="text-3xl" :class="$currencyIcon()" aria-hidden="true"></i>
         </div>
         <div class="flex flex-wrap items-center gap-2 mb-2">
           <span v-if="unlockPending" class="text-xs text-dark" role="status">
@@ -218,9 +223,7 @@ resulting from the use or misuse of this software.
           </template>
         </ConfirmDialog>
       </template>
-      <p v-else-if="!tweet.moderation || tweet.moderation?.is_ok" :key="tweet.text" class="pb-2 break-words" v-linkify>
-        {{ displayText }}
-      </p>
+      <p v-else-if="!tweet.moderation || tweet.moderation?.is_ok" :key="tweet.text" class="pb-2 break-words whitespace-pre-line" v-linkify>{{ displayText }}</p>
       <p v-else class="pb-2 bg-red-300">
         {{ $t('Moderated: {reason}.', { reason: tweet.moderation.reason }) }}
       </p>
@@ -461,6 +464,16 @@ resulting from the use or misuse of this software.
             <i class="far fa-eye" aria-hidden="true"></i>
           </span>
           <p v-if="getViewsCount(tweet.id) > 0">{{ getViewsCount(tweet.id) }}</p>
+          <span
+            v-if="deliveryStatus"
+            class="ml-3 flex items-center"
+            :aria-label="deliveryLabel"
+            :title="deliveryLabel"
+          >
+            <i v-if="deliveryStatus === 'pending'" class="fas fa-circle-notch fa-spin" aria-hidden="true"></i>
+            <i v-else-if="deliveryStatus === 'expired'" class="fas fa-exclamation-circle text-red-500" aria-hidden="true"></i>
+            <i v-else class="fas fa-check" aria-hidden="true"></i>
+          </span>
         </div>
       </div>
     </div>
@@ -603,6 +616,20 @@ export default {
       if (this.retweetedByYou) return t("You Retweeted");
       return this.retweeterName ? t("{name} Retweeted", {name: this.retweeterName}) : "";
     },
+    deliveryStatus() {
+      const status = this.tweet.status;
+      if (!['pending', 'delivered', 'expired'].includes(status)) return '';
+      const owner = warpnetService.getOwnerProfile();
+      const author = this.tweet.retweeted_by || this.tweet.user_id;
+      return owner && author === owner.user_id ? status : '';
+    },
+    deliveryLabel() {
+      switch (this.deliveryStatus) {
+        case 'pending': return t('Sending');
+        case 'expired': return t('Not delivered');
+        default: return t('Delivered');
+      }
+    },
     recommendationLabel() {
       switch (this.tweet.recommendation?.reason) {
         case 'like': return t('Liked by someone you follow');
@@ -612,6 +639,11 @@ export default {
     },
     recommendationIcon() {
       return this.tweet.recommendation?.reason === 'reply' ? 'fas fa-comment' : 'fas fa-heart';
+    },
+    isEdited() {
+      const created = new Date(this.tweet.created_at).getTime();
+      const updated = new Date(this.tweet.updated_at).getTime();
+      return updated - created > 1000;
     },
     isBridged() {
       return isBridgedTweet(this.tweet);
@@ -1120,9 +1152,36 @@ export default {
         this._onLightboxKeyup = null;
       }
     },
+    scheduleDeliveryCheck(delay) {
+      this._deliveryTimer = setTimeout(() => this.checkDelivery(delay), delay);
+    },
+    async checkDelivery(delay) {
+      this._deliveryTimer = null;
+      const owner = warpnetService.getOwnerProfile();
+      if (!owner) return;
+      try {
+        const fresh = this.tweet.retweeted_by === owner.user_id
+          ? await warpnetService.getTweet({userId: owner.user_id, tweetId: this.tweet.id})
+          : await warpnetService.getReply({
+            parentId: this.tweet.parent_id,
+            rootId: this.tweet.root_id,
+            replyId: this.tweet.id,
+            userId: owner.user_id,
+          });
+        if (fresh) this.tweet.status = fresh.status || '';
+      } catch (err) {
+        console.warn(`failed to check delivery of tweet [${this.tweet.id}]`, err);
+      }
+      if (this.deliveryStatus === 'pending' && !this._deliveryStopped) {
+        this.scheduleDeliveryCheck(Math.min(delay * 2, 60000));
+      }
+    },
     onTweetEdited(updated) {
       if (updated && updated.text) {
         this.tweet.text = updated.text;
+      }
+      if (updated && updated.updated_at) {
+        this.tweet.updated_at = updated.updated_at;
       }
     },
     openReport() {
@@ -1219,15 +1278,18 @@ export default {
       const alreadyRetweeted = this.retweeted
       try {
         if (!alreadyRetweeted) {
-          await warpnetService.retweetTweet(retweetObject);
+          const created = await warpnetService.retweetTweet(retweetObject);
           await warpnetService.setRetweeter(this.tweet.id, owner.user_id, owner)
           this.tweet.retweeted_by = owner.user_id;
           this.retweeted = true;
+          this.tweet.status = created?.status || '';
+          if (this.deliveryStatus === 'pending' && !this._deliveryTimer) this.scheduleDeliveryCheck(2000);
         } else {
           await warpnetService.unretweetTweet(this.tweet.id);
           await warpnetService.deleteRetweeter(this.tweet.id, owner.user_id)
           this.tweet.retweeted_by = null;
           this.retweeted = false;
+          this.tweet.status = '';
         }
       } catch (err) {
         console.error(`failed to retweet/unretweet tweet [${this.tweet.id}]`, err);
@@ -1535,11 +1597,19 @@ export default {
     if (this.tweet.quoted_tweet_id) {
       this.loadQuotedSource();
     }
+    if (this.deliveryStatus === 'pending') {
+      this.scheduleDeliveryCheck(2000);
+    }
   },
   mounted() {
     this.$nextTick(() => this.setupViewObserver());
   },
   beforeUnmount() {
+    this._deliveryStopped = true;
+    if (this._deliveryTimer) {
+      clearTimeout(this._deliveryTimer);
+      this._deliveryTimer = null;
+    }
     revokeVideoURL(this.videoSrc);
     if (this.viewObserver) {
       this.viewObserver.disconnect();

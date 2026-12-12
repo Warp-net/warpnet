@@ -113,7 +113,7 @@ extension StatusEditor {
       .disabled(!canAddNewSEVM)
 
       Spacer()
-      
+
       Button {
         viewModel.insertStatusText(text: "@")
       } label: {

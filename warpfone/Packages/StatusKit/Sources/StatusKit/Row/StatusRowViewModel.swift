@@ -25,6 +25,12 @@ import SwiftUI
   var embeddedStatus: Status?
   var isEmbedLoading: Bool = false
   var isFiltered: Bool = false
+  var isUnfamiliarMediaRevealed: Bool = false
+
+  /// Replies to Threads posts are dropped there without an error, so none are offered.
+  var acceptsReplies: Bool {
+    finalStatus.acceptsReplies != false
+  }
 
   var showDeleteAlert: Bool = false
   var showRedraftAlert: Bool = false

@@ -33,6 +33,7 @@ import site.warpnet.warpdroid.components.preference.PreferencesFragment.ReadingO
 import site.warpnet.warpdroid.components.preference.PreferencesFragment.ReadingOrder.OLDEST_FIRST
 import site.warpnet.warpdroid.components.timeline.util.ifExpected
 import site.warpnet.warpdroid.db.AccountManager
+import site.warpnet.warpdroid.db.entity.AccountEntity
 import site.warpnet.warpdroid.entity.Quote
 import site.warpnet.warpdroid.entity.Tweet
 import site.warpnet.warpdroid.network.WarpnetApi
@@ -43,11 +44,16 @@ import site.warpnet.warpdroid.viewdata.TweetViewData
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import javax.inject.Inject
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.asExecutor
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import retrofit2.HttpException
 import retrofit2.Response
 import timber.log.Timber
@@ -71,6 +77,9 @@ class NetworkTimelineViewModel @Inject constructor(
     var currentSource: NetworkTimelinePagingSource? = null
 
     val statusData: MutableList<TweetViewData> = mutableListOf()
+
+    /** Serialises the remote mediator's page loads with the merged home swap and the bridged refresh. */
+    val statusDataLock = Mutex()
 
     var nextKey: String? = null
 
@@ -303,6 +312,78 @@ class NetworkTimelineViewModel @Inject constructor(
     override suspend fun invalidate() {
         currentSource?.invalidate()
     }
+
+    /** The merged home feed is rebuilt on refresh, as the desktop does, instead of prepended to. */
+    val replacesOnRefresh: Boolean get() = kind == Kind.HOME && api.isHomeMerged
+
+    // Puts the merged home page in place of the local page a refresh showed first.
+    @Volatile
+    private var mergedHomeSwap: Job? = null
+
+    fun cancelMergedHomeSwap() {
+        mergedHomeSwap?.cancel()
+    }
+
+    /** Paging on waits until the merged page has taken the local page's place. */
+    suspend fun awaitMergedHomeSwap() {
+        mergedHomeSwap?.join()
+    }
+
+    /** Called once a refresh has landed in [statusData]. */
+    fun onRefreshLoaded() {
+        if (!replacesOnRefresh) return
+        mergedHomeSwap = viewModelScope.launch {
+            val merged = try {
+                api.awaitMergedHomePage()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w(e, "merged home page failed")
+                null
+            }
+            val (tweets, next) = merged ?: return@launch
+            val account = activeAccountFlow.value ?: accountManager.activeAccount ?: return@launch
+            statusDataLock.withLock {
+                ensureActive()
+                val shown = statusData.mapNotNull { it.asStatusOrNull() }.associateBy { it.id }
+                statusData.clear()
+                statusData.addAll(tweets.map { shown[it.id] ?: it.toFreshViewData(account) })
+                nextKey = next.ifEmpty { null }
+                currentSource?.invalidate()
+            }
+        }
+    }
+
+    /** Puts what the followed fediverse handles posted since the last look on top of the home feed. */
+    suspend fun refreshBridged() {
+        if (kind != Kind.HOME || !api.isHomeMerged || mergedHomeSwap?.isActive == true) return
+        val fresh = try {
+            api.refreshBridgedHome()
+        } catch (e: Exception) {
+            ifExpected(e) { Timber.w(e, "bridged refresh failed") }
+            return
+        }
+        val account = activeAccountFlow.value ?: accountManager.activeAccount ?: return
+        statusDataLock.withLock {
+            val known = statusData.mapNotNullTo(HashSet()) { it.asStatusOrNull()?.id }
+            val add = fresh.filter { it.id !in known }
+            if (add.isEmpty()) return
+            statusData.addAll(0, add.map { it.toFreshViewData(account) })
+            currentSource?.invalidate()
+        }
+    }
+
+    private fun Tweet.toFreshViewData(account: AccountEntity) = toViewData(
+        isShowingContent = shouldShowContent(account.alwaysShowSensitiveMedia, kind.toFilterKind()),
+        isExpanded = true,
+        isCollapsed = true,
+        filterKind = kind.toFilterKind(),
+        filterActive = true,
+        isQuoteShowingContent = account.alwaysShowSensitiveMedia,
+        isQuoteExpanded = true,
+        isQuoteCollapsed = true,
+        isQuoteShown = false
+    )
 
     @Throws(IOException::class, HttpException::class)
     suspend fun fetchStatusesForKind(
