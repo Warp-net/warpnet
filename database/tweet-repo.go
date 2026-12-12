@@ -61,7 +61,7 @@ const (
 	reTweetersSubspace      = "RETWEETERS"
 	viewsSubspace           = "VIEWS"
 	viewersSubspace         = "VIEWERS"
-	userRepliesSubspace     = "USERREPLIES"
+	repliesSubspace         = "REPLIES"
 )
 
 type TweetsStorer interface {
@@ -615,13 +615,13 @@ func (repo *TweetRepo) AddReply(reply domain.Tweet, isTransitive bool) (domain.T
 	// it, so a profile lists every reply its owner left anywhere.
 	if reply.UserId != "" {
 		fixedKey := local.NewPrefixBuilder(TweetsNamespace).
-			AddSubPrefix(userRepliesSubspace).
+			AddSubPrefix(repliesSubspace).
 			AddRootID(reply.UserId).
 			AddRange(local.FixedRangeKey).
 			AddParentId(reply.Id).
 			Build()
 		sortableKey := local.NewPrefixBuilder(TweetsNamespace).
-			AddSubPrefix(userRepliesSubspace).
+			AddSubPrefix(repliesSubspace).
 			AddRootID(reply.UserId).
 			AddReversedTimestamp(reply.CreatedAt).
 			AddParentId(reply.Id).
@@ -715,7 +715,7 @@ func (repo *TweetRepo) DeleteReply(parentID, replyID string, isTransitive bool) 
 	)
 	if reply.UserId != "" {
 		indexFixedKey = local.NewPrefixBuilder(TweetsNamespace).
-			AddSubPrefix(userRepliesSubspace).
+			AddSubPrefix(repliesSubspace).
 			AddRootID(reply.UserId).
 			AddRange(local.FixedRangeKey).
 			AddParentId(replyID).
@@ -765,7 +765,7 @@ func (repo *TweetRepo) GetUserReplies(userID string, limit *uint64, cursor *stri
 		return nil, "", local.DBError("userID cannot be blank")
 	}
 	prefix := local.NewPrefixBuilder(TweetsNamespace).
-		AddSubPrefix(userRepliesSubspace).
+		AddSubPrefix(repliesSubspace).
 		AddRootID(userID).
 		Build()
 
