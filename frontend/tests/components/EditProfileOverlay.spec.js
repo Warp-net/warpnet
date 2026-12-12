@@ -75,6 +75,19 @@ describe('EditProfileOverlay linked accounts', () => {
     expect(await screen.findByText('There is no such account on Fansly.')).toBeInTheDocument();
   });
 
+  it('asks for a public Telegram channel', async () => {
+    warpnetService.checkLinkedAccount.mockRejectedValue(new Error('get user linked: linked account: account not found'));
+    renderOverlay();
+
+    const input = await screen.findByLabelText('Telegram');
+    expect(input.getAttribute('placeholder')).toBe('Public channel on Telegram');
+    await fireEvent.update(input, 'someone');
+    await fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+
+    expect(await screen.findByText('There is no such public channel on Telegram.')).toBeInTheDocument();
+    expect(warpnetService.checkLinkedAccount).toHaveBeenCalledWith('alice', 'telegram', 'someone');
+  });
+
   it('loads saved accounts and saves the filled ones', async () => {
     warpnetService.getProfile.mockResolvedValue({
       id: 'alice',

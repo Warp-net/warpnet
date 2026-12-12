@@ -76,6 +76,7 @@ func newTestChecker(server *httptest.Server) *Checker {
 	c := NewChecker()
 	c.boostyBlogURL = server.URL + "/v1/blog/"
 	c.fanslyAccountURL = server.URL + "/api/v1/account"
+	c.telegramChannelURL = server.URL + "/s/"
 	return c
 }
 
@@ -165,6 +166,52 @@ func TestIsVerifiedFansly(t *testing.T) {
 	_, err = c.IsVerified("node-1", domain.LinkedAccount{Platform: FanslyPlatform, Username: "nobody"})
 	if err != ErrAccountNotFound {
 		t.Fatalf("missing account: got %v", err)
+	}
+}
+
+func TestIsVerifiedTelegram(t *testing.T) {
+	account := domain.LinkedAccount{Platform: TelegramPlatform, Username: "jane"}
+	code := []rune(BuildCode("node-1", account))
+	// Telegram wraps every emoji of a description in its own markup.
+	var wrapped strings.Builder
+	for _, r := range code {
+		wrapped.WriteString(`<i class="emoji" style="background-image:url('x')"><b>` + string(r) + `</b></i>`)
+	}
+	named := BuildCode("node-1", domain.LinkedAccount{Platform: TelegramPlatform, Username: "named"})
+	page := func(title, description string) string {
+		return `<div class="tgme_channel_info_header_title"><span dir="auto">` + title + `</span></div>` +
+			`<div class="tgme_channel_info_description">` + description + `</div>`
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/s/jane":
+			_, _ = w.Write([]byte(page("Jane &amp; Co", `Hi <a href="https://t.me/x">@x</a><br/>`+wrapped.String())))
+		case "/s/named":
+			_, _ = w.Write([]byte(page("Jane "+named, "")))
+		case "/s/person":
+			http.Redirect(w, r, "/person", http.StatusFound)
+		default:
+			_, _ = w.Write([]byte("<html>user page</html>"))
+		}
+	}))
+	defer server.Close()
+	c := newTestChecker(server)
+
+	ok, err := c.IsVerified("node-1", account)
+	if err != nil || !ok {
+		t.Fatalf("code in description: got %v, %v", ok, err)
+	}
+	ok, err = c.IsVerified("node-1", domain.LinkedAccount{Platform: TelegramPlatform, Username: "named"})
+	if err != nil || !ok {
+		t.Fatalf("code in channel name: got %v, %v", ok, err)
+	}
+	ok, err = c.IsVerified("node-2", account)
+	if err != nil || ok {
+		t.Fatalf("another node's code: got %v, %v", ok, err)
+	}
+	_, err = c.IsVerified("node-1", domain.LinkedAccount{Platform: TelegramPlatform, Username: "person"})
+	if err != ErrAccountNotFound {
+		t.Fatalf("not a channel: got %v", err)
 	}
 }
 
