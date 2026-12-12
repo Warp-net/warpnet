@@ -272,7 +272,7 @@ resulting from the use or misuse of this software.
               class="flex-grow text-dark font-bold border-b-2 p-1 md:px-2 md:py-4 hover:bg-lightblue"
               :class="activeTab === 'replies' ? 'border-blue' : ''"
             >
-              {{ $t('Tweets and threads') }}
+              {{ $t('Tweets and replies') }}
             </button>
             <button
               type="button"
@@ -349,7 +349,7 @@ resulting from the use or misuse of this software.
           >
             <p class="font-bold text-lg">{{ $t('Nothing here yet') }}</p>
             <p class="text-sm text-dark text-center">
-              {{ $t('Tweets and the replies continuing their threads will show up here.') }}
+              {{ $t('Tweets and replies will show up here.') }}
             </p>
           </div>
           <Tweets v-if="!noUser && !isBlocked" :tweets="tweetsAndReplies" />
@@ -479,6 +479,7 @@ export default {
       replies: [],
       repliesLoading: false,
       repliesScanned: 0,
+      repliesCursor: '',
       mediaLoading: false,
     };
   },
@@ -810,17 +811,22 @@ export default {
         this.reactionsLoading = false;
       }
     },
-    // A reply is stored under the tweet it answers, not under its author, so
-    // the replies a profile can reach are the ones its owner left in their
-    // own threads: walk the loaded tweets and keep those.
+    // The author's node indexes every reply its owner left anywhere; replies
+    // older than that index are found by walking the owner's own threads.
     async loadReplies() {
       if (this.repliesLoading) return;
       // Tweets loaded while another tab was open still need a scan.
       const pending = this.tweets.slice(this.repliesScanned);
-      if (pending.length === 0) return;
+      const hasMoreReplies = this.repliesCursor !== 'end';
+      if (pending.length === 0 && !hasMoreReplies) return;
       this.repliesLoading = true;
       this.repliesScanned = this.tweets.length;
       try {
+        if (hasMoreReplies) {
+          const page = await warpnetService.getUserRepliesPage({userId: this.profile.id, cursor: this.repliesCursor});
+          this.repliesCursor = page.cursor;
+          this.keepOwnReplies(page.tweets);
+        }
         await this.collectReplies(pending);
       } catch (err) {
         console.error('Failed to load replies:', err);
@@ -829,21 +835,24 @@ export default {
       }
     },
     async collectReplies(tweets) {
-      const known = new Set(this.replies.map(r => r.id));
       const batchSize = 4; // one request per tweet, but not all at once
       for (let i = 0; i < tweets.length; i += batchSize) {
         const pages = await Promise.all(
           tweets.slice(i, i + batchSize).map(t => this.threadReplies(t))
         );
-        const own = [];
-        for (const reply of pages.flat()) {
-          if (!reply || !reply.id || reply.user_id !== this.profile.id) continue;
-          if (known.has(reply.id)) continue;
-          known.add(reply.id);
-          own.push(reply);
-        }
-        if (own.length !== 0) this.replies = this.replies.concat(own);
+        this.keepOwnReplies(pages.flat());
       }
+    },
+    keepOwnReplies(replies) {
+      const known = new Set(this.replies.map(r => r.id));
+      const own = [];
+      for (const reply of replies) {
+        if (!reply || !reply.id || reply.user_id !== this.profile.id) continue;
+        if (known.has(reply.id)) continue;
+        known.add(reply.id);
+        own.push(reply);
+      }
+      if (own.length !== 0) this.replies = this.replies.concat(own);
     },
     async threadReplies(tweet) {
       if (!tweet || !tweet.id) return [];

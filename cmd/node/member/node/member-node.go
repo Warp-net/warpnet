@@ -627,6 +627,10 @@ func (m *MemberNode) tweetHandlers(
 			handler.StreamGetTweetsHandler(r.tweetRepo, userRepo, m, r.copyRepo),
 		},
 		{
+			event.PUBLIC_GET_REPLIES,
+			handler.StreamGetUserRepliesHandler(r.tweetRepo, userRepo, m),
+		},
+		{
 			event.PUBLIC_GET_TWEET,
 			handler.StreamGetTweetHandler(r.tweetRepo, authRepo, userRepo, m),
 		},

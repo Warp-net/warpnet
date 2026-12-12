@@ -45,6 +45,7 @@ export const PRIVATE_POST_WALLET_STAKE = "/private/post/wallet/stake/0.0.0"
 export const PRIVATE_POST_WALLET_UNSTAKE = "/private/post/wallet/unstake/0.0.0"
 export const PRIVATE_POST_WALLET_WITHDRAW = "/private/post/wallet/withdraw/0.0.0"
 export const PUBLIC_GET_TWEETS = "/public/get/tweets/0.0.0"
+export const PUBLIC_GET_REPLIES = "/public/get/replies/0.0.0"
 export const PRIVATE_GET_NOTIFICATIONS = "/private/get/notifications/0.0.0"
 export const PRIVATE_GET_NOTIFICATION = "/private/get/notification/0.0.0"
 export const PRIVATE_POST_NOTIFICATION_READ = "/private/post/notification/read/0.0.0"
@@ -1992,6 +1993,18 @@ export const warpnetService = {
             throw new Error(`no tweets response for ${userId}`);
         }
         return {tweets: resp.tweets || [], cursor: resp.cursor || endCursor};
+    },
+
+    // Every reply a user left under any tweet, newest first.
+    async getUserRepliesPage({userId, cursor = '', limit = defaultLimit}) {
+        if (cursor === endCursor) {
+            return {tweets: [], cursor: endCursor};
+        }
+        const resp = await this.sendToNode({
+            path: PUBLIC_GET_REPLIES,
+            body: {limit, cursor, user_id: userId},
+        });
+        return {tweets: (resp?.tweets || []).filter(t => t && t.id), cursor: resp?.cursor || endCursor};
     },
 
     // price is in the wallet token's base units.

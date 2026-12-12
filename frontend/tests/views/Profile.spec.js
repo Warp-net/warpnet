@@ -10,6 +10,7 @@ vi.mock('@/service/service', () => ({
     getUsers: vi.fn(),
     getTweets: vi.fn(),
     getReplies: vi.fn(),
+    getUserRepliesPage: vi.fn(),
     getReactions: vi.fn(),
     getFollowers: vi.fn(),
     getFollowings: vi.fn(),
@@ -86,6 +87,7 @@ beforeEach(() => {
     created_at: '2025-12-01T10:00:00Z',
   });
   warpnetService.getImage.mockResolvedValue('');
+  warpnetService.getUserRepliesPage.mockResolvedValue({ tweets: [], cursor: 'end' });
   warpnetService.getGatewaySettings.mockResolvedValue({ node_id: 'GW' });
   warpnetService.getUsers.mockResolvedValue([]);
   warpnetService.getFollowers.mockResolvedValue([]);
@@ -259,11 +261,27 @@ describe('Profile.vue tabs', () => {
     renderProfile();
     await waitFor(() => expect(screen.getByText('plain tweet')).toBeInTheDocument());
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Tweets and threads' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Tweets and replies' }));
 
     await waitFor(() => expect(screen.getByText('my own follow-up')).toBeInTheDocument());
     expect(screen.getByText('plain tweet')).toBeInTheDocument();
     expect(screen.queryByText('someone else answer')).not.toBeInTheDocument();
+  });
+
+  it('shows the owner replies under other people tweets', async () => {
+    warpnetService.getReplies.mockResolvedValue([]);
+    warpnetService.getUserRepliesPage.mockResolvedValue({
+      tweets: [{ id: 'r3', user_id: 'alice', parent_id: 'fedi-1', root_id: 'fedi-1', text: 'reply to a fediverse post', created_at: '2026-01-01T13:00:00Z' }],
+      cursor: 'end',
+    });
+
+    renderProfile();
+    await waitFor(() => expect(screen.getByText('plain tweet')).toBeInTheDocument());
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Tweets and replies' }));
+
+    await waitFor(() => expect(screen.getByText('reply to a fediverse post')).toBeInTheDocument());
+    expect(warpnetService.getUserRepliesPage).toHaveBeenCalledWith({ userId: 'alice', cursor: '' });
   });
 
   it('leaves the tweets tab free of replies', async () => {
@@ -274,7 +292,7 @@ describe('Profile.vue tabs', () => {
     renderProfile();
     await waitFor(() => expect(screen.getByText('plain tweet')).toBeInTheDocument());
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Tweets and threads' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Tweets and replies' }));
     await waitFor(() => expect(screen.getByText('my own follow-up')).toBeInTheDocument());
 
     await fireEvent.click(screen.getByRole('button', { name: 'Tweets' }));

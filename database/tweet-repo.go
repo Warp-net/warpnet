@@ -61,6 +61,7 @@ const (
 	reTweetersSubspace      = "RETWEETERS"
 	viewsSubspace           = "VIEWS"
 	viewersSubspace         = "VIEWERS"
+	userRepliesSubspace     = "USERREPLIES"
 )
 
 type TweetsStorer interface {
@@ -610,6 +611,32 @@ func (repo *TweetRepo) AddReply(reply domain.Tweet, isTransitive bool) (domain.T
 	if _, err := storeTweet(txn, parentID, reply, math.MaxInt64, false); err != nil {
 		return reply, err
 	}
+	// A reply is stored under its parent; the author's index points back to
+	// it, so a profile lists every reply its owner left anywhere.
+	if reply.UserId != "" {
+		fixedKey := local.NewPrefixBuilder(TweetsNamespace).
+			AddSubPrefix(userRepliesSubspace).
+			AddRootID(reply.UserId).
+			AddRange(local.FixedRangeKey).
+			AddParentId(reply.Id).
+			Build()
+		sortableKey := local.NewPrefixBuilder(TweetsNamespace).
+			AddSubPrefix(userRepliesSubspace).
+			AddRootID(reply.UserId).
+			AddReversedTimestamp(reply.CreatedAt).
+			AddParentId(reply.Id).
+			Build()
+		if err := txn.Set(fixedKey, sortableKey.Bytes()); err != nil {
+			return reply, err
+		}
+		pointer, err := json.Marshal(domain.Tweet{Id: reply.Id, ParentId: &parentID})
+		if err != nil {
+			return reply, err
+		}
+		if err := txn.Set(sortableKey, pointer); err != nil {
+			return reply, err
+		}
+	}
 	if isNew {
 		if _, err = txn.Increment(countKey); err != nil {
 			return reply, err
@@ -682,6 +709,30 @@ func (repo *TweetRepo) DeleteReply(parentID, replyID string, isTransitive bool) 
 	if err := deleteTweet(txn, parentID, replyID); err != nil {
 		return reply, err
 	}
+	var (
+		indexFixedKey local.DatabaseKey
+		indexKeyBytes []byte
+	)
+	if reply.UserId != "" {
+		indexFixedKey = local.NewPrefixBuilder(TweetsNamespace).
+			AddSubPrefix(userRepliesSubspace).
+			AddRootID(reply.UserId).
+			AddRange(local.FixedRangeKey).
+			AddParentId(replyID).
+			Build()
+		indexKeyBytes, err = txn.Get(indexFixedKey)
+		if err != nil && !local.IsNotFoundError(err) {
+			return reply, err
+		}
+	}
+	if len(indexKeyBytes) != 0 {
+		if err := txn.Delete(indexFixedKey); err != nil {
+			return reply, err
+		}
+		if err := txn.Delete(local.DatabaseKey(indexKeyBytes)); err != nil {
+			return reply, err
+		}
+	}
 	countKey := tweetsCountKey(parentID)
 	if _, err = txn.Decrement(countKey); err != nil {
 		return reply, err
@@ -705,6 +756,45 @@ func (repo *TweetRepo) GetReplies(parentID string, limit *uint64, cursor *string
 		return nil, "", local.DBError("parentID cannot be blank")
 	}
 	return repo.List(parentID, limit, cursor)
+}
+
+// GetUserReplies returns the replies userID left under any tweet, newest
+// first. A reply its thread no longer holds is skipped.
+func (repo *TweetRepo) GetUserReplies(userID string, limit *uint64, cursor *string) ([]domain.Tweet, string, error) {
+	if userID == "" {
+		return nil, "", local.DBError("userID cannot be blank")
+	}
+	prefix := local.NewPrefixBuilder(TweetsNamespace).
+		AddSubPrefix(userRepliesSubspace).
+		AddRootID(userID).
+		Build()
+
+	txn, err := repo.db.NewTxn()
+	if err != nil {
+		return nil, "", err
+	}
+	defer txn.Rollback()
+
+	items, cur, err := txn.List(prefix, limit, cursor)
+	if err != nil {
+		return nil, "", err
+	}
+	replies := make([]domain.Tweet, 0, len(items))
+	for _, item := range items {
+		var pointer domain.Tweet
+		if err := json.Unmarshal(item.Value, &pointer); err != nil || pointer.ParentId == nil {
+			continue
+		}
+		reply, _, err := get(txn, *pointer.ParentId, pointer.Id)
+		if errors.Is(err, ErrTweetNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, "", err
+		}
+		replies = append(replies, reply)
+	}
+	return replies, cur, txn.Commit()
 }
 
 // tweetsCountKey is the per-partition tweet counter used by Create/Delete; for
