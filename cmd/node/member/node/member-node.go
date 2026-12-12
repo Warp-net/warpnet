@@ -1219,6 +1219,14 @@ func (m *MemberNode) Stop() {
 	if m == nil {
 		return
 	}
+	if m.rating != nil {
+		_ = m.rating.Close()
+	}
+	if m.pubsubService != nil {
+		if err := m.pubsubService.Close(); err != nil {
+			log.Errorf("member: failed to close pubsub: %v", err)
+		}
+	}
 	m.node.StopNode()
 
 	if m.trustCircle != nil {
@@ -1235,14 +1243,6 @@ func (m *MemberNode) Stop() {
 	}
 	if m.meshRelay != nil {
 		m.meshRelay.Close()
-	}
-	if m.rating != nil {
-		_ = m.rating.Close()
-	}
-	if m.pubsubService != nil {
-		if err := m.pubsubService.Close(); err != nil {
-			log.Errorf("member: failed to close pubsub: %v", err)
-		}
 	}
 	if m.dHashTable != nil {
 		m.dHashTable.Close()

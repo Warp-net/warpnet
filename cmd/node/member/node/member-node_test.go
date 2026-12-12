@@ -612,6 +612,33 @@ func TestStopClosesTheRatingBeforeTheGossip(t *testing.T) {
 	require.Equal(t, []string{"rating", "pubsub"}, order.closed)
 }
 
+type hostCheckingPubSub struct {
+	PubSubProvider
+
+	m       *MemberNode
+	hadHost *bool
+}
+
+func (p hostCheckingPubSub) Close() error {
+	*p.hadHost = p.m.Node() != nil
+	return p.PubSubProvider.Close()
+}
+
+// The gossip publisher reads the host until the gossip closes, and a stopped
+// WarpNode hands out a nil host.
+func TestStopClosesTheGossipBeforeTheNode(t *testing.T) {
+	m, _, _ := newTestMemberNode(t)
+	if err := m.Start(); err != nil {
+		t.Skipf("cannot bind the configured node port: %v", err)
+	}
+
+	var hadHost bool
+	m.pubsubService = hostCheckingPubSub{PubSubProvider: m.pubsubService, m: m, hadHost: &hadHost}
+	m.Stop()
+
+	require.True(t, hadHost, "the gossip must close while the host is still up")
+}
+
 func TestSimpleConnectAfterStopReportsOffline(t *testing.T) {
 	m := &MemberNode{ctx: context.Background(), node: &corenode.WarpNode{}}
 

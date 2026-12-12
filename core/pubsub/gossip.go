@@ -597,14 +597,10 @@ func (g *Gossip) runPeerInfoPublishing(duration time.Duration) {
 const defaultPublishPeerInfoLimit = 10
 
 func (g *Gossip) publishPeerInfo() error {
-	host := g.node.Node()
-	if host == nil { // node stopped before gossip was closed
-		return warpnet.ErrNodeIsOffline
-	}
-	myId := host.ID()
-	myAddrs := host.Addrs()
-	peerStore := host.Peerstore()
-	network := host.Network()
+	myId := g.node.Node().ID()
+	myAddrs := g.node.Node().Addrs()
+	peerStore := g.node.Node().Peerstore()
+	network := g.node.Node().Network()
 	limit := defaultPublishPeerInfoLimit
 
 	addrInfosMessage := []warpnet.WarpAddrInfo{{
