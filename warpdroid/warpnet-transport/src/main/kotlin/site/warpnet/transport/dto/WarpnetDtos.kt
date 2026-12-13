@@ -115,10 +115,21 @@ data class GatewaySettings(
     @Json(name = "node_id") val nodeId: String = "",
 )
 
-// Wire shape mirrors event.SponsoredPurchasesResponse.
+// Wire shape mirrors domain.Order.
 @JsonClass(generateAdapter = true)
-data class SponsoredPurchasesResponse(
-    @Json(name = "is_buyer") val isBuyer: Boolean = false,
+data class SponsoredOrder(
+    @Json(name = "tweet_id") val tweetId: String = "",
+    @Json(name = "author_id") val authorId: String = "",
+    @Json(name = "buyer_id") val buyerId: String = "",
+    @Json(name = "tx_id") val txId: String = "",
+    val confirmed: Boolean = false,
+    val amount: String = "",
+)
+
+// Wire shape mirrors event.SponsoredOrdersResponse.
+@JsonClass(generateAdapter = true)
+data class SponsoredOrdersResponse(
+    val orders: List<SponsoredOrder> = emptyList(),
 )
 
 // -----------------------------------------------------------------------------

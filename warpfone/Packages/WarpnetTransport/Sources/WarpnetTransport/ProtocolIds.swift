@@ -17,7 +17,7 @@ public enum ProtocolIds {
   public static let PRIVATE_GET_SPONSORED_QUOTE = "/private/get/sponsored/quote/0.0.0"
   public static let PUBLIC_POST_SPONSORED_ORDER = "/public/post/sponsored/order/0.0.0"
   public static let PRIVATE_GET_SPONSORED_BUYER = "/private/get/sponsored/buyer/0.0.0"
-  public static let PRIVATE_GET_SPONSORED_PURCHASES = "/private/get/sponsored/purchases/0.0.0"
+  public static let PRIVATE_GET_SPONSORED_ORDERS = "/private/get/sponsored/orders/0.0.0"
   public static let PUBLIC_GET_SPONSORED_IMAGE = "/public/get/sponsored/image/0.0.0"
   public static let PUBLIC_GET_SPONSORED_VIDEO = "/public/get/sponsored/video/0.0.0"
   public static let PRIVATE_DELETE_CHAT = "/private/delete/chat/0.0.0"

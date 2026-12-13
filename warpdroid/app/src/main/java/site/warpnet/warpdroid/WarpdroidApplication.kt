@@ -194,9 +194,9 @@ class WarpdroidApplication :
         registerActivityLifecycleCallbacks(screenCaptureGuard)
         transportScope.launch {
             warpnetClient.state.filter { it == ConnectionState.Connected }.collect {
-                runCatching { warpnetRepository.isSponsoredBuyer() }
-                    .onSuccess(screenCaptureGuard::setForbidden)
-                    .onFailure { Timber.tag(TAG).w(it, "sponsored purchases check failed") }
+                runCatching { warpnetRepository.getSponsoredOrders() }
+                    .onSuccess { orders -> screenCaptureGuard.setForbidden(orders.any { it.txId.isNotEmpty() || it.confirmed }) }
+                    .onFailure { Timber.tag(TAG).w(it, "sponsored orders check failed") }
             }
         }
 

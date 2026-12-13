@@ -154,13 +154,14 @@ func (o stubOrders) IsPayerTaken(payer, buyerNodeId string) (bool, error) {
 	return false, nil
 }
 
-func (o stubOrders) IsBuyer(buyerId string) (bool, error) {
+func (o stubOrders) ListByBuyer(buyerId string) ([]domain.Order, error) {
+	list := []domain.Order{}
 	for _, order := range o {
-		if order.BuyerId == buyerId && (order.TxId != "" || order.Confirmed) {
-			return true, nil
+		if order.BuyerId == buyerId {
+			list = append(list, order)
 		}
 	}
-	return false, nil
+	return list, nil
 }
 
 const testPayer = "TZEDAzs41eK4ipB9gaUnKbaWLvjyn2paQa"
@@ -1729,24 +1730,23 @@ func buildTestClip(t *testing.T) []byte {
 	return b
 }
 
-func TestStreamGetPurchasesHandler(t *testing.T) {
+func TestStreamGetOrdersHandler(t *testing.T) {
 	owner := domain.Owner{UserId: "buyer-1"}
+	bought := domain.Order{TweetId: "t1", BuyerId: "buyer-1", TxId: "tx", Confirmed: true}
 	cases := []struct {
-		name    string
-		orders  stubOrders
-		isBuyer bool
+		name   string
+		orders stubOrders
+		want   []domain.Order
 	}{
-		{"no orders", stubOrders{}, false},
-		{"unpaid order", stubOrders{"t1/buyer-1": {TweetId: "t1", BuyerId: "buyer-1"}}, false},
-		{"sold to someone else", stubOrders{"t1/buyer-2": {TweetId: "t1", BuyerId: "buyer-2", TxId: "tx", Confirmed: true}}, false},
-		{"paid, not confirmed yet", stubOrders{"t1/buyer-1": {TweetId: "t1", BuyerId: "buyer-1", TxId: "tx"}}, true},
-		{"confirmed", stubOrders{"t1/buyer-1": {TweetId: "t1", BuyerId: "buyer-1", TxId: "tx", Confirmed: true}}, true},
+		{"no orders", stubOrders{}, []domain.Order{}},
+		{"sold to someone else", stubOrders{"t1/buyer-2": {TweetId: "t1", BuyerId: "buyer-2", TxId: "tx", Confirmed: true}}, []domain.Order{}},
+		{"own order", stubOrders{"t1/buyer-1": bought}, []domain.Order{bought}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			resp, err := StreamGetPurchasesHandler(stubAuth{owner: owner}, c.orders)(nil, nil)
+			resp, err := StreamGetOrdersHandler(stubAuth{owner: owner}, c.orders)(nil, nil)
 			require.NoError(t, err)
-			require.Equal(t, event.SponsoredPurchasesResponse{IsBuyer: c.isBuyer}, resp)
+			require.Equal(t, event.SponsoredOrdersResponse{Orders: c.want}, resp)
 		})
 	}
 }

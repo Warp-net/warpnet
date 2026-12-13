@@ -166,10 +166,10 @@ final class PairingModel {
   private func refreshScreenCapture() {
     guard let session else { return }
     Task {
-      guard let raw = try? await session.client.request(ProtocolIds.PRIVATE_GET_SPONSORED_PURCHASES, body: "{}"),
-            let purchases = try? WarpnetJSON.decode(SponsoredPurchasesResponse.self, from: raw)
+      guard let raw = try? await session.client.request(ProtocolIds.PRIVATE_GET_SPONSORED_ORDERS, body: "{}"),
+            let response = try? WarpnetJSON.decode(SponsoredOrdersResponse.self, from: raw)
       else { return }
-      ScreenCaptureGuard.setForbidden(purchases.isBuyer)
+      ScreenCaptureGuard.setForbidden(response.orders.contains { !$0.txId.isEmpty || $0.confirmed })
     }
   }
 }
