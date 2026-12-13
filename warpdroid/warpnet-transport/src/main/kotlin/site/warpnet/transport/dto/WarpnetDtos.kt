@@ -115,6 +115,12 @@ data class GatewaySettings(
     @Json(name = "node_id") val nodeId: String = "",
 )
 
+// Wire shape mirrors event.SponsoredPurchasesResponse.
+@JsonClass(generateAdapter = true)
+data class SponsoredPurchasesResponse(
+    @Json(name = "is_buyer") val isBuyer: Boolean = false,
+)
+
 // -----------------------------------------------------------------------------
 // Request payloads (event.go)
 // -----------------------------------------------------------------------------

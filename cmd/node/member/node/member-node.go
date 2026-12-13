@@ -831,6 +831,10 @@ func (m *MemberNode) sponsoredHandlers(
 			handler.StreamGetCopyBuyerHandler(authRepo, m.privKey, r.tweetRepo, r.orderRepo, r.mediaRepo, r.copyRepo, m.videoEditor),
 		},
 		{
+			event.PRIVATE_GET_SPONSORED_PURCHASES,
+			handler.StreamGetPurchasesHandler(authRepo, r.orderRepo),
+		},
+		{
 			event.PUBLIC_GET_SPONSORED_IMAGE,
 			handler.StreamGetSponsoredImageHandler(m, m.privKey, r.mediaRepo, r.copyRepo, userRepo),
 		},

@@ -1272,6 +1272,11 @@ type CopyBuyerResponse struct {
 	FramesCount      int       `json:"frames_count"`
 }
 
+// SponsoredPurchasesResponse defines model for SponsoredPurchasesResponse.
+type SponsoredPurchasesResponse struct {
+	IsBuyer bool `json:"is_buyer"`
+}
+
 // OrderQuoteStep defines model for OrderQuoteStep.
 type OrderQuoteStep struct {
 	Kind        string `json:"kind"`

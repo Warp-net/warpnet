@@ -193,6 +193,7 @@ type OrderProvider interface {
 	CountConfirmed(buyerId string, from, to time.Time) (int, error)
 	Delete(tweetId, buyerId string) error
 	IsPayerTaken(payer, buyerNodeId string) (bool, error)
+	IsBuyer(buyerId string) (bool, error)
 }
 
 type UserProvider interface {

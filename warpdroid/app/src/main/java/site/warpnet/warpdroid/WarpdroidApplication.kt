@@ -38,6 +38,8 @@ import site.warpnet.warpdroid.settings.PrefKeys
 import site.warpnet.warpdroid.settings.PrefKeys.APP_THEME
 import site.warpnet.warpdroid.settings.SCHEMA_VERSION
 import site.warpnet.warpdroid.util.LocaleManager
+import site.warpnet.warpdroid.util.ScreenCaptureGuard
+import site.warpnet.warpdroid.warpnet.WarpnetRepository
 import site.warpnet.warpdroid.util.setAppNightMode
 import dagger.hilt.android.HiltAndroidApp
 import de.c1710.filemojicompat_defaults.DefaultEmojiPackList
@@ -48,6 +50,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import org.conscrypt.Conscrypt
 import site.warpnet.transport.ConnectionState
@@ -88,6 +91,9 @@ class WarpdroidApplication :
 
     @Inject
     lateinit var logBuffer: LogBuffer
+
+    @Inject
+    lateinit var warpnetRepository: WarpnetRepository
 
     private val transportScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -183,6 +189,16 @@ class WarpdroidApplication :
         // peerstore stays current when the desktop moves networks. The
         // worker is a no-op until a pairing exists.
         PairRefreshWorker.schedule(this)
+
+        val screenCaptureGuard = ScreenCaptureGuard(preferences)
+        registerActivityLifecycleCallbacks(screenCaptureGuard)
+        transportScope.launch {
+            warpnetClient.state.filter { it == ConnectionState.Connected }.collect {
+                runCatching { warpnetRepository.isSponsoredBuyer() }
+                    .onSuccess(screenCaptureGuard::setForbidden)
+                    .onFailure { Timber.tag(TAG).w(it, "sponsored purchases check failed") }
+            }
+        }
 
         transportScope.launch {
             warpnetClient.unpaired.collect {

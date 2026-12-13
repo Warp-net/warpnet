@@ -333,6 +333,19 @@ public struct GatewaySettings: Decodable, Equatable, Sendable {
   }
 }
 
+public struct SponsoredPurchasesResponse: Decodable, Equatable, Sendable {
+  public var isBuyer: Bool
+
+  enum CodingKeys: String, CodingKey {
+    case isBuyer = "is_buyer"
+  }
+
+  public init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    isBuyer = try c.value(.isBuyer, false)
+  }
+}
+
 /// Where the paired node places a user in its owner's trust circle.
 public struct WarpnetTrust: Decodable, Equatable, Sendable {
   public var isTrusted: Bool
