@@ -50,7 +50,6 @@ import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import org.conscrypt.Conscrypt
 import site.warpnet.transport.ConnectionState
@@ -193,7 +192,7 @@ class WarpdroidApplication :
         val screenCaptureGuard = ScreenCaptureGuard(preferences)
         registerActivityLifecycleCallbacks(screenCaptureGuard)
         transportScope.launch {
-            warpnetClient.state.filter { it == ConnectionState.Connected }.collect {
+            warpnetClient.paired.collect {
                 runCatching { warpnetRepository.getSponsoredOrders() }
                     .onSuccess { orders -> screenCaptureGuard.setForbidden(orders.any { it.txId.isNotEmpty() || it.confirmed }) }
                     .onFailure { Timber.tag(TAG).w(it, "sponsored orders check failed") }
