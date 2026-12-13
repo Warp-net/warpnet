@@ -60,6 +60,7 @@ struct WarpnetApp: App {
         await pairing.pause()
       }
     case .active:
+      ScreenCaptureGuard.protectWindows()
       Task {
         await pairing.resume()
         watcher.watch()

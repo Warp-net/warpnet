@@ -138,6 +138,7 @@ final class PairingModel {
       return
     }
     monitor?.start()
+    refreshScreenCapture()
   }
 
   private func forget() async {
@@ -159,5 +160,16 @@ final class PairingModel {
     monitor?.start()
     notice = nil
     phase = .scanning
+    refreshScreenCapture()
+  }
+
+  private func refreshScreenCapture() {
+    guard let session else { return }
+    Task {
+      guard let raw = try? await session.client.request(ProtocolIds.PRIVATE_GET_SPONSORED_ORDERS, body: "{}"),
+            let response = try? WarpnetJSON.decode(SponsoredOrdersResponse.self, from: raw)
+      else { return }
+      ScreenCaptureGuard.setForbidden(response.orders.contains { !$0.txId.isEmpty || $0.confirmed })
+    }
   }
 }

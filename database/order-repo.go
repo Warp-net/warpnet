@@ -28,6 +28,7 @@ resulting from the use or misuse of this software.
 package database
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -176,6 +177,50 @@ func (repo *OrderRepo) CountConfirmed(buyerId string, from, to time.Time) (int, 
 		}
 	}
 	return count, txn.Commit()
+}
+
+func (repo *OrderRepo) ListByBuyer(buyerId string) ([]domain.Order, error) {
+	if buyerId == "" {
+		return nil, local_store.DBError("empty buyer id")
+	}
+
+	txn, err := repo.db.NewTxn()
+	if err != nil {
+		return nil, err
+	}
+	defer txn.Rollback()
+
+	var keys []local_store.DatabaseKey
+	prefix := local_store.DatabaseKey(OrderRepoName + local_store.Delimeter)
+	err = txn.IterateKeys(prefix, func(key string) error {
+		if strings.HasSuffix(key, local_store.Delimeter+buyerId) {
+			keys = append(keys, local_store.DatabaseKey(key))
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if len(keys) == 0 {
+		return []domain.Order{}, txn.Commit()
+	}
+
+	items, err := txn.BatchGet(keys...)
+	if err != nil {
+		return nil, err
+	}
+	orders := make([]domain.Order, 0, len(items))
+	for _, item := range items {
+		var o domain.Order
+		if err := json.Unmarshal(item.Value, &o); err != nil {
+			return nil, err
+		}
+		orders = append(orders, o)
+	}
+	slices.SortFunc(orders, func(a, b domain.Order) int {
+		return b.CreatedAt.Compare(a.CreatedAt)
+	})
+	return orders, txn.Commit()
 }
 
 func (repo *OrderRepo) IsPayerTaken(payer, buyerNodeId string) (bool, error) {

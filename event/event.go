@@ -1272,6 +1272,11 @@ type CopyBuyerResponse struct {
 	FramesCount      int       `json:"frames_count"`
 }
 
+// SponsoredOrdersResponse defines model for SponsoredOrdersResponse.
+type SponsoredOrdersResponse struct {
+	Orders []domain.Order `json:"orders"`
+}
+
 // OrderQuoteStep defines model for OrderQuoteStep.
 type OrderQuoteStep struct {
 	Kind        string `json:"kind"`

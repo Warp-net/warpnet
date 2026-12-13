@@ -154,6 +154,16 @@ func (o stubOrders) IsPayerTaken(payer, buyerNodeId string) (bool, error) {
 	return false, nil
 }
 
+func (o stubOrders) ListByBuyer(buyerId string) ([]domain.Order, error) {
+	list := []domain.Order{}
+	for _, order := range o {
+		if order.BuyerId == buyerId {
+			list = append(list, order)
+		}
+	}
+	return list, nil
+}
+
 const testPayer = "TZEDAzs41eK4ipB9gaUnKbaWLvjyn2paQa"
 
 type stubSponsoredSettings domain.SponsoredSettings
@@ -1718,4 +1728,25 @@ func buildTestClip(t *testing.T) []byte {
 	b, err := os.ReadFile(clip)
 	require.NoError(t, err)
 	return b
+}
+
+func TestStreamGetOrdersHandler(t *testing.T) {
+	owner := domain.Owner{UserId: "buyer-1"}
+	bought := domain.Order{TweetId: "t1", BuyerId: "buyer-1", TxId: "tx", Confirmed: true}
+	cases := []struct {
+		name   string
+		orders stubOrders
+		want   []domain.Order
+	}{
+		{"no orders", stubOrders{}, []domain.Order{}},
+		{"sold to someone else", stubOrders{"t1/buyer-2": {TweetId: "t1", BuyerId: "buyer-2", TxId: "tx", Confirmed: true}}, []domain.Order{}},
+		{"own order", stubOrders{"t1/buyer-1": bought}, []domain.Order{bought}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			resp, err := StreamGetOrdersHandler(stubAuth{owner: owner}, c.orders)(nil, nil)
+			require.NoError(t, err)
+			require.Equal(t, event.SponsoredOrdersResponse{Orders: c.want}, resp)
+		})
+	}
 }

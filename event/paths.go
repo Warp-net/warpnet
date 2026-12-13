@@ -48,6 +48,7 @@ const (
 	PRIVATE_GET_SPONSORED_QUOTE  = "/private/get/sponsored/quote/0.0.0"
 	PUBLIC_POST_SPONSORED_ORDER  = "/public/post/sponsored/order/0.0.0"
 	PRIVATE_GET_SPONSORED_BUYER  = "/private/get/sponsored/buyer/0.0.0"
+	PRIVATE_GET_SPONSORED_ORDERS = "/private/get/sponsored/orders/0.0.0"
 	PUBLIC_GET_SPONSORED_IMAGE   = "/public/get/sponsored/image/0.0.0"
 	PUBLIC_GET_SPONSORED_VIDEO   = "/public/get/sponsored/video/0.0.0"
 	// application

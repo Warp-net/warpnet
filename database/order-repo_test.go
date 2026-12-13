@@ -174,6 +174,27 @@ func (s *OrderRepoTestSuite) TestIsPayerTaken() {
 	s.Error(err)
 }
 
+func (s *OrderRepoTestSuite) TestListByBuyer() {
+	now := time.Now()
+	s.Require().NoError(s.repo.Save(domain.Order{TweetId: "t20", BuyerId: "lb1", CreatedAt: now.Add(-time.Hour)}))
+	s.Require().NoError(s.repo.Save(domain.Order{TweetId: "t21", BuyerId: "xlb1", TxId: "tx21", Confirmed: true}))
+	s.Require().NoError(s.repo.Save(domain.Order{TweetId: "t22", BuyerId: "lb1", TxId: "tx22", CreatedAt: now}))
+
+	orders, err := s.repo.ListByBuyer("lb1")
+	s.Require().NoError(err)
+	s.Require().Len(orders, 2, "a buyer whose id ends the same is someone else")
+	s.Equal("t22", orders[0].TweetId, "newest first")
+	s.Equal("t20", orders[1].TweetId)
+
+	orders, err = s.repo.ListByBuyer("lb2")
+	s.Require().NoError(err)
+	s.NotNil(orders)
+	s.Empty(orders)
+
+	_, err = s.repo.ListByBuyer("")
+	s.Error(err)
+}
+
 func TestOrderRepoTestSuite(t *testing.T) {
 	defer goleak.VerifyNone(t)
 	suite.Run(t, new(OrderRepoTestSuite))
