@@ -10,6 +10,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import site.warpnet.transport.ConnectionState
+import site.warpnet.transport.DemoBinding
 import site.warpnet.transport.Ed25519IdentityStore
 import site.warpnet.transport.WarpnetClient
 import site.warpnet.transport.WarpnetConfig
@@ -85,7 +86,9 @@ class PairingCoordinator @Inject constructor(
             // EncryptedSharedPreferences open / write touches disk and the
             // KeyStore; hop to IO so a first-ever scan doesn't initialise
             // the lazy prefs on the main thread.
-            withContext(Dispatchers.IO) { pairedNodeStore.save(paired, rawJson) }
+            withContext(Dispatchers.IO) {
+                if (paired.network == DemoBinding.NETWORK) pairedNodeStore.keep(paired) else pairedNodeStore.save(paired, rawJson)
+            }
             PairingOutcome.Success(paired)
         } catch (e: WarpnetException.ProtocolError) {
             if (e.isDurablePairRejection()) {

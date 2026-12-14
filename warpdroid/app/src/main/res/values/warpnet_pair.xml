@@ -18,6 +18,7 @@
     <string name="warpnet_pair_manual_body">No camera is available. Copy the full pairing JSON from the desktop app (containing identity, PSK, network, node addresses) and paste it here.</string>
     <string name="warpnet_pair_manual_hint">Paste pairing JSON</string>
     <string name="warpnet_pair_manual_submit">Pair</string>
+    <string name="warpnet_pair_demo">Try the demo: no node, no network</string>
     <string name="warpnet_pair_error_transport">Could not connect: %1$s</string>
     <string name="warpnet_pair_error_rejected">Pairing rejected (%1$d): %2$s</string>
     <string name="warpnet_pair_error_peer_mismatch">Peer identity does not match the QR; refusing to pair.</string>

@@ -82,7 +82,7 @@ import WarpnetTransport
 
 func makeWarpnetSession() -> WarpnetSession? {
   #if canImport(Warpnet)
-    return WarpnetSession(binding: GoBinding(),
+    return WarpnetSession(binding: DemoBinding(node: GoBinding()),
                           nodeLogSink: NodeLogger(),
                           keychainService: "\(Bundle.main.bundleIdentifier ?? "warpfone").pairing",
                           accessGroup: nil)

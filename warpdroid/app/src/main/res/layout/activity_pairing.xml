@@ -70,6 +70,19 @@
             android:paddingBottom="2dp" />
     </LinearLayout>
 
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/demoButton"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="16dp"
+        android:layout_marginBottom="8dp"
+        android:text="@string/warpnet_pair_demo"
+        android:visibility="gone"
+        app:layout_constraintBottom_toTopOf="@id/manualEntryLink"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
+
     <!-- Escape hatch at the bottom for users who can't scan (no camera,
          no PC nearby, or just paranoid). Tapping it opens the same
          manual-input dialog the activity falls back to on permission

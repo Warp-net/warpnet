@@ -76,6 +76,9 @@ struct PairingView: View {
             manualPayload = ""
             isManualEntryPresented = true
           }
+          Button("warpnet.pairing.demo") {
+            Task { await pairing.startDemo() }
+          }
         }
         .listRowBackground(theme.primaryBackgroundColor)
       } else {
