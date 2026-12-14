@@ -36,13 +36,7 @@ class BezelImageView @JvmOverloads constructor(
     private class CustomOutline(var width: Int, var height: Int) :
         ViewOutlineProvider() {
         override fun getOutline(view: View, outline: Outline) {
-            outline.setRoundRect(
-                0,
-                0,
-                width,
-                height,
-                if (width < height) width / 8f else height / 8f
-            )
+            outline.setOval(0, 0, width, height)
         }
     }
 }
