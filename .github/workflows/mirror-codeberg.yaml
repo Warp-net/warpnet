@@ -1,9 +1,9 @@
 name: Mirror release to Codeberg
 
 # Copies every asset of an existing GitHub Release to the Codeberg release of
-# the same tag. The tag must already be on Codeberg (the local pre-push hook
-# mirrors it): the pipeline never pushes tags, and Forgejo would otherwise cut
-# the tag from the mirror's default branch.
+# the same tag. The maintainer pushes the tag to Codeberg: the pipeline never
+# pushes tags, and Forgejo would otherwise cut it from the mirror's default
+# branch.
 on:
   workflow_call:
     inputs:
