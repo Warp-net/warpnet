@@ -52,6 +52,7 @@ type AppStorer interface {
 	IsFirstRun() bool
 	Export(w io.Writer) error
 	Import(archivePath string) error
+	Erase() error
 	Close()
 }
 
@@ -209,6 +210,28 @@ func (a *App) ImportData() error {
 		_, _ = wailsruntime.MessageDialog(a.ctx, wailsruntime.MessageDialogOptions{
 			Type:    wailsruntime.ErrorDialog,
 			Title:   "Import failed",
+			Message: err.Error(),
+		})
+	}
+	//#nosec
+	cmd := exec.CommandContext(context.Background(), os.Args[0], os.Args[1:]...)
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	os.Exit(0)
+	return nil
+}
+
+func (a *App) DeleteData() error {
+	if a == nil || a.mx == nil || a.ctx == nil || a.db == nil {
+		return errAppNotReady
+	}
+	a.shutdown()
+	if err := a.db.Erase(); err != nil {
+		log.Errorf("app: delete data: %v", err)
+		_, _ = wailsruntime.MessageDialog(a.ctx, wailsruntime.MessageDialogOptions{
+			Type:    wailsruntime.ErrorDialog,
+			Title:   "Deleting data failed",
 			Message: err.Error(),
 		})
 	}

@@ -66,6 +66,45 @@
           </button>
         </section>
 
+        <section class="space-y-2 border border-red-600 rounded-lg p-4">
+          <h2 class="font-bold text-red-600">{{ $t('Delete data') }}</h2>
+          <p class="text-sm text-dark">{{ $t('Erase everything your node keeps on this computer, including the folders left by earlier imports. This cannot be undone: export an archive first if you may need the data. Warpnet restarts as on the first launch.') }}</p>
+          <form v-if="isDeleteConfirming" class="space-y-2" @submit.prevent="deleteData">
+            <label for="delete-confirmation" class="block text-sm">{{ $t('To confirm, type your username in full:') }}</label>
+            <p class="font-mono font-bold select-all break-all">{{ ownerUsername }}</p>
+            <input
+              id="delete-confirmation"
+              v-model="deleteConfirmation"
+              type="text"
+              autocomplete="off"
+              spellcheck="false"
+              class="w-full bg-lightest rounded px-3 py-2 font-mono text-sm border border-lighter focus:outline-none focus:border-red-600"
+            />
+            <div class="flex flex-wrap items-center gap-3">
+              <button
+                type="submit"
+                :disabled="!isDeleteConfirmed || isBusy"
+                class="text-white bg-red-600 rounded-full font-semibold px-5 py-2 hover:bg-red-700 disabled:opacity-50"
+              >{{ isDeleting ? $t('Deleting…') : $t('Delete my data') }}</button>
+              <button
+                type="button"
+                @click="cancelDelete"
+                class="text-blue font-semibold hover:underline"
+              >{{ $t('Cancel') }}</button>
+            </div>
+          </form>
+          <button
+            v-else
+            type="button"
+            :disabled="isBusy || !ownerUsername"
+            @click="isDeleteConfirming = true"
+            class="text-red-600 border border-red-600 rounded-full font-semibold px-5 py-2 hover:bg-red-600 hover:text-white disabled:opacity-50"
+          >
+            <i class="fas fa-trash-alt mr-1" aria-hidden="true"></i>
+            {{ $t('Delete data') }}
+          </button>
+        </section>
+
         <p v-if="errorMessage" class="text-sm font-medium text-red-600">
           <i class="fas fa-exclamation-circle" aria-hidden="true"></i>
           {{ errorMessage }}
@@ -101,11 +140,20 @@ export default {
       isExporting: false,
       isImporting: false,
       isImportConfirming: false,
+      isDeleteConfirming: false,
+      isDeleting: false,
+      deleteConfirmation: '',
     };
   },
   computed: {
     isBusy() {
-      return this.isExporting || this.isImporting;
+      return this.isExporting || this.isImporting || this.isDeleting;
+    },
+    ownerUsername() {
+      return this.ownerProfile?.username || '';
+    },
+    isDeleteConfirmed() {
+      return this.ownerUsername !== '' && this.deleteConfirmation.trim() === this.ownerUsername;
     },
   },
   async created() {
@@ -135,6 +183,24 @@ export default {
         this.errorMessage = t('Import failed: {error}', { error: e?.message || e });
       } finally {
         this.isImporting = false;
+      }
+    },
+    cancelDelete() {
+      this.isDeleteConfirming = false;
+      this.deleteConfirmation = '';
+    },
+    async deleteData() {
+      if (!this.isDeleteConfirmed) {
+        return;
+      }
+      this.isDeleting = true;
+      this.errorMessage = '';
+      try {
+        await warpnetService.deleteData();
+      } catch (e) {
+        this.errorMessage = t('Deleting data failed: {error}', { error: e?.message || e });
+      } finally {
+        this.isDeleting = false;
       }
     },
   },

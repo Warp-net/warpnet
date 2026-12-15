@@ -25,7 +25,7 @@ resulting from the use or misuse of this software.
 import {buildQRCode} from "@/lib/qr";
 import {encodeQRPayload} from "@/lib/qr-payload";
 import {generateUUID} from "@/lib/uuid";
-import {Call, ConsumePendingDeepLink, DataLocation, ExportData, ImportData, IsDemo, IsFirstRun, IsDesktop, SelectNetwork, Network} from "@/lib/transport";
+import {Call, ConsumePendingDeepLink, DataLocation, DeleteData, ExportData, ImportData, IsDemo, IsFirstRun, IsDesktop, SelectNetwork, Network} from "@/lib/transport";
 import {DEFAULT_REACTION} from "@/lib/emoji";
 import {isOwnTweetEcho} from "@/lib/network";
 import {resetScreenLock} from "@/lib/screen-lock";
@@ -401,6 +401,10 @@ export const warpnetService = {
 
     async importData() {
         return ImportData();
+    },
+
+    async deleteData() {
+        return DeleteData();
     },
 
     // Returns the pending warpnet:// URL and clears it on the Go side.

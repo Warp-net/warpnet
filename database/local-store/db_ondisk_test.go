@@ -257,3 +257,29 @@ func TestImportRejectsForeignArchive(t *testing.T) {
 	_, err = os.Stat(db.Path() + ".import")
 	require.ErrorIs(t, err, os.ErrNotExist)
 }
+
+func TestEraseRemovesDataAndBackups(t *testing.T) {
+	dir := t.TempDir()
+	db, err := New(dir, DefaultOptions())
+	require.NoError(t, err)
+	require.NoError(t, db.Run("user", "pass"))
+	require.ErrorIs(t, db.Erase(), ErrIsRunning)
+	db.Close()
+
+	backup := filepath.Join(dir, version0+".20260101-000000")
+	require.NoError(t, os.Mkdir(backup, 0o700))
+	keep := filepath.Join(dir, "ws-noise.key")
+	require.NoError(t, os.WriteFile(keep, nil, 0o600))
+
+	require.NoError(t, db.Erase())
+	for _, gone := range []string{db.Path(), backup} {
+		_, err = os.Stat(gone)
+		require.ErrorIs(t, err, os.ErrNotExist)
+	}
+	_, err = os.Stat(keep)
+	require.NoError(t, err)
+
+	fresh, err := New(dir, DefaultOptions())
+	require.NoError(t, err)
+	require.True(t, fresh.IsFirstRun())
+}

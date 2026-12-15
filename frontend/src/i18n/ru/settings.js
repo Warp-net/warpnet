@@ -263,6 +263,12 @@ export default {
   "Export failed: {error}": "Не удалось экспортировать: {error}",
   "Import failed: {error}": "Не удалось импортировать: {error}",
 
+  "Delete data": "Удалить данные",
+  "Erase everything your node keeps on this computer, including the folders left by earlier imports. This cannot be undone: export an archive first if you may need the data. Warpnet restarts as on the first launch.": "Стереть всё, что нода хранит на этом компьютере, включая папки, оставшиеся от прошлых импортов. Отменить это нельзя: если данные могут понадобиться, сначала экспортируйте архив. Warpnet перезапустится как при первом запуске.",
+  "To confirm, type your username in full:": "Для подтверждения введите свой никнейм полностью:",
+  "Delete my data": "Удалить мои данные",
+  "Deleting…": "Удаление…",
+  "Deleting data failed: {error}": "Не удалось удалить данные: {error}",
   "OK": "ОК",
   "Loading": "Загрузка",
   "Dismiss": "Закрыть",

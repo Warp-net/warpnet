@@ -1107,6 +1107,33 @@ func decodeUint64(b []byte) uint64 {
 	return binary.BigEndian.Uint64(b)
 }
 
+func (db *DB) Erase() error {
+	if db == nil {
+		return ErrNotRunning
+	}
+	if db.isRunning.Load() {
+		return ErrIsRunning
+	}
+	if db.badgerOpts.InMemory {
+		return ErrInMemory
+	}
+	parent, name := filepath.Split(db.dbPath)
+	entries, err := os.ReadDir(parent)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if e.Name() != name && !strings.HasPrefix(e.Name(), name+".") {
+			continue
+		}
+		if err := os.RemoveAll(filepath.Join(parent, e.Name())); err != nil {
+			return err
+		}
+	}
+	log.Infof("database: erased %s", db.dbPath)
+	return nil
+}
+
 func (db *DB) Close() {
 	if db == nil {
 		return

@@ -14,6 +14,10 @@ export function DataLocation() {
   return window['go']['main']['App']['DataLocation']();
 }
 
+export function DeleteData() {
+  return window['go']['main']['App']['DeleteData']();
+}
+
 export function ExportData() {
   return window['go']['main']['App']['ExportData']();
 }

@@ -344,6 +344,12 @@ export async function ImportData() {
   }
 }
 
+export async function DeleteData() {
+  if (hasWails()) {
+    return Wails.DeleteData();
+  }
+}
+
 export async function Network() {
   if (hasWails()) {
     return Wails.Network();
