@@ -29,6 +29,9 @@ resulting from the use or misuse of this software.
 package local_store
 
 import (
+	"archive/zip"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -198,4 +201,59 @@ func TestNewPrefixBuilderRejectsBadNamespace(t *testing.T) {
 	require.Panics(t, func() { NewPrefixBuilder("") })
 	require.Panics(t, func() { NewPrefixBuilder("NO-LEADING-SLASH") })
 	require.NotPanics(t, func() { NewPrefixBuilder("/OK") })
+}
+
+func TestExportImportRoundTrip(t *testing.T) {
+	src, err := New(t.TempDir(), DefaultOptions())
+	require.NoError(t, err)
+	require.NoError(t, src.Run("user", "pass"))
+	key := NewPrefixBuilder("/DISK").AddRootID("k").Build()
+	require.NoError(t, src.Set(key, []byte("v")))
+
+	archive := filepath.Join(t.TempDir(), "data.zip")
+	f, err := os.Create(archive)
+	require.NoError(t, err)
+	require.NoError(t, src.Export(f))
+	require.NoError(t, f.Close())
+	src.Close()
+
+	dstDir := t.TempDir()
+	dst, err := New(dstDir, DefaultOptions())
+	require.NoError(t, err)
+	require.NoError(t, dst.Run("other", "secret"))
+	require.ErrorIs(t, dst.Import(archive), ErrIsRunning)
+	dst.Close()
+	require.NoError(t, dst.Import(archive))
+
+	backups, err := filepath.Glob(filepath.Join(dstDir, version0+".*"))
+	require.NoError(t, err)
+	require.Len(t, backups, 1, "the replaced data stays next to the new one")
+
+	imported, err := New(dstDir, DefaultOptions())
+	require.NoError(t, err)
+	require.False(t, imported.IsFirstRun())
+	require.ErrorIs(t, imported.Run("other", "secret"), ErrWrongPassword)
+	require.NoError(t, imported.Run("user", "pass"))
+	defer imported.Close()
+	got, err := imported.Get(key)
+	require.NoError(t, err)
+	require.Equal(t, []byte("v"), got)
+}
+
+func TestImportRejectsForeignArchive(t *testing.T) {
+	archive := filepath.Join(t.TempDir(), "foreign.zip")
+	f, err := os.Create(archive)
+	require.NoError(t, err)
+	zw := zip.NewWriter(f)
+	_, err = zw.Create("../escape")
+	require.NoError(t, err)
+	require.NoError(t, zw.Close())
+	require.NoError(t, f.Close())
+
+	dir := t.TempDir()
+	db, err := New(dir, DefaultOptions())
+	require.NoError(t, err)
+	require.ErrorIs(t, db.Import(archive), ErrBadArchive)
+	_, err = os.Stat(db.Path() + ".import")
+	require.ErrorIs(t, err, os.ErrNotExist)
 }

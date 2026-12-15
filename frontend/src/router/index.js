@@ -253,6 +253,13 @@ const routes = [
     meta: { protected: true },
   },
   {
+    path: "/settings/data",
+    name: "SettingsData",
+    component: () =>
+      import(/* webpackChunkName: "settings-data" */ "../views/Settings/Data.vue"),
+    meta: { protected: true },
+  },
+  {
     path: "/settings/meshtastic",
     name: "SettingsMeshtastic",
     component: () =>

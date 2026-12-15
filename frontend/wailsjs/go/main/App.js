@@ -10,6 +10,18 @@ export function ConsumePendingDeepLink() {
   return window['go']['main']['App']['ConsumePendingDeepLink']();
 }
 
+export function DataLocation() {
+  return window['go']['main']['App']['DataLocation']();
+}
+
+export function ExportData() {
+  return window['go']['main']['App']['ExportData']();
+}
+
+export function ImportData() {
+  return window['go']['main']['App']['ImportData']();
+}
+
 export function IsFirstRun() {
   return window['go']['main']['App']['IsFirstRun']();
 }

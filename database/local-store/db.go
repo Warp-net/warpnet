@@ -28,9 +28,12 @@ resulting from the use or misuse of this software.
 package local_store
 
 import (
+	"archive/zip"
+	"context"
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -88,6 +91,9 @@ const (
 
 	ErrNotRunning    = DBError("DB is not running")
 	ErrWrongPassword = DBError("wrong username or password")
+	ErrIsRunning     = DBError("database must be closed first")
+	ErrInMemory      = DBError("in-memory database has no files")
+	ErrBadArchive    = DBError("not a warpnet data archive")
 
 	PermanentTTL = math.MaxInt64 - 1
 )
@@ -950,6 +956,142 @@ func (db *DB) IsClosed() bool {
 		return true
 	}
 	return !db.isRunning.Load()
+}
+
+func (db *DB) Export(w io.Writer) error {
+	if db == nil || !db.isRunning.Load() {
+		return ErrNotRunning
+	}
+	if db.badgerOpts.InMemory {
+		return ErrInMemory
+	}
+	snapshotDir, err := os.MkdirTemp(filepath.Dir(db.dbPath), "export-")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(snapshotDir) }()
+
+	snapshotOpts := db.badger.Opts().
+		WithDir(snapshotDir).
+		WithValueDir(snapshotDir).
+		WithBlockCacheSize(16 << 20).
+		WithIndexCacheSize(16 << 20)
+	snapshot, err := badger.Open(snapshotOpts)
+	if err != nil {
+		return fmt.Errorf("database: snapshot: %w", err)
+	}
+	writer := snapshot.NewStreamWriter()
+	if err = writer.Prepare(); err == nil {
+		stream := db.badger.NewStream()
+		stream.LogPrefix = "database: export"
+		stream.Send = writer.Write
+		if err = stream.Orchestrate(context.Background()); err == nil {
+			err = writer.Flush()
+		}
+	}
+	if closeErr := snapshot.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return fmt.Errorf("database: snapshot: %w", err)
+	}
+	if err := os.WriteFile(filepath.Join(snapshotDir, firstRunLockFile), nil, 0o600); err != nil {
+		return err
+	}
+
+	entries, err := os.ReadDir(snapshotDir)
+	if err != nil {
+		return err
+	}
+	zw := zip.NewWriter(w)
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		fw, err := zw.CreateHeader(&zip.FileHeader{Name: entry.Name(), Method: zip.Store, Modified: time.Now()})
+		if err != nil {
+			return err
+		}
+		f, err := os.Open(filepath.Join(snapshotDir, entry.Name())) //#nosec
+		if err != nil {
+			return err
+		}
+		_, err = io.Copy(fw, f)
+		_ = f.Close()
+		if err != nil {
+			return err
+		}
+	}
+	return zw.Close()
+}
+
+func (db *DB) Import(archivePath string) (err error) {
+	if db == nil {
+		return ErrNotRunning
+	}
+	if db.isRunning.Load() {
+		return ErrIsRunning
+	}
+	if db.badgerOpts.InMemory {
+		return ErrInMemory
+	}
+	zr, err := zip.OpenReader(archivePath)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrBadArchive, err)
+	}
+	defer func() { _ = zr.Close() }()
+
+	stagingDir := db.dbPath + ".import"
+	if err := os.RemoveAll(stagingDir); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(stagingDir, 0o700); err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			_ = os.RemoveAll(stagingDir)
+		}
+	}()
+
+	for _, zf := range zr.File {
+		if zf.FileInfo().IsDir() || zf.Name == "." || zf.Name == ".." || strings.ContainsAny(zf.Name, `/\`) {
+			return ErrBadArchive
+		}
+		src, err := zf.Open()
+		if err != nil {
+			return err
+		}
+		dst, err := os.OpenFile(filepath.Join(stagingDir, zf.Name), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) //#nosec
+		if err != nil {
+			_ = src.Close()
+			return err
+		}
+		_, err = io.Copy(dst, src) //#nosec
+		_ = src.Close()
+		if closeErr := dst.Close(); err == nil {
+			err = closeErr
+		}
+		if err != nil {
+			return err
+		}
+	}
+	for _, name := range []string{badger.ManifestFilename, badger.KeyRegistryFileName} {
+		if _, err := os.Stat(filepath.Join(stagingDir, name)); err != nil {
+			return ErrBadArchive
+		}
+	}
+
+	backupDir := db.dbPath + "." + time.Now().Format("20060102-150405")
+	if err := os.Rename(db.dbPath, backupDir); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err := os.Rename(stagingDir, db.dbPath); err != nil {
+		_ = os.Rename(backupDir, db.dbPath)
+		return err
+	}
+	log.Infof("database: imported %s, previous data kept in %s", archivePath, backupDir)
+	return nil
 }
 
 func encodeUint64(n uint64) []byte {

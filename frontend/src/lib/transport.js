@@ -322,6 +322,28 @@ export async function SelectNetwork(network) {
   }
 }
 
+// Data folder, export and import need the desktop's native file dialogs
+// (Wails only — a remote node's data lives on its server).
+export async function DataLocation() {
+  if (hasWails()) {
+    return Wails.DataLocation();
+  }
+  return "";
+}
+
+export async function ExportData() {
+  if (hasWails()) {
+    return Wails.ExportData();
+  }
+  return "";
+}
+
+export async function ImportData() {
+  if (hasWails()) {
+    return Wails.ImportData();
+  }
+}
+
 export async function Network() {
   if (hasWails()) {
     return Wails.Network();

@@ -6,6 +6,7 @@ import (
 	stdjson "encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"os/exec"
@@ -49,6 +50,8 @@ type AppStorer interface {
 	Path() string
 	Stats() map[string]string
 	IsFirstRun() bool
+	Export(w io.Writer) error
+	Import(archivePath string) error
 	Close()
 }
 
@@ -144,6 +147,77 @@ func (a *App) SelectNetwork(network string) error {
 		return err
 	}
 	os.Exit(0) // release the single-instance lock before the child claims it
+	return nil
+}
+
+var errAppNotReady = errors.New("app is not ready")
+
+var dataArchiveFilter = []wailsruntime.FileFilter{{DisplayName: "Warpnet data (*.zip)", Pattern: "*.zip"}}
+
+func (a *App) DataLocation() string {
+	if a == nil || a.mx == nil {
+		return ""
+	}
+	a.mx.RLock()
+	defer a.mx.RUnlock()
+	if a.db == nil {
+		return ""
+	}
+	return a.db.Path()
+}
+
+func (a *App) ExportData() (string, error) {
+	if a == nil || a.mx == nil || a.ctx == nil {
+		return "", errAppNotReady
+	}
+	a.mx.RLock()
+	db := a.db
+	a.mx.RUnlock()
+	if db == nil {
+		return "", errAppNotReady
+	}
+	path, err := wailsruntime.SaveFileDialog(a.ctx, wailsruntime.SaveDialogOptions{
+		DefaultFilename: "warpnet-data-" + time.Now().Format(time.DateOnly) + ".zip",
+		Filters:         dataArchiveFilter,
+	})
+	if err != nil || path == "" {
+		return "", err
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600) //#nosec
+	if err != nil {
+		return "", err
+	}
+	if err := db.Export(f); err != nil {
+		_ = f.Close()
+		_ = os.Remove(path)
+		return "", err
+	}
+	return path, f.Close()
+}
+
+func (a *App) ImportData() error {
+	if a == nil || a.mx == nil || a.ctx == nil || a.db == nil {
+		return errAppNotReady
+	}
+	path, err := wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{Filters: dataArchiveFilter})
+	if err != nil || path == "" {
+		return err
+	}
+	a.shutdown()
+	if err := a.db.Import(path); err != nil {
+		log.Errorf("app: import data: %v", err)
+		_, _ = wailsruntime.MessageDialog(a.ctx, wailsruntime.MessageDialogOptions{
+			Type:    wailsruntime.ErrorDialog,
+			Title:   "Import failed",
+			Message: err.Error(),
+		})
+	}
+	//#nosec
+	cmd := exec.CommandContext(context.Background(), os.Args[0], os.Args[1:]...)
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	os.Exit(0)
 	return nil
 }
 
