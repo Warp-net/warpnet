@@ -6,6 +6,14 @@ export function Call(arg1:main.AppMessage):Promise<main.AppMessage>;
 
 export function ConsumePendingDeepLink():Promise<string>;
 
+export function DataLocation():Promise<string>;
+
+export function DeleteData():Promise<void>;
+
+export function ExportData():Promise<string>;
+
+export function ImportData():Promise<void>;
+
 export function IsFirstRun():Promise<boolean>;
 
 export function Network():Promise<string>;
