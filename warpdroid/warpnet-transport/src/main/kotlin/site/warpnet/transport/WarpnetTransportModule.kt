@@ -14,12 +14,15 @@ import kotlinx.coroutines.CoroutineScope
  * the module only has to know "call [createClient]" with a [Moshi] it owns.
  */
 object WarpnetTransport {
+    private val binding = DemoBinding(DefaultBinding)
+
     fun createClient(
         moshi: Moshi = Moshi.Builder().build(),
         nodeLogSink: NodeLogSink? = null,
     ): WarpnetClient = WarpnetClient(
         moshi = moshi,
-        signer = BindingSigner(DefaultBinding),
+        signer = BindingSigner(binding),
+        binding = binding,
         nodeLogSink = nodeLogSink,
     )
 
@@ -43,7 +46,7 @@ object WarpnetTransport {
         dialAddresses: suspend () -> List<String>,
     ): ConnectionMonitor = ConnectionMonitor(
         client = client,
-        binding = DefaultBinding,
+        binding = binding,
         dialAddresses = dialAddresses,
         parentScope = scope,
     )

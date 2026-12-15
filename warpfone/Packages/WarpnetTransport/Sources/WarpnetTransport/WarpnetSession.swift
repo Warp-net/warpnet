@@ -60,8 +60,9 @@ public actor WarpnetSession {
   public func pair(_ info: AuthNodeInfo, rawJson: String) async -> PairingOutcome {
     let candidates = info.dialCandidates
     let bootstrap = info.bootstrapPeers.isEmpty ? candidates : info.bootstrapPeers
+    let isDemo = info.network == DemoBinding.network
     do {
-      let privKeyHex = try derivePrivateKeyHex(info.nodeId, store)
+      let privKeyHex = isDemo ? "" : try derivePrivateKeyHex(info.nodeId, store)
       let config = WarpnetConfig(privKeyHex: privKeyHex,
                                  pskHex: info.psk,
                                  bootstrapAddrs: bootstrap,
@@ -72,7 +73,9 @@ public actor WarpnetSession {
       try await client.initialise(config)
       try await client.connect(candidates)
       try await client.pair(rawJson)
-      try? store.save(rawQr: rawJson, memberPeerId: info.nodeId)
+      if !isDemo {
+        try? store.save(rawQr: rawJson, memberPeerId: info.nodeId)
+      }
       pairing = info
       pairedAt = Date()
       return .success(info)
@@ -98,7 +101,9 @@ public actor WarpnetSession {
       }
     }
     await client.shutdown()
-    store.clear()
+    if pairing?.network != DemoBinding.network {
+      store.clear()
+    }
     pairing = nil
     pairedAt = nil
   }
@@ -128,7 +133,9 @@ public actor WarpnetSession {
 
   public func forget() async {
     await client.shutdown()
-    store.clear()
+    if pairing?.network != DemoBinding.network {
+      store.clear()
+    }
     pairing = nil
     pairedAt = nil
   }

@@ -4218,6 +4218,16 @@
         }
       }
     },
+    "warpnet.pairing.demo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try the demo: no node, no network"
+          }
+        }
+      }
+    },
     "warpnet.pairing.error.peer-mismatch" : {
       "localizations" : {
         "en" : {

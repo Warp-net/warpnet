@@ -112,6 +112,16 @@ final class PairingModel {
     }
   }
 
+  func startDemo() async {
+    guard let session, phase == .scanning else { return }
+    phase = .pairing
+    guard case let .success(info) = await session.pair(DemoBinding.authNodeInfo, rawJson: "{}") else {
+      phase = .scanning
+      return
+    }
+    finish(info)
+  }
+
   func cancel() {
     phase = .scanning
   }
