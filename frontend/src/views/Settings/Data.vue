@@ -16,11 +16,12 @@
 
       <div class="p-5 space-y-5 max-w-xl">
         <section class="space-y-2">
-          <p>{{ $t('Everything your node keeps, from your profile and tweets to messages and settings, is stored on this computer in this folder:') }}</p>
+          <p v-if="isDesktop">{{ $t('Everything your node keeps, from your profile and tweets to messages and settings, is stored on this computer in this folder:') }}</p>
+          <p v-else>{{ $t('Everything your node keeps, from your profile and tweets to messages and settings, is stored on its server in this folder:') }}</p>
           <p class="bg-lightest rounded px-3 py-2 font-mono text-sm break-all select-all">{{ location || '…' }}</p>
         </section>
 
-        <section class="space-y-2">
+        <section v-if="isDesktop" class="space-y-2">
           <h2 class="font-bold">{{ $t('Export') }}</h2>
           <p class="text-sm text-dark">{{ $t('Save a copy of your data to a .zip archive, for a backup or to move to another computer.') }}</p>
           <button
@@ -38,7 +39,7 @@
           </p>
         </section>
 
-        <section class="space-y-2">
+        <section v-if="isDesktop" class="space-y-2">
           <h2 class="font-bold">{{ $t('Import') }}</h2>
           <p class="text-sm text-dark">{{ $t('Replace the data on this computer with an exported archive. Warpnet restarts; then sign in with the username and password of the imported account. Your current data stays next to it, in a folder with the date in its name.') }}</p>
           <div v-if="isImportConfirming" class="flex flex-wrap items-center gap-3">
@@ -66,7 +67,7 @@
           </button>
         </section>
 
-        <section class="space-y-2 border border-red-600 rounded-lg p-4">
+        <section v-if="isDesktop" class="space-y-2 border border-red-600 rounded-lg p-4">
           <h2 class="font-bold text-red-600">{{ $t('Delete data') }}</h2>
           <p class="text-sm text-dark">{{ $t('Erase everything your node keeps on this computer, including the folders left by earlier imports. This cannot be undone: export an archive first if you may need the data. Warpnet restarts as on the first launch.') }}</p>
           <form v-if="isDeleteConfirming" class="space-y-2" @submit.prevent="deleteData">
@@ -134,6 +135,7 @@ export default {
   data() {
     return {
       ownerProfile: {},
+      isDesktop: warpnetService.isDesktopNode(),
       location: '',
       exportedPath: '',
       errorMessage: '',

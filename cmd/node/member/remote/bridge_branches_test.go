@@ -133,6 +133,18 @@ func TestCallWithoutAnAttachedNode(t *testing.T) {
 	require.Contains(t, responseError(t, resp).Message, "not attached server node")
 }
 
+func TestDataLocationNeedsLogin(t *testing.T) {
+	srv, _, _ := newTestBridge(t)
+	c := dial(t, srv, clientKey(t))
+
+	resp := c.send(t, pathDataLocation, struct{}{})
+	require.JSONEq(t, string(newUnauthorizedResp()), string(resp.Body))
+
+	c.send(t, event.PRIVATE_POST_LOGIN, event.LoginEvent{Username: testUsername, Password: testPassword})
+	resp = c.send(t, pathDataLocation, struct{}{})
+	require.JSONEq(t, `""`, string(resp.Body))
+}
+
 func TestNewStaticHandler(t *testing.T) {
 	h, err := NewStaticHandler()
 	require.NoError(t, err)

@@ -247,7 +247,9 @@ export default {
 
   "Where is my data?": "Где мои данные?",
   "Data folder, export and import": "Папка с данными, экспорт и импорт",
+  "Data folder": "Папка с данными",
   "Everything your node keeps, from your profile and tweets to messages and settings, is stored on this computer in this folder:": "Всё, что хранит ваш узел, от профиля и твитов до сообщений и настроек, лежит на этом компьютере в папке:",
+  "Everything your node keeps, from your profile and tweets to messages and settings, is stored on its server in this folder:": "Всё, что хранит ваш узел, от профиля и твитов до сообщений и настроек, лежит на его сервере в папке:",
   "Your data is encrypted": "Ваши данные зашифрованы",
   "The folder and the archives you export are encrypted with your username and password. They open only in a Warpnet node.": "Папка и экспортированные архивы зашифрованы вашими именем пользователя и паролем. Открыть их можно только узлом Warpnet.",
   "Export": "Экспорт",

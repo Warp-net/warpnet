@@ -41,7 +41,10 @@ import (
 	log "github.com/sirupsen/logrus"
 )
 
-const pathIsFirstRun = "is-first-run"
+const (
+	pathIsFirstRun   = "is-first-run"
+	pathDataLocation = "data-location"
+)
 
 // maxInflightDispatches bounds the per-connection goroutines a slow client (or a
 // burst of dashboard calls) can spawn, so one connection can't exhaust memory.
@@ -100,6 +103,8 @@ type BridgeHandler struct {
 	mx      sync.RWMutex
 	node    Node
 	clients map[string]struct{}
+
+	dataPath string
 }
 
 func NewBridgeHandler(
@@ -242,6 +247,10 @@ func (b *BridgeHandler) Handle() http.HandlerFunc {
 	}
 }
 
+func (b *BridgeHandler) SetDataPath(path string) {
+	b.dataPath = path
+}
+
 func (b *BridgeHandler) AttachNode(n Node) {
 	b.mx.Lock()
 	b.node = n
@@ -275,6 +284,12 @@ func (b *BridgeHandler) dispatch(req event.Message, c *clientConn) event.Message
 		c.authorized.Store(false)
 		b.unenroll(c.static)
 		resp.Body = json.RawMessage(`["logged_out"]`)
+	case pathDataLocation:
+		if !b.isAuthorized(c) {
+			resp.Body = newUnauthorizedResp()
+			break
+		}
+		resp.Body, _ = json.Marshal(b.dataPath)
 	default:
 		if !b.isAuthorized(c) {
 			resp.Body = newUnauthorizedResp()

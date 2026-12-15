@@ -117,6 +117,8 @@ func main() {
 		db.IsFirstRun, // queried lazily: flips to false once the DB is opened on first login
 	)
 
+	bridgeHandler.SetDataPath(db.Path())
+
 	mux := http.NewServeMux()
 	mux.Handle("/ws", bridgeHandler.Handle())
 	mux.Handle("/", staticHandler)
