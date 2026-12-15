@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -23,7 +22,6 @@ type fakeDataStore struct {
 	exported []byte
 	imported []byte
 	isErased atomic.Bool
-	isClosed atomic.Bool
 }
 
 func (s *fakeDataStore) Path() string { return filepath.Join(s.dir, "v0") }
@@ -51,13 +49,11 @@ func (s *fakeDataStore) Erase() error {
 	return nil
 }
 
-func (s *fakeDataStore) Close() { s.isClosed.Store(true) }
-
 func dataCall(t *testing.T, b *BridgeHandler, path string, body any) json.RawMessage {
 	t.Helper()
 	bt, err := json.Marshal(body)
 	require.NoError(t, err)
-	return b.handleData(event.Message{Destination: path, Body: bt})
+	return b.data.handle(event.Message{Destination: path, Body: bt})
 }
 
 func requireDataError(t *testing.T, raw json.RawMessage, want error) {
@@ -67,11 +63,11 @@ func requireDataError(t *testing.T, raw json.RawMessage, want error) {
 	require.Equal(t, want.Error(), resp.Message)
 }
 
-func newDataBridge(t *testing.T, store *fakeDataStore) (*BridgeHandler, *atomic.Bool) {
+func newDataBridge(store *fakeDataStore) (*BridgeHandler, chan func() error) {
 	b := NewBridgeHandler(nil, nil, nil, nil)
-	var isRelaunched atomic.Bool
-	b.AttachData(store, func() { isRelaunched.Store(true) })
-	return b, &isRelaunched
+	replace := make(chan func() error, 1)
+	b.AttachData(store, replace)
+	return b, replace
 }
 
 func TestDataWithoutStore(t *testing.T) {
@@ -81,7 +77,7 @@ func TestDataWithoutStore(t *testing.T) {
 
 func TestDataExportInChunks(t *testing.T) {
 	store := &fakeDataStore{dir: t.TempDir(), exported: bytes.Repeat([]byte("warpnet"), dataChunkSize/3)}
-	b, _ := newDataBridge(t, store)
+	b, _ := newDataBridge(store)
 
 	var location string
 	require.NoError(t, json.Unmarshal(dataCall(t, b, pathDataLocation, struct{}{}), &location))
@@ -107,7 +103,7 @@ func TestDataExportInChunks(t *testing.T) {
 
 func TestDataImportRejectsChunkOutOfOrder(t *testing.T) {
 	store := &fakeDataStore{dir: t.TempDir()}
-	b, _ := newDataBridge(t, store)
+	b, _ := newDataBridge(store)
 
 	dataCall(t, b, pathDataImport, dataImportRequest{Chunk: []byte("abc")})
 	requireDataError(t, dataCall(t, b, pathDataImport, dataImportRequest{Offset: 5, Chunk: []byte("d")}), errChunkOutOfOrder)
@@ -116,17 +112,15 @@ func TestDataImportRejectsChunkOutOfOrder(t *testing.T) {
 
 func TestDataImportRejectsBadArchiveWithoutRestart(t *testing.T) {
 	store := &fakeDataStore{dir: t.TempDir()}
-	b, isRelaunched := newDataBridge(t, store)
+	b, replace := newDataBridge(store)
 
 	requireDataError(t, dataCall(t, b, pathDataImport, dataImportRequest{Chunk: []byte("bad"), IsLast: true}), errFakeBadArchive)
-	time.Sleep(relaunchDelay + 200*time.Millisecond)
-	require.False(t, isRelaunched.Load())
-	require.False(t, store.isClosed.Load())
+	require.Empty(t, replace)
 }
 
 func TestDataImportReplacesAndRelaunches(t *testing.T) {
 	store := &fakeDataStore{dir: t.TempDir()}
-	b, isRelaunched := newDataBridge(t, store)
+	b, replace := newDataBridge(store)
 
 	var status string
 	require.NoError(t, json.Unmarshal(dataCall(t, b, pathDataImport, dataImportRequest{Chunk: []byte("good ")}), &status))
@@ -135,8 +129,7 @@ func TestDataImportReplacesAndRelaunches(t *testing.T) {
 	require.Equal(t, dataRelaunch, status)
 	requireDataError(t, dataCall(t, b, pathDataLocation, struct{}{}), errDataRestarting)
 
-	require.Eventually(t, isRelaunched.Load, 3*time.Second, 50*time.Millisecond)
-	require.True(t, store.isClosed.Load())
+	require.NoError(t, (<-replace)())
 	require.Equal(t, []byte("good archive"), store.imported)
 	leftovers, err := filepath.Glob(filepath.Join(store.dir, "import-*"))
 	require.NoError(t, err)
@@ -145,23 +138,21 @@ func TestDataImportReplacesAndRelaunches(t *testing.T) {
 
 func TestDataDeleteErasesAndRelaunches(t *testing.T) {
 	store := &fakeDataStore{dir: t.TempDir()}
-	b, isRelaunched := newDataBridge(t, store)
+	b, replace := newDataBridge(store)
 
 	var status string
 	require.NoError(t, json.Unmarshal(dataCall(t, b, pathDataDelete, struct{}{}), &status))
 	require.Equal(t, dataRelaunch, status)
-	require.Eventually(t, isRelaunched.Load, 3*time.Second, 50*time.Millisecond)
-	require.True(t, store.isClosed.Load())
+	require.False(t, store.isErased.Load())
+	require.NoError(t, (<-replace)())
 	require.True(t, store.isErased.Load())
 }
 
 func TestDataNeedsAuthorizedClient(t *testing.T) {
 	store := &fakeDataStore{dir: t.TempDir()}
-	b, isRelaunched := newDataBridge(t, store)
+	b, replace := newDataBridge(store)
 
 	resp := b.dispatch(event.Message{Destination: pathDataDelete}, &clientConn{})
 	require.JSONEq(t, string(newUnauthorizedResp()), string(resp.Body))
-	time.Sleep(relaunchDelay + 200*time.Millisecond)
-	require.False(t, isRelaunched.Load())
-	require.False(t, store.isErased.Load())
+	require.Empty(t, replace)
 }

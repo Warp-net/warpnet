@@ -29,11 +29,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"time"
+	"sync"
 
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
-	log "github.com/sirupsen/logrus"
 )
 
 const (
@@ -43,7 +42,6 @@ const (
 	pathDataDelete   = "data-delete"
 
 	dataChunkSize = 1 << 20
-	relaunchDelay = time.Second
 	dataRelaunch  = "restarting"
 	dataReceived  = "received"
 )
@@ -60,7 +58,6 @@ type DataStore interface {
 	CheckArchive(archivePath string) error
 	Import(archivePath string) error
 	Erase() error
-	Close()
 }
 
 type dataExportRequest struct {
@@ -78,20 +75,28 @@ type dataImportRequest struct {
 	IsLast bool   `json:"is_last"`
 }
 
-func (b *BridgeHandler) AttachData(store DataStore, relaunch func()) {
-	b.dataMx.Lock()
-	b.data = store
-	b.relaunch = relaunch
-	b.dataMx.Unlock()
+type dataHandler struct {
+	mx          sync.Mutex
+	store       DataStore
+	replace     chan<- func() error
+	export      *os.File
+	exportSize  int64
+	upload      *os.File
+	uploaded    int64
+	isReplacing bool
 }
 
-func (b *BridgeHandler) handleData(req event.Message) json.RawMessage {
-	b.dataMx.Lock()
-	defer b.dataMx.Unlock()
-	if b.data == nil {
+func (b *BridgeHandler) AttachData(store DataStore, replace chan<- func() error) {
+	b.data = &dataHandler{store: store, replace: replace}
+}
+
+func (d *dataHandler) handle(req event.Message) json.RawMessage {
+	if d == nil {
 		return newErrorResp(errNoDataStore.Error())
 	}
-	if b.isReplacingData {
+	d.mx.Lock()
+	defer d.mx.Unlock()
+	if d.isReplacing {
 		return newErrorResp(errDataRestarting.Error())
 	}
 
@@ -101,14 +106,13 @@ func (b *BridgeHandler) handleData(req event.Message) json.RawMessage {
 	)
 	switch req.Destination {
 	case pathDataLocation:
-		out = b.data.Path()
+		out = d.store.Path()
 	case pathDataExport:
-		out, err = b.exportChunk(req.Body)
+		out, err = d.exportChunk(req.Body)
 	case pathDataImport:
-		out, err = b.importChunk(req.Body)
+		out, err = d.importChunk(req.Body)
 	case pathDataDelete:
-		b.replaceData(b.data.Erase)
-		out = dataRelaunch
+		out = d.replaceWith(d.store.Erase)
 	}
 	if err != nil {
 		return newErrorResp(err.Error())
@@ -120,133 +124,93 @@ func (b *BridgeHandler) handleData(req event.Message) json.RawMessage {
 	return bt
 }
 
-func (b *BridgeHandler) exportChunk(body json.RawMessage) (resp dataExportResponse, err error) {
+func (d *dataHandler) exportChunk(body json.RawMessage) (resp dataExportResponse, err error) {
 	var req dataExportRequest
-	if err := json.Unmarshal(body, &req); err != nil {
+	if err = json.Unmarshal(body, &req); err != nil {
 		return resp, err
 	}
 	if req.Offset == 0 {
-		b.dropFile(&b.exportPath)
-		f, err := os.CreateTemp(filepath.Dir(b.data.Path()), "export-*.zip")
-		if err != nil {
+		discard(&d.export)
+		if d.export, err = os.CreateTemp(filepath.Dir(d.store.Path()), "export-*.zip"); err != nil {
 			return resp, err
 		}
-		b.exportPath = f.Name()
-		err = b.data.Export(f)
-		if closeErr := f.Close(); err == nil {
-			err = closeErr
+		if err = d.store.Export(d.export); err == nil {
+			d.exportSize, err = d.export.Seek(0, io.SeekEnd)
 		}
 		if err != nil {
-			b.dropFile(&b.exportPath)
+			discard(&d.export)
 			return resp, err
 		}
 	}
-	if b.exportPath == "" {
+	if d.export == nil {
 		return resp, errChunkOutOfOrder
 	}
 
-	f, err := os.Open(b.exportPath)
-	if err != nil {
-		return resp, err
-	}
-	defer func() { _ = f.Close() }()
-	info, err := f.Stat()
-	if err != nil {
-		return resp, err
-	}
 	chunk := make([]byte, dataChunkSize)
-	n, err := f.ReadAt(chunk, req.Offset)
+	n, err := d.export.ReadAt(chunk, req.Offset)
 	if err != nil && !errors.Is(err, io.EOF) {
+		discard(&d.export)
 		return resp, err
 	}
-	resp = dataExportResponse{Size: info.Size(), Chunk: chunk[:n]}
-	if req.Offset+int64(n) >= info.Size() {
-		b.dropFile(&b.exportPath)
+	if req.Offset+int64(n) >= d.exportSize {
+		discard(&d.export)
 	}
-	return resp, nil
+	return dataExportResponse{Size: d.exportSize, Chunk: chunk[:n]}, nil
 }
 
-func (b *BridgeHandler) importChunk(body json.RawMessage) (string, error) {
+func (d *dataHandler) importChunk(body json.RawMessage) (_ string, err error) {
 	var req dataImportRequest
-	if err := json.Unmarshal(body, &req); err != nil {
+	if err = json.Unmarshal(body, &req); err != nil {
 		return "", err
 	}
 	if req.Offset == 0 {
-		b.dropFile(&b.uploadPath)
-		f, err := os.CreateTemp(filepath.Dir(b.data.Path()), "import-*.zip")
-		if err != nil {
+		discard(&d.upload)
+		if d.upload, err = os.CreateTemp(filepath.Dir(d.store.Path()), "import-*.zip"); err != nil {
 			return "", err
 		}
-		b.uploadPath = f.Name()
-		if err := f.Close(); err != nil {
-			b.dropFile(&b.uploadPath)
-			return "", err
-		}
+		d.uploaded = 0
 	}
-	if b.uploadPath == "" {
+	if d.upload == nil || req.Offset != d.uploaded {
+		discard(&d.upload)
 		return "", errChunkOutOfOrder
 	}
-
-	f, err := os.OpenFile(b.uploadPath, os.O_WRONLY|os.O_APPEND, 0o600)
+	n, err := d.upload.Write(req.Chunk)
+	d.uploaded += int64(n)
 	if err != nil {
-		return "", err
-	}
-	info, err := f.Stat()
-	if err == nil && info.Size() != req.Offset {
-		err = errChunkOutOfOrder
-	}
-	if err == nil {
-		_, err = f.Write(req.Chunk)
-	}
-	if closeErr := f.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		b.dropFile(&b.uploadPath)
+		discard(&d.upload)
 		return "", err
 	}
 	if !req.IsLast {
 		return dataReceived, nil
 	}
 
-	archivePath := b.uploadPath
-	b.uploadPath = ""
-	if err := b.data.CheckArchive(archivePath); err != nil {
+	archivePath := d.upload.Name()
+	err = d.upload.Close()
+	d.upload = nil
+	if err == nil {
+		err = d.store.CheckArchive(archivePath)
+	}
+	if err != nil {
 		_ = os.Remove(archivePath)
 		return "", err
 	}
-	store := b.data
-	b.replaceData(func() error {
+	return d.replaceWith(func() error {
 		defer func() { _ = os.Remove(archivePath) }()
-		return store.Import(archivePath)
-	})
-	return dataRelaunch, nil
+		return d.store.Import(archivePath)
+	}), nil
 }
 
-func (b *BridgeHandler) replaceData(apply func() error) {
-	b.isReplacingData = true
-	store, relaunch := b.data, b.relaunch
-	time.AfterFunc(relaunchDelay, func() {
-		b.mx.Lock()
-		n := b.node
-		b.node = nil
-		b.clients = make(map[string]struct{})
-		b.mx.Unlock()
-		if stopper, ok := n.(interface{ Stop() }); ok {
-			stopper.Stop()
-		}
-		store.Close()
-		if err := apply(); err != nil {
-			log.Errorf("remote: replace data: %v", err)
-		}
-		relaunch()
-	})
+func (d *dataHandler) replaceWith(apply func() error) string {
+	d.isReplacing = true
+	d.replace <- apply
+	return dataRelaunch
 }
 
-func (b *BridgeHandler) dropFile(path *string) {
-	if *path == "" {
+func discard(f **os.File) {
+	if *f == nil {
 		return
 	}
-	_ = os.Remove(*path)
-	*path = ""
+	_ = (*f).Close()
+	_ = os.Remove((*f).Name())
+	*f = nil
 }

@@ -101,12 +101,7 @@ type BridgeHandler struct {
 	node    Node
 	clients map[string]struct{}
 
-	dataMx          sync.Mutex
-	data            DataStore
-	relaunch        func()
-	exportPath      string
-	uploadPath      string
-	isReplacingData bool
+	data *dataHandler
 }
 
 func NewBridgeHandler(
@@ -287,7 +282,7 @@ func (b *BridgeHandler) dispatch(req event.Message, c *clientConn) event.Message
 			resp.Body = newUnauthorizedResp()
 			break
 		}
-		resp.Body = b.handleData(req)
+		resp.Body = b.data.handle(req)
 	default:
 		if !b.isAuthorized(c) {
 			resp.Body = newUnauthorizedResp()
