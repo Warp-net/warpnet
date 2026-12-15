@@ -117,8 +117,7 @@ func main() {
 		db.IsFirstRun, // queried lazily: flips to false once the DB is opened on first login
 	)
 
-	replaceData := make(chan func() error, 1)
-	bridgeHandler.AttachData(db, replaceData)
+	bridgeHandler.SetDataPath(db.Path())
 
 	mux := http.NewServeMux()
 	mux.Handle("/ws", bridgeHandler.Handle())
@@ -170,22 +169,6 @@ func main() {
 			return
 		case info = <-readyChan:
 			log.Infoln("remote: database authentication passed")
-		case apply := <-replaceData:
-			if n != nil {
-				bridgeHandler.AttachNode(nil)
-				n.Stop()
-				n = nil
-			}
-			db.Close()
-			if err := apply(); err != nil {
-				log.Errorf("remote: replace data: %v", err)
-			}
-			executable, err := os.Executable()
-			if err == nil {
-				err = syscall.Exec(executable, os.Args, os.Environ()) //#nosec
-			}
-			log.Errorf("remote: relaunch: %v", err)
-			return
 		}
 
 		if n == nil {

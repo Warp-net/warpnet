@@ -1025,33 +1025,6 @@ func (db *DB) Export(w io.Writer) error {
 	return zw.Close()
 }
 
-func (db *DB) CheckArchive(archivePath string) error {
-	zr, err := zip.OpenReader(archivePath)
-	if err != nil {
-		return fmt.Errorf("%w: %w", ErrBadArchive, err)
-	}
-	defer func() { _ = zr.Close() }()
-	return checkArchive(&zr.Reader)
-}
-
-func checkArchive(zr *zip.Reader) error {
-	required := map[string]bool{badger.ManifestFilename: false, badger.KeyRegistryFileName: false}
-	for _, zf := range zr.File {
-		if zf.FileInfo().IsDir() || zf.Name == "." || zf.Name == ".." || strings.ContainsAny(zf.Name, `/\`) {
-			return ErrBadArchive
-		}
-		if _, ok := required[zf.Name]; ok {
-			required[zf.Name] = true
-		}
-	}
-	for _, isFound := range required {
-		if !isFound {
-			return ErrBadArchive
-		}
-	}
-	return nil
-}
-
 func (db *DB) Import(archivePath string) (err error) {
 	if db == nil {
 		return ErrNotRunning
@@ -1067,9 +1040,6 @@ func (db *DB) Import(archivePath string) (err error) {
 		return fmt.Errorf("%w: %w", ErrBadArchive, err)
 	}
 	defer func() { _ = zr.Close() }()
-	if err := checkArchive(&zr.Reader); err != nil {
-		return err
-	}
 
 	stagingDir := db.dbPath + ".import"
 	if err := os.RemoveAll(stagingDir); err != nil {
@@ -1085,6 +1055,9 @@ func (db *DB) Import(archivePath string) (err error) {
 	}()
 
 	for _, zf := range zr.File {
+		if zf.FileInfo().IsDir() || zf.Name == "." || zf.Name == ".." || strings.ContainsAny(zf.Name, `/\`) {
+			return ErrBadArchive
+		}
 		src, err := zf.Open()
 		if err != nil {
 			return err
@@ -1103,6 +1076,12 @@ func (db *DB) Import(archivePath string) (err error) {
 			return err
 		}
 	}
+	for _, name := range []string{badger.ManifestFilename, badger.KeyRegistryFileName} {
+		if _, err := os.Stat(filepath.Join(stagingDir, name)); err != nil {
+			return ErrBadArchive
+		}
+	}
+
 	backupDir := db.dbPath + "." + time.Now().Format("20060102-150405")
 	if err := os.Rename(db.dbPath, backupDir); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err

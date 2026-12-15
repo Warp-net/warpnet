@@ -16,11 +16,12 @@
 
       <div class="p-5 space-y-5 max-w-xl">
         <section class="space-y-2">
-          <p>{{ $t('Everything your node keeps, from your profile and tweets to messages and settings, is stored on this computer in this folder:') }}</p>
+          <p v-if="isDesktop">{{ $t('Everything your node keeps, from your profile and tweets to messages and settings, is stored on this computer in this folder:') }}</p>
+          <p v-else>{{ $t('Everything your node keeps, from your profile and tweets to messages and settings, is stored on its server in this folder:') }}</p>
           <p class="bg-lightest rounded px-3 py-2 font-mono text-sm break-all select-all">{{ location || '…' }}</p>
         </section>
 
-        <section class="space-y-2">
+        <section v-if="isDesktop" class="space-y-2">
           <h2 class="font-bold">{{ $t('Export') }}</h2>
           <p class="text-sm text-dark">{{ $t('Save a copy of your data to a .zip archive, for a backup or to move to another computer.') }}</p>
           <button
@@ -38,17 +39,16 @@
           </p>
         </section>
 
-        <section class="space-y-2">
+        <section v-if="isDesktop" class="space-y-2">
           <h2 class="font-bold">{{ $t('Import') }}</h2>
           <p class="text-sm text-dark">{{ $t('Replace the data on this computer with an exported archive. Warpnet restarts; then sign in with the username and password of the imported account. Your current data stays next to it, in a folder with the date in its name.') }}</p>
           <div v-if="isImportConfirming" class="flex flex-wrap items-center gap-3">
             <span class="font-semibold">{{ $t('Warpnet will restart. Continue?') }}</span>
             <button
               type="button"
-              @click="chooseArchive"
+              @click="importData"
               class="text-white bg-red-600 rounded-full font-semibold px-5 py-2 hover:bg-red-700"
             >{{ $t('Choose archive') }}</button>
-            <input ref="archiveInput" type="file" accept=".zip,application/zip" class="hidden" @change="onArchivePicked" />
             <button
               type="button"
               @click="isImportConfirming = false"
@@ -67,7 +67,7 @@
           </button>
         </section>
 
-        <section class="space-y-2 border border-red-600 rounded-lg p-4">
+        <section v-if="isDesktop" class="space-y-2 border border-red-600 rounded-lg p-4">
           <h2 class="font-bold text-red-600">{{ $t('Delete data') }}</h2>
           <p class="text-sm text-dark">{{ $t('Erase everything your node keeps on this computer, including the folders left by earlier imports. This cannot be undone: export an archive first if you may need the data. Warpnet restarts as on the first launch.') }}</p>
           <form v-if="isDeleteConfirming" class="space-y-2" @submit.prevent="deleteData">
@@ -106,11 +106,6 @@
           </button>
         </section>
 
-        <p v-if="isRestarting" class="text-sm font-medium">
-          <i class="fas fa-sync-alt fa-spin" aria-hidden="true"></i>
-          {{ $t('Warpnet is restarting…') }}
-        </p>
-
         <p v-if="errorMessage" class="text-sm font-medium text-red-600">
           <i class="fas fa-exclamation-circle" aria-hidden="true"></i>
           {{ errorMessage }}
@@ -130,20 +125,6 @@
 import {defineAsyncComponent} from "vue";
 import {warpnetService} from "@/service/service";
 import {t} from "@/i18n";
-import {connection} from "@/lib/connection";
-
-const RESTART_POLL_MS = 1000;
-const RESTART_TIMEOUT_MS = 2 * 60 * 1000;
-
-async function pollUntil(check) {
-  const deadline = Date.now() + RESTART_TIMEOUT_MS;
-  while (Date.now() < deadline) {
-    if (await check()) {
-      return;
-    }
-    await new Promise((resolve) => setTimeout(resolve, RESTART_POLL_MS));
-  }
-}
 
 export default {
   name: "SettingsData",
@@ -154,6 +135,7 @@ export default {
   data() {
     return {
       ownerProfile: {},
+      isDesktop: warpnetService.isDesktopNode(),
       location: '',
       exportedPath: '',
       errorMessage: '',
@@ -162,13 +144,12 @@ export default {
       isImportConfirming: false,
       isDeleteConfirming: false,
       isDeleting: false,
-      isRestarting: false,
       deleteConfirmation: '',
     };
   },
   computed: {
     isBusy() {
-      return this.isExporting || this.isImporting || this.isDeleting || this.isRestarting;
+      return this.isExporting || this.isImporting || this.isDeleting;
     },
     ownerUsername() {
       return this.ownerProfile?.username || '';
@@ -194,37 +175,12 @@ export default {
         this.isExporting = false;
       }
     },
-    chooseArchive() {
-      if (warpnetService.isDesktopNode()) {
-        this.importData();
-        return;
-      }
-      this.$refs.archiveInput.click();
-    },
-    onArchivePicked(e) {
-      const file = e.target.files?.[0];
-      e.target.value = '';
-      if (file) {
-        this.importData(file);
-      }
-    },
-    async awaitRestart() {
-      if (warpnetService.isDesktopNode()) {
-        return;
-      }
-      this.isRestarting = true;
-      await pollUntil(() => connection.status !== 'online');
-      await pollUntil(() => warpnetService.isFirstRun().then(() => true, () => false));
-      await warpnetService.logoutUser();
-      window.location.replace('/');
-    },
-    async importData(file) {
+    async importData() {
       this.isImportConfirming = false;
       this.isImporting = true;
       this.errorMessage = '';
       try {
-        await warpnetService.importData(file);
-        await this.awaitRestart();
+        await warpnetService.importData();
       } catch (e) {
         this.errorMessage = t('Import failed: {error}', { error: e?.message || e });
       } finally {
@@ -243,7 +199,6 @@ export default {
       this.errorMessage = '';
       try {
         await warpnetService.deleteData();
-        await this.awaitRestart();
       } catch (e) {
         this.errorMessage = t('Deleting data failed: {error}', { error: e?.message || e });
       } finally {

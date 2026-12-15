@@ -216,7 +216,6 @@ func TestExportImportRoundTrip(t *testing.T) {
 	require.NoError(t, src.Export(f))
 	require.NoError(t, f.Close())
 	src.Close()
-	require.NoError(t, src.CheckArchive(archive))
 
 	dstDir := t.TempDir()
 	dst, err := New(dstDir, DefaultOptions())
@@ -254,7 +253,6 @@ func TestImportRejectsForeignArchive(t *testing.T) {
 	dir := t.TempDir()
 	db, err := New(dir, DefaultOptions())
 	require.NoError(t, err)
-	require.ErrorIs(t, db.CheckArchive(archive), ErrBadArchive)
 	require.ErrorIs(t, db.Import(archive), ErrBadArchive)
 	_, err = os.Stat(db.Path() + ".import")
 	require.ErrorIs(t, err, os.ErrNotExist)

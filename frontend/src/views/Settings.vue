@@ -79,7 +79,7 @@ export default {
           : []),
         ...(this.isDemo
           ? []
-          : [{ name: 'SettingsData', label: t('Where is my data?'), hint: t('Data folder, export, import and delete'), icon: 'fas fa-folder-open' }]),
+          : [{ name: 'SettingsData', label: t('Where is my data?'), hint: warpnetService.isDesktopNode() ? t('Data folder, export and import') : t('Data folder'), icon: 'fas fa-folder-open' }]),
         { name: 'SettingsBlocks', label: t('Blocked users'), hint: t('Users you have blocked'), icon: 'fas fa-ban' },
         { name: 'SettingsMutes', label: t('Muted users'), hint: t('Users you have muted'), icon: 'fas fa-volume-mute' },
         { name: 'SettingsFilters', label: t('Filters'), hint: t('Hide tweets matching keywords'), icon: 'fas fa-filter' },
