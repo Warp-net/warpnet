@@ -45,9 +45,10 @@
             <span class="font-semibold">{{ $t('Warpnet will restart. Continue?') }}</span>
             <button
               type="button"
-              @click="importData"
+              @click="chooseArchive"
               class="text-white bg-red-600 rounded-full font-semibold px-5 py-2 hover:bg-red-700"
             >{{ $t('Choose archive') }}</button>
+            <input ref="archiveInput" type="file" accept=".zip,application/zip" class="hidden" @change="onArchivePicked" />
             <button
               type="button"
               @click="isImportConfirming = false"
@@ -105,6 +106,11 @@
           </button>
         </section>
 
+        <p v-if="isRestarting" class="text-sm font-medium">
+          <i class="fas fa-sync-alt fa-spin" aria-hidden="true"></i>
+          {{ $t('Warpnet is restarting…') }}
+        </p>
+
         <p v-if="errorMessage" class="text-sm font-medium text-red-600">
           <i class="fas fa-exclamation-circle" aria-hidden="true"></i>
           {{ errorMessage }}
@@ -124,6 +130,20 @@
 import {defineAsyncComponent} from "vue";
 import {warpnetService} from "@/service/service";
 import {t} from "@/i18n";
+import {connection} from "@/lib/connection";
+
+const RESTART_POLL_MS = 1000;
+const RESTART_TIMEOUT_MS = 2 * 60 * 1000;
+
+async function pollUntil(check) {
+  const deadline = Date.now() + RESTART_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    if (await check()) {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, RESTART_POLL_MS));
+  }
+}
 
 export default {
   name: "SettingsData",
@@ -142,12 +162,13 @@ export default {
       isImportConfirming: false,
       isDeleteConfirming: false,
       isDeleting: false,
+      isRestarting: false,
       deleteConfirmation: '',
     };
   },
   computed: {
     isBusy() {
-      return this.isExporting || this.isImporting || this.isDeleting;
+      return this.isExporting || this.isImporting || this.isDeleting || this.isRestarting;
     },
     ownerUsername() {
       return this.ownerProfile?.username || '';
@@ -173,12 +194,37 @@ export default {
         this.isExporting = false;
       }
     },
-    async importData() {
+    chooseArchive() {
+      if (warpnetService.isDesktopNode()) {
+        this.importData();
+        return;
+      }
+      this.$refs.archiveInput.click();
+    },
+    onArchivePicked(e) {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (file) {
+        this.importData(file);
+      }
+    },
+    async awaitRestart() {
+      if (warpnetService.isDesktopNode()) {
+        return;
+      }
+      this.isRestarting = true;
+      await pollUntil(() => connection.status !== 'online');
+      await pollUntil(() => warpnetService.isFirstRun().then(() => true, () => false));
+      await warpnetService.logoutUser();
+      window.location.replace('/');
+    },
+    async importData(file) {
       this.isImportConfirming = false;
       this.isImporting = true;
       this.errorMessage = '';
       try {
-        await warpnetService.importData();
+        await warpnetService.importData(file);
+        await this.awaitRestart();
       } catch (e) {
         this.errorMessage = t('Import failed: {error}', { error: e?.message || e });
       } finally {
@@ -197,6 +243,7 @@ export default {
       this.errorMessage = '';
       try {
         await warpnetService.deleteData();
+        await this.awaitRestart();
       } catch (e) {
         this.errorMessage = t('Deleting data failed: {error}', { error: e?.message || e });
       } finally {

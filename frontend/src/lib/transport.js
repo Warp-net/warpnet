@@ -252,6 +252,7 @@ function requestTimeout(path) {
   if (path.includes("/sponsored/quote/")) return 60 * 1000;
   if (path.includes("/sponsored/buyer/")) return 2 * 60 * 1000;
   if (path.includes("/video/")) return 3 * 60 * 1000;
+  if (path.startsWith("data-")) return 10 * 60 * 1000;
   return REQUEST_TIMEOUT_MS;
 }
 
@@ -322,32 +323,89 @@ export async function SelectNetwork(network) {
   }
 }
 
-// Data folder, export and import need the desktop's native file dialogs
-// (Wails only — a remote node's data lives on its server).
+// Data folder, export, import and delete: the desktop opens native file
+// dialogs; the browser dashboard moves the archive over the bridge in chunks.
+const DATA_CHUNK_SIZE = 1 << 20;
+
+async function dataCall(path, body) {
+  const resp = await send({ path, body });
+  const out = resp && resp.body;
+  if (out && out.code) {
+    throw new Error(out.message);
+  }
+  return out;
+}
+
+function bytesToBase64(bytes) {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
+}
+
+function base64ToBytes(text) {
+  const binary = atob(text || "");
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
 export async function DataLocation() {
   if (hasWails()) {
     return Wails.DataLocation();
   }
-  return "";
+  return dataCall("data-location", {});
 }
 
 export async function ExportData() {
   if (hasWails()) {
     return Wails.ExportData();
   }
-  return "";
+  const parts = [];
+  let offset = 0;
+  let size = 0;
+  do {
+    const resp = await dataCall("data-export", { offset });
+    const chunk = base64ToBytes(resp.chunk);
+    if (!chunk.length) {
+      break;
+    }
+    parts.push(chunk);
+    offset += chunk.length;
+    size = resp.size;
+  } while (offset < size);
+
+  const name = `warpnet-data-${new Date().toISOString().slice(0, 10)}.zip`;
+  const url = URL.createObjectURL(new Blob(parts, { type: "application/zip" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  return name;
 }
 
-export async function ImportData() {
+export async function ImportData(file) {
   if (hasWails()) {
     return Wails.ImportData();
   }
+  let offset = 0;
+  do {
+    const chunk = new Uint8Array(await file.slice(offset, offset + DATA_CHUNK_SIZE).arrayBuffer());
+    const isLast = offset + chunk.length >= file.size;
+    await dataCall("data-import", { offset, chunk: bytesToBase64(chunk), is_last: isLast });
+    offset += chunk.length;
+  } while (offset < file.size);
 }
 
 export async function DeleteData() {
   if (hasWails()) {
     return Wails.DeleteData();
   }
+  return dataCall("data-delete", {});
 }
 
 export async function Network() {

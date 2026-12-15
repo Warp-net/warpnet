@@ -117,6 +117,15 @@ func main() {
 		db.IsFirstRun, // queried lazily: flips to false once the DB is opened on first login
 	)
 
+	bridgeHandler.AttachData(db, func() {
+		executable, err := os.Executable()
+		if err == nil {
+			err = syscall.Exec(executable, os.Args, os.Environ()) //#nosec
+		}
+		log.Errorf("remote: relaunch: %v", err)
+		os.Exit(1)
+	})
+
 	mux := http.NewServeMux()
 	mux.Handle("/ws", bridgeHandler.Handle())
 	mux.Handle("/", staticHandler)

@@ -399,8 +399,8 @@ export const warpnetService = {
         return ExportData();
     },
 
-    async importData() {
-        return ImportData();
+    async importData(file) {
+        return ImportData(file);
     },
 
     async deleteData() {

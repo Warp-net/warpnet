@@ -246,7 +246,7 @@ export default {
   "Failed to save Meshtastic settings.": "Не удалось сохранить настройки Meshtastic.",
 
   "Where is my data?": "Где мои данные?",
-  "Data folder, export and import": "Папка с данными, экспорт и импорт",
+  "Data folder, export, import and delete": "Папка с данными, экспорт, импорт и удаление",
   "Everything your node keeps, from your profile and tweets to messages and settings, is stored on this computer in this folder:": "Всё, что хранит ваш узел, от профиля и твитов до сообщений и настроек, лежит на этом компьютере в папке:",
   "Your data is encrypted": "Ваши данные зашифрованы",
   "The folder and the archives you export are encrypted with your username and password. They open only in a Warpnet node.": "Папка и экспортированные архивы зашифрованы вашими именем пользователя и паролем. Открыть их можно только узлом Warpnet.",
@@ -268,6 +268,7 @@ export default {
   "To confirm, type your username in full:": "Для подтверждения введите свой никнейм полностью:",
   "Delete my data": "Удалить мои данные",
   "Deleting…": "Удаление…",
+  "Warpnet is restarting…": "Warpnet перезапускается…",
   "Deleting data failed: {error}": "Не удалось удалить данные: {error}",
   "OK": "ОК",
   "Loading": "Загрузка",

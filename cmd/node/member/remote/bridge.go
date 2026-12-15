@@ -100,6 +100,13 @@ type BridgeHandler struct {
 	mx      sync.RWMutex
 	node    Node
 	clients map[string]struct{}
+
+	dataMx          sync.Mutex
+	data            DataStore
+	relaunch        func()
+	exportPath      string
+	uploadPath      string
+	isReplacingData bool
 }
 
 func NewBridgeHandler(
@@ -275,6 +282,12 @@ func (b *BridgeHandler) dispatch(req event.Message, c *clientConn) event.Message
 		c.authorized.Store(false)
 		b.unenroll(c.static)
 		resp.Body = json.RawMessage(`["logged_out"]`)
+	case pathDataLocation, pathDataExport, pathDataImport, pathDataDelete:
+		if !b.isAuthorized(c) {
+			resp.Body = newUnauthorizedResp()
+			break
+		}
+		resp.Body = b.handleData(req)
 	default:
 		if !b.isAuthorized(c) {
 			resp.Body = newUnauthorizedResp()
