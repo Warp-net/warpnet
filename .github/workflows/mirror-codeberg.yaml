@@ -41,7 +41,11 @@ jobs:
           api="https://codeberg.org/api/v1/repos/$CODEBERG_REPO"
           auth="Authorization: token $CODEBERG_TOKEN"
 
-          if ! curl -sf -H "$auth" "$api" | jq -e .has_releases > /dev/null; then
+          if ! repo=$(curl -sf -H "$auth" "$api"); then
+            echo "::error::Codeberg did not accept CODEBERG_TOKEN or is unreachable" >&2
+            exit 1
+          fi
+          if ! jq -e .has_releases <<< "$repo" > /dev/null; then
             echo "::error::Releases are disabled in the Codeberg repository settings" >&2
             exit 1
           fi
