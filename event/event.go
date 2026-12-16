@@ -106,10 +106,14 @@ type DeleteMessageEvent = GetMessageEvent
 // DeleteTweetEvent defines model for DeleteTweetEvent.
 type DeleteTweetEvent = GetTweetEvent
 
-type DeliveryEvent struct {
-	Path        string          `json:"path"`
-	Body        json.RawMessage `json:"body"`
-	IsDelivered bool            `json:"is_delivered"`
+// GetDeliveryEvent defines model for GetDeliveryEvent.
+type GetDeliveryEvent struct {
+	Ids []domain.ID `json:"ids"`
+}
+
+// GetDeliveryResponse defines model for GetDeliveryResponse.
+type GetDeliveryResponse struct {
+	Statuses map[domain.ID]domain.DeliveryStatus `json:"statuses"`
 }
 
 // ErrorEvent defines model for ErrorEvent.

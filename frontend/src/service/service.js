@@ -114,6 +114,7 @@ export const PRIVATE_POST_USER = "/private/post/user/0.0.0"
 export const PUBLIC_POST_UNFOLLOW = "/public/post/unfollow/0.0.0"
 export const PUBLIC_GET_USER = "/public/get/user/0.0.0"
 export const PRIVATE_GET_USER_STATUS = "/private/get/user/status/0.0.0"
+export const PRIVATE_GET_DELIVERY = "/private/get/delivery/0.0.0"
 export const PRIVATE_GET_USER_LINKED = "/private/get/user/linked/0.0.0"
 export const PUBLIC_GET_USERS = "/public/get/users/0.0.0"
 export const PUBLIC_GET_WHOTOFOLLOW = "/public/get/whotofollow/0.0.0"
@@ -571,6 +572,17 @@ export const warpnetService = {
             path: PRIVATE_GET_USER_STATUS,
             body: {
                 user_id: userId,
+            },
+        }
+
+        return this.sendToNode(request);
+    },
+
+    async getDeliveryStatuses(ids) {
+        const request = {
+            path: PRIVATE_GET_DELIVERY,
+            body: {
+                ids,
             },
         }
 

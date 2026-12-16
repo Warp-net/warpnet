@@ -169,7 +169,6 @@ type Tweet struct {
 	QuotedUserId  *string          `json:"quoted_user_id,omitempty"`
 	Poll          *Poll            `json:"poll,omitempty"`
 	Price         *Price           `json:"price,omitempty"`
-	Status        DeliveryStatus   `json:"status,omitempty"`
 
 	Recommendation *TweetRecommendation `json:"recommendation,omitempty"`
 }

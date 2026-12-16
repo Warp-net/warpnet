@@ -34,12 +34,16 @@ import (
 	"time"
 
 	local_store "github.com/Warp-net/warpnet/database/local-store"
+	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
 	"github.com/oklog/ulid/v2"
 )
 
-const OutboxNamespace = "/OUTBOX"
+const (
+	OutboxNamespace   = "/OUTBOX"
+	DeliveryNamespace = "/DELIVERY"
+)
 
 const outboxTTL = 31 * 24 * time.Hour
 
@@ -92,6 +96,11 @@ func (repo *OutboxRepo) Enqueue(destNodeId, route string, payload []byte) (event
 	if err = txn.SetWithTTL(repo.messageKey(destNodeId, string(msg.MessageId)), data, outboxTTL); err != nil {
 		return msg, err
 	}
+	if key, ok := deliveryKey(payload); ok {
+		if err = txn.SetWithTTL(key, []byte(domain.DeliveryStatusPending), outboxTTL); err != nil {
+			return msg, err
+		}
+	}
 	return msg, txn.Commit()
 }
 
@@ -139,22 +148,11 @@ func (repo *OutboxRepo) ListByNode(destNodeId string) ([]event.Message, error) {
 }
 
 func (repo *OutboxRepo) Delete(destNodeId, messageId string) error {
-	if destNodeId == "" || messageId == "" {
-		return local_store.DBError("outbox: dest node id or message id is empty")
-	}
-	repo.mx.Lock()
-	defer repo.mx.Unlock()
+	return repo.settle(destNodeId, messageId, domain.DeliveryStatusDelivered)
+}
 
-	txn, err := repo.db.NewTxn()
-	if err != nil {
-		return err
-	}
-	defer txn.Rollback()
-
-	if err = txn.Delete(repo.messageKey(destNodeId, messageId)); err != nil {
-		return err
-	}
-	return txn.Commit()
+func (repo *OutboxRepo) Expire(destNodeId, messageId string) error {
+	return repo.settle(destNodeId, messageId, domain.DeliveryStatusExpired)
 }
 
 func (repo *OutboxRepo) ListNodes() ([]string, error) {
@@ -189,4 +187,70 @@ func (repo *OutboxRepo) ListNodes() ([]string, error) {
 		return nil, err
 	}
 	return nodes, nil
+}
+
+func (repo *OutboxRepo) DeliveryStatuses(ids ...string) (map[string]domain.DeliveryStatus, error) {
+	txn, err := repo.db.NewTxn()
+	if err != nil {
+		return nil, err
+	}
+	defer txn.Rollback()
+
+	statuses := make(map[string]domain.DeliveryStatus, len(ids))
+	for _, id := range ids {
+		if id == "" {
+			continue
+		}
+		status, err := txn.Get(local_store.NewPrefixBuilder(DeliveryNamespace).AddRootID(id).Build())
+		if local_store.IsNotFoundError(err) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		statuses[id] = domain.DeliveryStatus(status)
+	}
+	return statuses, txn.Commit()
+}
+
+func (repo *OutboxRepo) settle(destNodeId, messageId string, status domain.DeliveryStatus) error {
+	if destNodeId == "" || messageId == "" {
+		return local_store.DBError("outbox: dest node id or message id is empty")
+	}
+	repo.mx.Lock()
+	defer repo.mx.Unlock()
+
+	txn, err := repo.db.NewTxn()
+	if err != nil {
+		return err
+	}
+	defer txn.Rollback()
+
+	key := repo.messageKey(destNodeId, messageId)
+	data, err := txn.Get(key)
+	if err != nil && !local_store.IsNotFoundError(err) {
+		return err
+	}
+	var msg event.Message
+	if len(data) != 0 && json.Unmarshal(data, &msg) == nil {
+		if dKey, ok := deliveryKey(msg.Body); ok {
+			if err = txn.Set(dKey, []byte(status)); err != nil {
+				return err
+			}
+		}
+	}
+	if err = txn.Delete(key); err != nil {
+		return err
+	}
+	return txn.Commit()
+}
+
+func deliveryKey(payload []byte) (local_store.DatabaseKey, bool) {
+	var object struct {
+		Id string `json:"id"`
+	}
+	if json.Unmarshal(payload, &object) != nil || object.Id == "" {
+		return "", false
+	}
+	return local_store.NewPrefixBuilder(DeliveryNamespace).AddRootID(object.Id).Build(), true
 }
