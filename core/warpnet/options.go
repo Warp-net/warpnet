@@ -31,6 +31,7 @@ import (
 	"github.com/libp2p/go-libp2p/p2p/host/observedaddrs"
 	rcmgr "github.com/libp2p/go-libp2p/p2p/host/resource-manager"
 	"github.com/libp2p/go-libp2p/p2p/net/connmgr"
+	circuitproto "github.com/libp2p/go-libp2p/p2p/protocol/circuitv2/proto"
 	relayv2 "github.com/libp2p/go-libp2p/p2p/protocol/circuitv2/relay"
 	"reflect"
 	"slices"
@@ -155,25 +156,29 @@ func NewConnManager(limiter rcmgr.Limiter, lowWater, highWater int) (*connmgr.Ba
 	)
 }
 
-func EnableAutoRelayWithStaticRelays(static []WarpAddrInfo, currentNodeID WarpPeerID) func() libp2p.Option {
-	static = slices.DeleteFunc(slices.Clone(static), func(info WarpAddrInfo) bool {
-		return info.ID == currentNodeID
-	})
-	return func() libp2p.Option {
-		return func(cfg *libp2pConfig.Config) error {
-			if len(static) == 0 {
-				return nil
-			}
-			opts := []autorelay.Option{
-				autorelay.WithBackoff(time.Minute * 5),
-				autorelay.WithMaxCandidateAge(time.Minute * 5),
-			}
-
-			cfg.EnableAutoRelay = true
-			cfg.AutoRelayOpts = append([]autorelay.Option{autorelay.WithStaticRelays(static)}, opts...)
-			return nil
+func EnableAutoRelayWithPeerSource(
+	source autorelay.PeerSource, static []WarpAddrInfo, currentNodeID WarpPeerID,
+) libp2p.Option {
+	numRelays := len(static)
+	for _, info := range static {
+		if info.ID == currentNodeID {
+			numRelays--
 		}
 	}
+	if numRelays <= 0 {
+		return libp2p.ChainOptions()
+	}
+	return libp2p.EnableAutoRelayWithPeerSource(
+		source,
+		autorelay.WithMinCandidates(numRelays),
+		autorelay.WithNumRelays(numRelays),
+		autorelay.WithBackoff(time.Minute*5),
+		autorelay.WithMaxCandidateAge(time.Minute*5),
+	)
+}
+
+func IsRelay(protocols []WarpProtocolID) bool {
+	return slices.Contains(protocols, circuitproto.ProtoIDv2Hop)
 }
 
 func EmptyOption() func() libp2p.Option {

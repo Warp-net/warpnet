@@ -191,7 +191,7 @@ func NewRelayNode(
 			fmt.Sprintf("/ip4/%s/tcp/%s", config.Config().Node.HostV4, config.Config().Node.Port),
 		),
 		libp2p.Routing(dHashTable.StartRouting),
-		warpnet.EnableAutoRelayWithStaticRelays(infos, ownNodeId)(),
+		node.NewAutoRelayOption(infos, ownNodeId),
 		// A relay serves circuit v2 only after AutoNAT reports public
 		// reachability, and until then peers reject it as "doesn't speak circuit
 		// v2". This node is deployed on a static public address by definition,
