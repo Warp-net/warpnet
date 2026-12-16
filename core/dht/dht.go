@@ -402,28 +402,21 @@ func (d *distributedHashTable) BootstrapNodes() []warpnet.WarpAddrInfo {
 	return d.cfg.bootstrapNodes
 }
 
-// RelayPeerSource is an autorelay peer source: it sends the bootstrap nodes and
-// the known relays, then every relay identified later. The stream ends after
-// num peers or relaySourceWindow so autorelay asks again with fresh candidates.
-func (d *distributedHashTable) RelayPeerSource(ctx context.Context, num int) <-chan warpnet.WarpAddrInfo {
+// RelayPeerSource is an autorelay.PeerSource: it sends the bootstrap nodes and
+// known relays, then each relay identified within relaySourceWindow.
+func (d *distributedHashTable) RelayPeerSource(ctx context.Context, _ int) <-chan warpnet.WarpAddrInfo {
 	relays := make(chan warpnet.WarpAddrInfo)
-	if d == nil || d.dht == nil {
-		close(relays)
-		return relays
-	}
 	sub, err := d.dht.Host().EventBus().Subscribe(new(event.EvtPeerIdentificationCompleted))
 	if err != nil {
 		log.Errorf("dht: relay source: subscribe: %v", err)
 		close(relays)
 		return relays
 	}
-	go d.streamRelays(ctx, sub, relays, num)
+	go d.streamRelays(ctx, sub, relays)
 	return relays
 }
 
-func (d *distributedHashTable) streamRelays(
-	ctx context.Context, sub event.Subscription, relays chan<- warpnet.WarpAddrInfo, num int,
-) {
+func (d *distributedHashTable) streamRelays(ctx context.Context, sub event.Subscription, relays chan<- warpnet.WarpAddrInfo) {
 	defer close(relays)
 	defer sub.Close() //nolint:errcheck
 
@@ -431,36 +424,33 @@ func (d *distributedHashTable) streamRelays(
 	defer cancel()
 
 	ps := d.dht.Host().Peerstore()
-	sent := make(map[warpnet.WarpPeerID]struct{}, num)
-	known := slices.Clone(d.cfg.bootstrapNodes)
+	queue := slices.Clone(d.cfg.bootstrapNodes)
 	for _, id := range ps.PeersWithAddrs() {
 		if d.isRelay(id) {
-			known = append(known, ps.PeerInfo(id))
-		}
-	}
-	for _, info := range known {
-		if !d.sendRelay(ctx, relays, sent, info) || len(sent) == num {
-			return
+			queue = append(queue, ps.PeerInfo(id))
 		}
 	}
 
 	for {
+		var out chan<- warpnet.WarpAddrInfo // nil blocks the send while the queue is empty
+		var next warpnet.WarpAddrInfo
+		if len(queue) > 0 {
+			out, next = relays, queue[0]
+		}
 		select {
-		case <-ctx.Done():
-			return
-		case <-d.stopChan:
-			return
+		case out <- next:
+			queue = queue[1:]
 		case e, ok := <-sub.Out():
 			if !ok {
 				return
 			}
-			id := e.(event.EvtPeerIdentificationCompleted).Peer
-			if !d.isRelay(id) {
-				continue
+			if id := e.(event.EvtPeerIdentificationCompleted).Peer; d.isRelay(id) {
+				queue = append(queue, ps.PeerInfo(id))
 			}
-			if !d.sendRelay(ctx, relays, sent, ps.PeerInfo(id)) || len(sent) == num {
-				return
-			}
+		case <-ctx.Done():
+			return
+		case <-d.stopChan:
+			return
 		}
 	}
 }
@@ -468,24 +458,6 @@ func (d *distributedHashTable) streamRelays(
 func (d *distributedHashTable) isRelay(id warpnet.WarpPeerID) bool {
 	protos, err := d.dht.Host().Peerstore().SupportsProtocols(id, circuitproto.ProtoIDv2Hop)
 	return err == nil && len(protos) != 0 && d.isPeerAllowed(id)
-}
-
-// sendRelay reports false once the stream has to stop.
-func (d *distributedHashTable) sendRelay(
-	ctx context.Context, relays chan<- warpnet.WarpAddrInfo, sent map[warpnet.WarpPeerID]struct{}, info warpnet.WarpAddrInfo,
-) bool {
-	if _, ok := sent[info.ID]; ok || info.ID == d.dht.Host().ID() {
-		return true
-	}
-	select {
-	case relays <- info:
-		sent[info.ID] = struct{}{}
-		return true
-	case <-ctx.Done():
-		return false
-	case <-d.stopChan:
-		return false
-	}
 }
 
 func (d *distributedHashTable) ClosestPeers() []warpnet.WarpPeerID {
