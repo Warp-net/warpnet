@@ -2,74 +2,68 @@
 package handler
 
 import (
+	"errors"
+	"strconv"
 	"testing"
 
-	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
 	"github.com/stretchr/testify/require"
 )
 
-type deliveryTweets struct {
-	statuses map[string]domain.DeliveryStatus
+type stubDeliveryRepo struct {
+	statuses domain.DeliveryStatuses
+	err      error
+	asked    []string
 }
 
-func (d *deliveryTweets) SetStatus(rootId, tweetId string, status domain.DeliveryStatus) (domain.Tweet, error) {
-	if _, ok := d.statuses[rootId+"/"+tweetId]; !ok {
-		return domain.Tweet{}, database.ErrTweetNotFound
+func (s *stubDeliveryRepo) DeliveryStatuses(ids ...string) (domain.DeliveryStatuses, error) {
+	s.asked = ids
+	out := domain.DeliveryStatuses{}
+	for _, id := range ids {
+		if status, ok := s.statuses[id]; ok {
+			out[id] = status
+		}
 	}
-	d.statuses[rootId+"/"+tweetId] = status
-	return domain.Tweet{Id: tweetId, Status: status}, nil
+	return out, s.err
 }
 
-type deliveryTimeline struct{ tweets map[string]domain.Tweet }
+func TestStreamGetDeliveryHandler(t *testing.T) {
+	t.Run("invalid payload", func(t *testing.T) {
+		_, err := StreamGetDeliveryHandler(&stubDeliveryRepo{})([]byte("{"), nil)
+		require.Error(t, err)
+	})
 
-func (d *deliveryTimeline) Exists(userId, tweetId string) (bool, error) {
-	_, ok := d.tweets[userId+"/"+tweetId]
-	return ok, nil
-}
+	t.Run("too many ids", func(t *testing.T) {
+		ids := make([]domain.ID, deliveryIdsLimit+1)
+		for i := range ids {
+			ids[i] = strconv.Itoa(i)
+		}
+		repo := &stubDeliveryRepo{}
+		buf, _ := json.Marshal(event.GetDeliveryEvent{Ids: ids})
+		_, err := StreamGetDeliveryHandler(repo)(buf, nil)
+		require.Error(t, err)
+		require.Nil(t, repo.asked, "the store is not read")
+	})
 
-func (d *deliveryTimeline) AddTweetToTimeline(userId string, tweet domain.Tweet) error {
-	d.tweets[userId+"/"+tweet.Id] = tweet
-	return nil
-}
+	t.Run("repo error", func(t *testing.T) {
+		buf, _ := json.Marshal(event.GetDeliveryEvent{Ids: []domain.ID{"m1"}})
+		_, err := StreamGetDeliveryHandler(&stubDeliveryRepo{err: errors.New("boom")})(buf, nil)
+		require.Error(t, err)
+	})
 
-type deliveryChat struct {
-	statuses map[string]domain.DeliveryStatus
-}
-
-func (d *deliveryChat) SetMessageStatus(chatId, id string, status domain.DeliveryStatus) error {
-	d.statuses[chatId+"/"+id] = status
-	return nil
-}
-
-func TestStreamDeliveryHandler(t *testing.T) {
-	owner, parent := "owner-1", "parent-1"
-	tweets := &deliveryTweets{statuses: map[string]domain.DeliveryStatus{"parent-1/reply-1": "", "owner-1/retweet-1": ""}}
-	timeline := &deliveryTimeline{tweets: map[string]domain.Tweet{"owner-1/retweet-1": {Id: "retweet-1"}}}
-	chat := &deliveryChat{statuses: map[string]domain.DeliveryStatus{}}
-	h := StreamDeliveryHandler(tweets, timeline, chat)
-
-	deliver := func(path string, body any, isDelivered bool) (any, error) {
-		payload, _ := json.Marshal(body)
-		buf, _ := json.Marshal(event.DeliveryEvent{Path: path, Body: payload, IsDelivered: isDelivered})
-		return h(buf, nil)
-	}
-
-	resp, err := deliver(event.PUBLIC_POST_REPLY, domain.Tweet{Id: "reply-1", ParentId: &parent}, true)
-	require.NoError(t, err)
-	require.Equal(t, event.Accepted, resp)
-	require.Equal(t, domain.DeliveryStatusDelivered, tweets.statuses["parent-1/reply-1"])
-
-	_, err = deliver(event.PUBLIC_POST_RETWEET, domain.Tweet{Id: "retweet-1", RetweetedBy: &owner}, false)
-	require.NoError(t, err)
-	require.Equal(t, domain.DeliveryStatusExpired, timeline.tweets["owner-1/retweet-1"].Status)
-
-	_, err = deliver(event.PUBLIC_POST_MESSAGE, domain.ChatMessage{Id: "m1", ChatId: "c1"}, true)
-	require.NoError(t, err)
-	require.Equal(t, domain.DeliveryStatusDelivered, chat.statuses["c1/m1"])
-
-	_, err = deliver(event.PUBLIC_POST_REPLY, domain.Tweet{Id: "gone", ParentId: &parent}, true)
-	require.NoError(t, err, "a write whose tweet is gone is not an error")
+	t.Run("known ids only", func(t *testing.T) {
+		repo := &stubDeliveryRepo{statuses: domain.DeliveryStatuses{
+			"r1": domain.DeliveryStatusDelivered,
+			"m1": domain.DeliveryStatusPending,
+		}}
+		buf, _ := json.Marshal(event.GetDeliveryEvent{Ids: []domain.ID{"r1", "m1", "x"}})
+		resp, err := StreamGetDeliveryHandler(repo)(buf, nil)
+		require.NoError(t, err)
+		require.Equal(t, event.GetDeliveryResponse{Statuses: domain.DeliveryStatuses{
+			"r1": domain.DeliveryStatusDelivered,
+			"m1": domain.DeliveryStatusPending,
+		}}, resp)
+	})
 }

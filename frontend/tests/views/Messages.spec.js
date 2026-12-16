@@ -12,6 +12,7 @@ vi.mock('@/service/service', () => ({
     getChatImage: vi.fn(),
     getChats: vi.fn(),
     getDirectMessages: vi.fn(),
+    getDeliveryStatuses: vi.fn(() => Promise.resolve({ statuses: {} })),
     getCursor: vi.fn(),
     setCursor: vi.fn(),
     createChat: vi.fn(),
@@ -127,14 +128,16 @@ describe('Messages.vue', () => {
     await waitFor(() => expect(screen.queryByTestId('loader')).not.toBeInTheDocument());
   });
 
-  it('updates the delivery status of a sent message on refresh', async () => {
+  it('shows the delivery status of a sent message until the node confirms it', async () => {
     warpnetService.getChats.mockResolvedValue([
       { id: 'chat-1', owner_id: ALICE, other_user_id: BOB, last_message: 'hi bob' },
     ]);
-    const sent = { id: 'm1', sender_id: ALICE, text: 'hi bob', created_at: '2026-01-01T10:00:00Z' };
-    warpnetService.getDirectMessages
-      .mockResolvedValueOnce([{ ...sent, status: 'pending' }])
-      .mockResolvedValue([{ ...sent, status: 'delivered' }]);
+    warpnetService.getDirectMessages.mockResolvedValue([
+      { id: 'm1', sender_id: ALICE, text: 'hi bob', created_at: '2026-01-01T10:00:00Z' },
+    ]);
+    warpnetService.getDeliveryStatuses
+      .mockResolvedValueOnce({ statuses: { m1: 'pending' } })
+      .mockResolvedValue({ statuses: { m1: 'delivered' } });
 
     renderMessages({ chatId: 'chat-1' });
 

@@ -32,6 +32,7 @@ import (
 	"testing"
 
 	local_store "github.com/Warp-net/warpnet/database/local-store"
+	"github.com/Warp-net/warpnet/domain"
 	"github.com/oklog/ulid/v2"
 	"github.com/stretchr/testify/suite"
 )
@@ -133,6 +134,34 @@ func (s *OutboxRepoSuite) TestListByNodeEmpty() {
 	entries, err := s.repo.ListByNode(ulid.Make().String())
 	s.Require().NoError(err)
 	s.Empty(entries)
+}
+
+func (s *OutboxRepoSuite) TestDeliveryStatusFollowsTheQueue() {
+	node := ulid.Make().String()
+
+	delivered, err := s.repo.Enqueue(node, "/public/post/reply/0.0.0", []byte(`{"id":"reply-1"}`))
+	s.Require().NoError(err)
+	expired, err := s.repo.Enqueue(node, "/public/post/message/0.0.0", []byte(`{"id":"msg-1"}`))
+	s.Require().NoError(err)
+	_, err = s.repo.Enqueue(node, "/public/post/message/0.0.0", []byte(`{"id":"msg-2"}`))
+	s.Require().NoError(err)
+	_, err = s.repo.Enqueue(node, "/public/post/like/0.0.0", []byte(`{"tweet_id":"t1"}`))
+	s.Require().NoError(err)
+
+	s.Require().NoError(s.repo.Delete(node, string(delivered.MessageId)))
+	s.Require().NoError(s.repo.Expire(node, string(expired.MessageId)))
+
+	statuses, err := s.repo.DeliveryStatuses("reply-1", "msg-1", "msg-2", "t1", "unknown", "")
+	s.Require().NoError(err)
+	s.Equal(domain.DeliveryStatuses{
+		"reply-1": domain.DeliveryStatusDelivered,
+		"msg-1":   domain.DeliveryStatusExpired,
+		"msg-2":   domain.DeliveryStatusPending,
+	}, statuses)
+
+	queued, err := s.repo.ListByNode(node)
+	s.Require().NoError(err)
+	s.Len(queued, 2, "settled writes leave the queue")
 }
 
 func TestOutboxRepoSuite(t *testing.T) {

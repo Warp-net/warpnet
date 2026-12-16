@@ -188,9 +188,7 @@ resulting from the use or misuse of this software.
                 <span v-if="message.pending"><i class="fas fa-clock" aria-hidden="true"></i> {{ $t('Sending…') }}</span>
                 <span v-else>
                   {{ $filters.time(message.created_at) }}
-                  <i v-if="message.status === 'pending'" class="fas fa-circle-notch fa-spin ml-1" :title="$t('Sending')" :aria-label="$t('Sending')"></i>
-                  <i v-else-if="message.status === 'delivered'" class="fas fa-check ml-1" :title="$t('Delivered')" :aria-label="$t('Delivered')"></i>
-                  <i v-else-if="message.status === 'expired'" class="fas fa-exclamation-circle text-red-500 ml-1" :title="$t('Not delivered')" :aria-label="$t('Not delivered')"></i>
+                  <DeliveryMark v-if="message.id" :id="message.id" :is-fresh="isRecent(message.created_at)" class="ml-1" />
                 </span>
               </p>
             </div>
@@ -361,6 +359,7 @@ import {toast} from "@/lib/toast";
 import {t, tn} from "@/i18n";
 import {isBridgedUser} from "@/lib/network";
 import UserStatusDot from "@/components/UserStatusDot.vue";
+import DeliveryMark from "@/components/DeliveryMark.vue";
 import MediaTraceDialog from "@/components/MediaTraceDialog.vue";
 import chatRequests from "@/lib/chat-requests.mixin";
 import {clampRunes, focusCaret, insertEmoji} from "@/lib/emoji";
@@ -378,6 +377,7 @@ export default {
   mixins: [chatRequests],
   components: {
     UserStatusDot,
+    DeliveryMark,
     MediaTraceDialog,
     SideNav: defineAsyncComponent(() => import('@/components/SideNav.vue')),
     Loader: defineAsyncComponent(() => import('@/components/Loader.vue')),
@@ -466,6 +466,9 @@ export default {
     },
   },
   methods: {
+    isRecent(createdAt) {
+      return Date.now() - Date.parse(createdAt) < 60000;
+    },
     insertEmoji(emoji) {
       const field = this.$refs.messageInput;
       const next = insertEmoji({
@@ -975,10 +978,6 @@ export default {
         warpnetService.setCursor('messages', savedMessagesCursor);
         // The user may have switched chats while the fetch was in flight.
         if (this.active?.id !== activeId) return;
-        const statuses = new Map(page.map((m) => [m && m.id, m && m.status]));
-        for (const m of this.messages) {
-          if (m && statuses.has(m.id) && m.status !== statuses.get(m.id)) m.status = statuses.get(m.id);
-        }
         const known = new Set(this.messages.map((m) => m && m.id));
         const fresh = page.filter((m) => m && m.id && !known.has(m.id));
         if (fresh.length === 0) return;

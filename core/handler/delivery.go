@@ -28,72 +28,31 @@ resulting from the use or misuse of this software.
 package handler
 
 import (
-	"errors"
-
 	"github.com/Warp-net/warpnet/core/warpnet"
-	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
 )
 
-type DeliveryTweetsStorer interface {
-	SetStatus(rootId, tweetId string, status domain.DeliveryStatus) (domain.Tweet, error)
+const deliveryIdsLimit = 100
+
+type DeliveryStatusesGetter interface {
+	DeliveryStatuses(ids ...string) (domain.DeliveryStatuses, error)
 }
 
-type DeliveryTimelineStorer interface {
-	AddTweetToTimeline(userId string, tweet domain.Tweet) error
-	Exists(userID, tweetID string) (bool, error)
-}
-
-type DeliveryChatStorer interface {
-	SetMessageStatus(chatId, id string, status domain.DeliveryStatus) error
-}
-
-func StreamDeliveryHandler(
-	tweetRepo DeliveryTweetsStorer, timelineRepo DeliveryTimelineStorer, chatRepo DeliveryChatStorer,
-) warpnet.WarpHandlerFunc {
-	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.DeliveryEvent
+func StreamGetDeliveryHandler(repo DeliveryStatusesGetter) warpnet.WarpHandlerFunc {
+	return func(buf []byte, _ warpnet.WarpStream) (any, error) {
+		var ev event.GetDeliveryEvent
 		if err := json.Unmarshal(buf, &ev); err != nil {
 			return nil, err
 		}
-		status := domain.DeliveryStatusExpired
-		if ev.IsDelivered {
-			status = domain.DeliveryStatusDelivered
+		if len(ev.Ids) > deliveryIdsLimit {
+			return nil, warpnet.WarpError("delivery: too many ids")
 		}
-
-		var err error
-		switch ev.Path {
-		case event.PUBLIC_POST_REPLY:
-			var reply domain.Tweet
-			if err = json.Unmarshal(ev.Body, &reply); err != nil || reply.ParentId == nil {
-				break
-			}
-			_, err = tweetRepo.SetStatus(*reply.ParentId, reply.Id, status)
-		case event.PUBLIC_POST_RETWEET:
-			var retweet domain.Tweet
-			if err = json.Unmarshal(ev.Body, &retweet); err != nil || retweet.RetweetedBy == nil {
-				break
-			}
-			userId := *retweet.RetweetedBy
-			if retweet, err = tweetRepo.SetStatus(userId, retweet.Id, status); err != nil {
-				break
-			}
-			var isInTimeline bool
-			if isInTimeline, err = timelineRepo.Exists(userId, retweet.Id); err == nil && isInTimeline {
-				err = timelineRepo.AddTweetToTimeline(userId, retweet)
-			}
-		case event.PUBLIC_POST_MESSAGE:
-			var msg domain.ChatMessage
-			if err = json.Unmarshal(ev.Body, &msg); err != nil {
-				break
-			}
-			err = chatRepo.SetMessageStatus(msg.ChatId, msg.Id, status)
-		}
-		if err != nil && !errors.Is(err, database.ErrTweetNotFound) && !errors.Is(err, database.ErrMessageNotFound) {
+		statuses, err := repo.DeliveryStatuses(ev.Ids...)
+		if err != nil {
 			return nil, err
 		}
-		return event.Accepted, nil
+		return event.GetDeliveryResponse{Statuses: statuses}, nil
 	}
 }

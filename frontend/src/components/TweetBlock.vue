@@ -464,16 +464,7 @@ resulting from the use or misuse of this software.
             <i class="far fa-eye" aria-hidden="true"></i>
           </span>
           <p v-if="getViewsCount(tweet.id) > 0">{{ getViewsCount(tweet.id) }}</p>
-          <span
-            v-if="deliveryStatus"
-            class="ml-3 flex items-center"
-            :aria-label="deliveryLabel"
-            :title="deliveryLabel"
-          >
-            <i v-if="deliveryStatus === 'pending'" class="fas fa-circle-notch fa-spin" aria-hidden="true"></i>
-            <i v-else-if="deliveryStatus === 'expired'" class="fas fa-exclamation-circle text-red-500" aria-hidden="true"></i>
-            <i v-else class="fas fa-check" aria-hidden="true"></i>
-          </span>
+          <DeliveryMark v-if="isOwnForwarded" :id="tweet.id" :is-fresh="isDeliveryFresh" class="ml-3" />
         </div>
       </div>
     </div>
@@ -519,6 +510,7 @@ import {dateLocale, t, tn} from "@/i18n";
 import {acceptsReplies, bridgedInstance, decodeHtmlEntities, isBridgedTweet, tweetNetwork, shortHandle} from "@/lib/network";
 import NetworkIcon from "@/components/NetworkIcon.vue";
 import UserStatusDot from "@/components/UserStatusDot.vue";
+import DeliveryMark from "@/components/DeliveryMark.vue";
 
 // USDT on TRON and TRX in sun both count in millionths.
 const unitDecimals = 6;
@@ -550,6 +542,7 @@ export default {
   components: {
     NetworkIcon,
     UserStatusDot,
+    DeliveryMark,
     ReactorsOverlay: defineAsyncComponent(() => import('./ReactorsOverlay.vue')),
     RetweetersOverlay: defineAsyncComponent(() => import('./RetweetersOverlay.vue')),
     EditTweetOverlay: defineAsyncComponent(() => import('./EditTweetOverlay.vue')),
@@ -564,6 +557,7 @@ export default {
   data() {
     return {
       profile: {},
+      isJustRetweeted: false,
       showReactorsOverlay: false,
       showRetweetersOverlay: false,
       showEditOverlay: false,
@@ -616,19 +610,14 @@ export default {
       if (this.retweetedByYou) return t("You Retweeted");
       return this.retweeterName ? t("{name} Retweeted", {name: this.retweeterName}) : "";
     },
-    deliveryStatus() {
-      const status = this.tweet.status;
-      if (!['pending', 'delivered', 'expired'].includes(status)) return '';
+    isOwnForwarded() {
       const owner = warpnetService.getOwnerProfile();
-      const author = this.tweet.retweeted_by || this.tweet.user_id;
-      return owner && author === owner.user_id ? status : '';
+      if (!owner || !this.tweet.id) return false;
+      if (this.tweet.retweeted_by) return this.tweet.retweeted_by === owner.user_id;
+      return Boolean(this.tweet.parent_id) && this.tweet.user_id === owner.user_id;
     },
-    deliveryLabel() {
-      switch (this.deliveryStatus) {
-        case 'pending': return t('Sending');
-        case 'expired': return t('Not delivered');
-        default: return t('Delivered');
-      }
+    isDeliveryFresh() {
+      return this.isJustRetweeted || Date.now() - Date.parse(this.tweet.created_at) < 60000;
     },
     recommendationLabel() {
       switch (this.tweet.recommendation?.reason) {
@@ -1152,30 +1141,6 @@ export default {
         this._onLightboxKeyup = null;
       }
     },
-    scheduleDeliveryCheck(delay) {
-      this._deliveryTimer = setTimeout(() => this.checkDelivery(delay), delay);
-    },
-    async checkDelivery(delay) {
-      this._deliveryTimer = null;
-      const owner = warpnetService.getOwnerProfile();
-      if (!owner) return;
-      try {
-        const fresh = this.tweet.retweeted_by === owner.user_id
-          ? await warpnetService.getTweet({userId: owner.user_id, tweetId: this.tweet.id})
-          : await warpnetService.getReply({
-            parentId: this.tweet.parent_id,
-            rootId: this.tweet.root_id,
-            replyId: this.tweet.id,
-            userId: owner.user_id,
-          });
-        if (fresh) this.tweet.status = fresh.status || '';
-      } catch (err) {
-        console.warn(`failed to check delivery of tweet [${this.tweet.id}]`, err);
-      }
-      if (this.deliveryStatus === 'pending' && !this._deliveryStopped) {
-        this.scheduleDeliveryCheck(Math.min(delay * 2, 60000));
-      }
-    },
     onTweetEdited(updated) {
       if (updated && updated.text) {
         this.tweet.text = updated.text;
@@ -1278,18 +1243,16 @@ export default {
       const alreadyRetweeted = this.retweeted
       try {
         if (!alreadyRetweeted) {
-          const created = await warpnetService.retweetTweet(retweetObject);
+          await warpnetService.retweetTweet(retweetObject);
           await warpnetService.setRetweeter(this.tweet.id, owner.user_id, owner)
+          this.isJustRetweeted = true;
           this.tweet.retweeted_by = owner.user_id;
           this.retweeted = true;
-          this.tweet.status = created?.status || '';
-          if (this.deliveryStatus === 'pending' && !this._deliveryTimer) this.scheduleDeliveryCheck(2000);
         } else {
           await warpnetService.unretweetTweet(this.tweet.id);
           await warpnetService.deleteRetweeter(this.tweet.id, owner.user_id)
           this.tweet.retweeted_by = null;
           this.retweeted = false;
-          this.tweet.status = '';
         }
       } catch (err) {
         console.error(`failed to retweet/unretweet tweet [${this.tweet.id}]`, err);
@@ -1597,19 +1560,11 @@ export default {
     if (this.tweet.quoted_tweet_id) {
       this.loadQuotedSource();
     }
-    if (this.deliveryStatus === 'pending') {
-      this.scheduleDeliveryCheck(2000);
-    }
   },
   mounted() {
     this.$nextTick(() => this.setupViewObserver());
   },
   beforeUnmount() {
-    this._deliveryStopped = true;
-    if (this._deliveryTimer) {
-      clearTimeout(this._deliveryTimer);
-      this._deliveryTimer = null;
-    }
     revokeVideoURL(this.videoSrc);
     if (this.viewObserver) {
       this.viewObserver.disconnect();
