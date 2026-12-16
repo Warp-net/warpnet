@@ -322,6 +322,36 @@ export async function SelectNetwork(network) {
   }
 }
 
+// Export and import need the desktop's native file dialogs (Wails only); a
+// remote node only says where its data lives on its server.
+export async function DataLocation() {
+  if (hasWails()) {
+    return Wails.DataLocation();
+  }
+  const resp = await send({ path: "data-location", body: {} });
+  const path = resp && resp.body;
+  return typeof path === "string" && path ? `${window.location.hostname}:${path}` : "";
+}
+
+export async function ExportData() {
+  if (hasWails()) {
+    return Wails.ExportData();
+  }
+  return "";
+}
+
+export async function ImportData() {
+  if (hasWails()) {
+    return Wails.ImportData();
+  }
+}
+
+export async function DeleteData() {
+  if (hasWails()) {
+    return Wails.DeleteData();
+  }
+}
+
 export async function Network() {
   if (hasWails()) {
     return Wails.Network();

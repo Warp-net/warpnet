@@ -63,6 +63,12 @@ class WarpnetClient(
     )
     val unpaired: SharedFlow<Unit> = _unpaired.asSharedFlow()
 
+    private val _paired = MutableSharedFlow<Unit>(
+        extraBufferCapacity = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+    val paired: SharedFlow<Unit> = _paired.asSharedFlow()
+
     private val errorAdapter = moshi.adapter<WarpnetResponseError>()
     private val addrsAdapter = moshi.adapter<List<String>>()
 
@@ -195,6 +201,7 @@ class WarpnetClient(
                     throw WarpnetException.TransportFailure(err)
                 }
             }
+            _paired.tryEmit(Unit)
         }
     }
 

@@ -23,6 +23,9 @@ import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updatePadding
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButton
 import site.warpnet.warpdroid.MainActivity
@@ -36,6 +39,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import site.warpnet.transport.DemoBinding
 import site.warpnet.transport.dto.AuthNodeInfo
 import site.warpnet.warpdroid.util.InternetPermission
 
@@ -64,6 +68,7 @@ class PairingActivity : AppCompatActivity() {
     private lateinit var cancelButton: MaterialButton
     private lateinit var scanPrompt: View
     private lateinit var manualEntryLink: View
+    private lateinit var demoButton: View
 
     private val validator by lazy { AuthNodeInfoValidator(moshi) }
     private val startupProgress by lazy {
@@ -86,6 +91,11 @@ class PairingActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_pairing)
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content)) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            view.updatePadding(left = bars.left, right = bars.right, bottom = bars.bottom)
+            insets
+        }
 
         // Pairing dials the fat node over libp2p; without a network there is
         // nothing to scan for.
@@ -106,6 +116,8 @@ class PairingActivity : AppCompatActivity() {
         scanPrompt = findViewById(R.id.scanPrompt)
         manualEntryLink = findViewById(R.id.manualEntryLink)
         manualEntryLink.setOnClickListener { showManualInput() }
+        demoButton = findViewById(R.id.demoButton)
+        demoButton.setOnClickListener { startDemo() }
 
         // Try to re-authenticate using the keystore-backed QR payload from
         // the last successful pair. On success we hand straight off to
@@ -192,6 +204,7 @@ class PairingActivity : AppCompatActivity() {
     private fun startCameraOrManual() {
         scanPrompt.visibility = View.VISIBLE
         manualEntryLink.visibility = View.VISIBLE
+        demoButton.visibility = View.VISIBLE
         previewView.visibility = View.VISIBLE
         if (!packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
             showManualInput()
@@ -260,6 +273,7 @@ class PairingActivity : AppCompatActivity() {
     private fun showManualInput(@StringRes bodyRes: Int = R.string.warpnet_pair_manual_body) {
         scanPrompt.visibility = View.GONE
         manualEntryLink.visibility = View.GONE
+        demoButton.visibility = View.GONE
         previewView.visibility = View.GONE
         val input = EditText(this).apply {
             setHint(R.string.warpnet_pair_manual_hint)
@@ -276,7 +290,14 @@ class PairingActivity : AppCompatActivity() {
                 handleManualInput(input.text.toString())
             }
             .setNegativeButton(R.string.action_cancel) { _, _ -> finish() }
+            .setNeutralButton(R.string.warpnet_pair_demo) { _, _ -> startDemo() }
             .show()
+    }
+
+    private fun startDemo() {
+        analyzer?.close()
+        val info = DemoBinding.authNodeInfo
+        runPairing(info, moshi.adapter(AuthNodeInfo::class.java).toJson(info))
     }
 
     private fun handleManualInput(raw: String) {
@@ -319,6 +340,7 @@ class PairingActivity : AppCompatActivity() {
     private fun showConfirmation(info: AuthNodeInfo, rawJson: String) {
         scanPrompt.visibility = View.GONE
         manualEntryLink.visibility = View.GONE
+        demoButton.visibility = View.GONE
         messagePanel.visibility = View.VISIBLE
         messageTitle.text = getString(R.string.warpnet_pair_title)
         val shortNodeId = info.nodeId.let { if (it.length > 16) "${it.take(8)}…${it.takeLast(6)}" else it }
@@ -336,6 +358,9 @@ class PairingActivity : AppCompatActivity() {
     }
 
     private fun runPairing(info: AuthNodeInfo, rawJson: String) {
+        scanPrompt.visibility = View.GONE
+        manualEntryLink.visibility = View.GONE
+        demoButton.visibility = View.GONE
         messagePanel.visibility = View.GONE
         progress.visibility = View.VISIBLE
         lifecycleScope.launch {
@@ -384,6 +409,7 @@ class PairingActivity : AppCompatActivity() {
     private fun showFatalMessage(text: String) {
         scanPrompt.visibility = View.GONE
         manualEntryLink.visibility = View.GONE
+        demoButton.visibility = View.GONE
         progress.visibility = View.GONE
         messagePanel.visibility = View.VISIBLE
         messageTitle.text = getString(R.string.warpnet_pair_title)

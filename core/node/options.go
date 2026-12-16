@@ -26,6 +26,7 @@ package node
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/Warp-net/warpnet/core/warpnet"
@@ -68,6 +69,14 @@ func newBlocklistOption(blocklist Blocklister, sweepInterval time.Duration) warp
 				},
 			})
 		}),
+	)
+}
+
+func NewAutoRelayOption(static []warpnet.WarpAddrInfo, currentNodeID warpnet.WarpPeerID) warpnet.WarpOption {
+	s := &relaySource{static: static}
+	return warpnet.NewChainOption(
+		warpnet.NewSwarmInvokeOption(s.setPeerstore),
+		warpnet.EnableAutoRelayWithPeerSource(s.peers, static, currentNodeID),
 	)
 }
 
@@ -147,4 +156,29 @@ func findRelayNodeId(addr warpnet.WarpAddress) (warpnet.WarpPeerID, bool) {
 		}
 	}
 	return "", false
+}
+
+type relaySource struct {
+	static    []warpnet.WarpAddrInfo
+	peerstore warpnet.WarpPeerstore
+}
+
+func (s *relaySource) setPeerstore(_ warpnet.WarpLifecycle, sw *warpnet.Swarm) {
+	s.peerstore = sw.Peerstore()
+}
+
+func (s *relaySource) peers(context.Context, int) <-chan warpnet.WarpAddrInfo {
+	known := slices.Clone(s.static)
+	for _, id := range s.peerstore.PeersWithAddrs() {
+		protos, err := s.peerstore.GetProtocols(id)
+		if err == nil && warpnet.IsRelay(protos) {
+			known = append(known, s.peerstore.PeerInfo(id))
+		}
+	}
+	relays := make(chan warpnet.WarpAddrInfo, len(known))
+	for _, info := range known {
+		relays <- info
+	}
+	close(relays)
+	return relays
 }

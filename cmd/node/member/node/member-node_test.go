@@ -218,7 +218,7 @@ func TestHandlerListsAreComplete(t *testing.T) {
 
 func TestSetupHandlersRejectsNilNode(t *testing.T) {
 	var m *MemberNode
-	require.Panics(t, func() { m.setupHandlers(nil, nil, nil, nil, nil) })
+	require.Panics(t, func() { m.setupHandlers(nil, nil, nil, nil, nil, nil) })
 }
 
 func TestAccessorsAreNilSafeBeforeStart(t *testing.T) {
@@ -503,7 +503,7 @@ func serveStreams(t *testing.T, m *MemberNode) {
 		m.mw.AuthMiddleware,
 		m.mw.IdempotencyMiddleware,
 	)
-	m.setupHandlers(m.authRepo, m.userRepo, m.followRepo, m.db, m.statsDb)
+	m.setupHandlers(m.authRepo, m.userRepo, m.followRepo, database.NewOutboxRepo(m.db), m.db, m.statsDb)
 }
 
 func ownerStream(t *testing.T, m *MemberNode, route string, body any) []byte {

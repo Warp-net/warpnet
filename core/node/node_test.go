@@ -207,24 +207,6 @@ func TestSelfStream_RoundTripsThroughTheRegisteredHandler(t *testing.T) {
 	assert.Equal(t, `{"ping":true}`, string(seen), "the handler must see the message body, not the envelope")
 }
 
-func TestReportDelivery_ReachesTheDeliveryHandler(t *testing.T) {
-	n := newTestNode(t)
-
-	var seen warpevent.DeliveryEvent
-	n.SetStreamHandlers(warpnet.WarpStreamHandler{
-		Path: warpnet.WarpProtocolID(warpevent.PRIVATE_POST_DELIVERY),
-		Handler: func(msg []byte, s warpnet.WarpStream) (any, error) {
-			return warpevent.Accepted, json.Unmarshal(msg, &seen)
-		},
-	})
-
-	n.reportDelivery(warpevent.PUBLIC_POST_MESSAGE, []byte(`{"id":"m1"}`), true)
-
-	assert.Equal(t, warpevent.PUBLIC_POST_MESSAGE, seen.Path)
-	assert.JSONEq(t, `{"id":"m1"}`, string(seen.Body))
-	assert.True(t, seen.IsDelivered)
-}
-
 func TestSelfStream_RejectsUnsignedAndForgedEnvelopes(t *testing.T) {
 	n := newTestNode(t)
 
@@ -437,29 +419,6 @@ func TestReachabilityManager_SuppressesFlapping(t *testing.T) {
 	assert.Equal(t, first, second, "a flapping peer must keep its first verdict")
 }
 
-func TestEnableAutoRelayWithStaticRelays_DropsSelf(t *testing.T) {
-	self := warpnet.FromStringToPeerID("12D3KooWMKZFrp1BDKg9amtkv5zWnLhuUXN32nhqMvbtMdV2hz7j")
-	other := warpnet.FromStringToPeerID("12D3KooWSjbYrsVoXzJcEtmgJLMVCbPXMzJmNN1JkEZB9LJ2rnmU")
-
-	opt := warpnet.EnableAutoRelayWithStaticRelays(
-		[]warpnet.WarpAddrInfo{{ID: self}, {ID: other}}, self,
-	)
-	n, err := NewWarpNode(t.Context(), nil, ratelimit.Settings{}, opt(), libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
-	require.NoError(t, err)
-	defer n.StopNode()
-
-	assert.NotEmpty(t, n.Node().ID().String())
-}
-
-func TestEnableAutoRelayWithStaticRelays_EmptyListIsInert(t *testing.T) {
-	self := warpnet.FromStringToPeerID("12D3KooWMKZFrp1BDKg9amtkv5zWnLhuUXN32nhqMvbtMdV2hz7j")
-
-	opt := warpnet.EnableAutoRelayWithStaticRelays([]warpnet.WarpAddrInfo{{ID: self}}, self)
-	n, err := NewWarpNode(t.Context(), nil, ratelimit.Settings{}, opt(), libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
-	require.NoError(t, err)
-	defer n.StopNode()
-}
-
 func TestEmptyOption_IsANoOp(t *testing.T) {
 	n, err := NewWarpNode(t.Context(), nil, ratelimit.Settings{}, warpnet.EmptyOption()(), libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
 	require.NoError(t, err)
@@ -595,6 +554,7 @@ func (s *memOutboxStore) ListByNode(dest string) ([]warpevent.Message, error) {
 }
 
 func (s *memOutboxStore) Delete(string, string) error { return nil }
+func (s *memOutboxStore) Expire(string, string) error { return nil }
 
 func (s *memOutboxStore) ListNodes() ([]string, error) { return nil, nil }
 
@@ -653,7 +613,6 @@ func (o *stubOutbox) Delete(_, id string) error {
 }
 func (*stubOutbox) NotifyOnline(string) {}
 func (*stubOutbox) Close()              {}
-func (*stubOutbox) Run(stream.Sender)   {}
 
 func TestStream_WriteStaysQueuedUntilConfirmed(t *testing.T) {
 	limited, err := json.Marshal(warpevent.ResponseError{Code: warpevent.RateLimitErrorCode, Message: "slow down"})
@@ -681,21 +640,12 @@ func TestStream_WriteStaysQueuedUntilConfirmed(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			n := newTestNode(t)
-			var isReported bool
-			n.SetStreamHandlers(warpnet.WarpStreamHandler{
-				Path: warpnet.WarpProtocolID(warpevent.PRIVATE_POST_DELIVERY),
-				Handler: func([]byte, warpnet.WarpStream) (any, error) {
-					isReported = true
-					return warpevent.Accepted, nil
-				},
-			})
 			box := &stubOutbox{}
 			n.streamer, n.outbox = tc.send, box
 
 			resp, err := n.Stream(otherPeerID(t), tc.route, []byte(`{}`))
 			require.Equal(t, tc.queued, len(box.queued) == 1, "queued before sending")
 			require.Equal(t, tc.queued && !tc.kept, len(box.deleted) == 1, "removed only once confirmed")
-			require.Equal(t, tc.queued && !tc.kept, isReported, "reported only once delivered")
 			if len(tc.wantErrs) == 0 {
 				require.NoError(t, err)
 				require.Equal(t, tc.send.resp, resp, "the caller still sees the peer's answer")

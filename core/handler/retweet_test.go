@@ -71,12 +71,6 @@ func (s stubReTweetRepo) UnRetweet(retweetedByUserID, tweetId string, _ bool) er
 	}
 	return nil
 }
-func (s stubReTweetRepo) SetStatus(rootId, tweetId string, status domain.DeliveryStatus) (domain.Tweet, error) {
-	t, err := s.Get(rootId, tweetId)
-	t.Status = status
-	return t, err
-}
-
 func (s stubReTweetRepo) RetweetsCount(tweetId string) (uint64, error) {
 	if s.retweetsCountFn != nil {
 		return s.retweetsCountFn(tweetId)
@@ -220,6 +214,27 @@ func TestStreamNewReTweetHandler(t *testing.T) {
 		}
 		if !notified {
 			t.Fatal("expected notification to be added")
+		}
+	})
+
+	t.Run("boost without text stores the source text", func(t *testing.T) {
+		var stored domain.Tweet
+		h := StreamNewReTweetHandler(actorUsers(retweeter, nil), stubReTweetRepo{
+			getFn: func(userID, tweetID string) (domain.Tweet, error) {
+				return domain.Tweet{Id: tweetID, UserId: userID, Username: "author", Text: "original"}, nil
+			},
+			newRetweetFn: func(tweet domain.Tweet) (domain.Tweet, error) {
+				stored = tweet
+				return tweet, nil
+			},
+		}, stubTimelineRepo{}, stubModerationNotifier{}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: tweetOwner}})
+		boost := makeTweet()
+		boost.Text = ""
+		if _, err := h(marshal(t, boost), actorConn); err != nil {
+			t.Fatalf("unexpected err: %v", err)
+		}
+		if stored.Text != "original" || stored.Username != "author" {
+			t.Fatalf("expected source text and username, got %q %q", stored.Text, stored.Username)
 		}
 	})
 

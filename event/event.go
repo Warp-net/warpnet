@@ -106,10 +106,14 @@ type DeleteMessageEvent = GetMessageEvent
 // DeleteTweetEvent defines model for DeleteTweetEvent.
 type DeleteTweetEvent = GetTweetEvent
 
-type DeliveryEvent struct {
-	Path        string          `json:"path"`
-	Body        json.RawMessage `json:"body"`
-	IsDelivered bool            `json:"is_delivered"`
+// GetDeliveryEvent defines model for GetDeliveryEvent.
+type GetDeliveryEvent struct {
+	Ids []domain.ID `json:"ids"`
+}
+
+// GetDeliveryResponse defines model for GetDeliveryResponse.
+type GetDeliveryResponse struct {
+	Statuses domain.DeliveryStatuses `json:"statuses"`
 }
 
 // ErrorEvent defines model for ErrorEvent.
@@ -1270,6 +1274,11 @@ type CopyBuyerResponse struct {
 	IsFrameMatch     bool      `json:"is_frame_match"`
 	FrameScore       float64   `json:"frame_score"`
 	FramesCount      int       `json:"frames_count"`
+}
+
+// SponsoredOrdersResponse defines model for SponsoredOrdersResponse.
+type SponsoredOrdersResponse struct {
+	Orders []domain.Order `json:"orders"`
 }
 
 // OrderQuoteStep defines model for OrderQuoteStep.

@@ -65,6 +65,7 @@ export default {
     return {
       ownerProfile: {},
       showImportModal: false,
+      isDemo: true,
     };
   },
   computed: {
@@ -76,6 +77,9 @@ export default {
         ...(warpnetService.isDesktopNode()
           ? [{ name: 'SettingsScreenLock', label: t('Screen lock'), hint: t('PIN and auto-lock when you are away'), icon: 'fas fa-lock' }]
           : []),
+        ...(this.isDemo
+          ? []
+          : [{ name: 'SettingsData', label: t('Where is my data?'), hint: warpnetService.isDesktopNode() ? t('Data folder, export and import') : t('Data folder'), icon: 'fas fa-folder-open' }]),
         { name: 'SettingsBlocks', label: t('Blocked users'), hint: t('Users you have blocked'), icon: 'fas fa-ban' },
         { name: 'SettingsMutes', label: t('Muted users'), hint: t('Users you have muted'), icon: 'fas fa-volume-mute' },
         { name: 'SettingsFilters', label: t('Filters'), hint: t('Hide tweets matching keywords'), icon: 'fas fa-filter' },
@@ -91,6 +95,7 @@ export default {
   },
   async created() {
     this.ownerProfile = warpnetService.getOwnerProfile();
+    this.isDemo = await warpnetService.isDemo();
   },
 };
 </script>

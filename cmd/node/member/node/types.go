@@ -193,6 +193,7 @@ type OrderProvider interface {
 	CountConfirmed(buyerId string, from, to time.Time) (int, error)
 	Delete(tweetId, buyerId string) error
 	IsPayerTaken(payer, buyerNodeId string) (bool, error)
+	ListByBuyer(buyerId string) ([]domain.Order, error)
 }
 
 type UserProvider interface {
@@ -269,6 +270,10 @@ type BookmarkProvider interface {
 	Unbookmark(userId string, tweetId string) error
 }
 
+type DeliveryProvider interface {
+	DeliveryStatuses(ids ...string) (domain.DeliveryStatuses, error)
+}
+
 type ChatProvider interface {
 	CreateChat(chatId *string, ownerId string, otherUserId string) (domain.Chat, error)
 	CreateMessage(msg domain.ChatMessage) (domain.ChatMessage, error)
@@ -279,7 +284,6 @@ type ChatProvider interface {
 	GetUserChats(userId string, limit *uint64, cursor *string) ([]domain.Chat, string, error)
 	ListMessages(chatId string, limit *uint64, cursor *string) ([]domain.ChatMessage, string, error)
 	IsParticipants(ownerId string, otherUserId string) bool
-	SetMessageStatus(chatId, id string, status domain.DeliveryStatus) error
 }
 
 type FilterProvider interface {
@@ -405,5 +409,4 @@ type TweetsProvider interface {
 	Unpin(userId string, tweetId string) (domain.Tweet, error)
 	Update(tweet domain.Tweet) error
 	UpdateReply(parentID string, reply domain.Tweet) error
-	SetStatus(rootId, tweetId string, status domain.DeliveryStatus) (domain.Tweet, error)
 }

@@ -48,6 +48,7 @@ const (
 	PRIVATE_GET_SPONSORED_QUOTE  = "/private/get/sponsored/quote/0.0.0"
 	PUBLIC_POST_SPONSORED_ORDER  = "/public/post/sponsored/order/0.0.0"
 	PRIVATE_GET_SPONSORED_BUYER  = "/private/get/sponsored/buyer/0.0.0"
+	PRIVATE_GET_SPONSORED_ORDERS = "/private/get/sponsored/orders/0.0.0"
 	PUBLIC_GET_SPONSORED_IMAGE   = "/public/get/sponsored/image/0.0.0"
 	PUBLIC_GET_SPONSORED_VIDEO   = "/public/get/sponsored/video/0.0.0"
 	// application
@@ -84,7 +85,7 @@ const (
 	PRIVATE_GET_UPDATE                 = "/private/get/update/0.0.0"
 	PRIVATE_POST_UPDATE                = "/private/post/update/0.0.0"
 	PRIVATE_POST_TWEET                 = "/private/post/tweet/0.0.0"
-	PRIVATE_POST_DELIVERY              = "/private/post/delivery/0.0.0"
+	PRIVATE_GET_DELIVERY               = "/private/get/delivery/0.0.0"
 	PRIVATE_GET_WALLET                 = "/private/get/wallet/0.0.0"
 	PRIVATE_GET_WALLET_ADDRESS         = "/private/get/wallet/address/0.0.0"
 	PRIVATE_GET_WALLET_CONTACTS        = "/private/get/wallet/contacts/0.0.0"

@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import site.warpnet.transport.DemoBinding
 import site.warpnet.transport.WarpnetClient
 import site.warpnet.warpdroid.components.pairing.PairedNodeStore
 import site.warpnet.warpdroid.components.systemnotifications.NotificationHelper
@@ -43,7 +44,9 @@ class LogoutUsecase @Inject constructor(
         val unpair = scope.async { runCatching { repository.unpairThisDevice() } }
         withTimeoutOrNull(UNPAIR_TIMEOUT_MS) { unpair.await() }
 
-        withContext(Dispatchers.IO) { pairedNodeStore.clear() }
+        withContext(Dispatchers.IO) {
+            if (pairedNodeStore.load()?.network == DemoBinding.NETWORK) pairedNodeStore.keep(null) else pairedNodeStore.clear()
+        }
         client.shutdown()
     }
 

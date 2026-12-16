@@ -60,7 +60,6 @@ type ReTweetsStorer interface {
 	Get(userID, tweetID string) (tweet domain.Tweet, err error)
 	NewRetweet(tweet domain.Tweet, isTransitive bool) (_ domain.Tweet, err error)
 	UnRetweet(retweetedByUserID, tweetId string, isTransitive bool) error
-	SetStatus(rootId, tweetId string, status domain.DeliveryStatus) (domain.Tweet, error)
 	RetweetsCount(tweetId string) (uint64, error)
 	Retweeters(tweetId string, limit *uint64, cursor *string) (_ []string, cur string, err error)
 }
@@ -132,6 +131,11 @@ func StreamNewReTweetHandler(
 		}
 		if err == nil && source.IsSponsored() {
 			retweetEvent.Price = source.Price
+		}
+		// A Fediverse boost names only the source, so echo it like a client does.
+		if err == nil && !isQuote && retweetEvent.Text == "" {
+			retweetEvent.Text = source.Text
+			retweetEvent.Username = source.Username
 		}
 		*retweetEvent = retweetEvent.Teaser()
 
@@ -206,17 +210,6 @@ func StreamNewReTweetHandler(
 		forwarded := event.NewRetweetEvent(retweet)
 		forwarded.ParentId = parentId // the author's node looks the source up too
 
-		_, err = tweetRepo.SetStatus(*retweet.RetweetedBy, retweet.Id, domain.DeliveryStatusPending)
-		if err != nil {
-			log.Errorf("retweet handler: set pending status: %v", err)
-		} else {
-			retweet.Status = domain.DeliveryStatusPending
-		}
-		if err == nil && isOwnerRetweeter {
-			if err := timelineRepo.AddTweetToTimeline(ownerId, retweet); err != nil {
-				log.Infof("fail updating retweet in timeline: %v", err)
-			}
-		}
 		go forwardToTweetOwner(streamer, tweetOwner.NodeId, event.PUBLIC_POST_RETWEET, forwarded)
 
 		return retweet, nil

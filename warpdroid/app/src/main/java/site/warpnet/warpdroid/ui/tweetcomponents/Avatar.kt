@@ -21,7 +21,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -35,8 +35,6 @@ import site.warpnet.warpdroid.R
 import site.warpnet.warpdroid.ui.WarpdroidAsyncImage
 import site.warpnet.warpdroid.ui.preferences.LocalPreferences
 import site.warpnet.warpdroid.ui.warpdroidColors
-import site.warpnet.warpdroid.ui.warpdroidDefaultCornerShape
-import site.warpnet.warpdroid.ui.warpdroidDefaultRadius
 
 @Composable
 fun Avatar(
@@ -73,13 +71,7 @@ fun Avatar(
                     }
                 }
                 .align(Alignment.TopStart)
-                .clip(
-                    if (retweetedAvatarUrl == null) {
-                        warpdroidDefaultCornerShape
-                    } else {
-                        RoundedCornerShape(warpdroidDefaultRadius * 0.75f)
-                    }
-                )
+                .clip(CircleShape)
                 .run {
                     if (onOpenProfile != null) {
                         clickable { onOpenProfile() }
@@ -102,9 +94,7 @@ fun Avatar(
                 modifier = Modifier
                     .fillMaxSize(0.5f)
                     .align(Alignment.BottomEnd)
-                    .clip(
-                        RoundedCornerShape(warpdroidDefaultRadius / 2)
-                    )
+                    .clip(CircleShape)
             )
         } else if (isBot && LocalPreferences.current.showBotBadge) {
             Icon(
@@ -114,7 +104,7 @@ fun Avatar(
                 modifier = Modifier
                     .fillMaxSize(0.5f)
                     .align(Alignment.BottomEnd)
-                    .clip(RoundedCornerShape(warpdroidDefaultRadius))
+                    .clip(CircleShape)
                     .background(warpdroidColors.windowBackground.copy(alpha = 0.75f))
                     .padding(2.dp)
             )

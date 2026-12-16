@@ -63,6 +63,8 @@ object PrefKeys {
 
     const val ASKED_DONT_KILL_ME = "askedDontKillMe"
 
+    const val SCREEN_CAPTURE_FORBIDDEN = "screenCaptureForbidden"
+
     const val APP_THEME = "appTheme"
     const val LANGUAGE = "language"
     const val STATUS_TEXT_SIZE = "statusTextSize"

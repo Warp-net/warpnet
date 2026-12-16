@@ -12,6 +12,7 @@ import (
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/libp2p/go-libp2p"
 	"github.com/libp2p/go-libp2p/core/peer"
+	"github.com/libp2p/go-libp2p/p2p/host/peerstore/pstoremem"
 	"github.com/stretchr/testify/require"
 )
 
@@ -121,4 +122,65 @@ func TestFindRelayNodeIdReadsTheRelayFromACircuitAddress(t *testing.T) {
 	require.NoError(t, err)
 	_, ok = findRelayNodeId(direct)
 	require.False(t, ok)
+}
+
+func TestNewAutoRelayOptionDropsSelf(t *testing.T) {
+	self := warpnet.FromStringToPeerID("12D3KooWMKZFrp1BDKg9amtkv5zWnLhuUXN32nhqMvbtMdV2hz7j")
+	other := warpnet.FromStringToPeerID("12D3KooWSjbYrsVoXzJcEtmgJLMVCbPXMzJmNN1JkEZB9LJ2rnmU")
+
+	h, err := libp2p.New(
+		libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"),
+		NewAutoRelayOption([]warpnet.WarpAddrInfo{{ID: self}, {ID: other}}, self),
+	)
+	require.NoError(t, err)
+	require.NoError(t, h.Close())
+}
+
+func TestNewAutoRelayOptionEmptyListIsInert(t *testing.T) {
+	self := warpnet.FromStringToPeerID("12D3KooWMKZFrp1BDKg9amtkv5zWnLhuUXN32nhqMvbtMdV2hz7j")
+
+	h, err := libp2p.New(
+		libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"),
+		NewAutoRelayOption([]warpnet.WarpAddrInfo{{ID: self}}, self),
+	)
+	require.NoError(t, err)
+	require.NoError(t, h.Close())
+}
+
+func TestNewAutoRelayOptionReservesOnKnownRelay(t *testing.T) {
+	member, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = member.Close() })
+	relay, err := libp2p.New(
+		libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"),
+		libp2p.EnableRelayService(),
+		libp2p.ForceReachabilityPublic(),
+	)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = relay.Close() })
+	require.Eventually(t, func() bool {
+		return warpnet.IsRelay(relay.Mux().Protocols())
+	}, 10*time.Second, 50*time.Millisecond)
+
+	ps, err := pstoremem.NewPeerstore()
+	require.NoError(t, err)
+	for _, h := range []warpnet.P2PNode{member, relay} {
+		ps.AddAddrs(h.ID(), h.Addrs(), time.Hour)
+		require.NoError(t, ps.AddProtocols(h.ID(), h.Mux().Protocols()...))
+	}
+
+	unreachable := warpnet.FromStringToPeerID("12D3KooWSjbYrsVoXzJcEtmgJLMVCbPXMzJmNN1JkEZB9LJ2rnmU")
+	natted, err := libp2p.New(
+		libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"),
+		libp2p.Peerstore(ps),
+		libp2p.ForceReachabilityPrivate(),
+		NewAutoRelayOption([]warpnet.WarpAddrInfo{{ID: unreachable}}, ""),
+	)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = natted.Close() })
+
+	require.Eventually(t, func() bool {
+		return natted.ConnManager().IsProtected(relay.ID(), "autorelay")
+	}, 30*time.Second, 100*time.Millisecond)
+	require.False(t, natted.ConnManager().IsProtected(member.ID(), "autorelay"))
 }

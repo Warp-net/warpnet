@@ -80,6 +80,11 @@ class PairedNodeStore @Inject constructor(
 
     fun load(): PairedNode? = ref.get()
 
+    /** Holds [node] for this process only: the demo pairing never reaches the disk. */
+    fun keep(node: PairedNode?) {
+        ref.set(node)
+    }
+
     @Synchronized
     fun save(node: PairedNode, rawQrJson: String) {
         Timber.tag(TAG).i("save: pinnedPeer=${node.pinnedPeerId} userId=${node.userId} " +

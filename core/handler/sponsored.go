@@ -95,6 +95,7 @@ type OrderStorer interface {
 	Save(o domain.Order) error
 	Delete(tweetId, buyerId string) error
 	IsPayerTaken(payer, buyerNodeId string) (bool, error)
+	ListByBuyer(buyerId string) ([]domain.Order, error)
 }
 
 type OrderSettingsFetcher interface {
@@ -1014,6 +1015,16 @@ func StreamGetCopyBuyerHandler(
 			return nil, err
 		}
 		return buildCopyBuyerResponse(orders, order)
+	}
+}
+
+func StreamGetOrdersHandler(auth SponsoredAuthStorer, orders OrderStorer) warpnet.WarpHandlerFunc {
+	return func(_ []byte, _ warpnet.WarpStream) (any, error) {
+		list, err := orders.ListByBuyer(auth.GetOwner().UserId)
+		if err != nil {
+			return nil, err
+		}
+		return event.SponsoredOrdersResponse{Orders: list}, nil
 	}
 }
 

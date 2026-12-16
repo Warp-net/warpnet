@@ -30,6 +30,7 @@ package linked_account
 import (
 	"context"
 	"fmt"
+	"html"
 	"io"
 	"net/http"
 	"net/url"
@@ -44,11 +45,14 @@ import (
 )
 
 const (
-	BoostyPlatform = "boosty"
-	FanslyPlatform = "fansly"
+	BoostyPlatform   = "boosty"
+	FanslyPlatform   = "fansly"
+	TelegramPlatform = "telegram"
 
 	boostyBlogURL    = "https://api.boosty.to/v1/blog/"
 	fanslyAccountURL = "https://apiv3.fansly.com/api/v1/account"
+	// Only a channel has a preview page: users, bots and groups redirect away from it.
+	telegramChannelURL = "https://t.me/s/"
 
 	requestTimeout  = 10 * time.Second
 	maxResponseSize = 1 << 20
@@ -64,22 +68,29 @@ const (
 	ErrTooManyRequests  warpnet.WarpError = "linked account: the platform asks to wait, try again later"
 )
 
-var usernamePattern = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,64}$`)
+var (
+	usernamePattern            = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,64}$`)
+	telegramTitlePattern       = regexp.MustCompile(`(?s)class="tgme_channel_info_header_title"[^>]*>(.*?)</div>`)
+	telegramDescriptionPattern = regexp.MustCompile(`(?s)class="tgme_channel_info_description"[^>]*>(.*?)</div>`)
+	htmlTagPattern             = regexp.MustCompile(`<[^>]*>`)
+)
 
 // Checker reads the name and bio of a linked account and looks for its code there.
 type Checker struct {
-	client           *http.Client
-	boostyBlogURL    string
-	fanslyAccountURL string
-	verified         *expirable.LRU[string, struct{}]
+	client             *http.Client
+	boostyBlogURL      string
+	fanslyAccountURL   string
+	telegramChannelURL string
+	verified           *expirable.LRU[string, struct{}]
 }
 
 func NewChecker() *Checker {
 	return &Checker{
-		client:           &http.Client{Timeout: requestTimeout},
-		boostyBlogURL:    boostyBlogURL,
-		fanslyAccountURL: fanslyAccountURL,
-		verified:         expirable.NewLRU[string, struct{}](verifiedSize, nil, verifiedTTL),
+		client:             &http.Client{Timeout: requestTimeout},
+		boostyBlogURL:      boostyBlogURL,
+		fanslyAccountURL:   fanslyAccountURL,
+		telegramChannelURL: telegramChannelURL,
+		verified:           expirable.NewLRU[string, struct{}](verifiedSize, nil, verifiedTTL),
 	}
 }
 
@@ -103,6 +114,8 @@ func (c *Checker) IsVerified(nodeId string, account domain.LinkedAccount) (bool,
 		profile, err = c.getBoostyProfile(account.Username)
 	case FanslyPlatform:
 		profile, err = c.getFanslyProfile(account.Username)
+	case TelegramPlatform:
+		profile, err = c.getTelegramChannel(account.Username)
 	default:
 		return false, ErrUnknownPlatform
 	}
@@ -165,29 +178,58 @@ func (c *Checker) getFanslyProfile(username string) (string, error) {
 	return "", ErrAccountNotFound
 }
 
+func (c *Checker) getTelegramChannel(username string) (string, error) {
+	link := c.telegramChannelURL + url.PathEscape(username)
+	body, finalURL, err := c.get(link)
+	if err != nil {
+		return "", err
+	}
+	if finalURL != link {
+		return "", ErrAccountNotFound
+	}
+
+	var sb strings.Builder
+	for _, pattern := range []*regexp.Regexp{telegramTitlePattern, telegramDescriptionPattern} {
+		if m := pattern.FindSubmatch(body); m != nil {
+			sb.WriteString(html.UnescapeString(htmlTagPattern.ReplaceAllString(string(m[1]), "")))
+		}
+		sb.WriteString("\n")
+	}
+	return sb.String(), nil
+}
+
 func (c *Checker) getJSON(link string, v any) error {
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, link, nil)
+	body, _, err := c.get(link)
 	if err != nil {
 		return err
 	}
+	return json.Unmarshal(body, v)
+}
+
+// get returns the body and the URL it came from after redirects.
+func (c *Checker) get(link string) ([]byte, string, error) {
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, link, nil)
+	if err != nil {
+		return nil, "", err
+	}
 	resp, err := c.client.Do(req)
 	if err != nil {
-		return err
+		return nil, "", err
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	switch resp.StatusCode {
 	case http.StatusNotFound:
-		return ErrAccountNotFound
+		return nil, "", ErrAccountNotFound
 	case http.StatusTooManyRequests:
-		return ErrTooManyRequests
+		return nil, "", ErrTooManyRequests
 	}
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("%w: %d", ErrUnexpectedStatus, resp.StatusCode)
+		return nil, "", fmt.Errorf("%w: %d", ErrUnexpectedStatus, resp.StatusCode)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseSize))
 	if err != nil {
-		return err
+		return nil, "", err
 	}
-	return json.Unmarshal(body, v)
+	return body, resp.Request.URL.String(), nil
 }

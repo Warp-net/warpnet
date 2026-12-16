@@ -333,6 +333,47 @@ public struct GatewaySettings: Decodable, Equatable, Sendable {
   }
 }
 
+public struct SponsoredOrder: Decodable, Equatable, Sendable {
+  public var tweetId: String
+  public var authorId: String
+  public var buyerId: String
+  public var txId: String
+  public var confirmed: Bool
+  public var amount: String
+
+  enum CodingKeys: String, CodingKey {
+    case tweetId = "tweet_id"
+    case authorId = "author_id"
+    case buyerId = "buyer_id"
+    case txId = "tx_id"
+    case confirmed
+    case amount
+  }
+
+  public init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    tweetId = try c.value(.tweetId, "")
+    authorId = try c.value(.authorId, "")
+    buyerId = try c.value(.buyerId, "")
+    txId = try c.value(.txId, "")
+    confirmed = try c.value(.confirmed, false)
+    amount = try c.value(.amount, "")
+  }
+}
+
+public struct SponsoredOrdersResponse: Decodable, Equatable, Sendable {
+  public var orders: [SponsoredOrder]
+
+  enum CodingKeys: String, CodingKey {
+    case orders
+  }
+
+  public init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    orders = try c.value(.orders, [])
+  }
+}
+
 /// Where the paired node places a user in its owner's trust circle.
 public struct WarpnetTrust: Decodable, Equatable, Sendable {
   public var isTrusted: Bool

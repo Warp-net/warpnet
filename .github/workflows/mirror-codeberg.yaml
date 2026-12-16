@@ -1,0 +1,90 @@
+name: Mirror release to Codeberg
+
+# Copies every asset of an existing GitHub Release to the Codeberg release of
+# the same tag. The maintainer pushes the tag to Codeberg: the pipeline never
+# pushes tags, and Forgejo would otherwise cut it from the mirror's default
+# branch.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Released Git tag to mirror (e.g., v0.8.150)"
+        required: true
+        type: string
+
+env:
+  RELEASE_TAG: ${{ inputs.tag }}
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Mirror the release to Codeberg
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CODEBERG_TOKEN: ${{ secrets.CODEBERG_TOKEN }}
+          CODEBERG_REPO: Warpnet/warpnet
+        run: |
+          set -euo pipefail
+
+          if [ -z "${CODEBERG_TOKEN:-}" ]; then
+            echo "::error::CODEBERG_TOKEN is not set, the release is not mirrored to Codeberg" >&2
+            exit 1
+          fi
+
+          api="https://codeberg.org/api/v1/repos/$CODEBERG_REPO"
+          auth="Authorization: token $CODEBERG_TOKEN"
+
+          if ! repo=$(curl -sf -H "$auth" "$api"); then
+            echo "::error::Codeberg did not accept CODEBERG_TOKEN or is unreachable" >&2
+            exit 1
+          fi
+          if ! jq -e .has_releases <<< "$repo" > /dev/null; then
+            echo "::error::Releases are disabled in the Codeberg repository settings" >&2
+            exit 1
+          fi
+
+          want=$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" -q .sha)
+          have=$(curl -sf -H "$auth" "$api/tags/$RELEASE_TAG" | jq -r .commit.sha || true)
+          if [ "$have" != "$want" ]; then
+            echo "::error::Codeberg has $RELEASE_TAG at '${have}', GitHub at $want: run git push codeberg $RELEASE_TAG" >&2
+            exit 1
+          fi
+
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --dir assets
+
+          release=$(curl -sf -H "$auth" "$api/releases/tags/$RELEASE_TAG" || true)
+          if [ -z "$release" ]; then
+            body=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json body -q .body)
+            release=$(jq -n --arg tag "$RELEASE_TAG" --arg body "$body" \
+                '{tag_name: $tag, name: $tag, body: $body}' |
+              curl -sf -X POST -H "$auth" -H "Content-Type: application/json" \
+                --data-binary @- "$api/releases")
+          fi
+          id=$(jq -r .id <<< "$release")
+          test -n "$id"
+
+          for file in assets/*; do
+            name=$(basename "$file")
+            # A re-run replaces the asset instead of attaching a second copy.
+            for old in $(jq -r --arg name "$name" '.assets[]? | select(.name == $name) | .id' <<< "$release"); do
+              curl -sf -X DELETE -H "$auth" "$api/releases/$id/assets/$old"
+            done
+            curl -sf -X POST -H "$auth" \
+              -F "attachment=@$file" \
+              "$api/releases/$id/assets?name=$name" > /dev/null
+            echo "mirrored $name"
+          done
+
+          published=$(curl -sf "$api/releases/latest" | jq -r .tag_name)
+          if [ "$published" != "$RELEASE_TAG" ]; then
+            echo "::error::Codeberg still serves $published as the latest release" >&2
+            exit 1
+          fi
+          echo "Codeberg now serves $published"

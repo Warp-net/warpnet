@@ -141,6 +141,7 @@ class WarpnetRepository @Inject constructor(
     private val getImageRespAdapter = moshi.adapter<site.warpnet.transport.dto.GetImageResponse>()
     private val searchUsersAdapter = moshi.adapter<site.warpnet.transport.dto.SearchUsersEvent>()
     private val gatewaySettingsAdapter = moshi.adapter<site.warpnet.transport.dto.GatewaySettings>()
+    private val sponsoredOrdersAdapter = moshi.adapter<site.warpnet.transport.dto.SponsoredOrdersResponse>()
     private val editTweetAdapter = moshi.adapter<site.warpnet.transport.dto.EditTweetEvent>()
     private val getFollowReqsAdapter = moshi.adapter<site.warpnet.transport.dto.GetFollowRequestsEvent>()
     private val getFollowReqsRespAdapter = moshi.adapter<site.warpnet.transport.dto.GetFollowRequestsResponse>()
@@ -1141,6 +1142,11 @@ class WarpnetRepository @Inject constructor(
         if (gatewayId.isEmpty()) return null
         val user = getUser(handle, gatewayId)
         return if (user.username.isEmpty()) null else user.toTimelineUser()
+    }
+
+    suspend fun getSponsoredOrders(): List<site.warpnet.transport.dto.SponsoredOrder> {
+        val raw = client.request(ProtocolIds.PRIVATE_GET_SPONSORED_ORDERS, "{}")
+        return sponsoredOrdersAdapter.fromJson(raw)?.orders.orEmpty()
     }
 
     // -----------------------------------------------------------------

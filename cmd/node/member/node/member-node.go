@@ -213,7 +213,7 @@ func NewMemberNode(
 			fmt.Sprintf("/ip4/%s/tcp/%s", networkSettings.HostV4, networkSettings.Port),
 		),
 		warpnet.NewRoutingOption(dHashTable.StartRouting),
-		warpnet.EnableAutoRelayWithStaticRelays(bootstrapNodes, ownNodeId)(),
+		node.NewAutoRelayOption(bootstrapNodes, ownNodeId),
 		node.NewBlocklistOption(nodeRepo),
 	}
 
@@ -269,7 +269,8 @@ func (m *MemberNode) Start() (err error) {
 		return fmt.Errorf("member: failed to start node: %w", err)
 	}
 
-	m.node.SetOutbox(database.NewOutboxRepo(m.db))
+	outboxRepo := database.NewOutboxRepo(m.db)
+	m.node.SetOutbox(outboxRepo)
 
 	// Discovery first: the gossip listener feeds DiscoveryHandlerPubSub, which
 	// reads the fields discService.Run sets. Starting pubsub first races them.
@@ -328,7 +329,7 @@ func (m *MemberNode) Start() (err error) {
 	m.trustCircle = trust.NewCircle(m.ownerId, m.followRepo, m.userRepo, m)
 	m.trustCircle.Start()
 
-	m.setupHandlers(m.authRepo, m.userRepo, m.followRepo, m.db, m.statsDb)
+	m.setupHandlers(m.authRepo, m.userRepo, m.followRepo, outboxRepo, m.db, m.statsDb)
 
 	for _, addr := range m.dHashTable.BootstrapNodes() {
 		m.SetMaxNodePriority(addr.ID)
@@ -474,12 +475,14 @@ type memberRepos struct {
 	subsRepo         SubscriptionProvider
 	filterRepo       FilterProvider
 	orderRepo        OrderProvider
+	outboxRepo       DeliveryProvider
 }
 
 func (m *MemberNode) setupHandlers(
 	authRepo AuthProvider,
 	userRepo UserProvider,
 	followRepo FollowStorer,
+	outboxRepo DeliveryProvider,
 	db Storer,
 	statsDB StatsStorer,
 ) {
@@ -504,6 +507,7 @@ func (m *MemberNode) setupHandlers(
 		subsRepo:         database.NewSubscriptionsRepo(db),
 		filterRepo:       database.NewFilterRepo(db),
 		orderRepo:        database.NewOrderRepo(db),
+		outboxRepo:       outboxRepo,
 	}
 	m.timeline = timeline.NewTimeline(m.ownerId, r.timelineRepo, r.tweetRepo, followRepo, userRepo, m, m.pubsubService)
 
@@ -587,8 +591,8 @@ func (m *MemberNode) tweetHandlers(
 			handler.StreamTimelineHandler(r.timelineRepo),
 		},
 		{
-			event.PRIVATE_POST_DELIVERY,
-			handler.StreamDeliveryHandler(r.tweetRepo, r.timelineRepo, r.chatRepo),
+			event.PRIVATE_GET_DELIVERY,
+			handler.StreamGetDeliveryHandler(r.outboxRepo),
 		},
 		{
 			event.PRIVATE_POST_TWEET,
@@ -829,6 +833,10 @@ func (m *MemberNode) sponsoredHandlers(
 		{
 			event.PRIVATE_GET_SPONSORED_BUYER,
 			handler.StreamGetCopyBuyerHandler(authRepo, m.privKey, r.tweetRepo, r.orderRepo, r.mediaRepo, r.copyRepo, m.videoEditor),
+		},
+		{
+			event.PRIVATE_GET_SPONSORED_ORDERS,
+			handler.StreamGetOrdersHandler(authRepo, r.orderRepo),
 		},
 		{
 			event.PUBLIC_GET_SPONSORED_IMAGE,

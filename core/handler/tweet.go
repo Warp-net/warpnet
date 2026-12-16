@@ -102,7 +102,6 @@ type TweetsStorer interface {
 	DeleteReply(parentID, replyID string, isTransitive bool) (domain.Tweet, error)
 	GetReplies(parentID string, limit *uint64, cursor *string) ([]domain.Tweet, string, error)
 	RepliesCount(tweetId string) (uint64, error)
-	SetStatus(rootId, tweetId string, status domain.DeliveryStatus) (domain.Tweet, error)
 }
 
 type UserRepliesStorer interface {
@@ -498,12 +497,6 @@ func handleNewReply(
 	}
 	if parentUser.NodeId == "" || ownNodeInfo.ID.String() == parentUser.NodeId {
 		return reply, nil
-	}
-
-	if _, err := replyRepo.SetStatus(parentId, reply.Id, domain.DeliveryStatusPending); err != nil {
-		log.Errorf("reply handler: set pending status: %v", err)
-	} else {
-		reply.Status = domain.DeliveryStatusPending
 	}
 
 	// Forward the normalized/stored reply (prefix-stripped ids) so peers
