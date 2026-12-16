@@ -33,7 +33,10 @@ jobs:
         run: |
           set -euo pipefail
 
-          if [ -z "${CODEBERG_TOKEN:-}" ]; then
+          # A newline left in the secret ends curl's headers early, and Codeberg
+          # stores the rest of the request inside the uploaded file.
+          CODEBERG_TOKEN=$(printf '%s' "${CODEBERG_TOKEN:-}" | tr -d '[:space:]')
+          if [ -z "$CODEBERG_TOKEN" ]; then
             echo "::error::CODEBERG_TOKEN is not set, the release is not mirrored to Codeberg" >&2
             exit 1
           fi
@@ -76,9 +79,13 @@ jobs:
             for old in $(jq -r --arg name "$name" '.assets[]? | select(.name == $name) | .id' <<< "$release"); do
               curl -sf -X DELETE -H "$auth" "$api/releases/$id/assets/$old"
             done
-            curl -sf -X POST -H "$auth" \
+            size=$(curl -sf -X POST -H "$auth" \
               -F "attachment=@$file" \
-              "$api/releases/$id/assets?name=$name" > /dev/null
+              "$api/releases/$id/assets?name=$name" | jq -r .size)
+            if [ "$size" != "$(stat -c %s "$file")" ]; then
+              echo "::error::Codeberg stored $name as $size bytes, GitHub has $(stat -c %s "$file")" >&2
+              exit 1
+            fi
             echo "mirrored $name"
           done
 
