@@ -245,13 +245,17 @@ func StreamGetImageHandler(
 			return imgResp, nil
 		}
 
-		authorId, err := findSponsoredAuthor(copyRepo, u.Id, imgResp.File)
-		if err != nil {
-			log.Warnf("get image: hashing media of %s: %v", u.Id, err)
-		}
-		if authorId != "" {
-			log.Warnf("get image: refused media of %s: it is a sponsored photo of %s", u.Id, authorId)
-			return event.GetImageResponse{File: ""}, nil
+		// A bridged avatar comes from outside Warpnet and may be the logo a
+		// Warpnet author also sells in a post, so it skips the sponsored-copy check.
+		if !bridge.IsBridged(u.Network) || ev.Key != u.AvatarKey {
+			authorId, err := findSponsoredAuthor(copyRepo, u.Id, imgResp.File)
+			if err != nil {
+				log.Warnf("get image: hashing media of %s: %v", u.Id, err)
+			}
+			if authorId != "" {
+				log.Warnf("get image: refused media of %s: it is a sponsored photo of %s", u.Id, authorId)
+				return event.GetImageResponse{File: ""}, nil
+			}
 		}
 
 		if err := mediaRepo.SetForeignImageWithTTL(
