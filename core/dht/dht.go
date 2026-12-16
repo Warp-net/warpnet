@@ -41,6 +41,7 @@ import (
 	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/libp2p/go-libp2p/core/sec"
 	drouting "github.com/libp2p/go-libp2p/p2p/discovery/routing"
+	circuitproto "github.com/libp2p/go-libp2p/p2p/protocol/circuitv2/proto"
 	log "github.com/sirupsen/logrus"
 	"golang.org/x/sync/errgroup"
 )
@@ -395,6 +396,23 @@ func (d *distributedHashTable) correctPeerIdMismatch(bootstrapNodes []warpnet.Wa
 
 func (d *distributedHashTable) BootstrapNodes() []warpnet.WarpAddrInfo {
 	return d.cfg.bootstrapNodes
+}
+
+// RelayPeers returns known peers that serve circuit v2 relay reservations.
+func (d *distributedHashTable) RelayPeers() []warpnet.WarpAddrInfo {
+	if d == nil || d.dht == nil {
+		return nil
+	}
+	ps := d.dht.Host().Peerstore()
+	var relays []warpnet.WarpAddrInfo
+	for _, id := range ps.PeersWithAddrs() {
+		protos, err := ps.SupportsProtocols(id, circuitproto.ProtoIDv2Hop)
+		if err != nil || len(protos) == 0 || !d.isPeerAllowed(id) {
+			continue
+		}
+		relays = append(relays, ps.PeerInfo(id))
+	}
+	return relays
 }
 
 func (d *distributedHashTable) ClosestPeers() []warpnet.WarpPeerID {

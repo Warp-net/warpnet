@@ -25,6 +25,7 @@ resulting from the use or misuse of this software.
 package warpnet
 
 import (
+	"context"
 	"crypto/ed25519"
 	"fmt"
 	camouflage "github.com/Warp-net/libp2p-camouflage-transport"
@@ -155,7 +156,11 @@ func NewConnManager(limiter rcmgr.Limiter, lowWater, highWater int) (*connmgr.Ba
 	)
 }
 
-func EnableAutoRelayWithStaticRelays(static []WarpAddrInfo, currentNodeID WarpPeerID) func() libp2p.Option {
+// EnableAutoRelayWithPeerSource offers the static relays first and then the
+// relays found later, so a node behind NAT is not limited to the bootstrap ones.
+func EnableAutoRelayWithPeerSource(
+	static []WarpAddrInfo, currentNodeID WarpPeerID, found func() []WarpAddrInfo,
+) func() libp2p.Option {
 	static = slices.DeleteFunc(slices.Clone(static), func(info WarpAddrInfo) bool {
 		return info.ID == currentNodeID
 	})
@@ -164,13 +169,35 @@ func EnableAutoRelayWithStaticRelays(static []WarpAddrInfo, currentNodeID WarpPe
 			if len(static) == 0 {
 				return nil
 			}
-			opts := []autorelay.Option{
-				autorelay.WithBackoff(time.Minute * 5),
-				autorelay.WithMaxCandidateAge(time.Minute * 5),
+			source := func(_ context.Context, num int) <-chan WarpAddrInfo {
+				candidates := slices.Clone(static)
+				if found != nil {
+					for _, info := range found() {
+						isKnown := slices.ContainsFunc(candidates, func(c WarpAddrInfo) bool {
+							return c.ID == info.ID
+						})
+						if info.ID != currentNodeID && !isKnown {
+							candidates = append(candidates, info)
+						}
+					}
+				}
+				candidates = candidates[:min(num, len(candidates))]
+				ch := make(chan WarpAddrInfo, len(candidates))
+				defer close(ch)
+				for _, c := range candidates {
+					ch <- c
+				}
+				return ch
 			}
 
 			cfg.EnableAutoRelay = true
-			cfg.AutoRelayOpts = append([]autorelay.Option{autorelay.WithStaticRelays(static)}, opts...)
+			cfg.AutoRelayOpts = []autorelay.Option{
+				autorelay.WithPeerSource(source),
+				autorelay.WithMinCandidates(len(static)),
+				autorelay.WithNumRelays(len(static)),
+				autorelay.WithBackoff(time.Minute * 5),
+				autorelay.WithMaxCandidateAge(time.Minute * 5),
+			}
 			return nil
 		}
 	}

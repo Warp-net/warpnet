@@ -42,6 +42,7 @@ import (
 	"github.com/libp2p/go-libp2p"
 	"github.com/libp2p/go-libp2p/core/peer"
 	drouting "github.com/libp2p/go-libp2p/p2p/discovery/routing"
+	circuitproto "github.com/libp2p/go-libp2p/p2p/protocol/circuitv2/proto"
 	"github.com/libp2p/go-libp2p/p2p/transport/tcp"
 	"github.com/stretchr/testify/require"
 )
@@ -375,4 +376,26 @@ func TestCloseIsIdempotent(t *testing.T) {
 	table.Close()
 	table.Close()
 	table.Close()
+}
+
+func TestRelayPeersReturnsOnlyHopServers(t *testing.T) {
+	require.Nil(t, (&distributedHashTable{}).RelayPeers())
+
+	d := NewDHTable(t.Context(), Network("testnet"), RoutingStore(memStore()))
+	t.Cleanup(d.Close)
+	host := newHost(t)
+	_, err := d.StartRouting(host)
+	require.NoError(t, err)
+
+	relay, member := newHost(t), newHost(t)
+	ps := host.Peerstore()
+	for _, h := range []warpnet.P2PNode{relay, member} {
+		ps.AddAddrs(h.ID(), h.Addrs(), time.Hour)
+	}
+	require.NoError(t, ps.AddProtocols(relay.ID(), circuitproto.ProtoIDv2Hop))
+
+	relays := d.RelayPeers()
+	require.Len(t, relays, 1)
+	require.Equal(t, relay.ID(), relays[0].ID)
+	require.NotEmpty(t, relays[0].Addrs)
 }
