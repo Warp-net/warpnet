@@ -26,12 +26,10 @@ package node
 
 import (
 	"context"
-	"slices"
 	"time"
 
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/libp2p/go-libp2p/core/event"
-	circuitproto "github.com/libp2p/go-libp2p/p2p/protocol/circuitv2/proto"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -81,7 +79,6 @@ func NewAutoRelayOption(static []warpnet.WarpAddrInfo, currentNodeID warpnet.War
 	s := &relaySource{static: static}
 	return warpnet.NewChainOption(
 		warpnet.NewEventBusInvokeOption(s.setEventBus),
-		warpnet.NewSwarmInvokeOption(s.setPeerstore),
 		warpnet.EnableAutoRelayWithPeerSource(s.peers, static, currentNodeID),
 	)
 }
@@ -165,21 +162,19 @@ func findRelayNodeId(addr warpnet.WarpAddress) (warpnet.WarpPeerID, bool) {
 }
 
 type relaySource struct {
-	static    []warpnet.WarpAddrInfo
-	bus       warpnet.WarpEventBus
-	peerstore warpnet.WarpPeerstore
+	static []warpnet.WarpAddrInfo
+	bus    warpnet.WarpEventBus
 }
 
 func (s *relaySource) setEventBus(bus warpnet.WarpEventBus) {
 	s.bus = bus
 }
 
-func (s *relaySource) setPeerstore(_ warpnet.WarpLifecycle, sw *warpnet.Swarm) {
-	s.peerstore = sw.Peerstore()
-}
-
 func (s *relaySource) peers(ctx context.Context, _ int) <-chan warpnet.WarpAddrInfo {
-	relays := make(chan warpnet.WarpAddrInfo)
+	relays := make(chan warpnet.WarpAddrInfo, len(s.static))
+	for _, info := range s.static {
+		relays <- info
+	}
 	sub, err := s.bus.Subscribe(new(event.EvtPeerIdentificationCompleted))
 	if err != nil {
 		log.Errorf("node: relay source: subscribe: %v", err)
@@ -197,36 +192,20 @@ func (s *relaySource) stream(ctx context.Context, sub event.Subscription, relays
 	ctx, cancel := context.WithTimeout(ctx, relaySourceWindow)
 	defer cancel()
 
-	queue := slices.Clone(s.static)
-	for _, id := range s.peerstore.PeersWithAddrs() {
-		if s.isRelay(id) {
-			queue = append(queue, s.peerstore.PeerInfo(id))
-		}
-	}
-
 	for {
-		var out chan<- warpnet.WarpAddrInfo
-		var next warpnet.WarpAddrInfo
-		if len(queue) > 0 {
-			out, next = relays, queue[0]
-		}
 		select {
-		case out <- next:
-			queue = queue[1:]
-		case e, ok := <-sub.Out():
-			if !ok {
-				return
-			}
-			if id := e.(event.EvtPeerIdentificationCompleted).Peer; s.isRelay(id) {
-				queue = append(queue, s.peerstore.PeerInfo(id))
-			}
 		case <-ctx.Done():
 			return
+		case e := <-sub.Out():
+			ev := e.(event.EvtPeerIdentificationCompleted)
+			if !warpnet.IsRelay(ev.Protocols) {
+				continue
+			}
+			select {
+			case relays <- warpnet.WarpAddrInfo{ID: ev.Peer, Addrs: ev.ListenAddrs}:
+			case <-ctx.Done():
+				return
+			}
 		}
 	}
-}
-
-func (s *relaySource) isRelay(id warpnet.WarpPeerID) bool {
-	protos, err := s.peerstore.SupportsProtocols(id, circuitproto.ProtoIDv2Hop)
-	return err == nil && len(protos) != 0
 }

@@ -31,8 +31,10 @@ import (
 	"github.com/libp2p/go-libp2p/p2p/host/observedaddrs"
 	rcmgr "github.com/libp2p/go-libp2p/p2p/host/resource-manager"
 	"github.com/libp2p/go-libp2p/p2p/net/connmgr"
+	circuitproto "github.com/libp2p/go-libp2p/p2p/protocol/circuitv2/proto"
 	relayv2 "github.com/libp2p/go-libp2p/p2p/protocol/circuitv2/relay"
 	"reflect"
+	"slices"
 	"time"
 	"unsafe"
 
@@ -173,6 +175,10 @@ func EnableAutoRelayWithPeerSource(
 		autorelay.WithBackoff(time.Minute*5),
 		autorelay.WithMaxCandidateAge(time.Minute*5),
 	)
+}
+
+func IsRelay(protocols []WarpProtocolID) bool {
+	return slices.Contains(protocols, circuitproto.ProtoIDv2Hop)
 }
 
 func EmptyOption() func() libp2p.Option {
