@@ -217,6 +217,27 @@ func TestStreamNewReTweetHandler(t *testing.T) {
 		}
 	})
 
+	t.Run("boost without text stores the source text", func(t *testing.T) {
+		var stored domain.Tweet
+		h := StreamNewReTweetHandler(actorUsers(retweeter, nil), stubReTweetRepo{
+			getFn: func(userID, tweetID string) (domain.Tweet, error) {
+				return domain.Tweet{Id: tweetID, UserId: userID, Username: "author", Text: "original"}, nil
+			},
+			newRetweetFn: func(tweet domain.Tweet) (domain.Tweet, error) {
+				stored = tweet
+				return tweet, nil
+			},
+		}, stubTimelineRepo{}, stubModerationNotifier{}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: tweetOwner}})
+		boost := makeTweet()
+		boost.Text = ""
+		if _, err := h(marshal(t, boost), actorConn); err != nil {
+			t.Fatalf("unexpected err: %v", err)
+		}
+		if stored.Text != "original" || stored.Username != "author" {
+			t.Fatalf("expected source text and username, got %q %q", stored.Text, stored.Username)
+		}
+	})
+
 	t.Run("owner retweeter adds to timeline", func(t *testing.T) {
 		timelineAdded := false
 		h := StreamNewReTweetHandler(actorUsers(retweeter, nil), stubReTweetRepo{}, stubTimelineRepo{

@@ -132,6 +132,11 @@ func StreamNewReTweetHandler(
 		if err == nil && source.IsSponsored() {
 			retweetEvent.Price = source.Price
 		}
+		// A Fediverse boost names only the source, so echo it like a client does.
+		if err == nil && !isQuote && retweetEvent.Text == "" {
+			retweetEvent.Text = source.Text
+			retweetEvent.Username = source.Username
+		}
 		*retweetEvent = retweetEvent.Teaser()
 
 		// The network-wide (CRDT) retweet counter is bumped only on the

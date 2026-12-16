@@ -834,6 +834,14 @@ func TestStreamGetImageHandler_RefusesAnotherAuthorsSponsoredPhoto(t *testing.T)
 	out, repo = fetch(t, repost, key, sponsoredHashOf(t, "remote", photo))
 	assert.Equal(t, repost, out.File, "the author's own photo is served")
 	assert.NotEmpty(t, repo.foreignStored)
+
+	users.users["remote"] = domain.User{Id: "remote", NodeId: testSignerID.String(), AvatarKey: key}
+	out, _ = fetch(t, repost, key, sponsoredHashOf(t, "author-1", photo))
+	assert.Empty(t, out.File, "a Warpnet avatar is held to the sponsored-copy check")
+
+	users.users["remote"] = domain.User{Id: "remote", NodeId: testSignerID.String(), AvatarKey: key, Network: bridge.MastodonNetwork}
+	out, _ = fetch(t, repost, key, sponsoredHashOf(t, "author-1", photo))
+	assert.Equal(t, repost, out.File, "a bridged avatar is not")
 }
 
 func TestUploadImage_RefusesAnotherAuthorsSponsoredPhoto(t *testing.T) {
