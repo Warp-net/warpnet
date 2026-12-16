@@ -30,6 +30,7 @@ package dht
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"time"
 
@@ -37,6 +38,7 @@ import (
 	dht "github.com/libp2p/go-libp2p-kad-dht"
 	"github.com/libp2p/go-libp2p-kad-dht/records"
 	"github.com/libp2p/go-libp2p/core/discovery"
+	"github.com/libp2p/go-libp2p/core/event"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/libp2p/go-libp2p/core/sec"
@@ -104,6 +106,8 @@ const (
 	ratingSweepInterval   = 30 * time.Second
 	rendezvousInterval    = 10 * time.Minute
 	advertiseRetryDelay   = 30 * time.Second
+	// matches the candidate age set in warpnet.EnableAutoRelayWithPeerSource
+	relaySourceWindow = 5 * time.Minute
 )
 
 const errEmptyRoutingTable warpnet.WarpError = "dht: routing table is empty"
@@ -398,21 +402,90 @@ func (d *distributedHashTable) BootstrapNodes() []warpnet.WarpAddrInfo {
 	return d.cfg.bootstrapNodes
 }
 
-// RelayPeers returns known peers that serve circuit v2 relay reservations.
-func (d *distributedHashTable) RelayPeers() []warpnet.WarpAddrInfo {
+// RelayPeerSource is an autorelay peer source: it sends the bootstrap nodes and
+// the known relays, then every relay identified later. The stream ends after
+// num peers or relaySourceWindow so autorelay asks again with fresh candidates.
+func (d *distributedHashTable) RelayPeerSource(ctx context.Context, num int) <-chan warpnet.WarpAddrInfo {
+	relays := make(chan warpnet.WarpAddrInfo)
 	if d == nil || d.dht == nil {
-		return nil
+		close(relays)
+		return relays
 	}
-	ps := d.dht.Host().Peerstore()
-	var relays []warpnet.WarpAddrInfo
-	for _, id := range ps.PeersWithAddrs() {
-		protos, err := ps.SupportsProtocols(id, circuitproto.ProtoIDv2Hop)
-		if err != nil || len(protos) == 0 || !d.isPeerAllowed(id) {
-			continue
-		}
-		relays = append(relays, ps.PeerInfo(id))
+	sub, err := d.dht.Host().EventBus().Subscribe(new(event.EvtPeerIdentificationCompleted))
+	if err != nil {
+		log.Errorf("dht: relay source: subscribe: %v", err)
+		close(relays)
+		return relays
 	}
+	go d.streamRelays(ctx, sub, relays, num)
 	return relays
+}
+
+func (d *distributedHashTable) streamRelays(
+	ctx context.Context, sub event.Subscription, relays chan<- warpnet.WarpAddrInfo, num int,
+) {
+	defer close(relays)
+	defer sub.Close() //nolint:errcheck
+
+	ctx, cancel := context.WithTimeout(ctx, relaySourceWindow)
+	defer cancel()
+
+	ps := d.dht.Host().Peerstore()
+	sent := make(map[warpnet.WarpPeerID]struct{}, num)
+	known := slices.Clone(d.cfg.bootstrapNodes)
+	for _, id := range ps.PeersWithAddrs() {
+		if d.isRelay(id) {
+			known = append(known, ps.PeerInfo(id))
+		}
+	}
+	for _, info := range known {
+		if !d.sendRelay(ctx, relays, sent, info) || len(sent) == num {
+			return
+		}
+	}
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-d.stopChan:
+			return
+		case e, ok := <-sub.Out():
+			if !ok {
+				return
+			}
+			id := e.(event.EvtPeerIdentificationCompleted).Peer
+			if !d.isRelay(id) {
+				continue
+			}
+			if !d.sendRelay(ctx, relays, sent, ps.PeerInfo(id)) || len(sent) == num {
+				return
+			}
+		}
+	}
+}
+
+func (d *distributedHashTable) isRelay(id warpnet.WarpPeerID) bool {
+	protos, err := d.dht.Host().Peerstore().SupportsProtocols(id, circuitproto.ProtoIDv2Hop)
+	return err == nil && len(protos) != 0 && d.isPeerAllowed(id)
+}
+
+// sendRelay reports false once the stream has to stop.
+func (d *distributedHashTable) sendRelay(
+	ctx context.Context, relays chan<- warpnet.WarpAddrInfo, sent map[warpnet.WarpPeerID]struct{}, info warpnet.WarpAddrInfo,
+) bool {
+	if _, ok := sent[info.ID]; ok || info.ID == d.dht.Host().ID() {
+		return true
+	}
+	select {
+	case relays <- info:
+		sent[info.ID] = struct{}{}
+		return true
+	case <-ctx.Done():
+		return false
+	case <-d.stopChan:
+		return false
+	}
 }
 
 func (d *distributedHashTable) ClosestPeers() []warpnet.WarpPeerID {

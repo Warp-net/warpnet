@@ -169,7 +169,7 @@ func NewModeratorNode(
 			}...,
 		),
 		libp2p.Routing(dHashTable.StartRouting),
-		warpnet.EnableAutoRelayWithPeerSource(infos, ownNodeId, dHashTable.RelayPeers)(),
+		warpnet.EnableAutoRelayWithPeerSource(dHashTable.RelayPeerSource, infos, ownNodeId),
 	}
 
 	opts = append(opts, warpnet.CommonOptions...)

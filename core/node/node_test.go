@@ -437,14 +437,20 @@ func TestReachabilityManager_SuppressesFlapping(t *testing.T) {
 	assert.Equal(t, first, second, "a flapping peer must keep its first verdict")
 }
 
+func noRelays(context.Context, int) <-chan warpnet.WarpAddrInfo {
+	relays := make(chan warpnet.WarpAddrInfo)
+	close(relays)
+	return relays
+}
+
 func TestEnableAutoRelayWithPeerSource_DropsSelf(t *testing.T) {
 	self := warpnet.FromStringToPeerID("12D3KooWMKZFrp1BDKg9amtkv5zWnLhuUXN32nhqMvbtMdV2hz7j")
 	other := warpnet.FromStringToPeerID("12D3KooWSjbYrsVoXzJcEtmgJLMVCbPXMzJmNN1JkEZB9LJ2rnmU")
 
 	opt := warpnet.EnableAutoRelayWithPeerSource(
-		[]warpnet.WarpAddrInfo{{ID: self}, {ID: other}}, self, nil,
+		noRelays, []warpnet.WarpAddrInfo{{ID: self}, {ID: other}}, self,
 	)
-	n, err := NewWarpNode(t.Context(), nil, ratelimit.Settings{}, opt(), libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	n, err := NewWarpNode(t.Context(), nil, ratelimit.Settings{}, opt, libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
 	require.NoError(t, err)
 	defer n.StopNode()
 
@@ -454,8 +460,8 @@ func TestEnableAutoRelayWithPeerSource_DropsSelf(t *testing.T) {
 func TestEnableAutoRelayWithPeerSource_EmptyListIsInert(t *testing.T) {
 	self := warpnet.FromStringToPeerID("12D3KooWMKZFrp1BDKg9amtkv5zWnLhuUXN32nhqMvbtMdV2hz7j")
 
-	opt := warpnet.EnableAutoRelayWithPeerSource([]warpnet.WarpAddrInfo{{ID: self}}, self, nil)
-	n, err := NewWarpNode(t.Context(), nil, ratelimit.Settings{}, opt(), libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	opt := warpnet.EnableAutoRelayWithPeerSource(noRelays, []warpnet.WarpAddrInfo{{ID: self}}, self)
+	n, err := NewWarpNode(t.Context(), nil, ratelimit.Settings{}, opt, libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
 	require.NoError(t, err)
 	defer n.StopNode()
 }

@@ -42,7 +42,6 @@ import (
 	"github.com/libp2p/go-libp2p"
 	"github.com/libp2p/go-libp2p/core/peer"
 	drouting "github.com/libp2p/go-libp2p/p2p/discovery/routing"
-	circuitproto "github.com/libp2p/go-libp2p/p2p/protocol/circuitv2/proto"
 	"github.com/libp2p/go-libp2p/p2p/transport/tcp"
 	"github.com/stretchr/testify/require"
 )
@@ -378,24 +377,40 @@ func TestCloseIsIdempotent(t *testing.T) {
 	table.Close()
 }
 
-func TestRelayPeersReturnsOnlyHopServers(t *testing.T) {
-	require.Nil(t, (&distributedHashTable{}).RelayPeers())
-
-	d := NewDHTable(t.Context(), Network("testnet"), RoutingStore(memStore()))
+// A node behind NAT must reserve a slot on a relay that shows up after it
+// started, while its only bootstrap relay is out of reach.
+func TestRelayPeerSourceStreamsRelaysFoundLater(t *testing.T) {
+	unreachable := warpnet.FromStringToPeerID("12D3KooWSjbYrsVoXzJcEtmgJLMVCbPXMzJmNN1JkEZB9LJ2rnmU")
+	d := NewDHTable(t.Context(),
+		Network("testnet"),
+		RoutingStore(memStore()),
+		BootstrapNodes(warpnet.WarpAddrInfo{ID: unreachable}),
+	)
 	t.Cleanup(d.Close)
-	host := newHost(t)
-	_, err := d.StartRouting(host)
+	natted, err := libp2p.New(
+		libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"),
+		libp2p.Routing(d.StartRouting),
+		libp2p.ForceReachabilityPrivate(),
+		warpnet.EnableAutoRelayWithPeerSource(d.RelayPeerSource, d.BootstrapNodes(), ""),
+	)
 	require.NoError(t, err)
+	t.Cleanup(func() { _ = natted.Close() })
 
-	relay, member := newHost(t), newHost(t)
-	ps := host.Peerstore()
-	for _, h := range []warpnet.P2PNode{relay, member} {
-		ps.AddAddrs(h.ID(), h.Addrs(), time.Hour)
+	member := newHost(t)
+	relay, err := libp2p.New(
+		libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"),
+		libp2p.EnableRelayService(),
+		libp2p.ForceReachabilityPublic(),
+	)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = relay.Close() })
+
+	for _, h := range []warpnet.P2PNode{member, relay} {
+		require.NoError(t, natted.Connect(t.Context(), peer.AddrInfo{ID: h.ID(), Addrs: h.Addrs()}))
 	}
-	require.NoError(t, ps.AddProtocols(relay.ID(), circuitproto.ProtoIDv2Hop))
 
-	relays := d.RelayPeers()
-	require.Len(t, relays, 1)
-	require.Equal(t, relay.ID(), relays[0].ID)
-	require.NotEmpty(t, relays[0].Addrs)
+	require.Eventually(t, func() bool {
+		return natted.ConnManager().IsProtected(relay.ID(), "autorelay")
+	}, 30*time.Second, 100*time.Millisecond)
+	require.False(t, natted.ConnManager().IsProtected(member.ID(), "autorelay"))
 }

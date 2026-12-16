@@ -25,7 +25,6 @@ resulting from the use or misuse of this software.
 package warpnet
 
 import (
-	"context"
 	"crypto/ed25519"
 	"fmt"
 	camouflage "github.com/Warp-net/libp2p-camouflage-transport"
@@ -34,7 +33,6 @@ import (
 	"github.com/libp2p/go-libp2p/p2p/net/connmgr"
 	relayv2 "github.com/libp2p/go-libp2p/p2p/protocol/circuitv2/relay"
 	"reflect"
-	"slices"
 	"time"
 	"unsafe"
 
@@ -156,51 +154,27 @@ func NewConnManager(limiter rcmgr.Limiter, lowWater, highWater int) (*connmgr.Ba
 	)
 }
 
-// EnableAutoRelayWithPeerSource offers the static relays first and then the
-// relays found later, so a node behind NAT is not limited to the bootstrap ones.
+// EnableAutoRelayWithPeerSource reserves a slot on as many relays as there are
+// static ones, choosing among the candidates the source streams.
 func EnableAutoRelayWithPeerSource(
-	static []WarpAddrInfo, currentNodeID WarpPeerID, found func() []WarpAddrInfo,
-) func() libp2p.Option {
-	static = slices.DeleteFunc(slices.Clone(static), func(info WarpAddrInfo) bool {
-		return info.ID == currentNodeID
-	})
-	return func() libp2p.Option {
-		return func(cfg *libp2pConfig.Config) error {
-			if len(static) == 0 {
-				return nil
-			}
-			source := func(_ context.Context, num int) <-chan WarpAddrInfo {
-				candidates := slices.Clone(static)
-				if found != nil {
-					for _, info := range found() {
-						isKnown := slices.ContainsFunc(candidates, func(c WarpAddrInfo) bool {
-							return c.ID == info.ID
-						})
-						if info.ID != currentNodeID && !isKnown {
-							candidates = append(candidates, info)
-						}
-					}
-				}
-				candidates = candidates[:min(num, len(candidates))]
-				ch := make(chan WarpAddrInfo, len(candidates))
-				defer close(ch)
-				for _, c := range candidates {
-					ch <- c
-				}
-				return ch
-			}
-
-			cfg.EnableAutoRelay = true
-			cfg.AutoRelayOpts = []autorelay.Option{
-				autorelay.WithPeerSource(source),
-				autorelay.WithMinCandidates(len(static)),
-				autorelay.WithNumRelays(len(static)),
-				autorelay.WithBackoff(time.Minute * 5),
-				autorelay.WithMaxCandidateAge(time.Minute * 5),
-			}
-			return nil
+	source autorelay.PeerSource, static []WarpAddrInfo, currentNodeID WarpPeerID,
+) libp2p.Option {
+	numRelays := len(static)
+	for _, info := range static {
+		if info.ID == currentNodeID {
+			numRelays--
 		}
 	}
+	if numRelays <= 0 {
+		return libp2p.ChainOptions()
+	}
+	return libp2p.EnableAutoRelayWithPeerSource(
+		source,
+		autorelay.WithMinCandidates(numRelays),
+		autorelay.WithNumRelays(numRelays),
+		autorelay.WithBackoff(time.Minute*5),
+		autorelay.WithMaxCandidateAge(time.Minute*5),
+	)
 }
 
 func EmptyOption() func() libp2p.Option {
