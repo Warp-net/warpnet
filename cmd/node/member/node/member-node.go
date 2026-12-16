@@ -213,7 +213,7 @@ func NewMemberNode(
 			fmt.Sprintf("/ip4/%s/tcp/%s", networkSettings.HostV4, networkSettings.Port),
 		),
 		warpnet.NewRoutingOption(dHashTable.StartRouting),
-		warpnet.EnableAutoRelayWithPeerSource(dHashTable.RelayPeerSource, bootstrapNodes, ownNodeId),
+		node.NewAutoRelayOption(bootstrapNodes, ownNodeId, dHashTable.FoundPeers()),
 		node.NewBlocklistOption(nodeRepo),
 	}
 

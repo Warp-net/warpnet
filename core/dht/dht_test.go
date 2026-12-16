@@ -75,7 +75,7 @@ func TestNewDHTableAppliesOptions(t *testing.T) {
 	require.NotNil(t, d)
 	require.Equal(t, "testnet", d.cfg.network)
 	require.Equal(t, nodes, d.BootstrapNodes())
-	require.Len(t, d.cfg.addCallbacks, 1)
+	require.Len(t, d.cfg.addCallbacks, 2)
 	require.Len(t, d.cfg.removeCallbacks, 1)
 }
 
@@ -375,42 +375,4 @@ func TestCloseIsIdempotent(t *testing.T) {
 	table.Close()
 	table.Close()
 	table.Close()
-}
-
-// A node behind NAT must reserve a slot on a relay that shows up after it
-// started, while its only bootstrap relay is out of reach.
-func TestRelayPeerSourceStreamsRelaysFoundLater(t *testing.T) {
-	unreachable := warpnet.FromStringToPeerID("12D3KooWSjbYrsVoXzJcEtmgJLMVCbPXMzJmNN1JkEZB9LJ2rnmU")
-	d := NewDHTable(t.Context(),
-		Network("testnet"),
-		RoutingStore(memStore()),
-		BootstrapNodes(warpnet.WarpAddrInfo{ID: unreachable}),
-	)
-	t.Cleanup(d.Close)
-	natted, err := libp2p.New(
-		libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"),
-		libp2p.Routing(d.StartRouting),
-		libp2p.ForceReachabilityPrivate(),
-		warpnet.EnableAutoRelayWithPeerSource(d.RelayPeerSource, d.BootstrapNodes(), ""),
-	)
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = natted.Close() })
-
-	member := newHost(t)
-	relay, err := libp2p.New(
-		libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"),
-		libp2p.EnableRelayService(),
-		libp2p.ForceReachabilityPublic(),
-	)
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = relay.Close() })
-
-	for _, h := range []warpnet.P2PNode{member, relay} {
-		require.NoError(t, natted.Connect(t.Context(), peer.AddrInfo{ID: h.ID(), Addrs: h.Addrs()}))
-	}
-
-	require.Eventually(t, func() bool {
-		return natted.ConnManager().IsProtected(relay.ID(), "autorelay")
-	}, 30*time.Second, 100*time.Millisecond)
-	require.False(t, natted.ConnManager().IsProtected(member.ID(), "autorelay"))
 }

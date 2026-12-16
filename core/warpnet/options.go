@@ -154,8 +154,6 @@ func NewConnManager(limiter rcmgr.Limiter, lowWater, highWater int) (*connmgr.Ba
 	)
 }
 
-// EnableAutoRelayWithPeerSource reserves a slot on as many relays as there are
-// static ones, choosing among the candidates the source streams.
 func EnableAutoRelayWithPeerSource(
 	source autorelay.PeerSource, static []WarpAddrInfo, currentNodeID WarpPeerID,
 ) libp2p.Option {

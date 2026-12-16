@@ -30,7 +30,6 @@ package dht
 import (
 	"context"
 	"errors"
-	"slices"
 	"sync"
 	"time"
 
@@ -38,12 +37,10 @@ import (
 	dht "github.com/libp2p/go-libp2p-kad-dht"
 	"github.com/libp2p/go-libp2p-kad-dht/records"
 	"github.com/libp2p/go-libp2p/core/discovery"
-	"github.com/libp2p/go-libp2p/core/event"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/libp2p/go-libp2p/core/sec"
 	drouting "github.com/libp2p/go-libp2p/p2p/discovery/routing"
-	circuitproto "github.com/libp2p/go-libp2p/p2p/protocol/circuitv2/proto"
 	log "github.com/sirupsen/logrus"
 	"golang.org/x/sync/errgroup"
 )
@@ -97,6 +94,7 @@ type distributedHashTable struct {
 	// lands while Bootstrap or RefreshRoutingTable is still in flight, which is
 	// what a node stopped right after starting does.
 	bootstrapped chan struct{}
+	found        chan warpnet.WarpPeerID
 }
 
 // bootstrapDrainTimeout bounds how long Close waits for the bootstrap
@@ -106,8 +104,7 @@ const (
 	ratingSweepInterval   = 30 * time.Second
 	rendezvousInterval    = 10 * time.Minute
 	advertiseRetryDelay   = 30 * time.Second
-	// matches the candidate age set in warpnet.EnableAutoRelayWithPeerSource
-	relaySourceWindow = 5 * time.Minute
+	foundPeersBuffer      = 64
 )
 
 const errEmptyRoutingTable warpnet.WarpError = "dht: routing table is empty"
@@ -125,12 +122,15 @@ func NewDHTable(ctx context.Context, opts ...Option) *distributedHashTable {
 	for _, opt := range opts {
 		opt(&cfg)
 	}
-	return &distributedHashTable{
+	d := &distributedHashTable{
 		ctx:          ctx,
 		cfg:          cfg,
 		stopChan:     make(chan struct{}),
 		bootstrapped: make(chan struct{}),
+		found:        make(chan warpnet.WarpPeerID, foundPeersBuffer),
 	}
+	d.cfg.addCallbacks = append(d.cfg.addCallbacks, d.notifyFound)
+	return d
 }
 
 // isPeerAllowed reports a peer the routing table may hold. A node with no
@@ -367,6 +367,13 @@ func (d *distributedHashTable) findPeers(rd *drouting.RoutingDiscovery, ns strin
 	}
 }
 
+func (d *distributedHashTable) notifyFound(id warpnet.WarpPeerID) {
+	select {
+	case d.found <- id:
+	default:
+	}
+}
+
 func (d *distributedHashTable) correctPeerIdMismatch(bootstrapNodes []warpnet.WarpAddrInfo) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second) //nolint:mnd    // common timeout
 	defer cancel()
@@ -402,62 +409,8 @@ func (d *distributedHashTable) BootstrapNodes() []warpnet.WarpAddrInfo {
 	return d.cfg.bootstrapNodes
 }
 
-// RelayPeerSource is an autorelay.PeerSource: it sends the bootstrap nodes and
-// known relays, then each relay identified within relaySourceWindow.
-func (d *distributedHashTable) RelayPeerSource(ctx context.Context, _ int) <-chan warpnet.WarpAddrInfo {
-	relays := make(chan warpnet.WarpAddrInfo)
-	sub, err := d.dht.Host().EventBus().Subscribe(new(event.EvtPeerIdentificationCompleted))
-	if err != nil {
-		log.Errorf("dht: relay source: subscribe: %v", err)
-		close(relays)
-		return relays
-	}
-	go d.streamRelays(ctx, sub, relays)
-	return relays
-}
-
-func (d *distributedHashTable) streamRelays(ctx context.Context, sub event.Subscription, relays chan<- warpnet.WarpAddrInfo) {
-	defer close(relays)
-	defer sub.Close() //nolint:errcheck
-
-	ctx, cancel := context.WithTimeout(ctx, relaySourceWindow)
-	defer cancel()
-
-	ps := d.dht.Host().Peerstore()
-	queue := slices.Clone(d.cfg.bootstrapNodes)
-	for _, id := range ps.PeersWithAddrs() {
-		if d.isRelay(id) {
-			queue = append(queue, ps.PeerInfo(id))
-		}
-	}
-
-	for {
-		var out chan<- warpnet.WarpAddrInfo // nil blocks the send while the queue is empty
-		var next warpnet.WarpAddrInfo
-		if len(queue) > 0 {
-			out, next = relays, queue[0]
-		}
-		select {
-		case out <- next:
-			queue = queue[1:]
-		case e, ok := <-sub.Out():
-			if !ok {
-				return
-			}
-			if id := e.(event.EvtPeerIdentificationCompleted).Peer; d.isRelay(id) {
-				queue = append(queue, ps.PeerInfo(id))
-			}
-		case <-ctx.Done():
-			return
-		case <-d.stopChan:
-			return
-		}
-	}
-}
-
-func (d *distributedHashTable) isRelay(id warpnet.WarpPeerID) bool {
-	protos, err := d.dht.Host().Peerstore().SupportsProtocols(id, circuitproto.ProtoIDv2Hop)
-	return err == nil && len(protos) != 0 && d.isPeerAllowed(id)
+func (d *distributedHashTable) FoundPeers() <-chan warpnet.WarpPeerID {
+	return d.found
 }
 
 func (d *distributedHashTable) ClosestPeers() []warpnet.WarpPeerID {
