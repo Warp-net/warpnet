@@ -37,7 +37,7 @@ import (
 const deliveryIdsLimit = 100
 
 type DeliveryStatusesGetter interface {
-	DeliveryStatuses(ids ...string) (map[string]domain.DeliveryStatus, error)
+	DeliveryStatuses(ids ...string) (domain.DeliveryStatuses, error)
 }
 
 func StreamGetDeliveryHandler(repo DeliveryStatusesGetter) warpnet.WarpHandlerFunc {

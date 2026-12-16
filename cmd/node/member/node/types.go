@@ -271,7 +271,7 @@ type BookmarkProvider interface {
 }
 
 type DeliveryProvider interface {
-	DeliveryStatuses(ids ...string) (map[string]domain.DeliveryStatus, error)
+	DeliveryStatuses(ids ...string) (domain.DeliveryStatuses, error)
 }
 
 type ChatProvider interface {

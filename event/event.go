@@ -113,7 +113,7 @@ type GetDeliveryEvent struct {
 
 // GetDeliveryResponse defines model for GetDeliveryResponse.
 type GetDeliveryResponse struct {
-	Statuses map[domain.ID]domain.DeliveryStatus `json:"statuses"`
+	Statuses domain.DeliveryStatuses `json:"statuses"`
 }
 
 // ErrorEvent defines model for ErrorEvent.

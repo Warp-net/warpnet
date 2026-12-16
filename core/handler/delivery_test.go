@@ -13,14 +13,14 @@ import (
 )
 
 type stubDeliveryRepo struct {
-	statuses map[string]domain.DeliveryStatus
+	statuses domain.DeliveryStatuses
 	err      error
 	asked    []string
 }
 
-func (s *stubDeliveryRepo) DeliveryStatuses(ids ...string) (map[string]domain.DeliveryStatus, error) {
+func (s *stubDeliveryRepo) DeliveryStatuses(ids ...string) (domain.DeliveryStatuses, error) {
 	s.asked = ids
-	out := map[string]domain.DeliveryStatus{}
+	out := domain.DeliveryStatuses{}
 	for _, id := range ids {
 		if status, ok := s.statuses[id]; ok {
 			out[id] = status
@@ -54,14 +54,14 @@ func TestStreamGetDeliveryHandler(t *testing.T) {
 	})
 
 	t.Run("known ids only", func(t *testing.T) {
-		repo := &stubDeliveryRepo{statuses: map[string]domain.DeliveryStatus{
+		repo := &stubDeliveryRepo{statuses: domain.DeliveryStatuses{
 			"r1": domain.DeliveryStatusDelivered,
 			"m1": domain.DeliveryStatusPending,
 		}}
 		buf, _ := json.Marshal(event.GetDeliveryEvent{Ids: []domain.ID{"r1", "m1", "x"}})
 		resp, err := StreamGetDeliveryHandler(repo)(buf, nil)
 		require.NoError(t, err)
-		require.Equal(t, event.GetDeliveryResponse{Statuses: map[domain.ID]domain.DeliveryStatus{
+		require.Equal(t, event.GetDeliveryResponse{Statuses: domain.DeliveryStatuses{
 			"r1": domain.DeliveryStatusDelivered,
 			"m1": domain.DeliveryStatusPending,
 		}}, resp)

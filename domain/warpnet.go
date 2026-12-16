@@ -78,6 +78,8 @@ const (
 	DeliveryStatusUndelivered DeliveryStatus = "undelivered"
 )
 
+type DeliveryStatuses map[ID]DeliveryStatus
+
 type ChatMessage struct {
 	ChatId     string    `json:"chat_id"`
 	CreatedAt  time.Time `json:"created_at"`

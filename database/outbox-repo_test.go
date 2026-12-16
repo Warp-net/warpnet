@@ -153,7 +153,7 @@ func (s *OutboxRepoSuite) TestDeliveryStatusFollowsTheQueue() {
 
 	statuses, err := s.repo.DeliveryStatuses("reply-1", "msg-1", "msg-2", "t1", "unknown", "")
 	s.Require().NoError(err)
-	s.Equal(map[string]domain.DeliveryStatus{
+	s.Equal(domain.DeliveryStatuses{
 		"reply-1": domain.DeliveryStatusDelivered,
 		"msg-1":   domain.DeliveryStatusExpired,
 		"msg-2":   domain.DeliveryStatusPending,

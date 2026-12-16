@@ -189,14 +189,14 @@ func (repo *OutboxRepo) ListNodes() ([]string, error) {
 	return nodes, nil
 }
 
-func (repo *OutboxRepo) DeliveryStatuses(ids ...string) (map[string]domain.DeliveryStatus, error) {
+func (repo *OutboxRepo) DeliveryStatuses(ids ...string) (domain.DeliveryStatuses, error) {
 	txn, err := repo.db.NewTxn()
 	if err != nil {
 		return nil, err
 	}
 	defer txn.Rollback()
 
-	statuses := make(map[string]domain.DeliveryStatus, len(ids))
+	statuses := make(domain.DeliveryStatuses, len(ids))
 	for _, id := range ids {
 		if id == "" {
 			continue
