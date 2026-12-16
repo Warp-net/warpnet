@@ -181,11 +181,11 @@ func (s *relaySource) peers(ctx context.Context, _ int) <-chan warpnet.WarpAddrI
 		close(relays)
 		return relays
 	}
-	go s.stream(ctx, sub, relays)
+	go s.forwardRelays(ctx, sub, relays)
 	return relays
 }
 
-func (s *relaySource) stream(ctx context.Context, sub event.Subscription, relays chan<- warpnet.WarpAddrInfo) {
+func (s *relaySource) forwardRelays(ctx context.Context, sub event.Subscription, relays chan<- warpnet.WarpAddrInfo) {
 	defer close(relays)
 	defer sub.Close() //nolint:errcheck
 
