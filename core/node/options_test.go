@@ -122,3 +122,57 @@ func TestFindRelayNodeIdReadsTheRelayFromACircuitAddress(t *testing.T) {
 	_, ok = findRelayNodeId(direct)
 	require.False(t, ok)
 }
+
+func TestNewAutoRelayOptionDropsSelf(t *testing.T) {
+	self := warpnet.FromStringToPeerID("12D3KooWMKZFrp1BDKg9amtkv5zWnLhuUXN32nhqMvbtMdV2hz7j")
+	other := warpnet.FromStringToPeerID("12D3KooWSjbYrsVoXzJcEtmgJLMVCbPXMzJmNN1JkEZB9LJ2rnmU")
+
+	h, err := libp2p.New(
+		libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"),
+		NewAutoRelayOption([]warpnet.WarpAddrInfo{{ID: self}, {ID: other}}, self),
+	)
+	require.NoError(t, err)
+	require.NoError(t, h.Close())
+}
+
+func TestNewAutoRelayOptionEmptyListIsInert(t *testing.T) {
+	self := warpnet.FromStringToPeerID("12D3KooWMKZFrp1BDKg9amtkv5zWnLhuUXN32nhqMvbtMdV2hz7j")
+
+	h, err := libp2p.New(
+		libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"),
+		NewAutoRelayOption([]warpnet.WarpAddrInfo{{ID: self}}, self),
+	)
+	require.NoError(t, err)
+	require.NoError(t, h.Close())
+}
+
+func TestNewAutoRelayOptionReservesOnIdentifiedRelay(t *testing.T) {
+	unreachable := warpnet.FromStringToPeerID("12D3KooWSjbYrsVoXzJcEtmgJLMVCbPXMzJmNN1JkEZB9LJ2rnmU")
+	natted, err := libp2p.New(
+		libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"),
+		libp2p.ForceReachabilityPrivate(),
+		NewAutoRelayOption([]warpnet.WarpAddrInfo{{ID: unreachable}}, ""),
+	)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = natted.Close() })
+
+	member, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = member.Close() })
+	relay, err := libp2p.New(
+		libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"),
+		libp2p.EnableRelayService(),
+		libp2p.ForceReachabilityPublic(),
+	)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = relay.Close() })
+
+	for _, h := range []warpnet.P2PNode{member, relay} {
+		require.NoError(t, natted.Connect(t.Context(), peer.AddrInfo{ID: h.ID(), Addrs: h.Addrs()}))
+	}
+
+	require.Eventually(t, func() bool {
+		return natted.ConnManager().IsProtected(relay.ID(), "autorelay")
+	}, 30*time.Second, 100*time.Millisecond)
+	require.False(t, natted.ConnManager().IsProtected(member.ID(), "autorelay"))
+}

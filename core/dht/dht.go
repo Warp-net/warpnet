@@ -94,7 +94,6 @@ type distributedHashTable struct {
 	// lands while Bootstrap or RefreshRoutingTable is still in flight, which is
 	// what a node stopped right after starting does.
 	bootstrapped chan struct{}
-	found        chan warpnet.WarpPeerID
 }
 
 // bootstrapDrainTimeout bounds how long Close waits for the bootstrap
@@ -104,7 +103,6 @@ const (
 	ratingSweepInterval   = 30 * time.Second
 	rendezvousInterval    = 10 * time.Minute
 	advertiseRetryDelay   = 30 * time.Second
-	foundPeersBuffer      = 64
 )
 
 const errEmptyRoutingTable warpnet.WarpError = "dht: routing table is empty"
@@ -122,15 +120,12 @@ func NewDHTable(ctx context.Context, opts ...Option) *distributedHashTable {
 	for _, opt := range opts {
 		opt(&cfg)
 	}
-	d := &distributedHashTable{
+	return &distributedHashTable{
 		ctx:          ctx,
 		cfg:          cfg,
 		stopChan:     make(chan struct{}),
 		bootstrapped: make(chan struct{}),
-		found:        make(chan warpnet.WarpPeerID, foundPeersBuffer),
 	}
-	d.cfg.addCallbacks = append(d.cfg.addCallbacks, d.notifyFound)
-	return d
 }
 
 // isPeerAllowed reports a peer the routing table may hold. A node with no
@@ -367,13 +362,6 @@ func (d *distributedHashTable) findPeers(rd *drouting.RoutingDiscovery, ns strin
 	}
 }
 
-func (d *distributedHashTable) notifyFound(id warpnet.WarpPeerID) {
-	select {
-	case d.found <- id:
-	default:
-	}
-}
-
 func (d *distributedHashTable) correctPeerIdMismatch(bootstrapNodes []warpnet.WarpAddrInfo) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second) //nolint:mnd    // common timeout
 	defer cancel()
@@ -407,10 +395,6 @@ func (d *distributedHashTable) correctPeerIdMismatch(bootstrapNodes []warpnet.Wa
 
 func (d *distributedHashTable) BootstrapNodes() []warpnet.WarpAddrInfo {
 	return d.cfg.bootstrapNodes
-}
-
-func (d *distributedHashTable) FoundPeers() <-chan warpnet.WarpPeerID {
-	return d.found
 }
 
 func (d *distributedHashTable) ClosestPeers() []warpnet.WarpPeerID {

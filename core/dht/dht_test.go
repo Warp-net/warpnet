@@ -75,7 +75,7 @@ func TestNewDHTableAppliesOptions(t *testing.T) {
 	require.NotNil(t, d)
 	require.Equal(t, "testnet", d.cfg.network)
 	require.Equal(t, nodes, d.BootstrapNodes())
-	require.Len(t, d.cfg.addCallbacks, 2)
+	require.Len(t, d.cfg.addCallbacks, 1)
 	require.Len(t, d.cfg.removeCallbacks, 1)
 }
 
