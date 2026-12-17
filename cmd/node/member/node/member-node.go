@@ -39,6 +39,7 @@ import (
 	"github.com/Warp-net/warpnet/core/dht"
 	"github.com/Warp-net/warpnet/core/discovery"
 	"github.com/Warp-net/warpnet/core/handler"
+	"github.com/Warp-net/warpnet/core/holepunch"
 	"github.com/Warp-net/warpnet/core/linked-account"
 	"github.com/Warp-net/warpnet/core/mdns"
 	"github.com/Warp-net/warpnet/core/meshrelay"
@@ -70,6 +71,7 @@ type MemberNode struct {
 	discService      DiscoveryHandler
 	mdnsService      MDNSStarterCloser
 	meshRelay        MeshRelayStarterCloser
+	holePuncher      HolePunchRunCloser
 	pubsubService    PubSubProvider
 	dHashTable       DistributedHashTableCloser
 	nodeRepo         NodeProvider
@@ -193,6 +195,8 @@ func NewMemberNode(
 		return nil, err
 	}
 
+	holePuncher := holepunch.NewHolePuncher(ctx)
+
 	warpNetwork := config.Config().Node.Network
 
 	dHashTable := dht.NewDHTable(
@@ -200,6 +204,7 @@ func NewMemberNode(
 		dht.RoutingStore(nodeRepo),
 		dht.Ratings(ratings),
 		dht.AddPeerCallbacks(discService.DiscoveryHandlerDHT),
+		dht.KnockCallbacks(holePuncher.HolePunchHandler),
 		dht.BootstrapNodes(bootstrapNodes...),
 		dht.Network(warpNetwork),
 	)
@@ -233,6 +238,7 @@ func NewMemberNode(
 		discService:   discService,
 		mdnsService:   mdnsService,
 		meshRelay:     meshRelay,
+		holePuncher:   holePuncher,
 		pubsubService: pubsubService,
 		dHashTable:    dHashTable,
 		nodeRepo:      nodeRepo,
@@ -271,7 +277,6 @@ func (m *MemberNode) Start() (err error) {
 
 	outboxRepo := database.NewOutboxRepo(m.db)
 	m.node.SetOutbox(outboxRepo)
-	m.node.SetRendezvous(m.dHashTable)
 
 	// Discovery first: the gossip listener feeds DiscoveryHandlerPubSub, which
 	// reads the fields discService.Run sets. Starting pubsub first races them.
@@ -282,6 +287,7 @@ func (m *MemberNode) Start() (err error) {
 
 	m.mdnsService.Start(m)
 	m.meshRelay.Start(m)
+	m.holePuncher.Run(m)
 
 	nodeInfo := m.NodeInfo()
 
@@ -1252,6 +1258,9 @@ func (m *MemberNode) Stop() {
 	}
 	if m.meshRelay != nil {
 		m.meshRelay.Close()
+	}
+	if m.holePuncher != nil {
+		m.holePuncher.Close()
 	}
 	if m.dHashTable != nil {
 		m.dHashTable.Close()

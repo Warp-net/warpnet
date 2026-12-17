@@ -30,6 +30,7 @@ type dhtConfig struct {
 	store                         RoutingStorer
 	ratings                       PeersRatings
 	addCallbacks, removeCallbacks []func(info warpnet.WarpPeerID)
+	knockCallbacks                []func(info warpnet.WarpAddrInfo)
 	bootstrapNodes                []warpnet.WarpAddrInfo
 	network                       string
 	externalBootstrap             []string
@@ -55,6 +56,12 @@ func RoutingStore(store RoutingStorer) Option {
 func RemovePeerCallbacks(cbs ...func(warpnet.WarpPeerID)) Option {
 	return func(c *dhtConfig) {
 		c.removeCallbacks = cbs
+	}
+}
+
+func KnockCallbacks(cbs ...func(info warpnet.WarpAddrInfo)) Option {
+	return func(c *dhtConfig) {
+		c.knockCallbacks = cbs
 	}
 }
 

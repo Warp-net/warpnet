@@ -25,6 +25,7 @@ import (
 	"time"
 
 	warpdht "github.com/Warp-net/warpnet/core/dht"
+	"github.com/Warp-net/warpnet/core/holepunch"
 	"github.com/Warp-net/warpnet/core/node"
 	"github.com/Warp-net/warpnet/core/ratelimit"
 	"github.com/Warp-net/warpnet/core/warpnet"
@@ -141,10 +142,12 @@ func runNode(ctx context.Context) error {
 	network := cmp.Or(os.Getenv("NATLAB_NETWORK"), defaultNetwork)
 	psk := sha256.Sum256([]byte(network))
 
+	puncher := holepunch.NewHolePuncher(ctx)
 	table := warpdht.NewDHTable(ctx,
 		warpdht.RoutingStore(dssync.MutexWrap(datastore.NewMapDatastore())),
 		warpdht.Network(network),
 		warpdht.ExternalBootstrap(strings.Split(os.Getenv("NATLAB_DHT"), ",")...),
+		warpdht.KnockCallbacks(puncher.HolePunchHandler),
 	)
 	opts := append([]warpnet.WarpOption{
 		warpnet.WarpIdentity(priv),
@@ -158,7 +161,8 @@ func runNode(ctx context.Context) error {
 	}
 	defer wn.StopNode()
 	defer table.Close()
-	wn.SetRendezvous(table)
+	puncher.Run(wn)
+	defer puncher.Close()
 	host := wn.Node()
 	fmt.Printf("NATLAB event=node_up name=%s id=%s\n", name, id)
 

@@ -2,7 +2,6 @@ package holepunch
 
 import (
 	"context"
-	"sync"
 	"testing"
 	"time"
 
@@ -11,32 +10,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type fakeRendezvous struct {
-	mx     sync.Mutex
-	board  []warpnet.WarpAddrInfo
-	knocks []warpnet.WarpAddrInfo
+type loopbackNode struct {
+	host warpnet.P2PNode
 }
 
-func (r *fakeRendezvous) FindPeers(context.Context) []warpnet.WarpAddrInfo {
-	r.mx.Lock()
-	defer r.mx.Unlock()
-	return r.board
-}
-
-func (r *fakeRendezvous) FindPeer(context.Context, warpnet.WarpPeerID) (warpnet.WarpAddrInfo, error) {
-	return warpnet.WarpAddrInfo{}, warpnet.WarpError("not found")
-}
-
-func (r *fakeRendezvous) Knock(context.Context, warpnet.WarpPeerID) error {
-	return nil
-}
-
-func (r *fakeRendezvous) Knocks(context.Context) []warpnet.WarpAddrInfo {
-	r.mx.Lock()
-	defer r.mx.Unlock()
-	knocks := r.knocks
-	r.knocks = nil
-	return knocks
+func (n loopbackNode) Node() warpnet.P2PNode {
+	return n.host
 }
 
 func newLoopbackHost(t *testing.T) warpnet.P2PNode {
@@ -47,23 +26,11 @@ func newLoopbackHost(t *testing.T) warpnet.P2PNode {
 	return h
 }
 
-func TestHolePuncherConnectsBoardPeer(t *testing.T) {
+func TestHolePuncherConnectsPeerQueuedBeforeRun(t *testing.T) {
 	a, b := newLoopbackHost(t), newLoopbackHost(t)
-	rendezvous := &fakeRendezvous{board: []warpnet.WarpAddrInfo{{ID: b.ID(), Addrs: b.Addrs()}}}
-
-	puncher := NewHolePuncher(context.Background(), rendezvous)
-	puncher.Start(a)
-	t.Cleanup(puncher.Close)
-
-	require.Eventually(t, func() bool { return isDirectlyConnected(a, b.ID()) }, 10*time.Second, 50*time.Millisecond)
-}
-
-func TestHolePuncherAnswersKnock(t *testing.T) {
-	a, b := newLoopbackHost(t), newLoopbackHost(t)
-	rendezvous := &fakeRendezvous{knocks: []warpnet.WarpAddrInfo{{ID: b.ID(), Addrs: b.Addrs()}}}
-
-	puncher := NewHolePuncher(context.Background(), rendezvous)
-	puncher.Start(a)
+	puncher := NewHolePuncher(context.Background())
+	puncher.HolePunchHandler(warpnet.WarpAddrInfo{ID: b.ID(), Addrs: b.Addrs()})
+	puncher.Run(loopbackNode{a})
 	t.Cleanup(puncher.Close)
 
 	require.Eventually(t, func() bool { return isDirectlyConnected(a, b.ID()) }, 10*time.Second, 50*time.Millisecond)
@@ -71,9 +38,16 @@ func TestHolePuncherAnswersKnock(t *testing.T) {
 
 func TestHolePuncherSkipsSelf(t *testing.T) {
 	a := newLoopbackHost(t)
-	puncher := NewHolePuncher(context.Background(), &fakeRendezvous{})
+	puncher := NewHolePuncher(context.Background())
 	puncher.host = a
 
-	puncher.punch(warpnet.WarpAddrInfo{ID: a.ID(), Addrs: a.Addrs()}, true)
+	puncher.punch(warpnet.WarpAddrInfo{ID: a.ID(), Addrs: a.Addrs()})
 	require.Empty(t, a.Network().Peers())
+}
+
+func TestHolePuncherDropsPeersAfterClose(t *testing.T) {
+	puncher := NewHolePuncher(context.Background())
+	puncher.Close()
+	puncher.HolePunchHandler(warpnet.WarpAddrInfo{ID: "peer"})
+	require.Empty(t, puncher.punchChan)
 }

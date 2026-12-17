@@ -70,10 +70,6 @@ type OfflineOutbox interface {
 	Close()
 }
 
-type HolePuncher interface {
-	Close()
-}
-
 type BackoffEnabler interface {
 	IsBackoffEnabled(id warpnet.WarpPeerID) bool
 	Reset(id warpnet.WarpPeerID)
@@ -103,7 +99,6 @@ type WarpNode struct {
 	refusals ReservationRefuser
 	streamer Streamer
 	outbox   OfflineOutbox
-	puncher  HolePuncher
 	backoff  BackoffEnabler
 
 	isClosed *atomic.Bool
@@ -235,15 +230,6 @@ func (n *WarpNode) SetOutbox(store stream.OutboxStore) {
 	outbox := stream.NewOutbox(n.ctx, store)
 	outbox.Run(n.streamer)
 	n.outbox = outbox
-}
-
-func (n *WarpNode) SetRendezvous(rendezvous holepunch.Rendezvous) {
-	if n == nil || rendezvous == nil {
-		return
-	}
-	puncher := holepunch.NewHolePuncher(n.ctx, rendezvous)
-	puncher.Start(n.node)
-	n.puncher = puncher
 }
 
 func (n *WarpNode) RefuseReservation(dest, src warpnet.WarpPeerID) error {
@@ -696,10 +682,6 @@ func (n *WarpNode) StopNode() {
 
 	if n.outbox != nil {
 		n.outbox.Close()
-	}
-
-	if n.puncher != nil {
-		n.puncher.Close()
 	}
 
 	if n.eventsSub != nil {

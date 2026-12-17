@@ -29,7 +29,6 @@ import (
 	"errors"
 	"fmt"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/Warp-net/warpnet/core/warpnet"
@@ -37,11 +36,8 @@ import (
 	log "github.com/sirupsen/logrus"
 )
 
-type Rendezvous interface {
-	FindPeers(ctx context.Context) []warpnet.WarpAddrInfo
-	FindPeer(ctx context.Context, id warpnet.WarpPeerID) (warpnet.WarpAddrInfo, error)
-	Knock(ctx context.Context, id warpnet.WarpPeerID) error
-	Knocks(ctx context.Context) []warpnet.WarpAddrInfo
+type NodeConnector interface {
+	Node() warpnet.P2PNode
 }
 
 type puncherHost interface {
@@ -51,110 +47,79 @@ type puncherHost interface {
 }
 
 type holePuncher struct {
-	ctx        context.Context
-	cancel     context.CancelFunc
-	rendezvous Rendezvous
-	host       puncherHost
-	notifiee   *warpnet.WarpNotifyBundle
-	mx         sync.Mutex
-	punching   map[warpnet.WarpPeerID]struct{}
-	isRunning  atomic.Bool
+	ctx       context.Context
+	host      puncherHost
+	punchChan chan warpnet.WarpAddrInfo
+	stopChan  chan struct{}
+	mx        sync.Mutex
+	punching  map[warpnet.WarpPeerID]struct{}
 }
 
 const (
-	boardInterval      = 30 * time.Minute
-	boardRetryInterval = 5 * time.Minute
-	enoughDirectPeers  = 10
-	knocksInterval     = 20 * time.Second
-	directDialTimeout  = 5 * time.Second
-	initiatorWindow    = 90 * time.Second
-	responderWindow    = 60 * time.Second
-	punchInterval      = 2 * time.Second
-	punchReason        = "holepunch"
+	punchChanSize = 128
+	punchWindow   = 90 * time.Second
+	punchInterval = 2 * time.Second
+	punchReason   = "holepunch"
+
+	errPuncherClosed warpnet.WarpError = "holepunch: puncher closed"
 )
 
-func NewHolePuncher(ctx context.Context, rendezvous Rendezvous) *holePuncher {
-	ctx, cancel := context.WithCancel(ctx)
+func NewHolePuncher(ctx context.Context) *holePuncher {
 	return &holePuncher{
-		ctx:        ctx,
-		cancel:     cancel,
-		rendezvous: rendezvous,
-		punching:   map[warpnet.WarpPeerID]struct{}{},
+		ctx:       ctx,
+		punchChan: make(chan warpnet.WarpAddrInfo, punchChanSize),
+		stopChan:  make(chan struct{}),
+		punching:  map[warpnet.WarpPeerID]struct{}{},
 	}
 }
 
-func (h *holePuncher) Start(host puncherHost) {
-	if h == nil || h.isRunning.Swap(true) {
+func (h *holePuncher) Run(n NodeConnector) {
+	h.host = n.Node()
+	log.Infoln("holepunch: puncher started")
+
+	go func() {
+		for {
+			select {
+			case <-h.ctx.Done():
+				return
+			case <-h.stopChan:
+				return
+			case info := <-h.punchChan:
+				go h.punch(info)
+			}
+		}
+	}()
+}
+
+func (h *holePuncher) HolePunchHandler(pi warpnet.WarpAddrInfo) {
+	if h == nil || h.isStopped() {
 		return
 	}
-	h.host = host
-	h.notifiee = &warpnet.WarpNotifyBundle{ConnectedF: func(_ warpnet.WarpNetwork, c warpnet.WarpConn) {
-		if isRelayed(c) && !isDirectlyConnected(h.host, c.RemotePeer()) {
-			go h.upgradeRelayed(c.RemotePeer())
-		}
-	}}
-	h.host.Network().Notify(h.notifiee)
-	go h.readBoard()
-	go h.answerKnocks()
-	log.Infoln("holepunch: rendezvous puncher started")
+	select {
+	case h.punchChan <- pi:
+	default:
+		log.Warnf("holepunch: channel overflow %d, dropping peer %s", cap(h.punchChan), pi.ID)
+	}
 }
 
 func (h *holePuncher) Close() {
-	if h == nil || !h.isRunning.Swap(false) {
+	if h == nil || h.isStopped() {
 		return
 	}
-	h.cancel()
-	h.host.Network().StopNotify(h.notifiee)
+	close(h.stopChan)
+	log.Infoln("holepunch: puncher closed")
 }
 
-func (h *holePuncher) readBoard() {
-	for {
-		for _, p := range h.rendezvous.FindPeers(h.ctx) {
-			go h.punch(p, true)
-		}
-		direct := 0
-		for _, id := range h.host.Network().Peers() {
-			if isDirectlyConnected(h.host, id) {
-				direct++
-			}
-		}
-		next := boardInterval
-		if direct < enoughDirectPeers {
-			next = boardRetryInterval
-		}
-		select {
-		case <-h.ctx.Done():
-			return
-		case <-time.After(next):
-		}
+func (h *holePuncher) isStopped() bool {
+	select {
+	case <-h.stopChan:
+		return true
+	default:
+		return false
 	}
 }
 
-func (h *holePuncher) answerKnocks() {
-	ticker := time.NewTicker(knocksInterval)
-	defer ticker.Stop()
-	for {
-		for _, p := range h.rendezvous.Knocks(h.ctx) {
-			go h.punch(p, false)
-		}
-		select {
-		case <-h.ctx.Done():
-			return
-		case <-ticker.C:
-		}
-	}
-}
-
-func (h *holePuncher) upgradeRelayed(id warpnet.WarpPeerID) {
-	info, err := h.rendezvous.FindPeer(h.ctx, id)
-	if err != nil {
-		log.Debugf("holepunch: find peer %s: %v", id, err)
-		return
-	}
-	h.punch(info, true)
-}
-
-func (h *holePuncher) punch(info warpnet.WarpAddrInfo, isInitiator bool) {
+func (h *holePuncher) punch(info warpnet.WarpAddrInfo) {
 	var addrs []warpnet.WarpAddress
 	for _, a := range info.Addrs {
 		if !warpnet.IsRelayMultiaddress(a) {
@@ -177,27 +142,16 @@ func (h *holePuncher) punch(info warpnet.WarpAddrInfo, isInitiator bool) {
 		h.mx.Unlock()
 	}()
 
-	h.host.Peerstore().AddAddrs(info.ID, addrs, initiatorWindow)
-	window := responderWindow
-	if isInitiator {
-		if h.dial(info.ID, directDialTimeout) == nil {
-			return
-		}
-		if err := h.rendezvous.Knock(h.ctx, info.ID); err != nil {
-			log.Debugf("holepunch: knock %s: %v", info.ID, err)
-			return
-		}
-		window = initiatorWindow
-	}
-	if err := h.dial(info.ID, window); err != nil {
+	h.host.Peerstore().AddAddrs(info.ID, addrs, punchWindow)
+	if err := h.dial(info.ID); err != nil {
 		log.Infof("holepunch: %s: %v", info.ID, err)
 		return
 	}
 	log.Infof("holepunch: direct connection to %s", info.ID)
 }
 
-func (h *holePuncher) dial(id warpnet.WarpPeerID, window time.Duration) error {
-	ctx, cancel := context.WithTimeout(h.ctx, window)
+func (h *holePuncher) dial(id warpnet.WarpPeerID) error {
+	ctx, cancel := context.WithTimeout(h.ctx, punchWindow)
 	defer cancel()
 	isClient := h.host.ID() < id
 	var lastErr error
@@ -213,6 +167,8 @@ func (h *holePuncher) dial(id warpnet.WarpPeerID, window time.Duration) error {
 		dialCtx = network.WithDialPeerTimeout(dialCtx, punchInterval)
 		_, lastErr = h.host.Network().DialPeer(dialCtx, id)
 		select {
+		case <-h.stopChan:
+			return errPuncherClosed
 		case <-ctx.Done():
 			return fmt.Errorf("holepunch: %d attempts: %w", attempt+1, errors.Join(ctx.Err(), lastErr))
 		case <-time.After(punchInterval - time.Since(attemptStart)):

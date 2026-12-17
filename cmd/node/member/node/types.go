@@ -30,6 +30,7 @@ import (
 
 	"github.com/Warp-net/warpnet/cmd/node/member/pubsub"
 	"github.com/Warp-net/warpnet/core/discovery"
+	"github.com/Warp-net/warpnet/core/holepunch"
 	"github.com/Warp-net/warpnet/core/mdns"
 	"github.com/Warp-net/warpnet/core/meshrelay"
 	"github.com/Warp-net/warpnet/core/ratelimit"
@@ -60,6 +61,11 @@ type MeshRelayStarterCloser interface {
 	Close()
 }
 
+type HolePunchRunCloser interface {
+	Run(n holepunch.NodeConnector)
+	Close()
+}
+
 type PubSubProvider interface {
 	SubscribeUserUpdate(userId string) (err error)
 	UnsubscribeUserUpdate(userId string) (err error)
@@ -79,10 +85,6 @@ type UserFetcher interface {
 type DistributedHashTableCloser interface {
 	FindProvidersAsync(ctx context.Context, key warpnet.WarpCID, count int) (ch <-chan warpnet.WarpAddrInfo)
 	BootstrapNodes() []warpnet.WarpAddrInfo
-	FindPeers(ctx context.Context) []warpnet.WarpAddrInfo
-	FindPeer(ctx context.Context, id warpnet.WarpPeerID) (warpnet.WarpAddrInfo, error)
-	Knock(ctx context.Context, id warpnet.WarpPeerID) error
-	Knocks(ctx context.Context) []warpnet.WarpAddrInfo
 	Close()
 }
 
