@@ -14,10 +14,10 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -79,7 +79,12 @@ func run() error {
 	case "node":
 		return runNode(ctx)
 	case "graph":
-		return checkGraph(os.Getenv("NATLAB_RUN_DIR"), envInt("NATLAB_EXPECT", 0))
+		runDir, err := os.OpenRoot(os.Getenv("NATLAB_RUN_DIR"))
+		if err != nil {
+			return err
+		}
+		defer func() { _ = runDir.Close() }()
+		return checkGraph(runDir, envInt("NATLAB_EXPECT", 0))
 	default:
 		return fmt.Errorf("%w: %q", errUnknownRole, os.Getenv("NATLAB_ROLE"))
 	}
@@ -126,7 +131,11 @@ func runDHT(ctx context.Context) error {
 
 func runNode(ctx context.Context) error {
 	name := os.Getenv("NATLAB_NAME")
-	runDir := os.Getenv("NATLAB_RUN_DIR")
+	runDir, err := os.OpenRoot(os.Getenv("NATLAB_RUN_DIR"))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = runDir.Close() }()
 	port := envInt("NATLAB_PORT", 4001)
 	priv, id := identity(os.Getenv("NATLAB_SEED"))
 	network := cmp.Or(os.Getenv("NATLAB_NETWORK"), defaultNetwork)
@@ -168,7 +177,7 @@ func runNode(ctx context.Context) error {
 			}
 			line := fmt.Sprintf("result=%s total_ms=%d\n", result, time.Since(start).Milliseconds())
 			fmt.Print("NATLAB event=connect_done " + line)
-			_ = os.WriteFile(filepath.Clean(filepath.Join(runDir, name+".result")), []byte(line), 0o600)
+			_ = runDir.WriteFile(name+".result", []byte(line), 0o600)
 		}()
 	}
 
@@ -193,14 +202,14 @@ func runNode(ctx context.Context) error {
 				}
 			}
 			line := fmt.Sprintf("%s,%d,%d\n", name, found, time.Since(start).Milliseconds())
-			_ = os.WriteFile(filepath.Clean(filepath.Join(runDir, name+".lookups")), []byte(line), 0o600) //nolint:gosec
+			_ = runDir.WriteFile(name+".lookups", []byte(line), 0o600)
 		}()
 	}
 
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
 	for {
-		writePeers(host, filepath.Join(runDir, name+".peers"))
+		writePeers(host, runDir, name+".peers")
 		select {
 		case <-ctx.Done():
 			return nil
@@ -209,8 +218,8 @@ func runNode(ctx context.Context) error {
 	}
 }
 
-func checkGraph(runDir string, expect int) error {
-	files, err := filepath.Glob(filepath.Join(runDir, "*.peers"))
+func checkGraph(runDir *os.Root, expect int) error {
+	files, err := fs.Glob(runDir.FS(), "*.peers")
 	if err != nil {
 		return err
 	}
@@ -226,7 +235,7 @@ func checkGraph(runDir string, expect int) error {
 	}
 	circuits, edges, minDegree := 0, 0, -1
 	for _, f := range files {
-		fh, err := os.Open(filepath.Clean(f))
+		fh, err := runDir.Open(f)
 		if err != nil {
 			return err
 		}
@@ -276,7 +285,7 @@ func checkGraph(runDir string, expect int) error {
 	return nil
 }
 
-func writePeers(host warpnet.P2PNode, path string) {
+func writePeers(host warpnet.P2PNode, runDir *os.Root, path string) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "self %s\n", host.ID())
 	circuits := 0
@@ -292,10 +301,9 @@ func writePeers(host warpnet.P2PNode, path string) {
 		}
 	}
 	fmt.Fprintf(&b, "circuit %d\n", circuits)
-	path = filepath.Clean(path)
 	tmp := path + ".tmp"
-	if os.WriteFile(tmp, []byte(b.String()), 0o600) == nil {
-		_ = os.Rename(tmp, path)
+	if runDir.WriteFile(tmp, []byte(b.String()), 0o600) == nil {
+		_ = runDir.Rename(tmp, path)
 	}
 }
 
