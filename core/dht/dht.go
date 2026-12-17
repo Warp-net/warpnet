@@ -50,7 +50,7 @@ type internalDHT interface {
 }
 
 type externalDHT interface {
-	Start(host warpnet.P2PNode) error
+	Start(n warpnet.WarpNetwork) error
 	FindPeers(ctx context.Context) []warpnet.WarpAddrInfo
 	FindPeer(ctx context.Context, id warpnet.WarpPeerID) (warpnet.WarpAddrInfo, error)
 	Close()
@@ -109,7 +109,7 @@ func (d *distributedHashTable) StartRouting(n warpnet.P2PNode) (warpnet.WarpPeer
 		external.Table(d.cfg.store),
 		external.TraceFile(d.cfg.external.traceFile),
 	)
-	if err := d.external.Start(n); err != nil {
+	if err := d.external.Start(n.Network()); err != nil {
 		log.Errorf("dht: external: %v", err)
 	}
 	if _, err := d.internal.StartRouting(n); err != nil {

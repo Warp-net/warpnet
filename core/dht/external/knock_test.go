@@ -39,8 +39,8 @@ func TestMainlineBoardKnockAndMailbox(t *testing.T) {
 
 	a := NewMainline(ctx, privA, Network("natlab"), Bootstrap(bootstrap...), TraceFile(t.TempDir()+"/a.csv"))
 	b := NewMainline(ctx, privB, Network("natlab"), Bootstrap(bootstrap...))
-	require.NoError(t, a.Start(hostA))
-	require.NoError(t, b.Start(hostB))
+	require.NoError(t, a.Start(hostA.Network()))
+	require.NoError(t, b.Start(hostB.Network()))
 	t.Cleanup(a.Close)
 	t.Cleanup(b.Close)
 
@@ -59,7 +59,7 @@ func TestMainlineBoardKnockAndMailbox(t *testing.T) {
 	info, err := a.FindPeer(ctx, hostB.ID())
 	require.NoError(t, err)
 	require.Equal(t, hostB.ID(), info.ID)
-	require.True(t, isDirectlyConnected(hostA, hostB.ID()))
+	require.True(t, isDirectlyConnected(hostA.Network(), hostB.ID()))
 	_, err = a.FindPeer(ctx, hostB.ID())
 	require.ErrorIs(t, err, errKnockedRecently)
 
