@@ -32,7 +32,6 @@ type dhtConfig struct {
 	addCallbacks, removeCallbacks []func(info warpnet.WarpPeerID)
 	bootstrapNodes                []warpnet.WarpAddrInfo
 	network                       string
-	reach                         func(warpnet.WarpPeerID)
 }
 type Option func(*dhtConfig)
 
@@ -77,11 +76,5 @@ func BootstrapNodes(nodes ...warpnet.WarpAddrInfo) Option {
 func Network(network string) Option {
 	return func(c *dhtConfig) {
 		c.network = network
-	}
-}
-
-func Reach(reach func(warpnet.WarpPeerID)) Option {
-	return func(c *dhtConfig) {
-		c.reach = reach
 	}
 }

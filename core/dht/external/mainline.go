@@ -68,9 +68,6 @@ const (
 const (
 	boardSlots         = 32
 	boardParallelReads = 8
-	boardReadInterval  = 30 * time.Minute
-	boardRetryInterval = 5 * time.Minute
-	boardEnoughPeers   = 10
 )
 
 const (
@@ -182,7 +179,6 @@ type Mainline struct {
 	ctx       context.Context
 	cancel    context.CancelFunc
 	cfg       config
-	handler   func(warpnet.WarpAddrInfo)
 	privKey   ed25519.PrivateKey
 	boardKey  ed25519.PrivateKey
 	isRunning atomic.Bool
@@ -261,7 +257,7 @@ type traceRow struct {
 }
 
 func NewMainline(
-	ctx context.Context, handler func(warpnet.WarpAddrInfo), privKey ed25519.PrivateKey, opts ...Option,
+	ctx context.Context, privKey ed25519.PrivateKey, opts ...Option,
 ) *Mainline {
 	var cfg config
 	for _, opt := range opts {
@@ -272,7 +268,6 @@ func NewMainline(
 	return &Mainline{
 		ctx:      ctx,
 		cfg:      cfg,
-		handler:  handler,
 		privKey:  privKey,
 		boardKey: ed25519.NewKeyFromSeed(seed[:]),
 		external: externalAddr{nat: natUnknown},
@@ -381,31 +376,34 @@ func (m *Mainline) Start(host warpnet.P2PNode) error {
 
 	go server.TableMaintainer()
 	go m.runPublisher(ctx)
-	go m.runBoard(ctx)
 	go m.runMailbox(ctx)
 
 	log.Infof("mainline: started on UDP port %d, network %s", port, m.cfg.network)
 	return nil
 }
 
-func (m *Mainline) Knock(id warpnet.WarpPeerID) error {
+func (m *Mainline) FindPeer(ctx context.Context, id warpnet.WarpPeerID) (warpnet.WarpAddrInfo, error) {
 	if m == nil || !m.isRunning.Load() {
-		return errNotRunning
+		return warpnet.WarpAddrInfo{}, errNotRunning
 	}
 	if m.knocked.Contains(id) {
-		return errKnockedRecently
+		return warpnet.WarpAddrInfo{}, errKnockedRecently
 	}
 	m.knocked.Add(id, struct{}{})
 
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	defer context.AfterFunc(m.ctx, cancel)()
+
 	m.mx.Lock()
-	ctx, server, host := m.ctx, m.server, m.host
+	server, host := m.server, m.host
 	m.mx.Unlock()
 
 	deadline := time.Now().Add(lookupTimeout)
 	for m.externalNAT() == natUnknown && time.Now().Before(deadline) {
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return warpnet.WarpAddrInfo{}, ctx.Err()
 		case <-time.After(time.Second):
 		}
 	}
@@ -413,7 +411,7 @@ func (m *Mainline) Knock(id warpnet.WarpPeerID) error {
 	select {
 	case m.knocks <- struct{}{}:
 	case <-ctx.Done():
-		return ctx.Err()
+		return warpnet.WarpAddrInfo{}, ctx.Err()
 	}
 	isReleased := false
 	defer func() {
@@ -423,21 +421,21 @@ func (m *Mainline) Knock(id warpnet.WarpPeerID) error {
 	}()
 
 	pub := publicKeyBytes(warpnet.FromIDToPubKey(id))
-	lookupCtx, cancel := context.WithTimeout(ctx, lookupTimeout)
+	lookupCtx, lookupCancel := context.WithTimeout(ctx, lookupTimeout)
 	start := time.Now()
 	found := traverse(lookupCtx, server, pub, m.addrSalt())
-	cancel()
+	lookupCancel()
 	if found.value == nil {
 		m.trace(traceRow{event: eventRecordFound, remote: id.String(), duration: time.Since(start), result: "not_found"})
-		return errValueNotFound
+		return warpnet.WarpAddrInfo{}, errValueNotFound
 	}
 	rec := found.value.records[0]
 	recordID, err := rec.verify(time.Now())
 	if err != nil {
-		return err
+		return warpnet.WarpAddrInfo{}, err
 	}
 	if recordID != id {
-		return errWrongRecordPeer
+		return warpnet.WarpAddrInfo{}, errWrongRecordPeer
 	}
 	info := rec.addrInfo(id)
 	m.trace(traceRow{
@@ -454,7 +452,7 @@ func (m *Mainline) Knock(id warpnet.WarpPeerID) error {
 			duration: time.Since(start), result: resultOf(err),
 		})
 		if err == nil {
-			return nil
+			return host.Peerstore().PeerInfo(id), nil
 		}
 	}
 
@@ -465,11 +463,73 @@ func (m *Mainline) Knock(id warpnet.WarpPeerID) error {
 		duration: time.Since(start), result: resultOf(err),
 	})
 	if err != nil {
-		return err
+		return warpnet.WarpAddrInfo{}, err
 	}
 	isReleased = true
 	<-m.knocks
-	return m.punch(ctx, info, rec.NAT, initiatorWindow)
+	if err := m.punch(ctx, info, rec.NAT, initiatorWindow); err != nil {
+		return warpnet.WarpAddrInfo{}, err
+	}
+	return host.Peerstore().PeerInfo(id), nil
+}
+
+func (m *Mainline) FindPeers(ctx context.Context) []warpnet.WarpAddrInfo {
+	if m == nil || !m.isRunning.Load() {
+		return nil
+	}
+	m.mx.Lock()
+	server, host := m.server, m.host
+	m.mx.Unlock()
+	self := host.ID()
+	pub := publicKeyBytes(m.boardKey.Public().(ed25519.PublicKey))
+	hour := time.Now().Unix() / int64(time.Hour/time.Second)
+
+	var (
+		mx    sync.Mutex
+		wg    sync.WaitGroup
+		peers = make(map[warpnet.WarpPeerID]warpnet.WarpAddrInfo)
+		sem   = make(chan struct{}, boardParallelReads)
+	)
+	start := time.Now()
+	for _, h := range []int64{hour, hour - 1} {
+		for slot := range boardSlots {
+			wg.Go(func() {
+				select {
+				case sem <- struct{}{}:
+				case <-ctx.Done():
+					return
+				}
+				defer func() { <-sem }()
+
+				lookupCtx, cancel := context.WithTimeout(ctx, lookupTimeout)
+				found := traverse(lookupCtx, server, pub, m.boardSalt(h, slot))
+				cancel()
+				if found.value == nil {
+					return
+				}
+				for _, rec := range found.value.records {
+					id, err := rec.verify(time.Now())
+					if err != nil || id == self {
+						continue
+					}
+					mx.Lock()
+					peers[id] = rec.addrInfo(id)
+					mx.Unlock()
+				}
+			})
+		}
+	}
+	wg.Wait()
+
+	m.trace(traceRow{
+		event: eventBoardRead, duration: time.Since(start), result: "ok",
+		detail: fmt.Sprintf("peers=%d", len(peers)),
+	})
+	infos := make([]warpnet.WarpAddrInfo, 0, len(peers))
+	for _, info := range peers {
+		infos = append(infos, info)
+	}
+	return infos
 }
 
 func (m *Mainline) Close() {
@@ -634,91 +694,10 @@ func (m *Mainline) saveTable(server mainlineServer) {
 	}
 }
 
-func (m *Mainline) runBoard(ctx context.Context) {
-	for {
-		m.readBoard(ctx)
-		m.mx.Lock()
-		host := m.host
-		m.mx.Unlock()
-		direct := 0
-		for _, id := range host.Network().Peers() {
-			if isDirectlyConnected(host, id) {
-				direct++
-			}
-		}
-		next := boardReadInterval
-		if direct < boardEnoughPeers {
-			next = boardRetryInterval
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(next):
-		}
-	}
-}
-
 func (m *Mainline) writeBoard(ctx context.Context, rec peerRecord) error {
 	hour := time.Now().Unix() / int64(time.Hour/time.Second)
 	slot := boardSlot(warpnet.WarpPeerID(rec.ID), hour)
 	return put(ctx, m.server, m.boardKey, m.boardSalt(hour, slot), rec, recordMaxAge)
-}
-
-func (m *Mainline) readBoard(ctx context.Context) int {
-	m.mx.Lock()
-	server, host := m.server, m.host
-	m.mx.Unlock()
-	self := host.ID()
-	pub := publicKeyBytes(m.boardKey.Public().(ed25519.PublicKey))
-	hour := time.Now().Unix() / int64(time.Hour/time.Second)
-
-	var (
-		mx    sync.Mutex
-		wg    sync.WaitGroup
-		peers = make(map[warpnet.WarpPeerID]warpnet.WarpAddrInfo)
-		sem   = make(chan struct{}, boardParallelReads)
-	)
-	start := time.Now()
-	for _, h := range []int64{hour, hour - 1} {
-		for slot := range boardSlots {
-			wg.Go(func() {
-				select {
-				case sem <- struct{}{}:
-				case <-ctx.Done():
-					return
-				}
-				defer func() { <-sem }()
-
-				lookupCtx, cancel := context.WithTimeout(ctx, lookupTimeout)
-				found := traverse(lookupCtx, server, pub, m.boardSalt(h, slot))
-				cancel()
-				if found.value == nil {
-					return
-				}
-				for _, rec := range found.value.records {
-					id, err := rec.verify(time.Now())
-					if err != nil || id == self {
-						continue
-					}
-					mx.Lock()
-					peers[id] = rec.addrInfo(id)
-					mx.Unlock()
-				}
-			})
-		}
-	}
-	wg.Wait()
-
-	m.trace(traceRow{
-		event: eventBoardRead, duration: time.Since(start), result: "ok",
-		detail: fmt.Sprintf("peers=%d", len(peers)),
-	})
-	if m.handler != nil {
-		for _, info := range peers {
-			m.handler(info)
-		}
-	}
-	return len(peers)
 }
 
 func (m *Mainline) boardSalt(hour int64, slot int) []byte {

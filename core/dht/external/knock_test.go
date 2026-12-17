@@ -37,10 +37,8 @@ func TestMainlineBoardKnockAndMailbox(t *testing.T) {
 	hostA, privA := newTestNode(t)
 	hostB, privB := newTestNode(t)
 
-	foundByA := make(chan warpnet.WarpAddrInfo, 64)
-	a := NewMainline(ctx, func(info warpnet.WarpAddrInfo) { foundByA <- info }, privA,
-		Network("natlab"), Bootstrap(bootstrap...), TraceFile(t.TempDir()+"/a.csv"))
-	b := NewMainline(ctx, nil, privB, Network("natlab"), Bootstrap(bootstrap...))
+	a := NewMainline(ctx, privA, Network("natlab"), Bootstrap(bootstrap...), TraceFile(t.TempDir()+"/a.csv"))
+	b := NewMainline(ctx, privB, Network("natlab"), Bootstrap(bootstrap...))
 	require.NoError(t, a.Start(hostA))
 	require.NoError(t, b.Start(hostB))
 	t.Cleanup(a.Close)
@@ -51,14 +49,19 @@ func TestMainlineBoardKnockAndMailbox(t *testing.T) {
 		return traverse(ctx, a.server, pubB, a.addrSalt()).value != nil
 	}, 30*time.Second, 200*time.Millisecond, "B publishes its address record")
 
+	var found []warpnet.WarpAddrInfo
 	require.Eventually(t, func() bool {
-		return a.readBoard(ctx) > 0
+		found = a.FindPeers(ctx)
+		return len(found) > 0
 	}, 30*time.Second, 500*time.Millisecond, "A finds B on the board")
-	require.Equal(t, hostB.ID(), (<-foundByA).ID)
+	require.Equal(t, hostB.ID(), found[0].ID)
 
-	require.NoError(t, a.Knock(hostB.ID()))
+	info, err := a.FindPeer(ctx, hostB.ID())
+	require.NoError(t, err)
+	require.Equal(t, hostB.ID(), info.ID)
 	require.True(t, isDirectlyConnected(hostA, hostB.ID()))
-	require.ErrorIs(t, a.Knock(hostB.ID()), errKnockedRecently)
+	_, err = a.FindPeer(ctx, hostB.ID())
+	require.ErrorIs(t, err, errKnockedRecently)
 
 	require.NoError(t, a.writeKnock(ctx, hostB.ID()))
 	knocks := b.pollMailbox(ctx)

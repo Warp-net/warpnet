@@ -394,9 +394,6 @@ func (d *distributedHashTable) findPeers(rd *drouting.RoutingDiscovery, ns strin
 		}
 		log.Debugf("dht: rendezvous: found peer %s %v", pi.ID, pi.Addrs)
 		d.dht.Host().Peerstore().AddAddrs(pi.ID, pi.Addrs, 8*time.Hour)
-		if d.cfg.reach != nil {
-			d.cfg.reach(pi.ID)
-		}
 		if d.cfg.addCallbacks != nil {
 			for _, cb := range d.cfg.addCallbacks {
 				if cb != nil {
@@ -453,6 +450,15 @@ func (d *distributedHashTable) FindProvidersAsync(ctx context.Context, key warpn
 
 func (d *distributedHashTable) FindPeer(ctx context.Context, id warpnet.WarpPeerID) (warpnet.WarpAddrInfo, error) {
 	return d.dht.FindPeer(ctx, id)
+}
+
+func (d *distributedHashTable) AddPeer(id warpnet.WarpPeerID) {
+	if d == nil || d.dht == nil || !d.isPeerAllowed(id) || !isDirectlyConnected(d.dht.Host(), id) {
+		return
+	}
+	if _, err := d.dht.RoutingTable().TryAddPeer(id, true, false); err != nil {
+		log.Debugf("dht: add peer %s: %v", id, err)
+	}
 }
 
 func (d *distributedHashTable) Close() {

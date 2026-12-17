@@ -92,7 +92,7 @@ func TestPublicMainlineCost(t *testing.T) {
 
 	ctx := context.Background()
 	priv, _ := newPeerKey(t)
-	m := NewMainline(ctx, nil, priv, Network("probe"))
+	m := NewMainline(ctx, priv, Network("probe"))
 	boardPub := publicKeyBytes(m.boardKey.Public().(ed25519.PublicKey))
 	report := []string{}
 	start := takeSample(conn)

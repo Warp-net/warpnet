@@ -121,7 +121,7 @@ func TestRecordFitsBEP44Limits(t *testing.T) {
 	require.Len(t, rec.Addrs, maxRecordAddrs)
 	require.LessOrEqual(t, len(bencode.MustMarshal(rec)), 1000)
 
-	m := NewMainline(context.Background(), nil, priv, Network(strings.Repeat("long-private-network-name", 8)))
+	m := NewMainline(context.Background(), priv, Network(strings.Repeat("long-private-network-name", 8)))
 	require.LessOrEqual(t, len(m.knockSalt(id, knockSlots-1)), 64)
 	require.LessOrEqual(t, len(m.boardSalt(time.Now().Unix()/3600, boardSlots-1)), 64)
 	require.LessOrEqual(t, len(m.addrSalt()), 64)
@@ -129,9 +129,9 @@ func TestRecordFitsBEP44Limits(t *testing.T) {
 
 func TestBoardKeyIsSharedByNetworkAndMajorVersion(t *testing.T) {
 	priv, _ := newPeerKey(t)
-	a := NewMainline(context.Background(), nil, priv, Network("testnet"))
-	b := NewMainline(context.Background(), nil, priv, Network("testnet"))
-	c := NewMainline(context.Background(), nil, priv, Network("warpnet"))
+	a := NewMainline(context.Background(), priv, Network("testnet"))
+	b := NewMainline(context.Background(), priv, Network("testnet"))
+	c := NewMainline(context.Background(), priv, Network("warpnet"))
 	require.Equal(t, a.boardKey, b.boardKey)
 	require.NotEqual(t, a.boardKey, c.boardKey)
 }
