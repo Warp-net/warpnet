@@ -24,7 +24,10 @@ resulting from the use or misuse of this software.
 
 package dht
 
-import "github.com/Warp-net/warpnet/core/warpnet"
+import (
+	"github.com/Masterminds/semver/v3"
+	"github.com/Warp-net/warpnet/core/warpnet"
+)
 
 type dhtConfig struct {
 	store                         RoutingStorer
@@ -32,6 +35,16 @@ type dhtConfig struct {
 	addCallbacks, removeCallbacks []func(info warpnet.WarpPeerID)
 	bootstrapNodes                []warpnet.WarpAddrInfo
 	network                       string
+	version                       *semver.Version
+	external                      externalConfig
+}
+
+type externalConfig struct {
+	isEnabled bool
+	port      int
+	bootstrap []string
+	tableFile string
+	traceFile string
 }
 type Option func(*dhtConfig)
 
@@ -76,5 +89,31 @@ func BootstrapNodes(nodes ...warpnet.WarpAddrInfo) Option {
 func Network(network string) Option {
 	return func(c *dhtConfig) {
 		c.network = network
+	}
+}
+
+func Version(version *semver.Version) Option {
+	return func(c *dhtConfig) {
+		c.version = version
+	}
+}
+
+func External(port int, bootstrap ...string) Option {
+	return func(c *dhtConfig) {
+		c.external.isEnabled = true
+		c.external.port = port
+		c.external.bootstrap = bootstrap
+	}
+}
+
+func ExternalTableFile(path string) Option {
+	return func(c *dhtConfig) {
+		c.external.tableFile = path
+	}
+}
+
+func ExternalTraceFile(path string) Option {
+	return func(c *dhtConfig) {
+		c.external.traceFile = path
 	}
 }

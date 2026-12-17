@@ -40,6 +40,60 @@ github.com/Warp-net/meshrelay/wire
 # github.com/Warp-net/payment-engine-lib v0.0.10
 ## explicit; go 1.26
 github.com/Warp-net/payment-engine-lib
+# github.com/alecthomas/atomic v0.1.0-alpha2
+## explicit; go 1.18
+github.com/alecthomas/atomic
+# github.com/anacrolix/chansync v0.3.0
+## explicit; go 1.16
+github.com/anacrolix/chansync
+github.com/anacrolix/chansync/events
+# github.com/anacrolix/dht/v2 v2.24.0
+## explicit; go 1.23
+github.com/anacrolix/dht/v2
+github.com/anacrolix/dht/v2/bep44
+github.com/anacrolix/dht/v2/containers
+github.com/anacrolix/dht/v2/int160
+github.com/anacrolix/dht/v2/k-nearest-nodes
+github.com/anacrolix/dht/v2/krpc
+github.com/anacrolix/dht/v2/peer-store
+github.com/anacrolix/dht/v2/transactions
+github.com/anacrolix/dht/v2/traversal
+github.com/anacrolix/dht/v2/types
+# github.com/anacrolix/generics v0.0.0-20230816105729-c755655aee45
+## explicit; go 1.18
+github.com/anacrolix/generics
+# github.com/anacrolix/log v0.15.2
+## explicit; go 1.19
+github.com/anacrolix/log
+# github.com/anacrolix/missinggo v1.3.0
+## explicit; go 1.16
+github.com/anacrolix/missinggo
+github.com/anacrolix/missinggo/expect
+github.com/anacrolix/missinggo/slices
+# github.com/anacrolix/missinggo/perf v1.0.0
+## explicit; go 1.12
+github.com/anacrolix/missinggo/perf
+# github.com/anacrolix/missinggo/v2 v2.7.1
+## explicit; go 1.18
+github.com/anacrolix/missinggo/v2
+github.com/anacrolix/missinggo/v2/iter
+github.com/anacrolix/missinggo/v2/slices
+# github.com/anacrolix/multiless v0.3.1-0.20221221005021-2d12701f83f7
+## explicit; go 1.18
+github.com/anacrolix/multiless
+# github.com/anacrolix/stm v0.4.1-0.20221221005312-96d17df0e496
+## explicit; go 1.18
+github.com/anacrolix/stm
+github.com/anacrolix/stm/stmutil
+# github.com/anacrolix/sync v0.4.0
+## explicit; go 1.13
+github.com/anacrolix/sync
+# github.com/anacrolix/torrent v1.48.1-0.20230103142631-c20f73d53e9f
+## explicit; go 1.18
+github.com/anacrolix/torrent/bencode
+github.com/anacrolix/torrent/iplist
+github.com/anacrolix/torrent/metainfo
+github.com/anacrolix/torrent/types/infohash
 # github.com/andybalholm/brotli v1.2.7
 ## explicit; go 1.22
 github.com/andybalholm/brotli
@@ -47,12 +101,18 @@ github.com/andybalholm/brotli/matchfinder
 # github.com/benbjohnson/clock v1.3.5
 ## explicit; go 1.15
 github.com/benbjohnson/clock
+# github.com/benbjohnson/immutable v0.4.1-0.20221220213129-8932b999621d
+## explicit; go 1.18
+github.com/benbjohnson/immutable
 # github.com/beorn7/perks v1.0.1
 ## explicit; go 1.11
 github.com/beorn7/perks/quantile
 # github.com/bep/debounce v1.2.1
 ## explicit
 github.com/bep/debounce
+# github.com/bradfitz/iter v0.0.0-20191230175014-e8f45d346db8
+## explicit; go 1.11
+github.com/bradfitz/iter
 # github.com/cespare/xxhash/v2 v2.3.0
 ## explicit; go 1.11
 github.com/cespare/xxhash/v2
@@ -117,6 +177,9 @@ github.com/dunglas/httpsfv
 # github.com/dustin/go-humanize v1.1.0
 ## explicit; go 1.21
 github.com/dustin/go-humanize
+# github.com/edsrzf/mmap-go v1.1.0
+## explicit; go 1.17
+github.com/edsrzf/mmap-go
 # github.com/filecoin-project/go-clock v0.1.0
 ## explicit; go 1.21
 github.com/filecoin-project/go-clock
@@ -201,6 +264,9 @@ github.com/hashicorp/golang-lru/v2
 github.com/hashicorp/golang-lru/v2/expirable
 github.com/hashicorp/golang-lru/v2/internal
 github.com/hashicorp/golang-lru/v2/simplelru
+# github.com/huandu/xstrings v1.3.2
+## explicit; go 1.12
+github.com/huandu/xstrings
 # github.com/huin/goupnp v1.3.0
 ## explicit; go 1.14
 github.com/huin/goupnp
@@ -820,6 +886,9 @@ github.com/refraction-networking/utls/internal/tls13
 # github.com/rivo/uniseg v0.4.7
 ## explicit; go 1.18
 github.com/rivo/uniseg
+# github.com/rs/dnscache v0.0.0-20211102005908-e0241e321417
+## explicit; go 1.12
+github.com/rs/dnscache
 # github.com/sagikazarmark/locafero v0.12.0
 ## explicit; go 1.23.0
 github.com/sagikazarmark/locafero
@@ -1052,6 +1121,7 @@ golang.org/x/crypto/salsa20/salsa
 golang.org/x/crypto/sha3
 # golang.org/x/exp v0.0.0-20261014143641-f0251eb4aa3e
 ## explicit; go 1.26.0
+golang.org/x/exp/constraints
 golang.org/x/exp/slices
 # golang.org/x/image v0.47.0
 ## explicit; go 1.26.0

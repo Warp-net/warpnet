@@ -58,7 +58,7 @@ func newRepoTable(t *testing.T) *repoTable {
 }
 
 func (n *repoTable) holds(id peer.ID) bool {
-	return n.table.dht.RoutingTable().Find(id) != ""
+	return n.table.internal.RoutingTable().Find(id) != ""
 }
 
 func TestABlocklistedPeerNeverGetsIntoTheRoutingTable(t *testing.T) {
