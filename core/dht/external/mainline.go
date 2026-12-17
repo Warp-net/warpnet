@@ -146,7 +146,7 @@ type traceWriter interface {
 	close() error
 }
 
-type Mainline struct {
+type mainline struct {
 	ctx       context.Context
 	cancel    context.CancelFunc
 	cfg       config
@@ -229,14 +229,14 @@ type traceRow struct {
 
 func NewMainline(
 	ctx context.Context, privKey ed25519.PrivateKey, opts ...Option,
-) *Mainline {
+) *mainline {
 	var cfg config
 	for _, opt := range opts {
 		opt(&cfg)
 	}
 	seed := sha256.Sum256([]byte("warpnet/" + cfg.network + "/board"))
 
-	return &Mainline{
+	return &mainline{
 		ctx:      ctx,
 		cfg:      cfg,
 		privKey:  privKey,
@@ -281,7 +281,7 @@ func newTracer(path, local string) (*tracer, error) {
 	return t, nil
 }
 
-func (m *Mainline) Start(host warpnet.P2PNode) error {
+func (m *mainline) Start(host warpnet.P2PNode) error {
 	if m == nil || host == nil {
 		return nil
 	}
@@ -353,7 +353,7 @@ func (m *Mainline) Start(host warpnet.P2PNode) error {
 	return nil
 }
 
-func (m *Mainline) FindPeer(ctx context.Context, id warpnet.WarpPeerID) (warpnet.WarpAddrInfo, error) {
+func (m *mainline) FindPeer(ctx context.Context, id warpnet.WarpPeerID) (warpnet.WarpAddrInfo, error) {
 	if m == nil || !m.isRunning.Load() {
 		return warpnet.WarpAddrInfo{}, errNotRunning
 	}
@@ -444,7 +444,7 @@ func (m *Mainline) FindPeer(ctx context.Context, id warpnet.WarpPeerID) (warpnet
 	return host.Peerstore().PeerInfo(id), nil
 }
 
-func (m *Mainline) FindPeers(ctx context.Context) []warpnet.WarpAddrInfo {
+func (m *mainline) FindPeers(ctx context.Context) []warpnet.WarpAddrInfo {
 	if m == nil || !m.isRunning.Load() {
 		return nil
 	}
@@ -503,7 +503,7 @@ func (m *Mainline) FindPeers(ctx context.Context) []warpnet.WarpAddrInfo {
 	return infos
 }
 
-func (m *Mainline) Close() {
+func (m *mainline) Close() {
 	if m == nil || !m.isRunning.Load() {
 		return
 	}
@@ -544,7 +544,7 @@ func (c *countingConn) WriteTo(b []byte, addr net.Addr) (int, error) {
 	return n, err
 }
 
-func (m *Mainline) runPublisher(ctx context.Context) {
+func (m *mainline) runPublisher(ctx context.Context) {
 	for {
 		next := republishInterval
 		if err := m.publish(ctx); err != nil {
@@ -561,7 +561,7 @@ func (m *Mainline) runPublisher(ctx context.Context) {
 	}
 }
 
-func (m *Mainline) publish(ctx context.Context) error {
+func (m *mainline) publish(ctx context.Context) error {
 	m.mx.Lock()
 	server, host := m.server, m.host
 	m.mx.Unlock()
@@ -612,18 +612,18 @@ func (m *Mainline) publish(ctx context.Context) error {
 	return err
 }
 
-func (m *Mainline) addrSalt() []byte {
+func (m *mainline) addrSalt() []byte {
 	h := sha256.Sum256([]byte(m.cfg.network))
 	return fmt.Appendf(nil, "warpnet/addr/%x", h[:16])
 }
 
-func (m *Mainline) externalNAT() natType {
+func (m *mainline) externalNAT() natType {
 	m.mx.Lock()
 	defer m.mx.Unlock()
 	return m.external.nat
 }
 
-func (m *Mainline) trace(r traceRow) {
+func (m *mainline) trace(r traceRow) {
 	m.mx.Lock()
 	tr, nat := m.tracer, m.external.nat
 	m.mx.Unlock()
@@ -633,7 +633,7 @@ func (m *Mainline) trace(r traceRow) {
 	tr.trace(nat, r)
 }
 
-func (m *Mainline) traceTraffic() {
+func (m *mainline) traceTraffic() {
 	m.mx.Lock()
 	conn, server := m.conn, m.server
 	m.mx.Unlock()
@@ -652,7 +652,7 @@ func (m *Mainline) traceTraffic() {
 	})
 }
 
-func (m *Mainline) saveTable(server mainlineServer) {
+func (m *mainline) saveTable(server mainlineServer) {
 	if m.cfg.table == nil || server == nil {
 		return
 	}
@@ -669,18 +669,18 @@ func (m *Mainline) saveTable(server mainlineServer) {
 	}
 }
 
-func (m *Mainline) writeBoard(ctx context.Context, rec peerRecord) error {
+func (m *mainline) writeBoard(ctx context.Context, rec peerRecord) error {
 	hour := time.Now().Unix() / int64(time.Hour/time.Second)
 	slot := boardSlot(warpnet.WarpPeerID(rec.ID), hour)
 	return put(ctx, m.server, m.boardKey, m.boardSalt(hour, slot), rec, recordMaxAge)
 }
 
-func (m *Mainline) boardSalt(hour int64, slot int) []byte {
+func (m *mainline) boardSalt(hour int64, slot int) []byte {
 	h := sha256.Sum256([]byte(m.cfg.network))
 	return fmt.Appendf(nil, "warpnet/board/%x/%d/%d", h[:16], hour, slot)
 }
 
-func (m *Mainline) runMailbox(ctx context.Context) {
+func (m *mainline) runMailbox(ctx context.Context) {
 	ticker := time.NewTicker(mailboxPollInterval)
 	defer ticker.Stop()
 	for {
@@ -699,7 +699,7 @@ func (m *Mainline) runMailbox(ctx context.Context) {
 	}
 }
 
-func (m *Mainline) writeKnock(ctx context.Context, to warpnet.WarpPeerID) error {
+func (m *mainline) writeKnock(ctx context.Context, to warpnet.WarpPeerID) error {
 	m.mx.Lock()
 	server, host, ext := m.server, m.host, m.external
 	m.mx.Unlock()
@@ -710,7 +710,7 @@ func (m *Mainline) writeKnock(ctx context.Context, to warpnet.WarpPeerID) error 
 	return put(ctx, server, m.boardKey, m.knockSalt(to, slot), rec, initiatorWindow)
 }
 
-func (m *Mainline) pollMailbox(ctx context.Context) []peerRecord {
+func (m *mainline) pollMailbox(ctx context.Context) []peerRecord {
 	m.mx.Lock()
 	server, host := m.server, m.host
 	m.mx.Unlock()
@@ -756,7 +756,7 @@ func (m *Mainline) pollMailbox(ctx context.Context) []peerRecord {
 	return knocks
 }
 
-func (m *Mainline) answerKnock(ctx context.Context, knock peerRecord) error {
+func (m *mainline) answerKnock(ctx context.Context, knock peerRecord) error {
 	id, err := knock.verify(time.Now())
 	if err != nil {
 		return err
@@ -783,12 +783,12 @@ func (m *Mainline) answerKnock(ctx context.Context, knock peerRecord) error {
 	return m.punch(ctx, info, knock.NAT, responderWindow)
 }
 
-func (m *Mainline) knockSalt(to warpnet.WarpPeerID, slot int) []byte {
+func (m *mainline) knockSalt(to warpnet.WarpPeerID, slot int) []byte {
 	h := sha256.Sum256([]byte(m.cfg.network + "/" + string(to)))
 	return fmt.Appendf(nil, "warpnet/knock/%x/%d", h[:20], slot)
 }
 
-func (m *Mainline) punch(ctx context.Context, info warpnet.WarpAddrInfo, remoteNAT natType, window time.Duration) error {
+func (m *mainline) punch(ctx context.Context, info warpnet.WarpAddrInfo, remoteNAT natType, window time.Duration) error {
 	m.mx.Lock()
 	host := m.host
 	m.mx.Unlock()
