@@ -77,13 +77,24 @@ func newPeerKey(t *testing.T) (ed25519.PrivateKey, ed25519.PublicKey) {
 	return priv, pub
 }
 
+func TestNATPunchability(t *testing.T) {
+	require.True(t, natPreserved.isPunchableWith(natRemapped))
+	require.True(t, natUnknown.isPunchableWith(natPreserved))
+	require.True(t, natSymmetric.isPunchableWith(natPublic))
+	require.True(t, natPublic.isPunchableWith(natSymmetric))
+	require.False(t, natSymmetric.isPunchableWith(natSymmetric))
+	require.False(t, natSymmetric.isPunchableWith(natPreserved))
+	require.False(t, natRemapped.isPunchableWith(natSymmetric))
+}
+
 func TestRecordSignVerify(t *testing.T) {
 	priv, pub := newPeerKey(t)
 	addr := "/ip4/11.0.0.11/tcp/4001"
 	rec := newPeerRecord(pub, []string{addr}, natPreserved, time.Now()).sign(priv)
 
 	require.NoError(t, rec.verify(time.Now()))
-	require.Equal(t, Peer{Key: pub, Addrs: []string{addr}}, rec.peer())
+	require.Equal(t, Peer{Key: pub, Addrs: []string{addr}, IsPunchable: true}, rec.peer(natRemapped))
+	require.False(t, rec.peer(natSymmetric).IsPunchable)
 
 	tampered := rec
 	tampered.Addrs = []string{"/ip4/6.6.6.6/tcp/4001"}

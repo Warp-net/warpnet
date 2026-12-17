@@ -51,6 +51,7 @@ type holePuncher struct {
 	host      puncherHost
 	punchChan chan warpnet.WarpAddrInfo
 	stopChan  chan struct{}
+	closeOnce sync.Once
 	mx        sync.Mutex
 	punching  map[warpnet.WarpPeerID]struct{}
 }
@@ -103,11 +104,13 @@ func (h *holePuncher) HolePunchHandler(pi warpnet.WarpAddrInfo) {
 }
 
 func (h *holePuncher) Close() {
-	if h == nil || h.isStopped() {
+	if h == nil {
 		return
 	}
-	close(h.stopChan)
-	log.Infoln("holepunch: puncher closed")
+	h.closeOnce.Do(func() {
+		close(h.stopChan)
+		log.Infoln("holepunch: puncher closed")
+	})
 }
 
 func (h *holePuncher) isStopped() bool {
@@ -126,7 +129,7 @@ func (h *holePuncher) punch(info warpnet.WarpAddrInfo) {
 			addrs = append(addrs, a)
 		}
 	}
-	if info.ID == h.host.ID() || len(addrs) == 0 || isDirectlyConnected(h.host, info.ID) {
+	if info.ID == h.host.ID() || len(addrs) == 0 || warpnet.IsDirectlyConnected(h.host.Network(), info.ID) {
 		return
 	}
 	h.mx.Lock()
@@ -156,7 +159,7 @@ func (h *holePuncher) dial(id warpnet.WarpPeerID) error {
 	isClient := h.host.ID() < id
 	var lastErr error
 	for attempt := 0; ; attempt++ {
-		if isDirectlyConnected(h.host, id) {
+		if warpnet.IsDirectlyConnected(h.host.Network(), id) {
 			return nil
 		}
 		attemptStart := time.Now()
@@ -174,13 +177,4 @@ func (h *holePuncher) dial(id warpnet.WarpPeerID) error {
 		case <-time.After(punchInterval - time.Since(attemptStart)):
 		}
 	}
-}
-
-func isDirectlyConnected(host puncherHost, id warpnet.WarpPeerID) bool {
-	for _, c := range host.Network().ConnsToPeer(id) {
-		if !isRelayed(c) {
-			return true
-		}
-	}
-	return false
 }

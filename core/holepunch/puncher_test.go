@@ -33,7 +33,7 @@ func TestHolePuncherConnectsPeerQueuedBeforeRun(t *testing.T) {
 	puncher.Run(loopbackNode{a})
 	t.Cleanup(puncher.Close)
 
-	require.Eventually(t, func() bool { return isDirectlyConnected(a, b.ID()) }, 10*time.Second, 50*time.Millisecond)
+	require.Eventually(t, func() bool { return warpnet.IsDirectlyConnected(a.Network(), b.ID()) }, 10*time.Second, 50*time.Millisecond)
 }
 
 func TestHolePuncherSkipsSelf(t *testing.T) {
@@ -47,6 +47,7 @@ func TestHolePuncherSkipsSelf(t *testing.T) {
 
 func TestHolePuncherDropsPeersAfterClose(t *testing.T) {
 	puncher := NewHolePuncher(context.Background())
+	puncher.Close()
 	puncher.Close()
 	puncher.HolePunchHandler(warpnet.WarpAddrInfo{ID: "peer"})
 	require.Empty(t, puncher.punchChan)

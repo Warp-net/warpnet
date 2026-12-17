@@ -34,8 +34,9 @@ import (
 )
 
 const (
-	maxRecordAddrs = 2
-	recordMaxAge   = 2 * time.Hour
+	maxRecordAddrs  = 2
+	recordMaxAge    = 2 * time.Hour
+	recordSigDomain = "warpnet/mainline/record:"
 
 	natUnknown   natType = "unknown"
 	natPublic    natType = "public"
@@ -43,15 +44,15 @@ const (
 	natRemapped  natType = "remapped"
 	natSymmetric natType = "symmetric"
 
-	eventNATDetected     traceEvent = "nat_detected"
-	eventRecordPublished traceEvent = "record_published"
-	eventRecordFound     traceEvent = "record_found"
-	eventBoardWritten    traceEvent = "board_written"
-	eventBoardRead       traceEvent = "board_read"
-	eventKnockWritten    traceEvent = "knock_written"
-	eventKnockSeen       traceEvent = "knock_seen"
-	eventMailboxPolled   traceEvent = "mailbox_polled"
-	eventTraffic         traceEvent = "traffic"
+	eventNATDetected     mainlineEvent = "nat_detected"
+	eventRecordPublished mainlineEvent = "record_published"
+	eventRecordFound     mainlineEvent = "record_found"
+	eventBoardWritten    mainlineEvent = "board_written"
+	eventBoardRead       mainlineEvent = "board_read"
+	eventKnockWritten    mainlineEvent = "knock_written"
+	eventKnockSeen       mainlineEvent = "knock_seen"
+	eventMailboxPolled   mainlineEvent = "mailbox_polled"
+	eventTraffic         mainlineEvent = "traffic"
 
 	errRecordSignature = mainlineError("record signature is invalid")
 	errRecordKey       = mainlineError("record key is invalid")
@@ -62,7 +63,7 @@ type mainlineError string
 
 type natType string
 
-type traceEvent string
+type mainlineEvent string
 
 type externalAddr struct {
 	ip  net.IP
@@ -70,8 +71,9 @@ type externalAddr struct {
 }
 
 type Peer struct {
-	Key   ed25519.PublicKey
-	Addrs []string
+	Key         ed25519.PublicKey
+	Addrs       []string
+	IsPunchable bool
 }
 
 type peerRecord struct {
@@ -103,8 +105,8 @@ type mailboxSlot struct {
 	seq       *int64
 }
 
-type traceRow struct {
-	event     traceEvent
+type logEntry struct {
+	event     mainlineEvent
 	remote    string
 	remoteNAT natType
 	duration  time.Duration
@@ -122,7 +124,7 @@ func (e mainlineError) Error() string {
 
 func (r peerRecord) sign(key ed25519.PrivateKey) peerRecord {
 	r.Sig = nil
-	r.Sig = ed25519.Sign(key, bencode.MustMarshal(r))
+	r.Sig = ed25519.Sign(key, append([]byte(recordSigDomain), bencode.MustMarshal(r)...))
 	return r
 }
 
@@ -132,7 +134,7 @@ func (r peerRecord) verify(now time.Time) error {
 	}
 	sig := r.Sig
 	r.Sig = nil
-	if !ed25519.Verify(r.Key, bencode.MustMarshal(r), sig) {
+	if !ed25519.Verify(r.Key, append([]byte(recordSigDomain), bencode.MustMarshal(r)...), sig) {
 		return errRecordSignature
 	}
 	if now.Sub(time.UnixMilli(r.Time)) > recordMaxAge {
@@ -141,6 +143,16 @@ func (r peerRecord) verify(now time.Time) error {
 	return nil
 }
 
-func (r peerRecord) peer() Peer {
-	return Peer{Key: ed25519.PublicKey(r.Key), Addrs: r.Addrs}
+func (r peerRecord) peer(own natType) Peer {
+	return Peer{Key: ed25519.PublicKey(r.Key), Addrs: r.Addrs, IsPunchable: own.isPunchableWith(r.NAT)}
+}
+
+func (n natType) isPunchableWith(remote natType) bool {
+	switch {
+	case n == natSymmetric:
+		return remote == natPublic
+	case remote == natSymmetric:
+		return n == natPublic
+	}
+	return true
 }

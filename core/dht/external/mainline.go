@@ -32,7 +32,6 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net"
-	"sort"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -40,12 +39,9 @@ import (
 
 	btdht "github.com/anacrolix/dht/v2"
 	"github.com/anacrolix/dht/v2/bep44"
-	k_nearest_nodes "github.com/anacrolix/dht/v2/k-nearest-nodes"
 	"github.com/anacrolix/dht/v2/krpc"
-	"github.com/anacrolix/dht/v2/traversal"
 	"github.com/anacrolix/dht/v2/types"
 	alog "github.com/anacrolix/log"
-	"github.com/anacrolix/torrent/bencode"
 	"github.com/hashicorp/golang-lru/v2/expirable"
 	log "github.com/sirupsen/logrus"
 )
@@ -64,20 +60,12 @@ const (
 	knockSlots             = 4
 	mailboxRefreshInterval = 10 * time.Minute
 	mailboxPollNodes       = 3
-	natProbeNodes          = 8
-	natMinVotes            = 2
-	natProbeTimeout        = 10 * time.Second
-	traversalAlpha         = 5
-	maxValueSize           = 1000
 
 	errNotRunning      = mainlineError("not running")
 	errKnockedRecently = mainlineError("peer was knocked recently")
 	errWrongRecordPeer = mainlineError("record belongs to another peer")
 	errEmptyTable      = mainlineError("no DHT nodes answered the bootstrap")
-	errNotEnoughVotes  = mainlineError("not enough DHT nodes reported the external address")
 	errValueNotFound   = mainlineError("value not found")
-	errValueTooLarge   = mainlineError("value is larger than 1000 bytes")
-	errValueNotStored  = mainlineError("no DHT node stored the value")
 )
 
 type mainlineServer interface {
@@ -118,13 +106,6 @@ type mainline struct {
 	lookups  chan struct{}
 }
 
-type countingConn struct {
-	net.PacketConn
-
-	packetsIn, bytesIn   atomic.Uint64
-	packetsOut, bytesOut atomic.Uint64
-}
-
 func NewMainline(ctx context.Context, privKey ed25519.PrivateKey, opts ...Option) *mainline {
 	var cfg config
 	for _, opt := range opts {
@@ -146,13 +127,17 @@ func NewMainline(ctx context.Context, privKey ed25519.PrivateKey, opts ...Option
 }
 
 func (m *mainline) Start() error {
-	if m == nil || !m.isRunning.CompareAndSwap(false, true) {
+	if m == nil {
+		return nil
+	}
+	m.mx.Lock()
+	defer m.mx.Unlock()
+	if m.isRunning.Load() {
 		return nil
 	}
 
 	pc, err := (&net.ListenConfig{}).ListenPacket(m.ctx, "udp4", ":0")
 	if err != nil {
-		m.isRunning.Store(false)
 		return fmt.Errorf("mainline: listen on UDP: %w", err)
 	}
 	conn := &countingConn{PacketConn: pc}
@@ -176,7 +161,6 @@ func (m *mainline) Start() error {
 	server, err := btdht.NewServer(serverConfig)
 	if err != nil {
 		_ = pc.Close()
-		m.isRunning.Store(false)
 		return fmt.Errorf("mainline: start DHT server: %w", err)
 	}
 	var nodes krpc.CompactIPv6NodeInfo
@@ -191,9 +175,8 @@ func (m *mainline) Start() error {
 	}
 
 	ctx, cancel := context.WithCancel(m.ctx)
-	m.mx.Lock()
 	m.cancel, m.server, m.conn = cancel, server, conn
-	m.mx.Unlock()
+	m.isRunning.Store(true)
 
 	go server.TableMaintainer()
 	go m.runPublisher(ctx)
@@ -226,7 +209,7 @@ func (m *mainline) FindPeer(ctx context.Context, key ed25519.PublicKey) (Peer, e
 	found := traverse(lookupCtx, server, publicKeyBytes(key), m.addrSalt())
 	lookupCancel()
 	if found.value == nil {
-		m.trace(traceRow{event: eventRecordFound, remote: keyString(key), duration: time.Since(start), result: "not_found"})
+		m.writeLog(logEntry{event: eventRecordFound, remote: keyString(key), duration: time.Since(start), result: "not_found"})
 		return Peer{}, errValueNotFound
 	}
 	rec := found.value.records[0]
@@ -236,11 +219,11 @@ func (m *mainline) FindPeer(ctx context.Context, key ed25519.PublicKey) (Peer, e
 	if !bytes.Equal(rec.Key, key) {
 		return Peer{}, errWrongRecordPeer
 	}
-	m.trace(traceRow{
+	m.writeLog(logEntry{
 		event: eventRecordFound, remote: keyString(key), remoteNAT: rec.NAT,
 		duration: time.Since(start), result: "ok", detail: fmt.Sprint(rec.Addrs),
 	})
-	return rec.peer(), nil
+	return rec.peer(m.externalNAT()), nil
 }
 
 func (m *mainline) Knock(ctx context.Context, key ed25519.PublicKey) error {
@@ -275,7 +258,7 @@ func (m *mainline) Knock(ctx context.Context, key ed25519.PublicKey) error {
 
 	start := time.Now()
 	err := m.writeKnock(ctx, key)
-	m.trace(traceRow{event: eventKnockWritten, remote: keyString(key), duration: time.Since(start), result: resultOf(err)})
+	m.writeLog(logEntry{event: eventKnockWritten, remote: keyString(key), duration: time.Since(start), result: resultOf(err)})
 	return err
 }
 
@@ -297,11 +280,11 @@ func (m *mainline) Knocks(ctx context.Context) []Peer {
 			continue
 		}
 		m.seen.Add(seenKey, struct{}{})
-		m.trace(traceRow{
+		m.writeLog(logEntry{
 			event: eventKnockSeen, remote: keyString(knock.Key), remoteNAT: knock.NAT,
 			duration: time.Since(knockedAt), result: "ok", detail: fmt.Sprint(knock.Addrs),
 		})
-		peers = append(peers, knock.peer())
+		peers = append(peers, knock.peer(m.externalNAT()))
 	}
 	return peers
 }
@@ -344,7 +327,7 @@ func (m *mainline) FindPeers(ctx context.Context) []Peer {
 						continue
 					}
 					mx.Lock()
-					peers[string(rec.Key)] = rec.peer()
+					peers[string(rec.Key)] = rec.peer(m.externalNAT())
 					mx.Unlock()
 				}
 			})
@@ -352,7 +335,7 @@ func (m *mainline) FindPeers(ctx context.Context) []Peer {
 	}
 	wg.Wait()
 
-	m.trace(traceRow{
+	m.writeLog(logEntry{
 		event: eventBoardRead, duration: time.Since(start), result: "ok",
 		detail: fmt.Sprintf("peers=%d", len(peers)),
 	})
@@ -391,28 +374,10 @@ func (m *mainline) Close() {
 	m.mx.Unlock()
 
 	cancel()
-	m.traceTraffic()
+	m.writeTrafficLog()
 	server.Close()
 	m.isRunning.Store(false)
 	log.Infoln("mainline: closed")
-}
-
-func (c *countingConn) ReadFrom(b []byte) (int, net.Addr, error) {
-	n, addr, err := c.PacketConn.ReadFrom(b)
-	if n > 0 {
-		c.packetsIn.Add(1)
-		c.bytesIn.Add(uint64(n)) //#nosec
-	}
-	return n, addr, err
-}
-
-func (c *countingConn) WriteTo(b []byte, addr net.Addr) (int, error) {
-	n, err := c.PacketConn.WriteTo(b, addr)
-	if n > 0 {
-		c.packetsOut.Add(1)
-		c.bytesOut.Add(uint64(n)) //#nosec
-	}
-	return n, err
 }
 
 func (m *mainline) runPublisher(ctx context.Context) {
@@ -422,7 +387,7 @@ func (m *mainline) runPublisher(ctx context.Context) {
 			log.Warnf("mainline: publish: %v", err)
 			next = retryInterval
 		}
-		m.traceTraffic()
+		m.writeTrafficLog()
 		select {
 		case <-ctx.Done():
 			return
@@ -461,7 +426,7 @@ func (m *mainline) publish(ctx context.Context) error {
 	m.mx.Lock()
 	m.external = ext
 	m.mx.Unlock()
-	m.trace(traceRow{event: eventNATDetected, duration: time.Since(start), result: resultOf(err), detail: ext.ip.String()})
+	m.writeLog(logEntry{event: eventNATDetected, duration: time.Since(start), result: resultOf(err), detail: ext.ip.String()})
 	if err != nil {
 		return err
 	}
@@ -470,14 +435,14 @@ func (m *mainline) publish(ctx context.Context) error {
 
 	start = time.Now()
 	err = put(ctx, server, m.privKey, m.addrSalt(), rec, recordMaxAge)
-	m.trace(traceRow{event: eventRecordPublished, duration: time.Since(start), result: resultOf(err), detail: fmt.Sprint(rec.Addrs)})
+	m.writeLog(logEntry{event: eventRecordPublished, duration: time.Since(start), result: resultOf(err), detail: fmt.Sprint(rec.Addrs)})
 	if err != nil {
 		return err
 	}
 
 	start = time.Now()
 	err = m.writeBoard(ctx, rec)
-	m.trace(traceRow{event: eventBoardWritten, duration: time.Since(start), result: resultOf(err)})
+	m.writeLog(logEntry{event: eventBoardWritten, duration: time.Since(start), result: resultOf(err)})
 	return err
 }
 
@@ -503,7 +468,7 @@ func (m *mainline) externalNAT() natType {
 	return m.external.nat
 }
 
-func (m *mainline) trace(r traceRow) {
+func (m *mainline) writeLog(r logEntry) {
 	nat := m.externalNAT()
 	if r.remote == "" {
 		log.Infof("mainline: %s: %s, nat %s, took %s %s", r.event, r.result, nat, r.duration.Round(time.Millisecond), r.detail)
@@ -515,7 +480,7 @@ func (m *mainline) trace(r traceRow) {
 	)
 }
 
-func (m *mainline) traceTraffic() {
+func (m *mainline) writeTrafficLog() {
 	m.mx.Lock()
 	conn, server := m.conn, m.server
 	m.mx.Unlock()
@@ -523,7 +488,7 @@ func (m *mainline) traceTraffic() {
 		return
 	}
 	packetsIn, bytesIn, packetsOut, bytesOut := conn.traffic()
-	m.trace(traceRow{
+	m.writeLog(logEntry{
 		event:  eventTraffic,
 		result: "ok",
 		detail: fmt.Sprintf(
@@ -604,15 +569,6 @@ func (m *mainline) knockSalt(to ed25519.PublicKey, slot int) []byte {
 	return fmt.Appendf(nil, "warpnet/knock/%x/%d", h[:20], slot)
 }
 
-func (c *countingConn) traffic() (packetsIn, bytesIn, packetsOut, bytesOut uint64) {
-	return c.packetsIn.Load(), c.bytesIn.Load(), c.packetsOut.Load(), c.bytesOut.Load()
-}
-
-func publicKeyBytes(pub ed25519.PublicKey) (b [32]byte) {
-	copy(b[:], pub)
-	return b
-}
-
 func keyString(key []byte) string {
 	return hex.EncodeToString(key[:min(len(key), 8)])
 }
@@ -627,248 +583,4 @@ func resultOf(err error) string {
 func boardSlot(key []byte, hour int64) int {
 	h := sha256.Sum256(append(bytes.Clone(key), strconv.FormatInt(hour, 10)...))
 	return int(h[0]) % boardSlots
-}
-
-func detectExternalAddr(ctx context.Context, s mainlineServer, localPort int) (externalAddr, error) {
-	ctx, cancel := context.WithTimeout(ctx, natProbeTimeout)
-	defer cancel()
-
-	targets := make([]krpc.NodeAddr, 0, natProbeNodes)
-	for _, n := range s.Nodes() {
-		if len(targets) == natProbeNodes {
-			break
-		}
-		targets = append(targets, n.Addr)
-	}
-
-	var (
-		mx    sync.Mutex
-		wg    sync.WaitGroup
-		votes = make(map[string][]int)
-	)
-	for _, t := range targets {
-		wg.Go(func() {
-			res := s.Query(ctx, btdht.NewAddr(t.UDP()), "ping", btdht.QueryInput{NumTries: 2})
-			if res.ToError() != nil || res.Reply.IP.Port == 0 || res.Reply.IP.IP == nil {
-				return
-			}
-			mx.Lock()
-			ip := res.Reply.IP.IP.String()
-			votes[ip] = append(votes[ip], res.Reply.IP.Port)
-			mx.Unlock()
-		})
-	}
-	wg.Wait()
-
-	var (
-		bestIP    string
-		bestPorts []int
-	)
-	for ip, ports := range votes {
-		if len(ports) > len(bestPorts) {
-			bestIP, bestPorts = ip, ports
-		}
-	}
-	if len(bestPorts) < natMinVotes {
-		return externalAddr{nat: natUnknown}, errNotEnoughVotes
-	}
-
-	ext := externalAddr{ip: net.ParseIP(bestIP), nat: natPreserved}
-	for _, p := range bestPorts {
-		if p != bestPorts[0] {
-			ext.nat = natSymmetric
-			return ext, nil
-		}
-	}
-	if bestPorts[0] != localPort {
-		ext.nat = natRemapped
-		return ext, nil
-	}
-	ifaceAddrs, err := net.InterfaceAddrs()
-	if err != nil {
-		return ext, nil
-	}
-	for _, a := range ifaceAddrs {
-		if ipNet, ok := a.(*net.IPNet); ok && ipNet.IP.Equal(ext.ip) {
-			ext.nat = natPublic
-		}
-	}
-	return ext, nil
-}
-
-func traverse(ctx context.Context, s mainlineServer, pub [32]byte, salt []byte) traversalResult {
-	target := bep44.MakeMutableTarget(pub, salt)
-
-	var (
-		mx  sync.Mutex
-		res traversalResult
-	)
-	op := traversal.Start(traversal.OperationInput{
-		Alpha:  traversalAlpha,
-		Target: target,
-		DoQuery: func(ctx context.Context, addr krpc.NodeAddr) traversal.QueryResult {
-			reply := s.Get(ctx, btdht.NewAddr(addr.UDP()), target, nil, btdht.QueryRateLimiting{WaitOnRetries: true})
-			if v, ok := decodeValue(reply, pub, salt); ok {
-				mx.Lock()
-				if res.value == nil || v.seq > res.value.seq {
-					res.value = &v
-				}
-				mx.Unlock()
-			}
-			tqr := reply.TraversalQueryResult(addr)
-			tqr.ClosestData, _ = tqr.ClosestData.(string)
-			if tqr.ClosestData == nil {
-				tqr.ResponseFrom = nil
-			}
-			return tqr
-		},
-		NodeFilter: s.TraversalNodeFilter,
-	})
-	nodes, err := s.TraversalStartingNodes()
-	if err == nil {
-		op.AddNodes(nodes)
-	}
-	select {
-	case <-op.Stalled():
-	case <-ctx.Done():
-	}
-	op.Stop()
-	<-op.Stopped()
-
-	op.Closest().Range(func(elem k_nearest_nodes.Elem) {
-		token, _ := elem.Data.(string)
-		res.closest = append(res.closest, storageNode{addr: elem.Addr.ToNodeAddr(), token: token})
-	})
-	return res
-}
-
-func getFrom(ctx context.Context, s mainlineServer, nodes []storageNode, pub [32]byte, salt []byte, seq *int64) (storedRecord, bool) {
-	target := bep44.MakeMutableTarget(pub, salt)
-
-	var (
-		mx    sync.Mutex
-		wg    sync.WaitGroup
-		best  storedRecord
-		found bool
-	)
-	for _, n := range nodes {
-		wg.Go(func() {
-			reply := s.Get(ctx, btdht.NewAddr(n.addr.UDP()), target, seq, btdht.QueryRateLimiting{WaitOnRetries: true})
-			v, ok := decodeValue(reply, pub, salt)
-			if !ok {
-				return
-			}
-			mx.Lock()
-			if !found || v.seq > best.seq {
-				best, found = v, true
-			}
-			mx.Unlock()
-		})
-	}
-	wg.Wait()
-	return best, found
-}
-
-func put(ctx context.Context, s mainlineServer, key ed25519.PrivateKey, salt []byte, rec peerRecord, maxAge time.Duration) error {
-	var pub [32]byte
-	copy(pub[:], key.Public().(ed25519.PublicKey))
-
-	found := traverse(ctx, s, pub, salt)
-	merged, err := mergeRecords(found.value, rec, maxAge)
-	if err != nil {
-		return err
-	}
-	if err := store(ctx, s, key, salt, found.closest, merged); err != nil {
-		return err
-	}
-	check, ok := getFrom(ctx, s, found.closest, pub, salt, nil)
-	if !ok || hasRecord(check.records, rec) {
-		return nil
-	}
-	merged, err = mergeRecords(&check, rec, maxAge)
-	if err != nil {
-		return err
-	}
-	return store(ctx, s, key, salt, found.closest, merged)
-}
-
-func store(ctx context.Context, s mainlineServer, key ed25519.PrivateKey, salt []byte, nodes []storageNode, v storedRecord) error {
-	var pub [32]byte
-	copy(pub[:], key.Public().(ed25519.PublicKey))
-	item := bep44.Put{V: v.records, K: &pub, Salt: salt, Seq: v.seq}
-	item.Sign(key)
-
-	var (
-		wg     sync.WaitGroup
-		mx     sync.Mutex
-		stored int
-	)
-	for _, n := range nodes {
-		wg.Go(func() {
-			if s.Put(ctx, btdht.NewAddr(n.addr.UDP()), item, n.token, btdht.QueryRateLimiting{WaitOnRetries: true}).ToError() != nil {
-				return
-			}
-			mx.Lock()
-			stored++
-			mx.Unlock()
-		})
-	}
-	wg.Wait()
-	if stored == 0 {
-		return errValueNotStored
-	}
-	return nil
-}
-
-func mergeRecords(prev *storedRecord, rec peerRecord, maxAge time.Duration) (storedRecord, error) {
-	now := time.Now()
-	merged := storedRecord{records: []peerRecord{rec}, seq: now.UnixMilli()}
-	if len(bencode.MustMarshal(merged.records)) > maxValueSize {
-		return storedRecord{}, errValueTooLarge
-	}
-	if prev == nil {
-		return merged, nil
-	}
-	merged.seq = max(merged.seq, prev.seq+1)
-
-	older := make([]peerRecord, 0, len(prev.records))
-	for _, r := range prev.records {
-		isExpired := now.Sub(time.UnixMilli(r.Time)) > maxAge
-		if string(r.Key) != string(rec.Key) && !isExpired {
-			older = append(older, r)
-		}
-	}
-	sort.Slice(older, func(i, j int) bool { return older[i].Time > older[j].Time })
-	for _, r := range older {
-		merged.records = append(merged.records, r)
-		if len(bencode.MustMarshal(merged.records)) > maxValueSize {
-			merged.records = merged.records[:len(merged.records)-1]
-			break
-		}
-	}
-	return merged, nil
-}
-
-func hasRecord(records []peerRecord, rec peerRecord) bool {
-	for _, r := range records {
-		if string(r.Key) == string(rec.Key) && r.Time == rec.Time {
-			return true
-		}
-	}
-	return false
-}
-
-func decodeValue(reply btdht.QueryResult, pub [32]byte, salt []byte) (storedRecord, bool) {
-	r := reply.Reply.R
-	if reply.ToError() != nil || r == nil || r.Seq == nil || len(r.V) == 0 || r.K != pub {
-		return storedRecord{}, false
-	}
-	if !bep44.Verify(pub[:], salt, *r.Seq, r.V, r.Sig[:]) {
-		return storedRecord{}, false
-	}
-	var records []peerRecord
-	if err := bencode.Unmarshal(r.V, &records); err != nil || len(records) == 0 {
-		return storedRecord{}, false
-	}
-	return storedRecord{records: records, seq: *r.Seq}, true
 }

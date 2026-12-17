@@ -592,6 +592,15 @@ func CollectPublicAddrs(host P2PNode, externalIP gonet.IP) []string {
 	return public
 }
 
+func IsDirectlyConnected(n WarpNetwork, id WarpPeerID) bool {
+	for _, c := range n.ConnsToPeer(id) {
+		if !c.Stat().Limited && !IsRelayMultiaddress(c.RemoteMultiaddr()) {
+			return true
+		}
+	}
+	return false
+}
+
 func IsRelayAddress(addr string) bool {
 	return strings.Contains(addr, "p2p-circuit")
 }

@@ -33,7 +33,7 @@ func TestMainlineRecordBoardAndKnock(t *testing.T) {
 		found = p
 		return err == nil
 	}, 30*time.Second, 200*time.Millisecond, "B publishes its address record")
-	require.Equal(t, Peer{Key: pubB, Addrs: addrsB(nil)}, found)
+	require.Equal(t, Peer{Key: pubB, Addrs: addrsB(nil), IsPunchable: true}, found)
 
 	var onBoard []Peer
 	require.Eventually(t, func() bool {

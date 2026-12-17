@@ -165,10 +165,10 @@ func (d *distributedHashTable) StartRouting(n warpnet.P2PNode) (_ warpnet.WarpPe
 	kad, err := dht.New(
 		n,
 		dht.RoutingTableFilter(func(_ any, p warpnet.WarpPeerID) bool {
-			return d.isPeerAllowed(p) && isDirectlyConnected(n, p)
+			return d.isPeerAllowed(p) && warpnet.IsDirectlyConnected(n.Network(), p)
 		}),
 		dht.QueryFilter(func(_ any, ai warpnet.WarpAddrInfo) bool {
-			return d.isPeerAllowed(ai.ID) && isDirectlyConnected(n, ai.ID)
+			return d.isPeerAllowed(ai.ID) && warpnet.IsDirectlyConnected(n.Network(), ai.ID)
 		}),
 		dht.Mode(dht.ModeServer),
 		dht.ProtocolPrefix(protocol.ID("/"+d.cfg.network)),
@@ -179,7 +179,7 @@ func (d *distributedHashTable) StartRouting(n warpnet.P2PNode) (_ warpnet.WarpPe
 		dht.BootstrapPeersFunc(func() []warpnet.WarpAddrInfo {
 			peers := slices.Clone(d.cfg.bootstrapNodes)
 			for _, id := range n.Network().Peers() {
-				if isDirectlyConnected(n, id) {
+				if warpnet.IsDirectlyConnected(n.Network(), id) {
 					peers = append(peers, n.Peerstore().PeerInfo(id))
 				}
 			}
@@ -235,7 +235,7 @@ func (d *distributedHashTable) StartRouting(n warpnet.P2PNode) (_ warpnet.WarpPe
 		removed(id)
 	}
 	n.Network().Notify(&warpnet.WarpNotifyBundle{DisconnectedF: func(_ warpnet.WarpNetwork, c warpnet.WarpConn) {
-		if !isDirectlyConnected(n, c.RemotePeer()) {
+		if !warpnet.IsDirectlyConnected(n.Network(), c.RemotePeer()) {
 			table.RemovePeer(c.RemotePeer())
 		}
 	}})
@@ -476,13 +476,4 @@ func (d *distributedHashTable) Close() {
 
 		log.Infoln("dht: closed")
 	})
-}
-
-func isDirectlyConnected(host warpnet.P2PNode, id warpnet.WarpPeerID) bool {
-	for _, c := range host.Network().ConnsToPeer(id) {
-		if !c.Stat().Limited && !warpnet.IsRelayMultiaddress(c.RemoteMultiaddr()) {
-			return true
-		}
-	}
-	return false
 }
