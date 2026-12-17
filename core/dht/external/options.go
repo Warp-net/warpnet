@@ -28,7 +28,6 @@ import "net"
 
 type config struct {
 	network   string
-	port      int
 	bootstrap []string
 	nodes     []byte
 	addrs     func(externalIP net.IP) []string
@@ -39,12 +38,6 @@ type Option func(*config)
 func Network(network string) Option {
 	return func(c *config) {
 		c.network = network
-	}
-}
-
-func Port(port int) Option {
-	return func(c *config) {
-		c.port = port
 	}
 }
 

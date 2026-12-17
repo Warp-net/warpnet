@@ -46,9 +46,6 @@ type internalDHT interface {
 	ClosestPeers() []warpnet.WarpPeerID
 	FindProvidersAsync(ctx context.Context, key warpnet.WarpCID, count int) <-chan warpnet.WarpAddrInfo
 	FindPeer(ctx context.Context, id warpnet.WarpPeerID) (warpnet.WarpAddrInfo, error)
-	AddrInfo(key ed25519.PublicKey, addrs []string) (warpnet.WarpAddrInfo, error)
-	OwnAddrs(externalIP net.IP) []string
-	ListenPort() int
 	Close()
 }
 
@@ -118,10 +115,11 @@ func (d *distributedHashTable) StartRouting(n warpnet.P2PNode) (warpnet.WarpPeer
 		d.ctx,
 		ed25519.PrivateKey(key),
 		external.Network(d.cfg.network),
-		external.Port(d.internal.ListenPort()),
 		external.Bootstrap(d.cfg.externalBootstrap...),
 		external.Nodes(nodes),
-		external.Addrs(d.internal.OwnAddrs),
+		external.Addrs(func(externalIP net.IP) []string {
+			return warpnet.CollectPublicAddrs(n, externalIP)
+		}),
 	)
 	if err := mainline.Start(); err != nil {
 		log.Errorf("dht: external: %v", err)
@@ -150,7 +148,7 @@ func (d *distributedHashTable) FindPeer(ctx context.Context, id warpnet.WarpPeer
 	if d.external != nil {
 		p, err := d.external.FindPeer(ctx, warpnet.FromIDToPubKey(id))
 		if err == nil {
-			return d.internal.AddrInfo(p.Key, p.Addrs)
+			return warpnet.AddrInfoFromPublicKey(p.Key, p.Addrs)
 		}
 		log.Debugf("dht: external: find peer %s: %v", id, err)
 	}
@@ -195,7 +193,7 @@ func (d *distributedHashTable) Close() {
 func (d *distributedHashTable) convertPeers(peers []external.Peer) []warpnet.WarpAddrInfo {
 	infos := make([]warpnet.WarpAddrInfo, 0, len(peers))
 	for _, p := range peers {
-		info, err := d.internal.AddrInfo(p.Key, p.Addrs)
+		info, err := warpnet.AddrInfoFromPublicKey(p.Key, p.Addrs)
 		if err != nil || info.ID == d.host.ID() {
 			continue
 		}

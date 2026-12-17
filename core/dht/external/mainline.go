@@ -150,10 +150,10 @@ func (m *mainline) Start() error {
 		return nil
 	}
 
-	pc, err := (&net.ListenConfig{}).ListenPacket(m.ctx, "udp4", fmt.Sprintf(":%d", m.cfg.port))
+	pc, err := (&net.ListenConfig{}).ListenPacket(m.ctx, "udp4", ":0")
 	if err != nil {
 		m.isRunning.Store(false)
-		return fmt.Errorf("mainline: listen on UDP port %d: %w", m.cfg.port, err)
+		return fmt.Errorf("mainline: listen on UDP: %w", err)
 	}
 	conn := &countingConn{PacketConn: pc}
 
@@ -198,7 +198,7 @@ func (m *mainline) Start() error {
 	go server.TableMaintainer()
 	go m.runPublisher(ctx)
 
-	log.Infof("mainline: started on UDP port %d, network %s", m.cfg.port, m.cfg.network)
+	log.Infof("mainline: started on UDP %s, network %s", conn.LocalAddr(), m.cfg.network)
 	return nil
 }
 

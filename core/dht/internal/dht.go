@@ -29,12 +29,8 @@ package internal
 
 import (
 	"context"
-	"crypto/ed25519"
 	"errors"
-	"fmt"
-	"net"
 	"slices"
-	"strconv"
 	"sync"
 	"time"
 
@@ -454,56 +450,6 @@ func (d *distributedHashTable) FindProvidersAsync(ctx context.Context, key warpn
 
 func (d *distributedHashTable) FindPeer(ctx context.Context, id warpnet.WarpPeerID) (warpnet.WarpAddrInfo, error) {
 	return d.dht.FindPeer(ctx, id)
-}
-
-func (d *distributedHashTable) AddrInfo(key ed25519.PublicKey, addrs []string) (warpnet.WarpAddrInfo, error) {
-	id, err := warpnet.IDFromPublicKey(key)
-	if err != nil {
-		return warpnet.WarpAddrInfo{}, err
-	}
-	info := warpnet.WarpAddrInfo{ID: id}
-	for _, s := range addrs {
-		if a, err := warpnet.NewMultiaddr(s); err == nil {
-			info.Addrs = append(info.Addrs, a)
-		}
-	}
-	return info, nil
-}
-
-func (d *distributedHashTable) OwnAddrs(externalIP net.IP) []string {
-	host := d.dht.Host()
-	var addrs []warpnet.WarpAddress
-	if externalIP.To4() != nil {
-		if a, err := warpnet.NewMultiaddr(fmt.Sprintf("/ip4/%s/tcp/%d", externalIP, d.ListenPort())); err == nil {
-			addrs = append(addrs, a)
-		}
-	}
-	for _, a := range host.Addrs() {
-		if !warpnet.IsPublicMultiAddress(a) || warpnet.IsRelayMultiaddress(a) {
-			continue
-		}
-		if _, err := a.ValueForProtocol(warpnet.P_IP4); err != nil {
-			continue
-		}
-		if !slices.ContainsFunc(addrs, a.Equal) {
-			addrs = append(addrs, a)
-		}
-	}
-	own := make([]string, 0, len(addrs))
-	for _, a := range addrs {
-		own = append(own, a.String())
-	}
-	return own
-}
-
-func (d *distributedHashTable) ListenPort() int {
-	for _, a := range d.dht.Host().Network().ListenAddresses() {
-		if p, err := a.ValueForProtocol(warpnet.P_TCP); err == nil {
-			port, _ := strconv.Atoi(p)
-			return port
-		}
-	}
-	return 0
 }
 
 func (d *distributedHashTable) Close() {
