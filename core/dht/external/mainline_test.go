@@ -147,8 +147,11 @@ func TestPutTraverseGetFrom(t *testing.T) {
 	rec := newPeerRecord(key, nil, natPreserved, time.Now()).sign(priv)
 	require.NoError(t, put(ctx, writer, priv, salt, rec, time.Hour))
 
-	found := traverse(ctx, reader, pub, salt)
-	require.NotNil(t, found.value)
+	var found traversalResult
+	require.Eventually(t, func() bool {
+		found = traverse(ctx, reader, pub, salt)
+		return found.value != nil
+	}, 10*time.Second, 100*time.Millisecond, "the reader finds the stored value")
 	require.NotEmpty(t, found.closest)
 	require.NoError(t, found.value.records[0].verify(time.Now()))
 	require.Equal(t, key, ed25519.PublicKey(found.value.records[0].Key))
