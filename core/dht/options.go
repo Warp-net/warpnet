@@ -30,19 +30,17 @@ type dhtConfig struct {
 	store                         RoutingStorer
 	ratings                       PeersRatings
 	addCallbacks, removeCallbacks []func(info warpnet.WarpPeerID)
+	knockCallbacks                []func(info warpnet.WarpAddrInfo)
 	bootstrapNodes                []warpnet.WarpAddrInfo
 	network                       string
+	externalBootstrap             []string
 }
 type Option func(*dhtConfig)
 
-// PeersRatings answers whether the routing table may hold a peer, which
-// is the one place a rating refuses rather than slows.
 type PeersRatings interface {
 	IsAllowedInDHT(peerID warpnet.WarpPeerID) bool
 }
 
-// Ratings is where the routing table reads whether it may hold a peer.
-// Without it every peer is welcome.
 func Ratings(ratings PeersRatings) Option {
 	return func(c *dhtConfig) {
 		c.ratings = ratings
@@ -61,6 +59,12 @@ func RemovePeerCallbacks(cbs ...func(warpnet.WarpPeerID)) Option {
 	}
 }
 
+func KnockCallbacks(cbs ...func(info warpnet.WarpAddrInfo)) Option {
+	return func(c *dhtConfig) {
+		c.knockCallbacks = cbs
+	}
+}
+
 func AddPeerCallbacks(cbs ...func(id warpnet.WarpPeerID)) Option {
 	return func(c *dhtConfig) {
 		c.addCallbacks = cbs
@@ -76,5 +80,11 @@ func BootstrapNodes(nodes ...warpnet.WarpAddrInfo) Option {
 func Network(network string) Option {
 	return func(c *dhtConfig) {
 		c.network = network
+	}
+}
+
+func ExternalBootstrap(hostPorts ...string) Option {
+	return func(c *dhtConfig) {
+		c.externalBootstrap = hostPorts
 	}
 }

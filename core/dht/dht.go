@@ -1,433 +1,293 @@
 /*
 
-Warpnet - Decentralized Social Network
-Copyright (C) 2025 Vadim Filin, https://github.com/Warp-net,
-<github.com.mecdy@passmail.net>
+ Warpnet - Decentralized Social Network
+ Copyright (C) 2025 Vadim Filin, https://github.com/Warp-net,
+ <github.com.mecdy@passmail.net>
 
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU Affero General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
+ This program is free software: you can redistribute it and/or modify
+ it under the terms of the GNU Affero General Public License as published by
+ the Free Software Foundation, either version 3 of the License, or
+ (at your option) any later version.
 
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-GNU Affero General Public License for more details.
+ This program is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ GNU Affero General Public License for more details.
 
-You should have received a copy of the GNU Affero General Public License
-along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ You should have received a copy of the GNU Affero General Public License
+ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 WarpNet is provided “as is” without warranty of any kind, either expressed or implied.
 Use at your own risk. The maintainers shall not be liable for any damages or data loss
 resulting from the use or misuse of this software.
 */
 
-// Copyright 2025 Vadim Filin
-// SPDX-License-Identifier: AGPL-3.0-or-later
-
 package dht
 
 import (
 	"context"
-	"errors"
-	"sync"
+	"crypto/ed25519"
+	"net"
 	"time"
 
+	"github.com/Warp-net/warpnet/core/dht/external"
+	"github.com/Warp-net/warpnet/core/dht/internal"
 	"github.com/Warp-net/warpnet/core/warpnet"
-	dht "github.com/libp2p/go-libp2p-kad-dht"
-	"github.com/libp2p/go-libp2p-kad-dht/records"
-	"github.com/libp2p/go-libp2p/core/discovery"
-	"github.com/libp2p/go-libp2p/core/peer"
-	"github.com/libp2p/go-libp2p/core/protocol"
-	"github.com/libp2p/go-libp2p/core/sec"
-	drouting "github.com/libp2p/go-libp2p/p2p/discovery/routing"
+	ds "github.com/ipfs/go-datastore"
 	log "github.com/sirupsen/logrus"
-	"golang.org/x/sync/errgroup"
 )
-
-/*
-  Distributed Hash Table (DHT) is a distributed hash table used for decentralized
-  data storage and lookup in peer-to-peer (P2P) networks. Instead of storing data on a single server,
-  DHT distributes it across multiple nodes.
-
-  DHT solves three main tasks:
-  1. Routing — enables efficient lookup of nodes storing specific keys.
-  2. Data storage — each node is responsible for a portion of the key space.
-  3. Key-based lookup — provides fast access to data without a central server.
-
-  DHT is used in BitTorrent, Ethereum, as well as in P2P messengers and other decentralized applications.
-
-  The go-libp2p-kad-dht library is an implementation of Kademlia DHT for libp2p.
-  It allows peer-to-peer nodes to exchange data and discover each other without centralized servers.
-
-  Key features of go-libp2p-kad-dht:
-  - **Kademlia Algorithm**
-    - Implements Kademlia DHT, one of the most widely used algorithms for distributed hash tables.
-  - **Node and data lookup in a P2P network**
-    - Enables finding nodes and querying them for data by key.
-  - **Flexible routing**
-    - Optimized for dynamic networks where nodes frequently join and leave.
-  - **Support for PubSub**
-    - Used in ... and applicable to P2P messengers and decentralized applications.
-  - **Key hashing**
-    - Distributes the key space across nodes, ensuring balanced load distribution.
-
-  DHT is well-suited for decentralized applications that require distributed search without a single point of failure,
-  P2P networks where nodes frequently connect and disconnect, and data exchange between nodes without a central server.
-
-  The go-libp2p-kad-dht library is useful for finding other nodes in a libp2p network,
-  implementing decentralized content lookup (as in IPFS), and enabling efficient routing in a distributed network.
-*/
 
 type RoutingStorer interface {
 	warpnet.WarpBatching
 }
 
-type distributedHashTable struct {
-	ctx       context.Context
-	cfg       dhtConfig
-	dht       *dht.IpfsDHT
-	stopChan  chan struct{}
-	closeOnce sync.Once
-	// bootstrapped is closed when the goroutine StartRouting launches returns.
-	// Close waits on it: go-libp2p-kad-dht is not safe against a Close that
-	// lands while Bootstrap or RefreshRoutingTable is still in flight, which is
-	// what a node stopped right after starting does.
-	bootstrapped chan struct{}
+type internalDHT interface {
+	StartRouting(n warpnet.P2PNode) (warpnet.WarpPeerRouting, error)
+	BootstrapNodes() []warpnet.WarpAddrInfo
+	ClosestPeers() []warpnet.WarpPeerID
+	FindProvidersAsync(ctx context.Context, key warpnet.WarpCID, count int) <-chan warpnet.WarpAddrInfo
+	FindPeer(ctx context.Context, id warpnet.WarpPeerID) (warpnet.WarpAddrInfo, error)
+	Close()
 }
 
-// bootstrapDrainTimeout bounds how long Close waits for the bootstrap
-// goroutine. A wedged refresh must not hang shutdown.
+type externalDHT interface {
+	Start() error
+	FindPeers(ctx context.Context) []external.Peer
+	FindPeer(ctx context.Context, key ed25519.PublicKey) (external.Peer, error)
+	Knock(ctx context.Context, key ed25519.PublicKey) error
+	Knocks(ctx context.Context) []external.Peer
+	Nodes() []byte
+	Close()
+}
+
+type routingHost interface {
+	ID() warpnet.WarpPeerID
+	Network() warpnet.WarpNetwork
+	Peerstore() warpnet.WarpPeerstore
+}
+
+type distributedHashTable struct {
+	ctx      context.Context
+	cancel   context.CancelFunc
+	cfg      dhtConfig
+	host     routingHost
+	internal internalDHT
+	external externalDHT
+}
+
 const (
-	bootstrapDrainTimeout = 5 * time.Second
-	ratingSweepInterval   = 30 * time.Second
-	rendezvousInterval    = 10 * time.Minute
-	advertiseRetryDelay   = 30 * time.Second
+	boardInterval         = 30 * time.Minute
+	boardRetryInterval    = 5 * time.Minute
+	enoughDirectPeers     = 10
+	mailboxInterval       = 20 * time.Second
+	externalRetryInterval = time.Minute
+
+	errNotEd25519Key warpnet.WarpError = "dht: external needs an ed25519 identity"
 )
 
-const errEmptyRoutingTable warpnet.WarpError = "dht: routing table is empty"
-
-func defaultNodeRemovedCallback(id warpnet.WarpPeerID) {
-	log.Debugln("dht: node removed", id)
-}
-
-func defaultNodeAddedCallback(id warpnet.WarpPeerID) {
-	log.Debugln("dht: node added", id)
-}
+var externalNodesKey = ds.NewKey("/MAINLINE/NODES")
 
 func NewDHTable(ctx context.Context, opts ...Option) *distributedHashTable {
 	cfg := dhtConfig{}
 	for _, opt := range opts {
 		opt(&cfg)
 	}
+	ctx, cancel := context.WithCancel(ctx)
 	return &distributedHashTable{
-		ctx:          ctx,
-		cfg:          cfg,
-		stopChan:     make(chan struct{}),
-		bootstrapped: make(chan struct{}),
+		ctx:    ctx,
+		cancel: cancel,
+		cfg:    cfg,
+		internal: internal.NewDHTable(
+			ctx,
+			internal.RoutingStore(cfg.store),
+			internal.Ratings(cfg.ratings),
+			internal.AddPeerCallbacks(cfg.addCallbacks...),
+			internal.RemovePeerCallbacks(cfg.removeCallbacks...),
+			internal.BootstrapNodes(cfg.bootstrapNodes...),
+			internal.Network(cfg.network),
+		),
 	}
 }
 
-// isPeerAllowed reports a peer the routing table may hold. A node with no
-// ratings holds every peer it finds.
-func (d *distributedHashTable) isPeerAllowed(peerID warpnet.WarpPeerID) bool {
-	if d == nil || d.cfg.ratings == nil {
-		return true
+func (d *distributedHashTable) StartRouting(n warpnet.P2PNode) (warpnet.WarpPeerRouting, error) {
+	key, err := n.Peerstore().PrivKey(n.ID()).Raw()
+	if err != nil || len(key) != ed25519.PrivateKeySize {
+		return nil, errNotEd25519Key
 	}
-	if !d.cfg.ratings.IsAllowedInDHT(peerID) {
-		log.Infof("dht: rating keeps peer %s out of the routing table", peerID)
-		return false
-	}
-	return true
-}
-
-func (d *distributedHashTable) StartRouting(n warpnet.P2PNode) (_ warpnet.WarpPeerRouting, err error) {
-	if d.cfg.network == "" {
-		panic("no network set")
-	}
-	d.dht, err = dht.New(
-		n,
-		dht.RoutingTableFilter(func(_ any, p warpnet.WarpPeerID) bool {
-			return d.isPeerAllowed(p)
-		}),
-		dht.QueryFilter(func(_ any, ai warpnet.WarpAddrInfo) bool {
-			return d.isPeerAllowed(ai.ID)
-		}),
-		dht.Mode(dht.ModeAuto),
-		dht.ProtocolPrefix(protocol.ID("/"+d.cfg.network)),
-		dht.Datastore(d.cfg.store),
-		dht.MaxRecordAge(time.Hour),
-		dht.RoutingTableRefreshPeriod(time.Hour),
-		dht.RoutingTableRefreshQueryTimeout(time.Minute*5), //nolint:mnd
-		dht.BootstrapPeers(d.cfg.bootstrapNodes...),
-		dht.ProviderDatastore(d.cfg.store),
-		dht.ProviderManagerOpts(records.Cache(newLRU())),
-		dht.RoutingTableLatencyTolerance(time.Minute),
-		dht.BucketSize(50), //nolint:mnd
-	)
-	if err != nil {
-		log.Errorf("dht: new: %v", err)
+	d.host = n
+	if _, err := d.internal.StartRouting(n); err != nil {
 		return nil, err
 	}
-
-	d.dht.RoutingTable().PeerAdded = defaultNodeAddedCallback
-	if d.cfg.addCallbacks != nil {
-		d.dht.RoutingTable().PeerAdded = func(id peer.ID) {
-			if !d.isPeerAllowed(id) {
-				return
-			}
-			log.Infof("dht: peer added: %s", id.String())
-			for _, addF := range d.cfg.addCallbacks {
-				if addF == nil {
-					continue
-				}
-				addF(id)
-			}
-		}
-	}
-	d.dht.RoutingTable().PeerRemoved = defaultNodeRemovedCallback
-	if d.cfg.removeCallbacks != nil {
-		d.dht.RoutingTable().PeerRemoved = func(id peer.ID) {
-			log.Infof("dht: peer removed: %s", id)
-			for _, removeF := range d.cfg.removeCallbacks {
-				if removeF == nil {
-					continue
-				}
-				removeF(id)
-			}
-		}
+	if len(d.cfg.knockCallbacks) == 0 {
+		return d, nil
 	}
 
-	// Signalled here rather than inside bootstrapDHT: this is the one goroutine
-	// Close has to wait for, and bootstrapDHT is also called directly.
-	go func() {
-		defer close(d.bootstrapped)
-		d.bootstrapDHT()
-	}()
-	if d.cfg.ratings != nil {
-		go d.sweepRatedPeers()
+	var nodes []byte
+	if d.cfg.store != nil {
+		nodes, _ = d.cfg.store.Get(d.ctx, externalNodesKey)
 	}
-	go d.startRendezvous(d.bootstrapped)
-	log.Infoln("dht: routing started")
-	return d.dht, nil
-}
-
-// sweepRatedPeers takes out of the routing table, every sweep, the peers
-// the rating no longer allows in it: the table's filter is asked only when
-// a peer is identified, and a lookup lets in every peer that answers it.
-func (d *distributedHashTable) sweepRatedPeers() {
-	ticker := time.NewTicker(ratingSweepInterval)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-d.ctx.Done():
-			return
-		case <-d.stopChan:
-			return
-		case <-ticker.C:
-			d.removeDisallowedPeers()
-		}
-	}
-}
-
-// removeDisallowedPeers removes from the routing table every peer the
-// rating does not allow in it.
-func (d *distributedHashTable) removeDisallowedPeers() {
-	table := d.dht.RoutingTable()
-	for _, id := range table.ListPeers() {
-		if !d.isPeerAllowed(id) {
-			table.RemovePeer(id)
-		}
-	}
-}
-
-func (d *distributedHashTable) bootstrapDHT() {
-	if d == nil || d.dht == nil {
-		return
-	}
-	ownID := d.dht.Host().ID()
-
-	// force dht to know its bootstrap nodes, force libp2p node to know its external address
-	// (in case of local network)
-	for _, info := range d.cfg.bootstrapNodes {
-		if ownID == info.ID {
-			continue
-		}
-		d.dht.Host().Peerstore().AddAddrs(info.ID, info.Addrs, warpnet.PermanentTTL)
-	}
-
-	if err := d.dht.Bootstrap(d.ctx); err != nil {
-		log.Errorf("dht: bootstrap: %s", err)
-	}
-
-	d.correctPeerIdMismatch(d.cfg.bootstrapNodes)
-
-	<-d.dht.RefreshRoutingTable() //nolint:errcheck
-	log.Infoln("dht: bootstrap complete")
-}
-
-// rendezvousNamespace returns the discovery namespace for the current network.
-func rendezvousNamespace(network string) string {
-	return "warpnet/rendezvous/" + network
-}
-
-// startRendezvous uses libp2p RoutingDiscovery (backed by the DHT content
-// router) to advertise this node and discover peers under a shared
-// namespace. This is the standard libp2p approach for DHT-based
-// rendezvous point discovery.
-func (d *distributedHashTable) startRendezvous(bootstrapped <-chan struct{}) {
-	if d == nil || d.dht == nil {
-		return
-	}
-
-	// Wait for DHT bootstrap to complete before starting.
-	select {
-	case <-bootstrapped:
-	case <-d.ctx.Done():
-		return
-	case <-d.stopChan:
-		return
-	}
-
-	rd := drouting.NewRoutingDiscovery(d.dht)
-	ns := rendezvousNamespace(d.cfg.network)
-	ownID := d.dht.Host().ID()
-
-	advertiseTimer := time.NewTimer(0)
-	defer advertiseTimer.Stop()
-	findTicker := time.NewTicker(rendezvousInterval)
-	defer findTicker.Stop()
-
-	d.findPeers(rd, ns, ownID)
-
-	for {
-		select {
-		case <-d.ctx.Done():
-			return
-		case <-d.stopChan:
-			return
-		case <-advertiseTimer.C:
-			ttl, err := d.advertise(rd, ns)
-			if err != nil {
-				log.Debugf("dht: rendezvous: advertise: %v", err)
-				ttl = advertiseRetryDelay
-			}
-			advertiseTimer.Reset(ttl)
-		case <-findTicker.C:
-			d.findPeers(rd, ns, ownID)
-		}
-	}
-}
-
-// advertise announces this node as a provider for the rendezvous namespace
-// and returns how long the record stands. Provide needs at least one peer
-// in the routing table to store the record.
-func (d *distributedHashTable) advertise(rd *drouting.RoutingDiscovery, ns string) (time.Duration, error) {
-	if d.dht.RoutingTable().Size() == 0 {
-		return 0, errEmptyRoutingTable
-	}
-	ctx, cancel := context.WithTimeout(d.ctx, 60*time.Second) //nolint:mnd
-	defer cancel()
-	return rd.Advertise(ctx, ns)
-}
-
-// findPeers queries the DHT for providers of the rendezvous namespace
-// and feeds the ones this node is not connected to into the add-peer
-// callbacks.
-func (d *distributedHashTable) findPeers(rd *drouting.RoutingDiscovery, ns string, ownID warpnet.WarpPeerID) {
-	ctx, cancel := context.WithTimeout(d.ctx, 30*time.Second) //nolint:mnd
-	defer cancel()
-	ch, err := rd.FindPeers(ctx, ns, discovery.Limit(50)) //nolint:mnd
-	if err != nil {
-		log.Debugf("dht: rendezvous: find peers: %v", err)
-		return
-	}
-	for pi := range ch {
-		if pi.ID == ownID || len(pi.Addrs) == 0 {
-			continue
-		}
-		state := d.dht.Host().Network().Connectedness(pi.ID)
-		if state == warpnet.Connected || state == warpnet.Limited || !d.isPeerAllowed(pi.ID) {
-			continue
-		}
-		log.Debugf("dht: rendezvous: found peer %s %v", pi.ID, pi.Addrs)
-		d.dht.Host().Peerstore().AddAddrs(pi.ID, pi.Addrs, 8*time.Hour)
-		if d.cfg.addCallbacks != nil {
-			for _, cb := range d.cfg.addCallbacks {
-				if cb != nil {
-					cb(pi.ID)
-				}
-			}
-		}
-	}
-}
-
-func (d *distributedHashTable) correctPeerIdMismatch(bootstrapNodes []warpnet.WarpAddrInfo) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second) //nolint:mnd    // common timeout
-	defer cancel()
-
-	g, ctx := errgroup.WithContext(ctx)
-	for _, addr := range bootstrapNodes {
-		g.Go(func() error {
-			localCtx, localCancel := context.WithTimeout(ctx, time.Second) // local timeout
-			defer localCancel()
-
-			err := d.dht.Ping(localCtx, addr.ID)
-			if err == nil {
-				return nil
-			}
-			var pidErr sec.ErrPeerIDMismatch
-			if !errors.As(err, &pidErr) {
-				return nil
-			}
-
-			d.dht.RoutingTable().RemovePeer(pidErr.Expected)
-			d.dht.Host().Peerstore().ClearAddrs(pidErr.Expected)
-			d.dht.Host().Peerstore().AddAddrs(pidErr.Actual, addr.Addrs, time.Hour*24) //nolint:mnd
-			log.Infof("dht: peer id corrected from %s to %s", pidErr.Expected, pidErr.Actual)
-			return nil
-		})
-	}
-	if err := g.Wait(); err != nil {
-		log.Errorf("dht: mismatch: waitgroup: %v", err)
-	}
+	d.external = external.NewMainline(
+		d.ctx,
+		ed25519.PrivateKey(key),
+		external.Network(d.cfg.network),
+		external.Bootstrap(d.cfg.externalBootstrap...),
+		external.Nodes(nodes),
+		external.Addrs(func(externalIP net.IP) []string {
+			return warpnet.CollectPublicAddrs(n, externalIP)
+		}),
+	)
+	go d.runExternal()
+	return d, nil
 }
 
 func (d *distributedHashTable) BootstrapNodes() []warpnet.WarpAddrInfo {
-	return d.cfg.bootstrapNodes
+	return d.internal.BootstrapNodes()
 }
 
 func (d *distributedHashTable) ClosestPeers() []warpnet.WarpPeerID {
-	closest, _ := d.dht.GetClosestPeers(d.ctx, d.dht.PeerID().String())
-	return closest
+	return d.internal.ClosestPeers()
 }
 
-func (d *distributedHashTable) FindProvidersAsync(ctx context.Context, key warpnet.WarpCID, count int) (ch <-chan peer.AddrInfo) {
-	return d.dht.FindProvidersAsync(ctx, key, count)
+func (d *distributedHashTable) FindProvidersAsync(ctx context.Context, key warpnet.WarpCID, count int) <-chan warpnet.WarpAddrInfo {
+	return d.internal.FindProvidersAsync(ctx, key, count)
+}
+
+func (d *distributedHashTable) FindPeer(ctx context.Context, id warpnet.WarpPeerID) (warpnet.WarpAddrInfo, error) {
+	if warpnet.IsDirectlyConnected(d.host.Network(), id) {
+		return d.host.Peerstore().PeerInfo(id), nil
+	}
+	info, err := d.internal.FindPeer(ctx, id)
+	if err == nil || d.external == nil {
+		return info, err
+	}
+	p, extErr := d.external.FindPeer(ctx, warpnet.FromIDToPubKey(id))
+	if extErr != nil {
+		log.Debugf("dht: external: find peer %s: %v", id, extErr)
+		return info, err
+	}
+	found, extErr := warpnet.AddrInfoFromPublicKey(p.Key, p.Addrs)
+	if extErr != nil {
+		return info, err
+	}
+	if p.IsPublic {
+		return found, nil
+	}
+	if p.IsPunchable {
+		go d.knock(found)
+	}
+	return info, err
 }
 
 func (d *distributedHashTable) Close() {
-	if d == nil || d.dht == nil {
+	if d == nil {
 		return
 	}
+	d.cancel()
+	if d.external != nil {
+		d.saveExternalNodes()
+		d.external.Close()
+	}
+	d.internal.Close()
+}
 
-	d.closeOnce.Do(func() {
-		close(d.stopChan)
-
-		// Let the bootstrap goroutine finish first: tearing the table down
-		// underneath an in-flight Bootstrap/RefreshRoutingTable races the
-		// library's own refresh manager.
+func (d *distributedHashTable) runExternal() {
+	for {
+		err := d.external.Start()
+		if err == nil {
+			break
+		}
+		log.Errorf("dht: external: %v", err)
 		select {
-		case <-d.bootstrapped:
-		case <-time.After(bootstrapDrainTimeout):
-			log.Warnln("dht: bootstrap still running at close, tearing down anyway")
+		case <-d.ctx.Done():
+			return
+		case <-time.After(externalRetryInterval):
 		}
+	}
+	go d.readBoard()
+	d.readMailbox()
+}
 
-		log.Infoln("dht: closing...")
-		if err := d.dht.Close(); err != nil {
-			log.Errorf("dht: close: %s", err.Error())
+func (d *distributedHashTable) readBoard() {
+	for {
+		for _, p := range d.convertPeers(d.external.FindPeers(d.ctx)) {
+			if !warpnet.IsDirectlyConnected(d.host.Network(), p.ID) {
+				go d.knock(p)
+			}
 		}
+		d.saveExternalNodes()
 
-		log.Infoln("dht: closed")
-	})
+		direct := 0
+		for _, id := range d.host.Network().Peers() {
+			if warpnet.IsDirectlyConnected(d.host.Network(), id) {
+				direct++
+			}
+		}
+		next := boardInterval
+		if direct < enoughDirectPeers {
+			next = boardRetryInterval
+		}
+		select {
+		case <-d.ctx.Done():
+			return
+		case <-time.After(next):
+		}
+	}
+}
+
+func (d *distributedHashTable) readMailbox() {
+	ticker := time.NewTicker(mailboxInterval)
+	defer ticker.Stop()
+	for {
+		for _, p := range d.convertPeers(d.external.Knocks(d.ctx)) {
+			d.notifyKnock(p)
+		}
+		select {
+		case <-d.ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+func (d *distributedHashTable) knock(p warpnet.WarpAddrInfo) {
+	if err := d.external.Knock(d.ctx, warpnet.FromIDToPubKey(p.ID)); err != nil {
+		log.Debugf("dht: external: knock %s: %v", p.ID, err)
+	}
+	d.notifyKnock(p)
+}
+
+func (d *distributedHashTable) notifyKnock(p warpnet.WarpAddrInfo) {
+	for _, knockF := range d.cfg.knockCallbacks {
+		if knockF != nil {
+			knockF(p)
+		}
+	}
+}
+
+func (d *distributedHashTable) convertPeers(peers []external.Peer) []warpnet.WarpAddrInfo {
+	infos := make([]warpnet.WarpAddrInfo, 0, len(peers))
+	for _, p := range peers {
+		if !p.IsPunchable {
+			continue
+		}
+		info, err := warpnet.AddrInfoFromPublicKey(p.Key, p.Addrs)
+		if err != nil || info.ID == d.host.ID() {
+			continue
+		}
+		if d.cfg.ratings != nil && !d.cfg.ratings.IsAllowedInDHT(info.ID) {
+			continue
+		}
+		infos = append(infos, info)
+	}
+	return infos
+}
+
+func (d *distributedHashTable) saveExternalNodes() {
+	nodes := d.external.Nodes()
+	if d.cfg.store == nil || len(nodes) == 0 {
+		return
+	}
+	if err := d.cfg.store.Put(context.Background(), externalNodesKey, nodes); err != nil {
+		log.Warnf("dht: external: save nodes: %v", err)
+	}
 }
