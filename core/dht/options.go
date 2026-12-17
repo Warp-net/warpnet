@@ -32,12 +32,7 @@ type dhtConfig struct {
 	addCallbacks, removeCallbacks []func(info warpnet.WarpPeerID)
 	bootstrapNodes                []warpnet.WarpAddrInfo
 	network                       string
-	external                      externalConfig
-}
-
-type externalConfig struct {
-	bootstrap []string
-	traceFile string
+	externalBootstrap             []string
 }
 type Option func(*dhtConfig)
 
@@ -83,12 +78,6 @@ func Network(network string) Option {
 
 func ExternalBootstrap(hostPorts ...string) Option {
 	return func(c *dhtConfig) {
-		c.external.bootstrap = hostPorts
-	}
-}
-
-func ExternalTraceFile(path string) Option {
-	return func(c *dhtConfig) {
-		c.external.traceFile = path
+		c.externalBootstrap = hostPorts
 	}
 }

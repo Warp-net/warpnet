@@ -11,7 +11,7 @@
 #   ./deploy/natlab/run.sh shell                    # topology only, interactive
 #
 # Results land in $OUT (default deploy/natlab/out): pairs.csv, pairs.txt,
-# newcomer.txt, graph.txt, resources.csv, traces/*.csv, logs/*.log.
+# newcomer.txt, graph.txt, resources.csv, traces/*.log, logs/*.log.
 
 set -euo pipefail
 

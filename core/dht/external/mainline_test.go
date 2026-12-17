@@ -8,12 +8,10 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"net"
-	"os"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/Warp-net/warpnet/core/warpnet"
 	btdht "github.com/anacrolix/dht/v2"
 	"github.com/anacrolix/dht/v2/krpc"
 	alog "github.com/anacrolix/log"
@@ -72,57 +70,46 @@ func newClient(t *testing.T, bootstrap []string) *btdht.Server {
 	return s
 }
 
-func newPeerKey(t *testing.T) (ed25519.PrivateKey, warpnet.WarpPeerID) {
+func newPeerKey(t *testing.T) (ed25519.PrivateKey, ed25519.PublicKey) {
 	t.Helper()
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
-	id, err := warpnet.IDFromPublicKey(pub)
-	require.NoError(t, err)
-	return priv, id
+	return priv, pub
 }
 
 func TestRecordSignVerify(t *testing.T) {
-	priv, id := newPeerKey(t)
-	addr, err := warpnet.NewMultiaddr("/ip4/11.0.0.11/tcp/4001")
-	require.NoError(t, err)
-	rec := newPeerRecord(id, []warpnet.WarpAddress{addr}, natPreserved, time.Now())
-	rec = rec.sign(priv)
+	priv, pub := newPeerKey(t)
+	addr := "/ip4/11.0.0.11/tcp/4001"
+	rec := newPeerRecord(pub, []string{addr}, natPreserved, time.Now()).sign(priv)
 
-	got, err := rec.verify(time.Now())
-	require.NoError(t, err)
-	require.Equal(t, id, got)
-	require.Equal(t, []warpnet.WarpAddress{addr}, rec.addrInfo(id).Addrs)
+	require.NoError(t, rec.verify(time.Now()))
+	require.Equal(t, Peer{Key: pub, Addrs: []string{addr}}, rec.peer())
 
 	tampered := rec
 	tampered.Addrs = []string{"/ip4/6.6.6.6/tcp/4001"}
-	_, err = tampered.verify(time.Now())
-	require.ErrorIs(t, err, errRecordSignature)
+	require.ErrorIs(t, tampered.verify(time.Now()), errRecordSignature)
 
-	_, err = rec.verify(time.Now().Add(recordMaxAge + time.Minute))
-	require.ErrorIs(t, err, errRecordExpired)
+	require.ErrorIs(t, rec.verify(time.Now().Add(recordMaxAge+time.Minute)), errRecordExpired)
 
 	otherPriv, _ := newPeerKey(t)
-	forged := rec
-	forged = forged.sign(otherPriv)
-	_, err = forged.verify(time.Now())
-	require.ErrorIs(t, err, errRecordSignature)
+	require.ErrorIs(t, rec.sign(otherPriv).verify(time.Now()), errRecordSignature)
+
+	rec.Key = rec.Key[:4]
+	require.ErrorIs(t, rec.verify(time.Now()), errRecordKey)
 }
 
 func TestRecordFitsBEP44Limits(t *testing.T) {
-	priv, id := newPeerKey(t)
-	addrs := make([]warpnet.WarpAddress, 0, maxRecordAddrs+3)
+	priv, pub := newPeerKey(t)
+	addrs := make([]string, 0, maxRecordAddrs+3)
 	for range maxRecordAddrs + 3 {
-		a, err := warpnet.NewMultiaddr("/ip6/2a03:b0c0:3:f0:0:3:2477:f000/tcp/65535")
-		require.NoError(t, err)
-		addrs = append(addrs, a)
+		addrs = append(addrs, "/ip6/2a03:b0c0:3:f0:0:3:2477:f000/tcp/65535")
 	}
-	rec := newPeerRecord(id, addrs, natSymmetric, time.Now())
-	rec = rec.sign(priv)
+	rec := newPeerRecord(pub, addrs, natSymmetric, time.Now()).sign(priv)
 	require.Len(t, rec.Addrs, maxRecordAddrs)
 	require.LessOrEqual(t, len(bencode.MustMarshal(rec)), 1000)
 
 	m := NewMainline(context.Background(), priv, Network(strings.Repeat("long-private-network-name", 8)))
-	require.LessOrEqual(t, len(m.knockSalt(id, knockSlots-1)), 64)
+	require.LessOrEqual(t, len(m.knockSalt(pub, knockSlots-1)), 64)
 	require.LessOrEqual(t, len(m.boardSalt(time.Now().Unix()/3600, boardSlots-1)), 64)
 	require.LessOrEqual(t, len(m.addrSalt()), 64)
 }
@@ -141,21 +128,19 @@ func TestPutTraverseGetFrom(t *testing.T) {
 	writer := newClient(t, bootstrap)
 	reader := newClient(t, bootstrap)
 
-	priv, id := newPeerKey(t)
-	pub := publicKeyBytes(priv.Public().(ed25519.PublicKey))
+	priv, key := newPeerKey(t)
+	pub := publicKeyBytes(key)
 	salt := []byte("warpnet/testnet/addr")
 	ctx := context.Background()
 
-	rec := newPeerRecord(id, nil, natPreserved, time.Now())
-	rec = rec.sign(priv)
+	rec := newPeerRecord(key, nil, natPreserved, time.Now()).sign(priv)
 	require.NoError(t, put(ctx, writer, priv, salt, rec, time.Hour))
 
 	found := traverse(ctx, reader, pub, salt)
 	require.NotNil(t, found.value)
 	require.NotEmpty(t, found.closest)
-	got, err := found.value.records[0].verify(time.Now())
-	require.NoError(t, err)
-	require.Equal(t, id, got)
+	require.NoError(t, found.value.records[0].verify(time.Now()))
+	require.Equal(t, key, ed25519.PublicKey(found.value.records[0].Key))
 
 	direct, ok := getFrom(ctx, reader, found.closest, pub, salt, nil)
 	require.True(t, ok)
@@ -195,26 +180,6 @@ func TestDetectExternalAddrNeedsVotes(t *testing.T) {
 	require.Equal(t, natUnknown, ext.nat)
 }
 
-func TestTracerWritesCSV(t *testing.T) {
-	path := t.TempDir() + "/trace.csv"
-	tr, err := newTracer(path, "local")
-	require.NoError(t, err)
-	tr.trace(natPreserved, traceRow{event: eventPunchEnd, remote: "remote", remoteNAT: natSymmetric, duration: time.Second, result: "ok"})
-	require.NoError(t, tr.close())
-
-	tr, err = newTracer(path, "")
-	require.NoError(t, err)
-	tr.trace(natPreserved, traceRow{event: eventKnockSeen, result: "ok"})
-	require.NoError(t, tr.close())
-
-	data, err := os.ReadFile(path)
-	require.NoError(t, err)
-	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
-	require.Len(t, lines, 3, "one header, appended rows")
-	require.Equal(t, strings.Join(traceHeader, ","), lines[0])
-	require.Contains(t, lines[1], ",punch_end,local,remote,preserved,symmetric,1000,ok,")
-}
-
 func TestPutMergesRecordsOfDifferentPeers(t *testing.T) {
 	bootstrap := newLocalDHT(t, 6)
 	writer := newClient(t, bootstrap)
@@ -223,38 +188,37 @@ func TestPutMergesRecordsOfDifferentPeers(t *testing.T) {
 	salt := []byte("warpnet/testnet/knock/x/0")
 	ctx := context.Background()
 
-	ids := make([]warpnet.WarpPeerID, 0, 3)
+	keys := make([]ed25519.PublicKey, 0, 3)
 	for range 3 {
-		priv, id := newPeerKey(t)
-		rec := newPeerRecord(id, nil, natPreserved, time.Now())
+		priv, key := newPeerKey(t)
+		rec := newPeerRecord(key, nil, natPreserved, time.Now())
 		require.NoError(t, put(ctx, writer, shared, salt, rec.sign(priv), time.Minute))
-		ids = append(ids, id)
+		keys = append(keys, key)
 	}
 
 	found := traverse(ctx, writer, pub, salt)
 	require.NotNil(t, found.value)
-	got := make([]warpnet.WarpPeerID, 0, len(found.value.records))
+	got := make([]ed25519.PublicKey, 0, len(found.value.records))
 	for _, rec := range found.value.records {
-		id, err := rec.verify(time.Now())
-		require.NoError(t, err)
-		got = append(got, id)
+		require.NoError(t, rec.verify(time.Now()))
+		got = append(got, rec.Key)
 	}
-	require.ElementsMatch(t, ids, got)
+	require.ElementsMatch(t, keys, got)
 }
 
 func TestMergeRecordsDropsExpiredAndKeepsSize(t *testing.T) {
 	now := time.Now()
 	prev := &storedRecord{seq: now.UnixMilli() + 10}
 	for i := range 10 {
-		priv, id := newPeerKey(t)
-		rec := newPeerRecord(id, nil, natPreserved, now.Add(-time.Duration(i)*time.Second))
+		priv, key := newPeerKey(t)
+		rec := newPeerRecord(key, nil, natPreserved, now.Add(-time.Duration(i)*time.Second))
 		prev.records = append(prev.records, rec.sign(priv))
 	}
-	stale, staleID := newPeerKey(t)
-	prev.records = append(prev.records, newPeerRecord(staleID, nil, natPreserved, now.Add(-time.Hour)).sign(stale))
+	stale, staleKey := newPeerKey(t)
+	prev.records = append(prev.records, newPeerRecord(staleKey, nil, natPreserved, now.Add(-time.Hour)).sign(stale))
 
-	priv, id := newPeerKey(t)
-	rec := newPeerRecord(id, nil, natPreserved, now).sign(priv)
+	priv, key := newPeerKey(t)
+	rec := newPeerRecord(key, nil, natPreserved, now).sign(priv)
 	merged, err := mergeRecords(prev, rec, time.Minute)
 	require.NoError(t, err)
 	require.Greater(t, merged.seq, prev.seq)
@@ -262,7 +226,7 @@ func TestMergeRecordsDropsExpiredAndKeepsSize(t *testing.T) {
 	require.LessOrEqual(t, len(bencode.MustMarshal(merged.records)), maxValueSize)
 	require.Greater(t, len(merged.records), 1)
 	for _, r := range merged.records {
-		require.NotEqual(t, string(staleID), string(r.ID))
+		require.NotEqual(t, string(staleKey), string(r.Key))
 	}
 	for i := 1; i < len(merged.records)-1; i++ {
 		require.GreaterOrEqual(t, merged.records[i].Time, merged.records[i+1].Time)

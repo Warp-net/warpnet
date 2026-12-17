@@ -27,11 +27,13 @@ package dht
 import (
 	"context"
 	"crypto/ed25519"
+	"net"
 	"time"
 
 	"github.com/Warp-net/warpnet/core/dht/external"
 	"github.com/Warp-net/warpnet/core/dht/internal"
 	"github.com/Warp-net/warpnet/core/warpnet"
+	ds "github.com/ipfs/go-datastore"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -45,14 +47,20 @@ type internalDHT interface {
 	ClosestPeers() []warpnet.WarpPeerID
 	FindProvidersAsync(ctx context.Context, key warpnet.WarpCID, count int) <-chan warpnet.WarpAddrInfo
 	FindPeer(ctx context.Context, id warpnet.WarpPeerID) (warpnet.WarpAddrInfo, error)
+	Connect(ctx context.Context, key ed25519.PublicKey, addrs []string, window time.Duration) (warpnet.WarpAddrInfo, error)
+	OwnAddrs(externalIP net.IP) []string
+	ListenPort() int
 	AddPeer(id warpnet.WarpPeerID)
 	Close()
 }
 
 type externalDHT interface {
-	Start(n warpnet.WarpNetwork) error
-	FindPeers(ctx context.Context) []warpnet.WarpAddrInfo
-	FindPeer(ctx context.Context, id warpnet.WarpPeerID) (warpnet.WarpAddrInfo, error)
+	Start() error
+	FindPeers(ctx context.Context) []external.Peer
+	FindPeer(ctx context.Context, key ed25519.PublicKey) (external.Peer, error)
+	Knock(ctx context.Context, key ed25519.PublicKey) error
+	Knocks(ctx context.Context) []external.Peer
+	Nodes() []byte
 	Close()
 }
 
@@ -69,9 +77,15 @@ const (
 	pipelineInterval      = 30 * time.Minute
 	pipelineRetryInterval = 5 * time.Minute
 	enoughDirectPeers     = 10
+	knocksInterval        = 20 * time.Second
+	directDialTimeout     = 5 * time.Second
+	initiatorWindow       = 90 * time.Second
+	responderWindow       = 60 * time.Second
 
 	errNotEd25519Key warpnet.WarpError = "dht: external needs an ed25519 identity"
 )
+
+var externalNodesKey = ds.NewKey("/MAINLINE/NODES")
 
 func NewDHTable(ctx context.Context, opts ...Option) *distributedHashTable {
 	cfg := dhtConfig{}
@@ -101,21 +115,29 @@ func (d *distributedHashTable) StartRouting(n warpnet.P2PNode) (warpnet.WarpPeer
 		return nil, errNotEd25519Key
 	}
 	d.host = n
+	if _, err := d.internal.StartRouting(n); err != nil {
+		return nil, err
+	}
+
+	var nodes []byte
+	if d.cfg.store != nil {
+		nodes, _ = d.cfg.store.Get(d.ctx, externalNodesKey)
+	}
 	d.external = external.NewMainline(
 		d.ctx,
 		ed25519.PrivateKey(key),
 		external.Network(d.cfg.network),
-		external.Bootstrap(d.cfg.external.bootstrap...),
-		external.Table(d.cfg.store),
-		external.TraceFile(d.cfg.external.traceFile),
+		external.Port(d.internal.ListenPort()),
+		external.Bootstrap(d.cfg.externalBootstrap...),
+		external.Nodes(nodes),
+		external.Addrs(d.internal.OwnAddrs),
 	)
-	if err := d.external.Start(n.Network()); err != nil {
+	if err := d.external.Start(); err != nil {
 		log.Errorf("dht: external: %v", err)
-	}
-	if _, err := d.internal.StartRouting(n); err != nil {
-		return nil, err
+		return d, nil
 	}
 	go d.runPipeline()
+	go d.runKnocks()
 	return d, nil
 }
 
@@ -133,7 +155,13 @@ func (d *distributedHashTable) FindProvidersAsync(ctx context.Context, key warpn
 	go func() {
 		defer close(out)
 		for p := range providers {
-			go d.connect(p.ID)
+			if !isDirectlyConnected(d.host, p.ID) {
+				go func() {
+					if _, err := d.findExternal(d.ctx, p.ID); err != nil {
+						log.Debugf("dht: external: provider %s: %v", p.ID, err)
+					}
+				}()
+			}
 			select {
 			case out <- p:
 			case <-ctx.Done():
@@ -148,9 +176,8 @@ func (d *distributedHashTable) FindPeer(ctx context.Context, id warpnet.WarpPeer
 	if isDirectlyConnected(d.host, id) {
 		return d.host.Peerstore().PeerInfo(id), nil
 	}
-	info, err := d.external.FindPeer(ctx, id)
+	info, err := d.findExternal(ctx, id)
 	if err == nil {
-		d.internal.AddPeer(id)
 		return info, nil
 	}
 	log.Debugf("dht: external: find peer %s: %v", id, err)
@@ -163,6 +190,7 @@ func (d *distributedHashTable) Close() {
 	}
 	d.cancel()
 	if d.external != nil {
+		d.saveExternalNodes()
 		d.external.Close()
 	}
 	d.internal.Close()
@@ -170,9 +198,15 @@ func (d *distributedHashTable) Close() {
 
 func (d *distributedHashTable) runPipeline() {
 	for {
-		for _, info := range d.external.FindPeers(d.ctx) {
-			go d.connect(info.ID)
+		for _, p := range d.external.FindPeers(d.ctx) {
+			go func() {
+				if _, err := d.connect(d.ctx, p); err != nil {
+					log.Debugf("dht: external: board peer: %v", err)
+				}
+			}()
 		}
+		d.saveExternalNodes()
+
 		direct := 0
 		for _, id := range d.host.Network().Peers() {
 			if isDirectlyConnected(d.host, id) {
@@ -191,17 +225,65 @@ func (d *distributedHashTable) runPipeline() {
 	}
 }
 
-func (d *distributedHashTable) connect(id warpnet.WarpPeerID) {
-	if id == d.host.ID() || (d.cfg.ratings != nil && !d.cfg.ratings.IsAllowedInDHT(id)) {
-		return
-	}
-	if !isDirectlyConnected(d.host, id) {
-		if _, err := d.external.FindPeer(d.ctx, id); err != nil {
-			log.Debugf("dht: external: connect %s: %v", id, err)
+func (d *distributedHashTable) runKnocks() {
+	ticker := time.NewTicker(knocksInterval)
+	defer ticker.Stop()
+	for {
+		for _, p := range d.external.Knocks(d.ctx) {
+			go func() {
+				info, err := d.internal.Connect(d.ctx, p.Key, p.Addrs, responderWindow)
+				if err != nil {
+					log.Debugf("dht: external: answer knock: %v", err)
+					return
+				}
+				d.internal.AddPeer(info.ID)
+			}()
+		}
+		select {
+		case <-d.ctx.Done():
 			return
+		case <-ticker.C:
+		}
+	}
+}
+
+func (d *distributedHashTable) findExternal(ctx context.Context, id warpnet.WarpPeerID) (warpnet.WarpAddrInfo, error) {
+	p, err := d.external.FindPeer(ctx, warpnet.FromIDToPubKey(id))
+	if err != nil {
+		return warpnet.WarpAddrInfo{}, err
+	}
+	return d.connect(ctx, p)
+}
+
+func (d *distributedHashTable) connect(ctx context.Context, p external.Peer) (warpnet.WarpAddrInfo, error) {
+	id, err := warpnet.IDFromPublicKey(p.Key)
+	if err != nil {
+		return warpnet.WarpAddrInfo{}, err
+	}
+	if id == d.host.ID() || (d.cfg.ratings != nil && !d.cfg.ratings.IsAllowedInDHT(id)) {
+		return warpnet.WarpAddrInfo{}, nil
+	}
+	info, err := d.internal.Connect(ctx, p.Key, p.Addrs, directDialTimeout)
+	if err != nil {
+		if err := d.external.Knock(ctx, p.Key); err != nil {
+			return warpnet.WarpAddrInfo{}, err
+		}
+		if info, err = d.internal.Connect(ctx, p.Key, p.Addrs, initiatorWindow); err != nil {
+			return warpnet.WarpAddrInfo{}, err
 		}
 	}
 	d.internal.AddPeer(id)
+	return info, nil
+}
+
+func (d *distributedHashTable) saveExternalNodes() {
+	nodes := d.external.Nodes()
+	if d.cfg.store == nil || len(nodes) == 0 {
+		return
+	}
+	if err := d.cfg.store.Put(context.Background(), externalNodesKey, nodes); err != nil {
+		log.Warnf("dht: external: save nodes: %v", err)
+	}
 }
 
 func isDirectlyConnected(host warpnet.P2PNode, id warpnet.WarpPeerID) bool {

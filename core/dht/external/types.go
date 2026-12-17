@@ -29,7 +29,6 @@ import (
 	"net"
 	"time"
 
-	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/anacrolix/dht/v2/krpc"
 	"github.com/anacrolix/torrent/bencode"
 )
@@ -52,13 +51,10 @@ const (
 	eventKnockWritten    traceEvent = "knock_written"
 	eventKnockSeen       traceEvent = "knock_seen"
 	eventMailboxPolled   traceEvent = "mailbox_polled"
-	eventDirectDial      traceEvent = "direct_dial"
-	eventPunchStart      traceEvent = "punch_start"
-	eventPunchEnd        traceEvent = "punch_end"
 	eventTraffic         traceEvent = "traffic"
 
 	errRecordSignature = mainlineError("record signature is invalid")
-	errRecordPeer      = mainlineError("record peer ID is invalid")
+	errRecordKey       = mainlineError("record key is invalid")
 	errRecordExpired   = mainlineError("record is expired")
 )
 
@@ -73,8 +69,13 @@ type externalAddr struct {
 	nat natType
 }
 
+type Peer struct {
+	Key   ed25519.PublicKey
+	Addrs []string
+}
+
 type peerRecord struct {
-	ID    []byte   `bencode:"id,omitempty"`
+	Key   []byte   `bencode:"k"`
 	Addrs []string `bencode:"a"`
 	NAT   natType  `bencode:"n"`
 	Time  int64    `bencode:"t"`
@@ -111,15 +112,8 @@ type traceRow struct {
 	detail    string
 }
 
-func newPeerRecord(id warpnet.WarpPeerID, addrs []warpnet.WarpAddress, nat natType, now time.Time) peerRecord {
-	r := peerRecord{ID: []byte(id), NAT: nat, Time: now.UnixMilli(), Addrs: []string{}}
-	for _, a := range addrs {
-		if len(r.Addrs) == maxRecordAddrs {
-			break
-		}
-		r.Addrs = append(r.Addrs, a.String())
-	}
-	return r
+func newPeerRecord(key ed25519.PublicKey, addrs []string, nat natType, now time.Time) peerRecord {
+	return peerRecord{Key: key, NAT: nat, Time: now.UnixMilli(), Addrs: addrs[:min(len(addrs), maxRecordAddrs)]}
 }
 
 func (e mainlineError) Error() string {
@@ -132,34 +126,21 @@ func (r peerRecord) sign(key ed25519.PrivateKey) peerRecord {
 	return r
 }
 
-func (r peerRecord) verify(now time.Time) (warpnet.WarpPeerID, error) {
-	id := warpnet.FromBytesToPeerID(r.ID)
-	if id == "" {
-		return "", errRecordPeer
-	}
-	pub := warpnet.FromIDToPubKey(id)
-	if len(pub) != ed25519.PublicKeySize {
-		return "", errRecordPeer
+func (r peerRecord) verify(now time.Time) error {
+	if len(r.Key) != ed25519.PublicKeySize {
+		return errRecordKey
 	}
 	sig := r.Sig
 	r.Sig = nil
-	if !ed25519.Verify(pub, bencode.MustMarshal(r), sig) {
-		return "", errRecordSignature
+	if !ed25519.Verify(r.Key, bencode.MustMarshal(r), sig) {
+		return errRecordSignature
 	}
 	if now.Sub(time.UnixMilli(r.Time)) > recordMaxAge {
-		return "", errRecordExpired
+		return errRecordExpired
 	}
-	return id, nil
+	return nil
 }
 
-func (r peerRecord) addrInfo(id warpnet.WarpPeerID) warpnet.WarpAddrInfo {
-	info := warpnet.WarpAddrInfo{ID: id}
-	for _, s := range r.Addrs {
-		a, err := warpnet.NewMultiaddr(s)
-		if err != nil {
-			continue
-		}
-		info.Addrs = append(info.Addrs, a)
-	}
-	return info
+func (r peerRecord) peer() Peer {
+	return Peer{Key: ed25519.PublicKey(r.Key), Addrs: r.Addrs}
 }

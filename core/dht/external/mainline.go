@@ -25,21 +25,19 @@ resulting from the use or misuse of this software.
 package external
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
-	"encoding/csv"
+	"encoding/hex"
 	"fmt"
 	"net"
-	"os"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	"github.com/Warp-net/warpnet/core/warpnet"
 	btdht "github.com/anacrolix/dht/v2"
 	"github.com/anacrolix/dht/v2/bep44"
 	k_nearest_nodes "github.com/anacrolix/dht/v2/k-nearest-nodes"
@@ -49,8 +47,6 @@ import (
 	alog "github.com/anacrolix/log"
 	"github.com/anacrolix/torrent/bencode"
 	"github.com/hashicorp/golang-lru/v2/expirable"
-	ds "github.com/ipfs/go-datastore"
-	"github.com/libp2p/go-libp2p/core/network"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -61,18 +57,13 @@ const (
 	minTableNodes          = 8
 	knockedCapacity        = 1024
 	knockRetryAfter        = 10 * time.Minute
-	knockParallel          = 4
+	knockTTL               = 90 * time.Second
+	lookupParallel         = 4
 	boardSlots             = 32
 	boardParallelReads     = 8
 	knockSlots             = 4
-	mailboxPollInterval    = 20 * time.Second
 	mailboxRefreshInterval = 10 * time.Minute
 	mailboxPollNodes       = 3
-	initiatorWindow        = 90 * time.Second
-	responderWindow        = 60 * time.Second
-	punchInterval          = 2 * time.Second
-	directDialTimeout      = 5 * time.Second
-	punchReason            = "mainline-punch"
 	natProbeNodes          = 8
 	natMinVotes            = 2
 	natProbeTimeout        = 10 * time.Second
@@ -87,13 +78,6 @@ const (
 	errValueNotFound   = mainlineError("value not found")
 	errValueTooLarge   = mainlineError("value is larger than 1000 bytes")
 	errValueNotStored  = mainlineError("no DHT node stored the value")
-)
-
-var (
-	tableKey    = ds.NewKey("/mainline/nodes")
-	traceHeader = []string{
-		"time", "event", "local", "remote", "local_nat", "remote_nat", "duration_ms", "result", "detail",
-	}
 )
 
 type mainlineServer interface {
@@ -115,38 +99,23 @@ type countingPacketConn interface {
 	traffic() (packetsIn, bytesIn, packetsOut, bytesOut uint64)
 }
 
-type p2pNetwork interface {
-	LocalPeer() warpnet.WarpPeerID
-	ListenAddresses() []warpnet.WarpAddress
-	InterfaceListenAddresses() ([]warpnet.WarpAddress, error)
-	Peerstore() warpnet.WarpPeerstore
-	DialPeer(ctx context.Context, id warpnet.WarpPeerID) (warpnet.WarpConn, error)
-	ConnsToPeer(id warpnet.WarpPeerID) []warpnet.WarpConn
-}
-
-type traceWriter interface {
-	trace(localNAT natType, r traceRow)
-	close() error
-}
-
 type mainline struct {
 	ctx       context.Context
 	cancel    context.CancelFunc
 	cfg       config
 	privKey   ed25519.PrivateKey
+	pubKey    ed25519.PublicKey
 	boardKey  ed25519.PrivateKey
 	isRunning atomic.Bool
 
 	mx       sync.Mutex
 	server   mainlineServer
 	conn     countingPacketConn
-	p2p      p2pNetwork
-	tracer   traceWriter
 	external externalAddr
 	mailbox  [knockSlots]mailboxSlot
-	knocked  *expirable.LRU[warpnet.WarpPeerID, struct{}]
+	knocked  *expirable.LRU[string, struct{}]
 	seen     *expirable.LRU[string, struct{}]
-	knocks   chan struct{}
+	lookups  chan struct{}
 }
 
 type countingConn struct {
@@ -156,16 +125,7 @@ type countingConn struct {
 	packetsOut, bytesOut atomic.Uint64
 }
 
-type tracer struct {
-	mx     sync.Mutex
-	file   *os.File
-	writer *csv.Writer
-	local  string
-}
-
-func NewMainline(
-	ctx context.Context, privKey ed25519.PrivateKey, opts ...Option,
-) *mainline {
+func NewMainline(ctx context.Context, privKey ed25519.PrivateKey, opts ...Option) *mainline {
 	var cfg config
 	for _, opt := range opts {
 		opt(&cfg)
@@ -176,58 +136,26 @@ func NewMainline(
 		ctx:      ctx,
 		cfg:      cfg,
 		privKey:  privKey,
+		pubKey:   privKey.Public().(ed25519.PublicKey),
 		boardKey: ed25519.NewKeyFromSeed(seed[:]),
 		external: externalAddr{nat: natUnknown},
-		knocked:  expirable.NewLRU[warpnet.WarpPeerID, struct{}](knockedCapacity, nil, knockRetryAfter),
+		knocked:  expirable.NewLRU[string, struct{}](knockedCapacity, nil, knockRetryAfter),
 		seen:     expirable.NewLRU[string, struct{}](knockedCapacity, nil, recordMaxAge),
-		knocks:   make(chan struct{}, knockParallel),
+		lookups:  make(chan struct{}, lookupParallel),
 	}
 }
 
-func newTracer(path, local string) (*tracer, error) {
-	t := &tracer{local: local}
-	if path == "" {
-		return t, nil
-	}
-	f, err := os.OpenFile(filepath.Clean(path), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
-	if err != nil {
-		return nil, err
-	}
-	st, err := f.Stat()
-	if err != nil {
-		_ = f.Close()
-		return nil, err
-	}
-	t.file, t.writer = f, csv.NewWriter(f)
-	if st.Size() == 0 {
-		_ = t.writer.Write(traceHeader)
-		t.writer.Flush()
-	}
-	return t, nil
-}
-
-func (m *mainline) Start(p2p warpnet.WarpNetwork) error {
-	if m == nil || p2p == nil {
-		return nil
-	}
-	if !m.isRunning.CompareAndSwap(false, true) {
+func (m *mainline) Start() error {
+	if m == nil || !m.isRunning.CompareAndSwap(false, true) {
 		return nil
 	}
 
-	port := tcpListenPort(p2p)
-	pc, err := (&net.ListenConfig{}).ListenPacket(m.ctx, "udp4", fmt.Sprintf(":%d", port))
+	pc, err := (&net.ListenConfig{}).ListenPacket(m.ctx, "udp4", fmt.Sprintf(":%d", m.cfg.port))
 	if err != nil {
 		m.isRunning.Store(false)
-		return fmt.Errorf("mainline: listen on UDP port %d: %w", port, err)
+		return fmt.Errorf("mainline: listen on UDP port %d: %w", m.cfg.port, err)
 	}
 	conn := &countingConn{PacketConn: pc}
-
-	tr, err := newTracer(m.cfg.traceFile, p2p.LocalPeer().String())
-	if err != nil {
-		_ = pc.Close()
-		m.isRunning.Store(false)
-		return fmt.Errorf("mainline: open trace file: %w", err)
-	}
 
 	serverConfig := btdht.NewDefaultServerConfig()
 	serverConfig.Conn = conn
@@ -248,142 +176,150 @@ func (m *mainline) Start(p2p warpnet.WarpNetwork) error {
 	server, err := btdht.NewServer(serverConfig)
 	if err != nil {
 		_ = pc.Close()
-		_ = tr.close()
 		m.isRunning.Store(false)
 		return fmt.Errorf("mainline: start DHT server: %w", err)
 	}
-	if m.cfg.table != nil {
-		var nodes krpc.CompactIPv6NodeInfo
-		if b, err := m.cfg.table.Get(m.ctx, tableKey); err == nil && nodes.UnmarshalBinary(b) == nil {
-			added := 0
-			for _, n := range nodes {
-				if server.AddNode(n) == nil {
-					added++
-				}
+	var nodes krpc.CompactIPv6NodeInfo
+	if len(m.cfg.nodes) > 0 && nodes.UnmarshalBinary(m.cfg.nodes) == nil {
+		added := 0
+		for _, n := range nodes {
+			if server.AddNode(n) == nil {
+				added++
 			}
-			log.Infof("mainline: loaded %d DHT nodes", added)
 		}
+		log.Infof("mainline: loaded %d DHT nodes", added)
 	}
 
 	ctx, cancel := context.WithCancel(m.ctx)
 	m.mx.Lock()
-	m.cancel, m.server, m.conn, m.p2p, m.tracer = cancel, server, conn, p2p, tr
+	m.cancel, m.server, m.conn = cancel, server, conn
 	m.mx.Unlock()
 
 	go server.TableMaintainer()
 	go m.runPublisher(ctx)
-	go m.runMailbox(ctx)
 
-	log.Infof("mainline: started on UDP port %d, network %s", port, m.cfg.network)
+	log.Infof("mainline: started on UDP port %d, network %s", m.cfg.port, m.cfg.network)
 	return nil
 }
 
-func (m *mainline) FindPeer(ctx context.Context, id warpnet.WarpPeerID) (warpnet.WarpAddrInfo, error) {
+func (m *mainline) FindPeer(ctx context.Context, key ed25519.PublicKey) (Peer, error) {
 	if m == nil || !m.isRunning.Load() {
-		return warpnet.WarpAddrInfo{}, errNotRunning
+		return Peer{}, errNotRunning
 	}
-	if m.knocked.Contains(id) {
-		return warpnet.WarpAddrInfo{}, errKnockedRecently
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	defer context.AfterFunc(m.ctx, cancel)()
+
+	select {
+	case m.lookups <- struct{}{}:
+	case <-ctx.Done():
+		return Peer{}, ctx.Err()
 	}
-	m.knocked.Add(id, struct{}{})
+	defer func() { <-m.lookups }()
+
+	m.mx.Lock()
+	server := m.server
+	m.mx.Unlock()
+
+	lookupCtx, lookupCancel := context.WithTimeout(ctx, lookupTimeout)
+	start := time.Now()
+	found := traverse(lookupCtx, server, publicKeyBytes(key), m.addrSalt())
+	lookupCancel()
+	if found.value == nil {
+		m.trace(traceRow{event: eventRecordFound, remote: keyString(key), duration: time.Since(start), result: "not_found"})
+		return Peer{}, errValueNotFound
+	}
+	rec := found.value.records[0]
+	if err := rec.verify(time.Now()); err != nil {
+		return Peer{}, err
+	}
+	if !bytes.Equal(rec.Key, key) {
+		return Peer{}, errWrongRecordPeer
+	}
+	m.trace(traceRow{
+		event: eventRecordFound, remote: keyString(key), remoteNAT: rec.NAT,
+		duration: time.Since(start), result: "ok", detail: fmt.Sprint(rec.Addrs),
+	})
+	return rec.peer(), nil
+}
+
+func (m *mainline) Knock(ctx context.Context, key ed25519.PublicKey) error {
+	if m == nil || !m.isRunning.Load() {
+		return errNotRunning
+	}
+	knockedKey := string(key)
+	if m.knocked.Contains(knockedKey) {
+		return errKnockedRecently
+	}
+	m.knocked.Add(knockedKey, struct{}{})
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	defer context.AfterFunc(m.ctx, cancel)()
 
-	m.mx.Lock()
-	server, p2p := m.server, m.p2p
-	m.mx.Unlock()
-
 	deadline := time.Now().Add(lookupTimeout)
 	for m.externalNAT() == natUnknown && time.Now().Before(deadline) {
 		select {
 		case <-ctx.Done():
-			return warpnet.WarpAddrInfo{}, ctx.Err()
+			return ctx.Err()
 		case <-time.After(time.Second):
 		}
 	}
 
 	select {
-	case m.knocks <- struct{}{}:
+	case m.lookups <- struct{}{}:
 	case <-ctx.Done():
-		return warpnet.WarpAddrInfo{}, ctx.Err()
+		return ctx.Err()
 	}
-	isReleased := false
-	defer func() {
-		if !isReleased {
-			<-m.knocks
-		}
-	}()
+	defer func() { <-m.lookups }()
 
-	pub := publicKeyBytes(warpnet.FromIDToPubKey(id))
-	lookupCtx, lookupCancel := context.WithTimeout(ctx, lookupTimeout)
 	start := time.Now()
-	found := traverse(lookupCtx, server, pub, m.addrSalt())
-	lookupCancel()
-	if found.value == nil {
-		m.trace(traceRow{event: eventRecordFound, remote: id.String(), duration: time.Since(start), result: "not_found"})
-		return warpnet.WarpAddrInfo{}, errValueNotFound
-	}
-	rec := found.value.records[0]
-	recordID, err := rec.verify(time.Now())
-	if err != nil {
-		return warpnet.WarpAddrInfo{}, err
-	}
-	if recordID != id {
-		return warpnet.WarpAddrInfo{}, errWrongRecordPeer
-	}
-	info := rec.addrInfo(id)
-	m.trace(traceRow{
-		event: eventRecordFound, remote: id.String(), remoteNAT: rec.NAT,
-		duration: time.Since(start), result: "ok", detail: fmt.Sprint(rec.Addrs),
-	})
-
-	if len(info.Addrs) > 0 {
-		p2p.Peerstore().AddAddrs(id, info.Addrs, initiatorWindow)
-		start = time.Now()
-		err := dialDirect(ctx, p2p, id, directDialTimeout)
-		m.trace(traceRow{
-			event: eventDirectDial, remote: id.String(), remoteNAT: rec.NAT,
-			duration: time.Since(start), result: resultOf(err),
-		})
-		if err == nil {
-			return p2p.Peerstore().PeerInfo(id), nil
-		}
-	}
-
-	start = time.Now()
-	err = m.writeKnock(ctx, id)
-	m.trace(traceRow{
-		event: eventKnockWritten, remote: id.String(), remoteNAT: rec.NAT,
-		duration: time.Since(start), result: resultOf(err),
-	})
-	if err != nil {
-		return warpnet.WarpAddrInfo{}, err
-	}
-	isReleased = true
-	<-m.knocks
-	if err := m.punch(ctx, info, rec.NAT, initiatorWindow); err != nil {
-		return warpnet.WarpAddrInfo{}, err
-	}
-	return p2p.Peerstore().PeerInfo(id), nil
+	err := m.writeKnock(ctx, key)
+	m.trace(traceRow{event: eventKnockWritten, remote: keyString(key), duration: time.Since(start), result: resultOf(err)})
+	return err
 }
 
-func (m *mainline) FindPeers(ctx context.Context) []warpnet.WarpAddrInfo {
+func (m *mainline) Knocks(ctx context.Context) []Peer {
+	if m == nil || !m.isRunning.Load() {
+		return nil
+	}
+	var peers []Peer
+	for _, knock := range m.pollMailbox(ctx) {
+		if err := knock.verify(time.Now()); err != nil {
+			continue
+		}
+		knockedAt := time.UnixMilli(knock.Time)
+		if time.Since(knockedAt) > knockTTL {
+			continue
+		}
+		seenKey := string(knock.Key) + "/" + strconv.FormatInt(knock.Time, 10)
+		if m.seen.Contains(seenKey) {
+			continue
+		}
+		m.seen.Add(seenKey, struct{}{})
+		m.trace(traceRow{
+			event: eventKnockSeen, remote: keyString(knock.Key), remoteNAT: knock.NAT,
+			duration: time.Since(knockedAt), result: "ok", detail: fmt.Sprint(knock.Addrs),
+		})
+		peers = append(peers, knock.peer())
+	}
+	return peers
+}
+
+func (m *mainline) FindPeers(ctx context.Context) []Peer {
 	if m == nil || !m.isRunning.Load() {
 		return nil
 	}
 	m.mx.Lock()
-	server, p2p := m.server, m.p2p
+	server := m.server
 	m.mx.Unlock()
-	self := p2p.LocalPeer()
 	pub := publicKeyBytes(m.boardKey.Public().(ed25519.PublicKey))
 	hour := time.Now().Unix() / int64(time.Hour/time.Second)
 
 	var (
 		mx    sync.Mutex
 		wg    sync.WaitGroup
-		peers = make(map[warpnet.WarpPeerID]warpnet.WarpAddrInfo)
+		peers = make(map[string]Peer)
 		sem   = make(chan struct{}, boardParallelReads)
 	)
 	start := time.Now()
@@ -404,12 +340,11 @@ func (m *mainline) FindPeers(ctx context.Context) []warpnet.WarpAddrInfo {
 					return
 				}
 				for _, rec := range found.value.records {
-					id, err := rec.verify(time.Now())
-					if err != nil || id == self {
+					if rec.verify(time.Now()) != nil || bytes.Equal(rec.Key, m.pubKey) {
 						continue
 					}
 					mx.Lock()
-					peers[id] = rec.addrInfo(id)
+					peers[string(rec.Key)] = rec.peer()
 					mx.Unlock()
 				}
 			})
@@ -421,11 +356,30 @@ func (m *mainline) FindPeers(ctx context.Context) []warpnet.WarpAddrInfo {
 		event: eventBoardRead, duration: time.Since(start), result: "ok",
 		detail: fmt.Sprintf("peers=%d", len(peers)),
 	})
-	infos := make([]warpnet.WarpAddrInfo, 0, len(peers))
-	for _, info := range peers {
-		infos = append(infos, info)
+	found := make([]Peer, 0, len(peers))
+	for _, p := range peers {
+		found = append(found, p)
 	}
-	return infos
+	return found
+}
+
+func (m *mainline) Nodes() []byte {
+	if m == nil || !m.isRunning.Load() {
+		return nil
+	}
+	m.mx.Lock()
+	server := m.server
+	m.mx.Unlock()
+	nodes := server.Nodes()
+	if len(nodes) == 0 {
+		return nil
+	}
+	b, err := krpc.CompactIPv6NodeInfo(nodes).MarshalBinary()
+	if err != nil {
+		log.Warnf("mainline: marshal DHT nodes: %v", err)
+		return nil
+	}
+	return b
 }
 
 func (m *mainline) Close() {
@@ -433,16 +387,12 @@ func (m *mainline) Close() {
 		return
 	}
 	m.mx.Lock()
-	cancel, server, tr := m.cancel, m.server, m.tracer
+	cancel, server := m.cancel, m.server
 	m.mx.Unlock()
 
 	cancel()
-	m.saveTable(server)
 	m.traceTraffic()
 	server.Close()
-	if err := tr.close(); err != nil {
-		log.Errorf("mainline: close trace file: %v", err)
-	}
 	m.isRunning.Store(false)
 	log.Infoln("mainline: closed")
 }
@@ -472,7 +422,6 @@ func (m *mainline) runPublisher(ctx context.Context) {
 			log.Warnf("mainline: publish: %v", err)
 			next = retryInterval
 		}
-		m.saveTable(m.server)
 		m.traceTraffic()
 		select {
 		case <-ctx.Done():
@@ -484,7 +433,7 @@ func (m *mainline) runPublisher(ctx context.Context) {
 
 func (m *mainline) publish(ctx context.Context) error {
 	m.mx.Lock()
-	server, p2p := m.server, m.p2p
+	server := m.server
 	m.mx.Unlock()
 
 	if server.NumNodes() < minTableNodes {
@@ -517,8 +466,7 @@ func (m *mainline) publish(ctx context.Context) error {
 		return err
 	}
 
-	rec := newPeerRecord(p2p.LocalPeer(), ownAddrs(p2p, ext), ext.nat, time.Now())
-	rec = rec.sign(m.privKey)
+	rec := newPeerRecord(m.pubKey, m.ownAddrs(ext), ext.nat, time.Now()).sign(m.privKey)
 
 	start = time.Now()
 	err = put(ctx, server, m.privKey, m.addrSalt(), rec, recordMaxAge)
@@ -533,6 +481,17 @@ func (m *mainline) publish(ctx context.Context) error {
 	return err
 }
 
+func (m *mainline) ownAddrs(ext externalAddr) []string {
+	if m.cfg.addrs == nil {
+		return []string{}
+	}
+	var ip net.IP
+	if ext.nat != natUnknown {
+		ip = ext.ip
+	}
+	return m.cfg.addrs(ip)
+}
+
 func (m *mainline) addrSalt() []byte {
 	h := sha256.Sum256([]byte(m.cfg.network))
 	return fmt.Appendf(nil, "warpnet/addr/%x", h[:16])
@@ -545,13 +504,15 @@ func (m *mainline) externalNAT() natType {
 }
 
 func (m *mainline) trace(r traceRow) {
-	m.mx.Lock()
-	tr, nat := m.tracer, m.external.nat
-	m.mx.Unlock()
-	if tr == nil {
+	nat := m.externalNAT()
+	if r.remote == "" {
+		log.Infof("mainline: %s: %s, nat %s, took %s %s", r.event, r.result, nat, r.duration.Round(time.Millisecond), r.detail)
 		return
 	}
-	tr.trace(nat, r)
+	log.Infof(
+		"mainline: %s: %s, nat %s, peer %s (%s), took %s %s",
+		r.event, r.result, nat, r.remote, r.remoteNAT, r.duration.Round(time.Millisecond), r.detail,
+	)
 }
 
 func (m *mainline) traceTraffic() {
@@ -567,32 +528,14 @@ func (m *mainline) traceTraffic() {
 		result: "ok",
 		detail: fmt.Sprintf(
 			"in_packets=%d in_bytes=%d out_packets=%d out_bytes=%d table_nodes=%d",
-			packetsIn, bytesIn, packetsOut, bytesOut,
-			server.NumNodes(),
+			packetsIn, bytesIn, packetsOut, bytesOut, server.NumNodes(),
 		),
 	})
 }
 
-func (m *mainline) saveTable(server mainlineServer) {
-	if m.cfg.table == nil || server == nil {
-		return
-	}
-	nodes := server.Nodes()
-	if len(nodes) == 0 {
-		return
-	}
-	b, err := krpc.CompactIPv6NodeInfo(nodes).MarshalBinary()
-	if err == nil {
-		err = m.cfg.table.Put(context.Background(), tableKey, b)
-	}
-	if err != nil {
-		log.Warnf("mainline: save DHT table: %v", err)
-	}
-}
-
 func (m *mainline) writeBoard(ctx context.Context, rec peerRecord) error {
 	hour := time.Now().Unix() / int64(time.Hour/time.Second)
-	slot := boardSlot(warpnet.WarpPeerID(rec.ID), hour)
+	slot := boardSlot(rec.Key, hour)
 	return put(ctx, m.server, m.boardKey, m.boardSalt(hour, slot), rec, recordMaxAge)
 }
 
@@ -601,49 +544,28 @@ func (m *mainline) boardSalt(hour int64, slot int) []byte {
 	return fmt.Appendf(nil, "warpnet/board/%x/%d/%d", h[:16], hour, slot)
 }
 
-func (m *mainline) runMailbox(ctx context.Context) {
-	ticker := time.NewTicker(mailboxPollInterval)
-	defer ticker.Stop()
-	for {
-		for _, knock := range m.pollMailbox(ctx) {
-			go func() {
-				if err := m.answerKnock(ctx, knock); err != nil {
-					log.Debugf("mainline: answer knock: %v", err)
-				}
-			}()
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-		}
-	}
-}
-
-func (m *mainline) writeKnock(ctx context.Context, to warpnet.WarpPeerID) error {
+func (m *mainline) writeKnock(ctx context.Context, to ed25519.PublicKey) error {
 	m.mx.Lock()
-	server, p2p, ext := m.server, m.p2p, m.external
+	server, ext := m.server, m.external
 	m.mx.Unlock()
 
-	rec := newPeerRecord(p2p.LocalPeer(), ownAddrs(p2p, ext), ext.nat, time.Now())
-	rec = rec.sign(m.privKey)
-	slot := int(sha256.Sum256([]byte(p2p.LocalPeer()))[0]) % knockSlots
-	return put(ctx, server, m.boardKey, m.knockSalt(to, slot), rec, initiatorWindow)
+	rec := newPeerRecord(m.pubKey, m.ownAddrs(ext), ext.nat, time.Now()).sign(m.privKey)
+	slot := int(sha256.Sum256(m.pubKey)[0]) % knockSlots
+	return put(ctx, server, m.boardKey, m.knockSalt(to, slot), rec, knockTTL)
 }
 
 func (m *mainline) pollMailbox(ctx context.Context) []peerRecord {
 	m.mx.Lock()
-	server, p2p := m.server, m.p2p
+	server := m.server
 	m.mx.Unlock()
 	if server.NumNodes() < minTableNodes {
 		return nil
 	}
-	self := p2p.LocalPeer()
 	pub := publicKeyBytes(m.boardKey.Public().(ed25519.PublicKey))
 
 	var knocks []peerRecord
 	for slot := range knockSlots {
-		salt := m.knockSalt(self, slot)
+		salt := m.knockSalt(m.pubKey, slot)
 		m.mx.Lock()
 		st := m.mailbox[slot]
 		m.mx.Unlock()
@@ -677,157 +599,22 @@ func (m *mainline) pollMailbox(ctx context.Context) []peerRecord {
 	return knocks
 }
 
-func (m *mainline) answerKnock(ctx context.Context, knock peerRecord) error {
-	id, err := knock.verify(time.Now())
-	if err != nil {
-		return err
-	}
-	knockedAt := time.UnixMilli(knock.Time)
-	if time.Since(knockedAt) > initiatorWindow {
-		return nil
-	}
-	key := id.String() + "/" + strconv.FormatInt(knock.Time, 10)
-	if m.seen.Contains(key) {
-		return nil
-	}
-	m.seen.Add(key, struct{}{})
-
-	info := knock.addrInfo(id)
-	m.trace(traceRow{
-		event: eventKnockSeen, remote: id.String(), remoteNAT: knock.NAT,
-		duration: time.Since(knockedAt), result: "ok", detail: fmt.Sprint(knock.Addrs),
-	})
-	m.mx.Lock()
-	p2p := m.p2p
-	m.mx.Unlock()
-	p2p.Peerstore().AddAddrs(id, info.Addrs, responderWindow)
-	return m.punch(ctx, info, knock.NAT, responderWindow)
-}
-
-func (m *mainline) knockSalt(to warpnet.WarpPeerID, slot int) []byte {
-	h := sha256.Sum256([]byte(m.cfg.network + "/" + string(to)))
+func (m *mainline) knockSalt(to ed25519.PublicKey, slot int) []byte {
+	h := sha256.Sum256(append([]byte(m.cfg.network+"/"), to...))
 	return fmt.Appendf(nil, "warpnet/knock/%x/%d", h[:20], slot)
-}
-
-func (m *mainline) punch(ctx context.Context, info warpnet.WarpAddrInfo, remoteNAT natType, window time.Duration) error {
-	m.mx.Lock()
-	p2p := m.p2p
-	m.mx.Unlock()
-
-	m.trace(traceRow{event: eventPunchStart, remote: info.ID.String(), remoteNAT: remoteNAT, result: "ok", detail: fmt.Sprint(info.Addrs)})
-	start := time.Now()
-	ctx, cancel := context.WithTimeout(ctx, window)
-	defer cancel()
-
-	isClient := p2p.LocalPeer() < info.ID
-	attempts := 0
-	var lastErr error
-	for {
-		if isDirectlyConnected(p2p, info.ID) {
-			m.trace(traceRow{
-				event: eventPunchEnd, remote: info.ID.String(), remoteNAT: remoteNAT,
-				duration: time.Since(start), result: "ok", detail: fmt.Sprintf("attempts=%d", attempts),
-			})
-			return nil
-		}
-		attemptStart := time.Now()
-		if len(info.Addrs) > 0 {
-			attempts++
-			dialCtx := network.WithForceDirectDial(ctx, punchReason)
-			if attempts%2 == 1 {
-				dialCtx = network.WithSimultaneousConnect(dialCtx, isClient, punchReason)
-			}
-			dialCtx = network.WithDialPeerTimeout(dialCtx, punchInterval)
-			_, lastErr = p2p.DialPeer(dialCtx, info.ID)
-		}
-		select {
-		case <-ctx.Done():
-			m.trace(traceRow{
-				event: eventPunchEnd, remote: info.ID.String(), remoteNAT: remoteNAT,
-				duration: time.Since(start), result: "failed", detail: fmt.Sprintf("attempts=%d last=%v", attempts, lastErr),
-			})
-			return fmt.Errorf("mainline: punch %s: %w", info.ID, ctx.Err())
-		case <-time.After(punchInterval - time.Since(attemptStart)):
-		}
-	}
 }
 
 func (c *countingConn) traffic() (packetsIn, bytesIn, packetsOut, bytesOut uint64) {
 	return c.packetsIn.Load(), c.bytesIn.Load(), c.packetsOut.Load(), c.bytesOut.Load()
 }
 
-func (t *tracer) trace(localNAT natType, r traceRow) {
-	if r.remote == "" {
-		log.Infof("mainline: %s: %s, took %s %s", r.event, r.result, r.duration.Round(time.Millisecond), r.detail)
-	} else {
-		log.Infof(
-			"mainline: %s: %s, peer %s (%s), took %s %s",
-			r.event, r.result, r.remote, r.remoteNAT, r.duration.Round(time.Millisecond), r.detail,
-		)
-	}
-	t.mx.Lock()
-	defer t.mx.Unlock()
-	if t.writer == nil {
-		return
-	}
-	_ = t.writer.Write([]string{
-		time.Now().UTC().Format(time.RFC3339Nano), string(r.event), t.local, r.remote,
-		string(localNAT), string(r.remoteNAT), strconv.FormatInt(r.duration.Milliseconds(), 10), r.result, r.detail,
-	})
-	t.writer.Flush()
-}
-
-func (t *tracer) close() error {
-	t.mx.Lock()
-	defer t.mx.Unlock()
-	if t.file == nil {
-		return nil
-	}
-	t.writer.Flush()
-	err := t.file.Close()
-	t.file, t.writer = nil, nil
-	return err
-}
-
-func tcpListenPort(p2p p2pNetwork) int {
-	for _, a := range p2p.ListenAddresses() {
-		if p, err := a.ValueForProtocol(warpnet.P_TCP); err == nil {
-			port, _ := strconv.Atoi(p)
-			return port
-		}
-	}
-	return 0
-}
-
-func ownAddrs(p2p p2pNetwork, ext externalAddr) []warpnet.WarpAddress {
-	var addrs []warpnet.WarpAddress
-	if ext.nat != natUnknown && ext.ip.To4() != nil {
-		if a, err := warpnet.NewMultiaddr(fmt.Sprintf("/ip4/%s/tcp/%d", ext.ip, tcpListenPort(p2p))); err == nil {
-			addrs = append(addrs, a)
-		}
-	}
-	listenAddrs, _ := p2p.InterfaceListenAddresses()
-	for _, a := range listenAddrs {
-		if !warpnet.IsPublicMultiAddress(a) || warpnet.IsRelayMultiaddress(a) {
-			continue
-		}
-		if _, err := a.ValueForProtocol(warpnet.P_IP4); err != nil {
-			continue
-		}
-		isKnown := false
-		for _, known := range addrs {
-			isKnown = isKnown || known.Equal(a)
-		}
-		if !isKnown {
-			addrs = append(addrs, a)
-		}
-	}
-	return addrs
-}
-
 func publicKeyBytes(pub ed25519.PublicKey) (b [32]byte) {
 	copy(b[:], pub)
 	return b
+}
+
+func keyString(key []byte) string {
+	return hex.EncodeToString(key[:min(len(key), 8)])
 }
 
 func resultOf(err error) string {
@@ -837,16 +624,9 @@ func resultOf(err error) string {
 	return "ok"
 }
 
-func boardSlot(id warpnet.WarpPeerID, hour int64) int {
-	h := sha256.Sum256(append([]byte(id), strconv.FormatInt(hour, 10)...))
+func boardSlot(key []byte, hour int64) int {
+	h := sha256.Sum256(append(bytes.Clone(key), strconv.FormatInt(hour, 10)...))
 	return int(h[0]) % boardSlots
-}
-
-func dialDirect(ctx context.Context, p2p p2pNetwork, id warpnet.WarpPeerID, timeout time.Duration) error {
-	ctx = network.WithForceDirectDial(ctx, punchReason)
-	ctx = network.WithDialPeerTimeout(ctx, timeout)
-	_, err := p2p.DialPeer(ctx, id)
-	return err
 }
 
 func detectExternalAddr(ctx context.Context, s mainlineServer, localPort int) (externalAddr, error) {
@@ -1054,7 +834,7 @@ func mergeRecords(prev *storedRecord, rec peerRecord, maxAge time.Duration) (sto
 	older := make([]peerRecord, 0, len(prev.records))
 	for _, r := range prev.records {
 		isExpired := now.Sub(time.UnixMilli(r.Time)) > maxAge
-		if string(r.ID) != string(rec.ID) && !isExpired {
+		if string(r.Key) != string(rec.Key) && !isExpired {
 			older = append(older, r)
 		}
 	}
@@ -1071,7 +851,7 @@ func mergeRecords(prev *storedRecord, rec peerRecord, maxAge time.Duration) (sto
 
 func hasRecord(records []peerRecord, rec peerRecord) bool {
 	for _, r := range records {
-		if string(r.ID) == string(rec.ID) && r.Time == rec.Time {
+		if string(r.Key) == string(rec.Key) && r.Time == rec.Time {
 			return true
 		}
 	}
@@ -1091,13 +871,4 @@ func decodeValue(reply btdht.QueryResult, pub [32]byte, salt []byte) (storedReco
 		return storedRecord{}, false
 	}
 	return storedRecord{records: records, seq: *r.Seq}, true
-}
-
-func isDirectlyConnected(p2p p2pNetwork, id warpnet.WarpPeerID) bool {
-	for _, c := range p2p.ConnsToPeer(id) {
-		if !c.Stat().Limited && !warpnet.IsRelayMultiaddress(c.RemoteMultiaddr()) {
-			return true
-		}
-	}
-	return false
 }

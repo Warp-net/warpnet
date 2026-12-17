@@ -29,8 +29,12 @@ package internal
 
 import (
 	"context"
+	"crypto/ed25519"
 	"errors"
+	"fmt"
+	"net"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 
@@ -39,6 +43,7 @@ import (
 	"github.com/libp2p/go-libp2p-kad-dht/records"
 	kbucket "github.com/libp2p/go-libp2p-kbucket"
 	"github.com/libp2p/go-libp2p/core/discovery"
+	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/libp2p/go-libp2p/core/sec"
@@ -120,6 +125,8 @@ const (
 	rendezvousInterval    = 10 * time.Minute
 	advertiseRetryDelay   = 30 * time.Second
 	protectTag            = "dht"
+	punchInterval         = 2 * time.Second
+	punchReason           = "mainline-punch"
 )
 
 const errEmptyRoutingTable warpnet.WarpError = "dht: routing table is empty"
@@ -450,6 +457,83 @@ func (d *distributedHashTable) FindProvidersAsync(ctx context.Context, key warpn
 
 func (d *distributedHashTable) FindPeer(ctx context.Context, id warpnet.WarpPeerID) (warpnet.WarpAddrInfo, error) {
 	return d.dht.FindPeer(ctx, id)
+}
+
+func (d *distributedHashTable) Connect(
+	ctx context.Context, key ed25519.PublicKey, addrs []string, window time.Duration,
+) (warpnet.WarpAddrInfo, error) {
+	id, err := warpnet.IDFromPublicKey(key)
+	if err != nil {
+		return warpnet.WarpAddrInfo{}, err
+	}
+	info := warpnet.WarpAddrInfo{ID: id}
+	for _, s := range addrs {
+		if a, err := warpnet.NewMultiaddr(s); err == nil {
+			info.Addrs = append(info.Addrs, a)
+		}
+	}
+	host := d.dht.Host()
+	host.Peerstore().AddAddrs(id, info.Addrs, window)
+
+	ctx, cancel := context.WithTimeout(ctx, window)
+	defer cancel()
+	isClient := host.ID() < id
+	var lastErr error
+	for attempt := 0; ; attempt++ {
+		if isDirectlyConnected(host, id) {
+			return info, nil
+		}
+		attemptStart := time.Now()
+		if len(info.Addrs) > 0 {
+			dialCtx := network.WithForceDirectDial(ctx, punchReason)
+			if attempt%2 == 1 {
+				dialCtx = network.WithSimultaneousConnect(dialCtx, isClient, punchReason)
+			}
+			dialCtx = network.WithDialPeerTimeout(dialCtx, punchInterval)
+			_, lastErr = host.Network().DialPeer(dialCtx, id)
+		}
+		select {
+		case <-ctx.Done():
+			return info, fmt.Errorf("dht: connect %s after %d attempts: %w", id, attempt+1, errors.Join(ctx.Err(), lastErr))
+		case <-time.After(punchInterval - time.Since(attemptStart)):
+		}
+	}
+}
+
+func (d *distributedHashTable) OwnAddrs(externalIP net.IP) []string {
+	host := d.dht.Host()
+	var addrs []warpnet.WarpAddress
+	if externalIP.To4() != nil {
+		if a, err := warpnet.NewMultiaddr(fmt.Sprintf("/ip4/%s/tcp/%d", externalIP, d.ListenPort())); err == nil {
+			addrs = append(addrs, a)
+		}
+	}
+	for _, a := range host.Addrs() {
+		if !warpnet.IsPublicMultiAddress(a) || warpnet.IsRelayMultiaddress(a) {
+			continue
+		}
+		if _, err := a.ValueForProtocol(warpnet.P_IP4); err != nil {
+			continue
+		}
+		if !slices.ContainsFunc(addrs, a.Equal) {
+			addrs = append(addrs, a)
+		}
+	}
+	own := make([]string, 0, len(addrs))
+	for _, a := range addrs {
+		own = append(own, a.String())
+	}
+	return own
+}
+
+func (d *distributedHashTable) ListenPort() int {
+	for _, a := range d.dht.Host().Network().ListenAddresses() {
+		if p, err := a.ValueForProtocol(warpnet.P_TCP); err == nil {
+			port, _ := strconv.Atoi(p)
+			return port
+		}
+	}
+	return 0
 }
 
 func (d *distributedHashTable) AddPeer(id warpnet.WarpPeerID) {

@@ -24,22 +24,14 @@ resulting from the use or misuse of this software.
 
 package external
 
-import (
-	"context"
-
-	ds "github.com/ipfs/go-datastore"
-)
-
-type TableStorer interface {
-	Get(ctx context.Context, key ds.Key) ([]byte, error)
-	Put(ctx context.Context, key ds.Key, value []byte) error
-}
+import "net"
 
 type config struct {
 	network   string
+	port      int
 	bootstrap []string
-	table     TableStorer
-	traceFile string
+	nodes     []byte
+	addrs     func(externalIP net.IP) []string
 }
 
 type Option func(*config)
@@ -50,20 +42,26 @@ func Network(network string) Option {
 	}
 }
 
+func Port(port int) Option {
+	return func(c *config) {
+		c.port = port
+	}
+}
+
 func Bootstrap(hostPorts ...string) Option {
 	return func(c *config) {
 		c.bootstrap = hostPorts
 	}
 }
 
-func Table(store TableStorer) Option {
+func Nodes(nodes []byte) Option {
 	return func(c *config) {
-		c.table = store
+		c.nodes = nodes
 	}
 }
 
-func TraceFile(path string) Option {
+func Addrs(addrs func(externalIP net.IP) []string) Option {
 	return func(c *config) {
-		c.traceFile = path
+		c.addrs = addrs
 	}
 }

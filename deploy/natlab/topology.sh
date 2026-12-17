@@ -142,7 +142,7 @@ reset_nat() {
 # start_node IDX NAME SEED [TARGET]
 start_node() {
   local i=$1 name=$2 seed=$3 target=${4:-}
-  rm -f "${RUN_DIR:?}/${name:?}".{csv,peers,result}
+  rm -f "${RUN_DIR:?}/${name:?}".{peers,result}
   ip netns exec "host-$i" env NATLAB_ROLE=node NATLAB_NAME="$name" NATLAB_SEED="$seed" \
     NATLAB_PORT=$PORT NATLAB_DHT="$DHT_LIST" NATLAB_RUN_DIR="$RUN_DIR" NATLAB_TARGET="$target" \
     NATLAB_LOOKUP_AT="${LOOKUP_AT:-0}" NATLAB_NETWORK="${NETWORK:-natlab}" \
@@ -170,7 +170,7 @@ node_id() { NATLAB_ROLE=id NATLAB_SEED="$1" "$NATLAB_BIN" | tail -n1; }
 wait_published() {
   local name=$1 timeout=${2:-90}
   for _ in $(seq $((timeout * 2))); do
-    grep -q ',board_written,.*,ok,' "$RUN_DIR/$name.csv" 2>/dev/null && return 0
+    grep -q 'mainline: board_written: ok' "$LOG_DIR/$name.log" 2>/dev/null && return 0
     sleep 0.5
   done
   return 1
@@ -207,8 +207,8 @@ run_pairs() {
         done
         echo "$ta,$tb,$k,$res" | tee -a "$OUT/pairs.csv"
         mkdir -p "$OUT/traces"
-        cp "$RUN_DIR/A-$ta.csv" "$OUT/traces/$ta-$tb-$k-a.csv" 2>/dev/null || true
-        cp "$RUN_DIR/B-$tb.csv" "$OUT/traces/$ta-$tb-$k-b.csv" 2>/dev/null || true
+        cp "$LOG_DIR/A-$ta.log" "$OUT/traces/$ta-$tb-$k-a.log" 2>/dev/null || true
+        cp "$LOG_DIR/B-$tb.log" "$OUT/traces/$ta-$tb-$k-b.log" 2>/dev/null || true
         stop_node "A-$ta"; stop_node "B-$tb"
       done
     done
@@ -243,7 +243,7 @@ run_mesh() {
   started=$(date +%s.%N)
   start_node "$nidx" newcomer "mesh-newcomer"
   for _ in $(seq 300); do
-    if [ -z "$found_at" ] && awk -F, '$2 == "board_read" { split($9, a, "="); if (a[2] + 0 >= 10) f = 1 } END { exit !f }' "$RUN_DIR/newcomer.csv" 2>/dev/null; then
+    if [ -z "$found_at" ] && awk 'match($0, /mainline: board_read: .*peers=[0-9]+/) { split(substr($0, RSTART, RLENGTH), a, "peers="); if (a[2] + 0 >= 10) f = 1 } END { exit !f }' "$LOG_DIR/newcomer.log" 2>/dev/null; then
       found_at=$(date +%s.%N)
     fi
     local direct
@@ -262,8 +262,6 @@ run_mesh() {
   sleep "${SETTLE:-240}"
   NATLAB_ROLE=graph NATLAB_RUN_DIR="$RUN_DIR" NATLAB_EXPECT=$((count + 1)) "$NATLAB_BIN" | tee "$OUT/graph.txt" || true
   echo "log lines mentioning p2p-circuit: $(cat "$LOG_DIR"/m*.log "$LOG_DIR/newcomer.log" | grep -c p2p-circuit || true)" | tee -a "$OUT/graph.txt"
-  mkdir -p "$OUT/traces"
-  cp "$RUN_DIR"/m*.csv "$RUN_DIR/newcomer.csv" "$OUT/traces/" 2>/dev/null || true
   for name in "${!PIDS[@]}"; do stop_node "$name"; done
 }
 
@@ -302,10 +300,8 @@ run_kad() {
     ip netns exec "host-$((100 + i))" awk -v n="k$i" '/^Udp:/ { if (++l == 2) print n, $4, $6, $7 }' /proc/net/snmp
   done | awk '{ e += $2; r += $3; s += $4; if ($2 + $3 + $4 > 0) printf "  node udp %s InErrors=%d RcvbufErrors=%d SndbufErrors=%d\n", $1, $2, $3, $4 }
     END { printf "  node udp total InErrors=%d RcvbufErrors=%d SndbufErrors=%d\n", e, r, s }' | tail -8 | tee -a "$OUT/kad.txt"
-  cat "$RUN_DIR"/k*.csv | awk -F, '$2 == "knock_written" { w++ } $2 == "knock_seen" { s++ } $2 == "record_found" { r[$8]++ }
+  cat "$LOG_DIR"/k*.log | awk '/mainline: knock_written:/ { w++ } /mainline: knock_seen:/ { s++ } /mainline: record_found: ok/ { r["ok"]++ } /mainline: record_found: not_found/ { r["not_found"]++ }
     END { printf "  knocks written=%d seen=%d record lookups ok=%d not_found=%d\n", w, s, r["ok"], r["not_found"] }' | tee -a "$OUT/kad.txt"
-  mkdir -p "$OUT/traces"
-  cp "$RUN_DIR"/k*.csv "$OUT/traces/" 2>/dev/null || true
   for name in "${!PIDS[@]}"; do stop_node "$name"; done
 }
 

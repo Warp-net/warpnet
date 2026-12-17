@@ -129,7 +129,7 @@ func TestPublicMainlineCost(t *testing.T) {
 	before = takeSample(conn)
 	for range polls {
 		for slot := range knockSlots {
-			getFrom(ctx, s, nodes, boardPub, m.knockSalt("probe", slot), nil)
+			getFrom(ctx, s, nodes, boardPub, m.knockSalt(priv.Public().(ed25519.PublicKey), slot), nil)
 		}
 	}
 	after = takeSample(conn)

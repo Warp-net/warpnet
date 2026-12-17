@@ -48,7 +48,7 @@ the routed host asks the facade for B, the facade looks up B's record in
 Mainline, tries a direct dial, then knocks on B's mailbox and both sides punch.
 Each attempt uses fresh identities, flushed conntrack tables and its own
 network name, so the board carries no peers of earlier attempts. Results:
-`pairs.csv`, `pairs.txt`, `traces/*.csv`.
+`pairs.csv`, `pairs.txt`, `traces/*.log`.
 
 **mesh**: 20 nodes of mixed NAT types start at once. After they have published,
 a newcomer behind a restricted NAT starts. The lab records how long the
@@ -63,9 +63,10 @@ up the providers of the rendezvous namespace, which every node advertises.
 errors and the knock counters. `DHT_COUNT` sets the number of lab Mainline
 servers; 8 of them drop replies under a 60-node knock burst.
 
-Every node writes a trace CSV (`time,event,local,remote,local_nat,remote_nat,
-duration_ms,result,detail`). `traffic` rows carry the Mainline UDP counters,
-and `resources.csv` holds the peak RSS and CPU ticks of every stopped node.
+Every node logs its Mainline events to stdout (`logs/*.log`) as
+`mainline: <event>: <result>, nat <type>, peer <key> (<nat>), took <duration>`.
+`traffic` lines carry the Mainline UDP counters, and `resources.csv` holds
+the peak RSS and CPU ticks of every stopped node.
 
 ## Public Mainline cost
 
