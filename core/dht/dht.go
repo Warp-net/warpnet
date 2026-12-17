@@ -69,9 +69,9 @@ const (
 	pipelineInterval      = 30 * time.Minute
 	pipelineRetryInterval = 5 * time.Minute
 	enoughDirectPeers     = 10
-)
 
-const errNotEd25519Key warpnet.WarpError = "dht: external needs an ed25519 identity"
+	errNotEd25519Key warpnet.WarpError = "dht: external needs an ed25519 identity"
+)
 
 func NewDHTable(ctx context.Context, opts ...Option) *distributedHashTable {
 	cfg := dhtConfig{}

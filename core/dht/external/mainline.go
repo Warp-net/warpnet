@@ -29,7 +29,6 @@ import (
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/csv"
-	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -56,60 +55,38 @@ import (
 )
 
 const (
-	republishInterval = 30 * time.Minute
-	retryInterval     = time.Minute
-	lookupTimeout     = 30 * time.Second
-	minTableNodes     = 8
-	knockedCapacity   = 1024
-	knockRetryAfter   = 10 * time.Minute
-	knockParallel     = 4
-)
-
-const (
-	boardSlots         = 32
-	boardParallelReads = 8
-)
-
-const (
+	republishInterval      = 30 * time.Minute
+	retryInterval          = time.Minute
+	lookupTimeout          = 30 * time.Second
+	minTableNodes          = 8
+	knockedCapacity        = 1024
+	knockRetryAfter        = 10 * time.Minute
+	knockParallel          = 4
+	boardSlots             = 32
+	boardParallelReads     = 8
 	knockSlots             = 4
 	mailboxPollInterval    = 20 * time.Second
 	mailboxRefreshInterval = 10 * time.Minute
 	mailboxPollNodes       = 3
-)
+	initiatorWindow        = 90 * time.Second
+	responderWindow        = 60 * time.Second
+	punchInterval          = 2 * time.Second
+	directDialTimeout      = 5 * time.Second
+	punchReason            = "mainline-punch"
+	natProbeNodes          = 8
+	natMinVotes            = 2
+	natProbeTimeout        = 10 * time.Second
+	maxRecordAddrs         = 2
+	recordMaxAge           = 2 * time.Hour
+	traversalAlpha         = 5
+	maxValueSize           = 1000
 
-const (
-	initiatorWindow   = 90 * time.Second
-	responderWindow   = 60 * time.Second
-	punchInterval     = 2 * time.Second
-	directDialTimeout = 5 * time.Second
-	punchReason       = "mainline-punch"
-)
-
-const (
 	natUnknown   natType = "unknown"
 	natPublic    natType = "public"
 	natPreserved natType = "preserved"
 	natRemapped  natType = "remapped"
 	natSymmetric natType = "symmetric"
-)
 
-const (
-	natProbeNodes   = 8
-	natMinVotes     = 2
-	natProbeTimeout = 10 * time.Second
-)
-
-const (
-	maxRecordAddrs = 2
-	recordMaxAge   = 2 * time.Hour
-)
-
-const (
-	traversalAlpha = 5
-	maxValueSize   = 1000
-)
-
-const (
 	eventNATDetected     traceEvent = "nat_detected"
 	eventRecordPublished traceEvent = "record_published"
 	eventRecordFound     traceEvent = "record_found"
@@ -122,34 +99,28 @@ const (
 	eventPunchStart      traceEvent = "punch_start"
 	eventPunchEnd        traceEvent = "punch_end"
 	eventTraffic         traceEvent = "traffic"
+
+	errNotRunning      = mainlineError("not running")
+	errKnockedRecently = mainlineError("peer was knocked recently")
+	errWrongRecordPeer = mainlineError("record belongs to another peer")
+	errEmptyTable      = mainlineError("no DHT nodes answered the bootstrap")
+	errNotEnoughVotes  = mainlineError("not enough DHT nodes reported the external address")
+	errRecordSignature = mainlineError("record signature is invalid")
+	errRecordPeer      = mainlineError("record peer ID is invalid")
+	errRecordExpired   = mainlineError("record is expired")
+	errValueNotFound   = mainlineError("value not found")
+	errValueTooLarge   = mainlineError("value is larger than 1000 bytes")
+	errValueNotStored  = mainlineError("no DHT node stored the value")
 )
 
 var (
-	tableKey = ds.NewKey("/mainline/nodes")
-
-	errNotRunning      = errors.New("mainline: not running")
-	errKnockedRecently = errors.New("mainline: peer was knocked recently")
-	errWrongRecordPeer = errors.New("mainline: record belongs to another peer")
-	errEmptyTable      = errors.New("mainline: no DHT nodes answered the bootstrap")
+	tableKey    = ds.NewKey("/mainline/nodes")
+	traceHeader = []string{
+		"time", "event", "local", "remote", "local_nat", "remote_nat", "duration_ms", "result", "detail",
+	}
 )
 
-var errNotEnoughVotes = errors.New("mainline: not enough DHT nodes reported the external address")
-
-var (
-	errRecordSignature = errors.New("mainline: record signature is invalid")
-	errRecordPeer      = errors.New("mainline: record peer ID is invalid")
-	errRecordExpired   = errors.New("mainline: record is expired")
-)
-
-var (
-	errValueNotFound  = errors.New("mainline: value not found")
-	errValueTooLarge  = errors.New("mainline: value is larger than 1000 bytes")
-	errValueNotStored = errors.New("mainline: no DHT node stored the value")
-)
-
-var traceHeader = []string{
-	"time", "event", "local", "remote", "local_nat", "remote_nat", "duration_ms", "result", "detail",
-}
+type mainlineError string
 
 type mainlineServer interface {
 	AddNode(ni krpc.NodeInfo) error
@@ -549,6 +520,10 @@ func (m *Mainline) Close() {
 	}
 	m.isRunning.Store(false)
 	log.Infoln("mainline: closed")
+}
+
+func (e mainlineError) Error() string {
+	return "mainline: " + string(e)
 }
 
 func (c *countingConn) ReadFrom(b []byte) (int, net.Addr, error) {
