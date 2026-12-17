@@ -43,7 +43,6 @@ import (
 	"github.com/libp2p/go-libp2p-kad-dht/records"
 	kbucket "github.com/libp2p/go-libp2p-kbucket"
 	"github.com/libp2p/go-libp2p/core/discovery"
-	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/libp2p/go-libp2p/core/sec"
@@ -125,8 +124,6 @@ const (
 	rendezvousInterval    = 10 * time.Minute
 	advertiseRetryDelay   = 30 * time.Second
 	protectTag            = "dht"
-	punchInterval         = 2 * time.Second
-	punchReason           = "mainline-punch"
 )
 
 const errEmptyRoutingTable warpnet.WarpError = "dht: routing table is empty"
@@ -459,9 +456,7 @@ func (d *distributedHashTable) FindPeer(ctx context.Context, id warpnet.WarpPeer
 	return d.dht.FindPeer(ctx, id)
 }
 
-func (d *distributedHashTable) Connect(
-	ctx context.Context, key ed25519.PublicKey, addrs []string, window time.Duration,
-) (warpnet.WarpAddrInfo, error) {
+func (d *distributedHashTable) AddrInfo(key ed25519.PublicKey, addrs []string) (warpnet.WarpAddrInfo, error) {
 	id, err := warpnet.IDFromPublicKey(key)
 	if err != nil {
 		return warpnet.WarpAddrInfo{}, err
@@ -472,32 +467,7 @@ func (d *distributedHashTable) Connect(
 			info.Addrs = append(info.Addrs, a)
 		}
 	}
-	host := d.dht.Host()
-	host.Peerstore().AddAddrs(id, info.Addrs, window)
-
-	ctx, cancel := context.WithTimeout(ctx, window)
-	defer cancel()
-	isClient := host.ID() < id
-	var lastErr error
-	for attempt := 0; ; attempt++ {
-		if isDirectlyConnected(host, id) {
-			return info, nil
-		}
-		attemptStart := time.Now()
-		if len(info.Addrs) > 0 {
-			dialCtx := network.WithForceDirectDial(ctx, punchReason)
-			if attempt%2 == 1 {
-				dialCtx = network.WithSimultaneousConnect(dialCtx, isClient, punchReason)
-			}
-			dialCtx = network.WithDialPeerTimeout(dialCtx, punchInterval)
-			_, lastErr = host.Network().DialPeer(dialCtx, id)
-		}
-		select {
-		case <-ctx.Done():
-			return info, fmt.Errorf("dht: connect %s after %d attempts: %w", id, attempt+1, errors.Join(ctx.Err(), lastErr))
-		case <-time.After(punchInterval - time.Since(attemptStart)):
-		}
-	}
+	return info, nil
 }
 
 func (d *distributedHashTable) OwnAddrs(externalIP net.IP) []string {
@@ -534,15 +504,6 @@ func (d *distributedHashTable) ListenPort() int {
 		}
 	}
 	return 0
-}
-
-func (d *distributedHashTable) AddPeer(id warpnet.WarpPeerID) {
-	if d == nil || d.dht == nil || !d.isPeerAllowed(id) || !isDirectlyConnected(d.dht.Host(), id) {
-		return
-	}
-	if _, err := d.dht.RoutingTable().TryAddPeer(id, true, false); err != nil {
-		log.Debugf("dht: add peer %s: %v", id, err)
-	}
 }
 
 func (d *distributedHashTable) Close() {

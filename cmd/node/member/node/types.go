@@ -79,6 +79,10 @@ type UserFetcher interface {
 type DistributedHashTableCloser interface {
 	FindProvidersAsync(ctx context.Context, key warpnet.WarpCID, count int) (ch <-chan warpnet.WarpAddrInfo)
 	BootstrapNodes() []warpnet.WarpAddrInfo
+	FindPeers(ctx context.Context) []warpnet.WarpAddrInfo
+	FindPeer(ctx context.Context, id warpnet.WarpPeerID) (warpnet.WarpAddrInfo, error)
+	Knock(ctx context.Context, id warpnet.WarpPeerID) error
+	Knocks(ctx context.Context) []warpnet.WarpAddrInfo
 	Close()
 }
 

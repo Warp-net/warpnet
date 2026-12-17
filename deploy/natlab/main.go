@@ -158,6 +158,7 @@ func runNode(ctx context.Context) error {
 	}
 	defer wn.StopNode()
 	defer table.Close()
+	wn.SetRendezvous(table)
 	host := wn.Node()
 	fmt.Printf("NATLAB event=node_up name=%s id=%s\n", name, id)
 

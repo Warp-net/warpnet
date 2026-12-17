@@ -44,8 +44,10 @@ RST would abort the other side's SYN before the simultaneous open completes.
 
 **pairs**: for every pair of NAT types, node B starts and publishes its
 address record. Node A starts knowing only B's peer ID and connects to it:
-the routed host asks the facade for B, the facade looks up B's record in
-Mainline, tries a direct dial, then knocks on B's mailbox and both sides punch.
+the routed host asks the DHT facade for B and gets the addresses from B's
+Mainline record. The hole puncher of A (`core/holepunch`) finds B on the
+Mainline board, tries a direct dial, then knocks on B's mailbox and both
+sides punch.
 Each attempt uses fresh identities, flushed conntrack tables and its own
 network name, so the board carries no peers of earlier attempts. Results:
 `pairs.csv`, `pairs.txt`, `traces/*.log`.

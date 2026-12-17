@@ -271,6 +271,7 @@ func (m *MemberNode) Start() (err error) {
 
 	outboxRepo := database.NewOutboxRepo(m.db)
 	m.node.SetOutbox(outboxRepo)
+	m.node.SetRendezvous(m.dHashTable)
 
 	// Discovery first: the gossip listener feeds DiscoveryHandlerPubSub, which
 	// reads the fields discService.Run sets. Starting pubsub first races them.
