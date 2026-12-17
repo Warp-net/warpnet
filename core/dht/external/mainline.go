@@ -51,6 +51,7 @@ const (
 	retryInterval          = time.Minute
 	lookupTimeout          = 30 * time.Second
 	minTableNodes          = 8
+	minBootstrapNodes      = 2
 	knockedCapacity        = 1024
 	knockRetryAfter        = 10 * time.Minute
 	knockTTL               = 90 * time.Second
@@ -407,7 +408,7 @@ func (m *mainline) publish(ctx context.Context) error {
 			log.Debugf("mainline: bootstrap: %v", err)
 		}
 		deadline := time.Now().Add(lookupTimeout)
-		for server.NumNodes() == 0 && time.Now().Before(deadline) {
+		for server.NumNodes() < minBootstrapNodes && time.Now().Before(deadline) {
 			select {
 			case <-ctx.Done():
 				return ctx.Err()

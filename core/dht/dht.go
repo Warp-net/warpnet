@@ -169,10 +169,13 @@ func (d *distributedHashTable) FindPeer(ctx context.Context, id warpnet.WarpPeer
 	if extErr != nil {
 		return info, err
 	}
+	if p.IsPublic {
+		return found, nil
+	}
 	if p.IsPunchable {
 		go d.knock(found)
 	}
-	return found, nil
+	return info, err
 }
 
 func (d *distributedHashTable) Close() {

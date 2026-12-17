@@ -73,6 +73,7 @@ type externalAddr struct {
 type Peer struct {
 	Key         ed25519.PublicKey
 	Addrs       []string
+	IsPublic    bool
 	IsPunchable bool
 }
 
@@ -144,15 +145,14 @@ func (r peerRecord) verify(now time.Time) error {
 }
 
 func (r peerRecord) peer(own natType) Peer {
-	return Peer{Key: ed25519.PublicKey(r.Key), Addrs: r.Addrs, IsPunchable: own.isPunchableWith(r.NAT)}
+	return Peer{
+		Key:         ed25519.PublicKey(r.Key),
+		Addrs:       r.Addrs,
+		IsPublic:    r.NAT == natPublic,
+		IsPunchable: own.isPunchableWith(r.NAT),
+	}
 }
 
 func (n natType) isPunchableWith(remote natType) bool {
-	switch {
-	case n == natSymmetric:
-		return remote == natPublic
-	case remote == natSymmetric:
-		return n == natPublic
-	}
-	return true
+	return n != natSymmetric || remote != natSymmetric
 }

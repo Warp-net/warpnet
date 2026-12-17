@@ -83,8 +83,8 @@ func TestNATPunchability(t *testing.T) {
 	require.True(t, natSymmetric.isPunchableWith(natPublic))
 	require.True(t, natPublic.isPunchableWith(natSymmetric))
 	require.False(t, natSymmetric.isPunchableWith(natSymmetric))
-	require.False(t, natSymmetric.isPunchableWith(natPreserved))
-	require.False(t, natRemapped.isPunchableWith(natSymmetric))
+	require.True(t, natSymmetric.isPunchableWith(natPreserved))
+	require.True(t, natRemapped.isPunchableWith(natSymmetric))
 }
 
 func TestRecordSignVerify(t *testing.T) {
@@ -94,7 +94,10 @@ func TestRecordSignVerify(t *testing.T) {
 
 	require.NoError(t, rec.verify(time.Now()))
 	require.Equal(t, Peer{Key: pub, Addrs: []string{addr}, IsPunchable: true}, rec.peer(natRemapped))
-	require.False(t, rec.peer(natSymmetric).IsPunchable)
+	require.True(t, rec.peer(natSymmetric).IsPunchable)
+	symmetric := rec
+	symmetric.NAT = natSymmetric
+	require.False(t, symmetric.peer(natSymmetric).IsPunchable)
 
 	tampered := rec
 	tampered.Addrs = []string{"/ip4/6.6.6.6/tcp/4001"}

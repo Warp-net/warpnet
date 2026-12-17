@@ -83,17 +83,17 @@ func newTestTable(t *testing.T, in *fakeInternal, ex *fakeExternal, cb func(warp
 	}
 }
 
-func newPeer(t *testing.T, isPunchable bool) (external.Peer, warpnet.WarpPeerID) {
+func newPeer(t *testing.T, isPublic, isPunchable bool) (external.Peer, warpnet.WarpPeerID) {
 	t.Helper()
 	pub, _, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
 	id, err := warpnet.IDFromPublicKey(pub)
 	require.NoError(t, err)
-	return external.Peer{Key: pub, Addrs: []string{"/ip4/11.0.0.11/tcp/4001"}, IsPunchable: isPunchable}, id
+	return external.Peer{Key: pub, Addrs: []string{"/ip4/11.0.0.11/tcp/4001"}, IsPublic: isPublic, IsPunchable: isPunchable}, id
 }
 
 func TestFindPeerPrefersKad(t *testing.T) {
-	_, id := newPeer(t, true)
+	_, id := newPeer(t, false, true)
 	kadInfo := warpnet.WarpAddrInfo{ID: id}
 	ex := &fakeExternal{}
 	d := newTestTable(t, &fakeInternal{info: kadInfo}, ex, func(warpnet.WarpAddrInfo) {})
@@ -104,16 +104,27 @@ func TestFindPeerPrefersKad(t *testing.T) {
 	require.Zero(t, ex.lookups)
 }
 
-func TestFindPeerFallsBackToMainlineAndKnocks(t *testing.T) {
-	p, id := newPeer(t, true)
+func TestFindPeerReturnsPublicMainlinePeer(t *testing.T) {
+	p, id := newPeer(t, true, true)
 	ex := &fakeExternal{peer: p}
-	handed := make(chan warpnet.WarpAddrInfo, 1)
-	d := newTestTable(t, &fakeInternal{err: errTestNotFound}, ex, func(info warpnet.WarpAddrInfo) { handed <- info })
+	d := newTestTable(t, &fakeInternal{err: errTestNotFound}, ex, func(warpnet.WarpAddrInfo) {})
 
 	info, err := d.FindPeer(context.Background(), id)
 	require.NoError(t, err)
 	require.Equal(t, id, info.ID)
 	require.Len(t, info.Addrs, 1)
+	time.Sleep(100 * time.Millisecond)
+	require.Zero(t, ex.knocks())
+}
+
+func TestFindPeerKnocksNATedMainlinePeer(t *testing.T) {
+	p, id := newPeer(t, false, true)
+	ex := &fakeExternal{peer: p}
+	handed := make(chan warpnet.WarpAddrInfo, 1)
+	d := newTestTable(t, &fakeInternal{err: errTestNotFound}, ex, func(info warpnet.WarpAddrInfo) { handed <- info })
+
+	_, err := d.FindPeer(context.Background(), id)
+	require.ErrorIs(t, err, errTestNotFound, "a NATed peer is left to the puncher, not to the caller's dial")
 
 	select {
 	case got := <-handed:
@@ -125,19 +136,18 @@ func TestFindPeerFallsBackToMainlineAndKnocks(t *testing.T) {
 }
 
 func TestFindPeerSkipsKnockForUnpunchablePeer(t *testing.T) {
-	p, id := newPeer(t, false)
+	p, id := newPeer(t, false, false)
 	ex := &fakeExternal{peer: p}
 	d := newTestTable(t, &fakeInternal{err: errTestNotFound}, ex, func(warpnet.WarpAddrInfo) {})
 
-	info, err := d.FindPeer(context.Background(), id)
-	require.NoError(t, err)
-	require.Equal(t, id, info.ID)
+	_, err := d.FindPeer(context.Background(), id)
+	require.ErrorIs(t, err, errTestNotFound)
 	time.Sleep(100 * time.Millisecond)
 	require.Zero(t, ex.knocks())
 }
 
 func TestFindPeerReturnsKadErrorWhenMainlineMisses(t *testing.T) {
-	_, id := newPeer(t, true)
+	_, id := newPeer(t, false, true)
 	d := newTestTable(t, &fakeInternal{err: errTestNotFound}, &fakeExternal{err: errTestNotFound}, func(warpnet.WarpAddrInfo) {})
 
 	_, err := d.FindPeer(context.Background(), id)
@@ -145,8 +155,8 @@ func TestFindPeerReturnsKadErrorWhenMainlineMisses(t *testing.T) {
 }
 
 func TestConvertPeersDropsUnpunchableAndSelf(t *testing.T) {
-	punchable, id := newPeer(t, true)
-	hopeless, _ := newPeer(t, false)
+	punchable, id := newPeer(t, false, true)
+	hopeless, _ := newPeer(t, false, false)
 	d := newTestTable(t, &fakeInternal{}, &fakeExternal{}, func(warpnet.WarpAddrInfo) {})
 	selfKey := warpnet.FromIDToPubKey(d.host.ID())
 	self := external.Peer{Key: selfKey, Addrs: punchable.Addrs, IsPunchable: true}
