@@ -76,38 +76,14 @@ const (
 	natProbeNodes          = 8
 	natMinVotes            = 2
 	natProbeTimeout        = 10 * time.Second
-	maxRecordAddrs         = 2
-	recordMaxAge           = 2 * time.Hour
 	traversalAlpha         = 5
 	maxValueSize           = 1000
-
-	natUnknown   natType = "unknown"
-	natPublic    natType = "public"
-	natPreserved natType = "preserved"
-	natRemapped  natType = "remapped"
-	natSymmetric natType = "symmetric"
-
-	eventNATDetected     traceEvent = "nat_detected"
-	eventRecordPublished traceEvent = "record_published"
-	eventRecordFound     traceEvent = "record_found"
-	eventBoardWritten    traceEvent = "board_written"
-	eventBoardRead       traceEvent = "board_read"
-	eventKnockWritten    traceEvent = "knock_written"
-	eventKnockSeen       traceEvent = "knock_seen"
-	eventMailboxPolled   traceEvent = "mailbox_polled"
-	eventDirectDial      traceEvent = "direct_dial"
-	eventPunchStart      traceEvent = "punch_start"
-	eventPunchEnd        traceEvent = "punch_end"
-	eventTraffic         traceEvent = "traffic"
 
 	errNotRunning      = mainlineError("not running")
 	errKnockedRecently = mainlineError("peer was knocked recently")
 	errWrongRecordPeer = mainlineError("record belongs to another peer")
 	errEmptyTable      = mainlineError("no DHT nodes answered the bootstrap")
 	errNotEnoughVotes  = mainlineError("not enough DHT nodes reported the external address")
-	errRecordSignature = mainlineError("record signature is invalid")
-	errRecordPeer      = mainlineError("record peer ID is invalid")
-	errRecordExpired   = mainlineError("record is expired")
 	errValueNotFound   = mainlineError("value not found")
 	errValueTooLarge   = mainlineError("value is larger than 1000 bytes")
 	errValueNotStored  = mainlineError("no DHT node stored the value")
@@ -119,8 +95,6 @@ var (
 		"time", "event", "local", "remote", "local_nat", "remote_nat", "duration_ms", "result", "detail",
 	}
 )
-
-type mainlineError string
 
 type mainlineServer interface {
 	AddNode(ni krpc.NodeInfo) error
@@ -173,58 +147,11 @@ type countingConn struct {
 	packetsOut, bytesOut atomic.Uint64
 }
 
-type peerRecord struct {
-	ID    []byte   `bencode:"id,omitempty"`
-	Addrs []string `bencode:"a"`
-	NAT   natType  `bencode:"n"`
-	Time  int64    `bencode:"t"`
-	Sig   []byte   `bencode:"s,omitempty"`
-}
-
 type tracer struct {
 	mx     sync.Mutex
 	file   *os.File
 	writer *csv.Writer
 	local  string
-}
-
-type mailboxSlot struct {
-	nodes     []storageNode
-	refreshed time.Time
-	seq       *int64
-}
-
-type natType string
-
-type externalAddr struct {
-	ip  net.IP
-	nat natType
-}
-
-type storageNode struct {
-	addr  krpc.NodeAddr
-	token string
-}
-
-type storedRecord struct {
-	records []peerRecord
-	seq     int64
-}
-
-type traversalResult struct {
-	value   *storedRecord
-	closest []storageNode
-}
-
-type traceEvent string
-
-type traceRow struct {
-	event     traceEvent
-	remote    string
-	remoteNAT natType
-	duration  time.Duration
-	result    string
-	detail    string
 }
 
 func NewMainline(
@@ -246,17 +173,6 @@ func NewMainline(
 		seen:     expirable.NewLRU[string, struct{}](knockedCapacity, nil, recordMaxAge),
 		knocks:   make(chan struct{}, knockParallel),
 	}
-}
-
-func newPeerRecord(id warpnet.WarpPeerID, addrs []warpnet.WarpAddress, nat natType, now time.Time) peerRecord {
-	r := peerRecord{ID: []byte(id), NAT: nat, Time: now.UnixMilli(), Addrs: []string{}}
-	for _, a := range addrs {
-		if len(r.Addrs) == maxRecordAddrs {
-			break
-		}
-		r.Addrs = append(r.Addrs, a.String())
-	}
-	return r
 }
 
 func newTracer(path, local string) (*tracer, error) {
@@ -520,10 +436,6 @@ func (m *mainline) Close() {
 	}
 	m.isRunning.Store(false)
 	log.Infoln("mainline: closed")
-}
-
-func (e mainlineError) Error() string {
-	return "mainline: " + string(e)
 }
 
 func (c *countingConn) ReadFrom(b []byte) (int, net.Addr, error) {
@@ -833,44 +745,6 @@ func (m *mainline) punch(ctx context.Context, info warpnet.WarpAddrInfo, remoteN
 
 func (c *countingConn) traffic() (packetsIn, bytesIn, packetsOut, bytesOut uint64) {
 	return c.packetsIn.Load(), c.bytesIn.Load(), c.packetsOut.Load(), c.bytesOut.Load()
-}
-
-func (r peerRecord) sign(key ed25519.PrivateKey) peerRecord {
-	r.Sig = nil
-	r.Sig = ed25519.Sign(key, bencode.MustMarshal(r))
-	return r
-}
-
-func (r peerRecord) verify(now time.Time) (warpnet.WarpPeerID, error) {
-	id := warpnet.FromBytesToPeerID(r.ID)
-	if id == "" {
-		return "", errRecordPeer
-	}
-	pub := warpnet.FromIDToPubKey(id)
-	if len(pub) != ed25519.PublicKeySize {
-		return "", errRecordPeer
-	}
-	sig := r.Sig
-	r.Sig = nil
-	if !ed25519.Verify(pub, bencode.MustMarshal(r), sig) {
-		return "", errRecordSignature
-	}
-	if now.Sub(time.UnixMilli(r.Time)) > recordMaxAge {
-		return "", errRecordExpired
-	}
-	return id, nil
-}
-
-func (r peerRecord) addrInfo(id warpnet.WarpPeerID) warpnet.WarpAddrInfo {
-	info := warpnet.WarpAddrInfo{ID: id}
-	for _, s := range r.Addrs {
-		a, err := warpnet.NewMultiaddr(s)
-		if err != nil {
-			continue
-		}
-		info.Addrs = append(info.Addrs, a)
-	}
-	return info
 }
 
 func (t *tracer) trace(localNAT natType, r traceRow) {
