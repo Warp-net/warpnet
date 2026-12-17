@@ -22,8 +22,8 @@ bin_dir=$(mktemp -d)
 trap 'rm -rf "${bin_dir:?}"' EXIT
 
 cd "$repo_root"
-echo "== building natlab (-tags norelay)"
-CGO_ENABLED=0 go build -tags norelay -o "$bin_dir/natlab" ./deploy/natlab
+echo "== building natlab"
+CGO_ENABLED=0 go build -o "$bin_dir/natlab" ./deploy/natlab
 cp deploy/natlab/topology.sh "$bin_dir/"
 
 echo "== building $image"

@@ -26,7 +26,7 @@ resulting from the use or misuse of this software.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //nolint:all
-package dht
+package internal
 
 import (
 	"context"
@@ -112,13 +112,13 @@ func newRatedTable(t *testing.T) *ratedTable {
 }
 
 func (n *ratedTable) holds(id peer.ID) bool {
-	return n.table.internal.RoutingTable().Find(id) != ""
+	return n.table.dht.RoutingTable().Find(id) != ""
 }
 
 func (n *ratedTable) refresh(t *testing.T) {
 	t.Helper()
 	select {
-	case <-n.table.internal.RefreshRoutingTable():
+	case <-n.table.dht.RefreshRoutingTable():
 	case <-time.After(admitTimeout):
 		t.Fatal("the routing table refresh never finished")
 	}
@@ -140,7 +140,7 @@ func (n *ratedTable) closestHeard(t *testing.T, key peer.ID) (closest []peer.ID,
 			}
 		}
 	}()
-	closest, err := n.table.internal.GetClosestPeers(ctx, string(key))
+	closest, err := n.table.dht.GetClosestPeers(ctx, string(key))
 	cancel()
 	<-drained
 	require.NoError(t, err)

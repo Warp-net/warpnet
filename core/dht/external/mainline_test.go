@@ -1,7 +1,7 @@
 // Copyright 2025 Vadim Filin
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package dht
+package external
 
 import (
 	"context"
@@ -121,7 +121,7 @@ func TestRecordFitsBEP44Limits(t *testing.T) {
 	require.Len(t, rec.Addrs, maxRecordAddrs)
 	require.LessOrEqual(t, len(bencode.MustMarshal(rec)), 1000)
 
-	m := newMainline(context.Background(), nil, priv, mainlineConfig{network: strings.Repeat("long-private-network-name", 8)})
+	m := NewMainline(context.Background(), nil, priv, Network(strings.Repeat("long-private-network-name", 8)))
 	require.LessOrEqual(t, len(m.knockSalt(id, knockSlots-1)), 64)
 	require.LessOrEqual(t, len(m.boardSalt(time.Now().Unix()/3600, boardSlots-1)), 64)
 	require.LessOrEqual(t, len(m.addrSalt()), 64)
@@ -129,9 +129,9 @@ func TestRecordFitsBEP44Limits(t *testing.T) {
 
 func TestBoardKeyIsSharedByNetworkAndMajorVersion(t *testing.T) {
 	priv, _ := newPeerKey(t)
-	a := newMainline(context.Background(), nil, priv, mainlineConfig{network: "testnet"})
-	b := newMainline(context.Background(), nil, priv, mainlineConfig{network: "testnet"})
-	c := newMainline(context.Background(), nil, priv, mainlineConfig{network: "warpnet"})
+	a := NewMainline(context.Background(), nil, priv, Network("testnet"))
+	b := NewMainline(context.Background(), nil, priv, Network("testnet"))
+	c := NewMainline(context.Background(), nil, priv, Network("warpnet"))
 	require.Equal(t, a.boardKey, b.boardKey)
 	require.NotEqual(t, a.boardKey, c.boardKey)
 }
@@ -197,13 +197,12 @@ func TestDetectExternalAddrNeedsVotes(t *testing.T) {
 
 func TestTracerWritesCSV(t *testing.T) {
 	path := t.TempDir() + "/trace.csv"
-	tr, err := newTracer(path)
+	tr, err := newTracer(path, "local")
 	require.NoError(t, err)
-	tr.local = "local"
 	tr.trace(natPreserved, traceRow{event: eventPunchEnd, remote: "remote", remoteNAT: natSymmetric, duration: time.Second, result: "ok"})
 	require.NoError(t, tr.close())
 
-	tr, err = newTracer(path)
+	tr, err = newTracer(path, "")
 	require.NoError(t, err)
 	tr.trace(natPreserved, traceRow{event: eventKnockSeen, result: "ok"})
 	require.NoError(t, tr.close())

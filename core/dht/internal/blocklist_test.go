@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //nolint:all
-package dht
+package internal
 
 import (
 	"context"
@@ -58,7 +58,7 @@ func newRepoTable(t *testing.T) *repoTable {
 }
 
 func (n *repoTable) holds(id peer.ID) bool {
-	return n.table.internal.RoutingTable().Find(id) != ""
+	return n.table.dht.RoutingTable().Find(id) != ""
 }
 
 func TestABlocklistedPeerNeverGetsIntoTheRoutingTable(t *testing.T) {

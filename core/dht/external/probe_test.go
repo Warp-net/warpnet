@@ -3,7 +3,7 @@
 // Copyright 2025 Vadim Filin
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package dht
+package external
 
 import (
 	"context"
@@ -92,7 +92,7 @@ func TestPublicMainlineCost(t *testing.T) {
 
 	ctx := context.Background()
 	priv, _ := newPeerKey(t)
-	m := newMainline(ctx, nil, priv, mainlineConfig{network: "probe"})
+	m := NewMainline(ctx, nil, priv, Network("probe"))
 	boardPub := publicKeyBytes(m.boardKey.Public().(ed25519.PublicKey))
 	report := []string{}
 	start := takeSample(conn)

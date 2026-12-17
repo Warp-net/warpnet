@@ -17,9 +17,7 @@ DHT_COUNT=32 KAD_WARMUP=540 ./deploy/natlab/run.sh kad 60   # the DHT facade ove
 ./deploy/natlab/run.sh shell                      # topology only, interactive
 ```
 
-The node binary is built from `deploy/natlab` with `-tags norelay`, the same
-build flag that removes circuit relay, AutoRelay, the relay service and DCUtR
-from a Warpnet node. A lab node is `core/node.NewWarpNode` with
+The lab runs no relay nodes, so a node connects to others only directly. A lab node is `core/node.NewWarpNode` with
 `warpnet.CommonOptions` and a PSK, routed through the `core/dht` facade:
 libp2p kad-dht inside the network, Mainline outside.
 

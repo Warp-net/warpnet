@@ -24,7 +24,7 @@ resulting from the use or misuse of this software.
 
 // Copyright 2025 Vadim Filin
 
-package dht
+package internal
 
 import (
 	"fmt"

@@ -63,11 +63,7 @@ var CommonOptions = []libp2p.Option{
 	libp2p.Ping(true),
 	libp2p.Security(NoiseID, NewNoise),
 	libp2p.EnableAutoNATv2(),
-	func(cfg *libp2pConfig.Config) error {
-		cfg.RelayCustom = true
-		cfg.Relay = !IsRelayDisabled
-		return nil
-	},
+	libp2p.EnableRelay(),
 	libp2p.EnableNATService(),
 	libp2p.NATPortMap(),
 	// the detector also refuses /ip6/ circuit addrs, though the relay may already be connected over IPv4
@@ -75,9 +71,6 @@ var CommonOptions = []libp2p.Option{
 }
 
 func NewEnableHolePunchingOption(tracer holepunch.EventTracer) WarpOption {
-	if IsRelayDisabled {
-		return libp2p.ChainOptions()
-	}
 	return libp2p.EnableHolePunching(holepunch.WithTracer(tracer))
 }
 
@@ -143,16 +136,10 @@ func WithRelayACLOption(acl relayv2.ACLFilter) relayv2.Option {
 }
 
 func NewEnableRelayServiceOption(opts ...relayv2.Option) WarpOption {
-	if IsRelayDisabled {
-		return libp2p.ChainOptions()
-	}
 	return libp2p.EnableRelayService(opts...)
 }
 
 func NewRelayService(node P2PNode, opts ...relayv2.Option) (WarpRelayCloser, error) {
-	if IsRelayDisabled {
-		return nil, nil
-	}
 	relay, err := relayv2.New(node, opts...)
 	if err != nil {
 		return nil, err
@@ -172,9 +159,6 @@ func NewConnManager(limiter rcmgr.Limiter, lowWater, highWater int) (*connmgr.Ba
 func EnableAutoRelayWithPeerSource(
 	source autorelay.PeerSource, static []WarpAddrInfo, currentNodeID WarpPeerID,
 ) libp2p.Option {
-	if IsRelayDisabled {
-		return libp2p.ChainOptions()
-	}
 	numRelays := len(static)
 	for _, info := range static {
 		if info.ID == currentNodeID {

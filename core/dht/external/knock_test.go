@@ -1,9 +1,7 @@
-//go:build norelay
-
 // Copyright 2025 Vadim Filin
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package dht
+package external
 
 import (
 	"context"
@@ -40,9 +38,9 @@ func TestMainlineBoardKnockAndMailbox(t *testing.T) {
 	hostB, privB := newTestNode(t)
 
 	foundByA := make(chan warpnet.WarpAddrInfo, 64)
-	a := newMainline(ctx, func(info warpnet.WarpAddrInfo) { foundByA <- info }, privA,
-		mainlineConfig{network: "natlab", bootstrap: bootstrap, traceFile: t.TempDir() + "/a.csv"})
-	b := newMainline(ctx, nil, privB, mainlineConfig{network: "natlab", bootstrap: bootstrap})
+	a := NewMainline(ctx, func(info warpnet.WarpAddrInfo) { foundByA <- info }, privA,
+		Network("natlab"), Bootstrap(bootstrap...), TraceFile(t.TempDir()+"/a.csv"))
+	b := NewMainline(ctx, nil, privB, Network("natlab"), Bootstrap(bootstrap...))
 	require.NoError(t, a.Start(hostA))
 	require.NoError(t, b.Start(hostB))
 	t.Cleanup(a.Close)

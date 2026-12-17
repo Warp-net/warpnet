@@ -26,7 +26,7 @@ resulting from the use or misuse of this software.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //nolint:all
-package dht
+package internal
 
 import (
 	"context"
@@ -117,8 +117,8 @@ func TestStartRoutingAndClose(t *testing.T) {
 	// directly so the fan-out to the configured callbacks is covered without
 	// depending on DHT server-mode negotiation.
 	other := newHost(t)
-	d.internal.RoutingTable().PeerAdded(other.ID())
-	d.internal.RoutingTable().PeerRemoved(other.ID())
+	d.dht.RoutingTable().PeerAdded(other.ID())
+	d.dht.RoutingTable().PeerRemoved(other.ID())
 
 	mx.Lock()
 	require.Equal(t, []peer.ID{other.ID()}, added)
@@ -228,14 +228,14 @@ func TestAdvertiseAndFindPeersOnAnEmptyTable(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(d.Close)
 
-	rd := drouting.NewRoutingDiscovery(d.internal)
+	rd := drouting.NewRoutingDiscovery(d.dht)
 	ns := rendezvousNamespace("testnet")
 
 	// An empty routing table has nowhere to store the record: advertise is a
 	// no-op and the peer query yields nothing rather than blocking.
 	_, err = d.advertise(rd, ns)
 	require.ErrorIs(t, err, errEmptyRoutingTable)
-	d.findPeers(rd, ns, d.internal.Host().ID())
+	d.findPeers(rd, ns, d.dht.Host().ID())
 }
 
 type router struct {
@@ -264,7 +264,7 @@ func TestAdvertiseReturnsHowLongTheRecordStands(t *testing.T) {
 	t.Cleanup(d.Close)
 
 	other := newHost(t)
-	_, _ = d.internal.RoutingTable().TryAddPeer(other.ID(), true, false)
+	_, _ = d.dht.RoutingTable().TryAddPeer(other.ID(), true, false)
 	ns := rendezvousNamespace("testnet")
 
 	ttl, err := d.advertise(drouting.NewRoutingDiscovery(router{}), ns)
@@ -335,8 +335,8 @@ func TestStartRendezvousAdvertisesAndStops(t *testing.T) {
 	// a peer in the routing table takes advertise past its "nowhere to store
 	// the record" guard
 	other := newHost(t)
-	d.internal.Host().Peerstore().AddAddrs(other.ID(), other.Addrs(), time.Hour)
-	_, _ = d.internal.RoutingTable().TryAddPeer(other.ID(), true, false)
+	d.dht.Host().Peerstore().AddAddrs(other.ID(), other.Addrs(), time.Hour)
+	_, _ = d.dht.RoutingTable().TryAddPeer(other.ID(), true, false)
 
 	bootstrapped := make(chan struct{})
 	close(bootstrapped)

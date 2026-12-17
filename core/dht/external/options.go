@@ -1,5 +1,3 @@
-//go:build norelay
-
 /*
 
 Warpnet - Decentralized Social Network
@@ -24,6 +22,48 @@ Use at your own risk. The maintainers shall not be liable for any damages or dat
 resulting from the use or misuse of this software.
 */
 
-package warpnet
+package external
 
-const IsRelayDisabled = true
+import (
+	"context"
+
+	ds "github.com/ipfs/go-datastore"
+)
+
+type TableStorer interface {
+	Get(ctx context.Context, key ds.Key) ([]byte, error)
+	Put(ctx context.Context, key ds.Key, value []byte) error
+}
+
+type config struct {
+	network   string
+	bootstrap []string
+	table     TableStorer
+	traceFile string
+}
+
+type Option func(*config)
+
+func Network(network string) Option {
+	return func(c *config) {
+		c.network = network
+	}
+}
+
+func Bootstrap(hostPorts ...string) Option {
+	return func(c *config) {
+		c.bootstrap = hostPorts
+	}
+}
+
+func Table(store TableStorer) Option {
+	return func(c *config) {
+		c.table = store
+	}
+}
+
+func TraceFile(path string) Option {
+	return func(c *config) {
+		c.traceFile = path
+	}
+}
