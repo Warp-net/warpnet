@@ -35,7 +35,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Warp-net/warpnet/core/dht/mainline"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	dht "github.com/libp2p/go-libp2p-kad-dht"
 	"github.com/libp2p/go-libp2p-kad-dht/records"
@@ -86,7 +85,7 @@ type RoutingStorer interface {
 	warpnet.WarpBatching
 }
 
-type ExternalDHT interface {
+type externalDHT interface {
 	Start(host warpnet.P2PNode) error
 	Knock(id warpnet.WarpPeerID) error
 	Close()
@@ -96,7 +95,7 @@ type distributedHashTable struct {
 	ctx       context.Context
 	cfg       dhtConfig
 	internal  *dht.IpfsDHT
-	external  ExternalDHT
+	external  externalDHT
 	stopChan  chan struct{}
 	closeOnce sync.Once
 	// bootstrapped is closed when the goroutine StartRouting launches returns.
@@ -243,21 +242,21 @@ func (d *distributedHashTable) StartRouting(n warpnet.P2PNode) (_ warpnet.WarpPe
 		}})
 	}
 
-	if d.cfg.external.isEnabled && warpnet.IsRelayDisabled {
+	if warpnet.IsRelayDisabled {
 		key, err := n.Peerstore().PrivKey(n.ID()).Raw()
 		if err != nil || len(key) != ed25519.PrivateKeySize {
 			return nil, errNotEd25519Key
 		}
-		ext := d.cfg.external
-		d.external = mainline.NewMainline(
+		d.external = newMainline(
 			d.ctx,
 			func(info warpnet.WarpAddrInfo) { d.reach(info.ID) },
 			ed25519.PrivateKey(key),
-			mainline.Network(d.cfg.network, d.cfg.version),
-			mainline.Port(ext.port),
-			mainline.Bootstrap(ext.bootstrap...),
-			mainline.TableFile(ext.tableFile),
-			mainline.TraceFile(ext.traceFile),
+			mainlineConfig{
+				network:   d.cfg.network,
+				bootstrap: d.cfg.external.bootstrap,
+				table:     d.cfg.store,
+				traceFile: d.cfg.external.traceFile,
+			},
 		)
 		if err := d.external.Start(n); err != nil {
 			log.Errorf("dht: external: %v", err)

@@ -1,7 +1,7 @@
 // Copyright 2025 Vadim Filin
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package mainline
+package dht
 
 import (
 	"context"
@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/Warp-net/warpnet/core/warpnet"
-	"github.com/anacrolix/dht/v2"
+	btdht "github.com/anacrolix/dht/v2"
 	"github.com/anacrolix/dht/v2/krpc"
 	alog "github.com/anacrolix/log"
 	"github.com/anacrolix/torrent/bencode"
@@ -24,18 +24,18 @@ import (
 
 func newLocalDHT(t *testing.T, size int) []string {
 	t.Helper()
-	servers := make([]*dht.Server, 0, size)
+	servers := make([]*btdht.Server, 0, size)
 	addrs := make([]string, 0, size)
 	for range size {
 		conn, err := (&net.ListenConfig{}).ListenPacket(context.Background(), "udp4", "127.0.0.1:0")
 		require.NoError(t, err)
-		cfg := dht.NewDefaultServerConfig()
+		cfg := btdht.NewDefaultServerConfig()
 		cfg.Conn = conn
 		cfg.NoSecurity = true
 		cfg.Logger = alog.Default.WithFilterLevel(alog.Error)
-		cfg.StartingNodes = func() ([]dht.Addr, error) { return nil, nil }
+		cfg.StartingNodes = func() ([]btdht.Addr, error) { return nil, nil }
 		cfg.SendLimiter = rate.NewLimiter(rate.Inf, 0)
-		s, err := dht.NewServer(cfg)
+		s, err := btdht.NewServer(cfg)
 		require.NoError(t, err)
 		t.Cleanup(s.Close)
 		servers = append(servers, s)
@@ -53,18 +53,18 @@ func newLocalDHT(t *testing.T, size int) []string {
 	return addrs
 }
 
-func newClient(t *testing.T, bootstrap []string) *dht.Server {
+func newClient(t *testing.T, bootstrap []string) *btdht.Server {
 	t.Helper()
 	conn, err := (&net.ListenConfig{}).ListenPacket(context.Background(), "udp4", "127.0.0.1:0")
 	require.NoError(t, err)
-	cfg := dht.NewDefaultServerConfig()
+	cfg := btdht.NewDefaultServerConfig()
 	cfg.Conn = conn
 	cfg.Passive = true
 	cfg.NoSecurity = true
 	cfg.Logger = alog.Default.WithFilterLevel(alog.Error)
-	cfg.StartingNodes = func() ([]dht.Addr, error) { return dht.ResolveHostPorts(bootstrap) }
+	cfg.StartingNodes = func() ([]btdht.Addr, error) { return btdht.ResolveHostPorts(bootstrap) }
 	cfg.SendLimiter = rate.NewLimiter(rate.Inf, 0)
-	s, err := dht.NewServer(cfg)
+	s, err := btdht.NewServer(cfg)
 	require.NoError(t, err)
 	t.Cleanup(s.Close)
 	_, err = s.BootstrapContext(context.Background())
@@ -121,7 +121,7 @@ func TestRecordFitsBEP44Limits(t *testing.T) {
 	require.Len(t, rec.Addrs, maxRecordAddrs)
 	require.LessOrEqual(t, len(bencode.MustMarshal(rec)), 1000)
 
-	m := NewMainline(context.Background(), nil, priv, Network(strings.Repeat("long-private-network-name", 8), nil))
+	m := newMainline(context.Background(), nil, priv, mainlineConfig{network: strings.Repeat("long-private-network-name", 8)})
 	require.LessOrEqual(t, len(m.knockSalt(id, knockSlots-1)), 64)
 	require.LessOrEqual(t, len(m.boardSalt(time.Now().Unix()/3600, boardSlots-1)), 64)
 	require.LessOrEqual(t, len(m.addrSalt()), 64)
@@ -129,9 +129,9 @@ func TestRecordFitsBEP44Limits(t *testing.T) {
 
 func TestBoardKeyIsSharedByNetworkAndMajorVersion(t *testing.T) {
 	priv, _ := newPeerKey(t)
-	a := NewMainline(context.Background(), nil, priv, Network("testnet", nil))
-	b := NewMainline(context.Background(), nil, priv, Network("testnet", nil))
-	c := NewMainline(context.Background(), nil, priv, Network("warpnet", nil))
+	a := newMainline(context.Background(), nil, priv, mainlineConfig{network: "testnet"})
+	b := newMainline(context.Background(), nil, priv, mainlineConfig{network: "testnet"})
+	c := newMainline(context.Background(), nil, priv, mainlineConfig{network: "warpnet"})
 	require.Equal(t, a.boardKey, b.boardKey)
 	require.NotEqual(t, a.boardKey, c.boardKey)
 }

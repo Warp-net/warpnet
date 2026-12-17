@@ -1,6 +1,6 @@
 # NAT lab: relay-free connections over Mainline DHT
 
-A lab for the prototype in `core/mainline`. Nodes behind real NATs, with no
+A lab for the external (Mainline) DHT behind the `core/dht` facade. Nodes behind real NATs, with no
 relays and no bootstrap nodes, find each other through the BitTorrent Mainline
 DHT and connect directly with a TCP simultaneous open.
 
@@ -71,10 +71,10 @@ and `resources.csv` holds the peak RSS and CPU ticks of every stopped node.
 
 ## Public Mainline cost
 
-`core/mainline/probe_test.go` (build tag `mainlineprobe`) measures the client
+`core/dht/mainline_probe_test.go` (build tag `mainlineprobe`) measures the client
 against the real Mainline DHT. It only reads: bootstrap, NAT detection, 32 get
 traversals and mailbox polls, then an idle period.
 
 ```
-go test -tags mainlineprobe -run TestPublicMainlineCost -v -timeout 30m ./core/mainline/
+go test -tags mainlineprobe -run TestPublicMainlineCost -v -timeout 30m ./core/dht/
 ```

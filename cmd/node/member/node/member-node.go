@@ -29,7 +29,6 @@ import (
 	"crypto/ed25519"
 	"errors"
 	"fmt"
-	"path/filepath"
 
 	memberPubSub "github.com/Warp-net/warpnet/cmd/node/member/pubsub"
 	"github.com/Warp-net/warpnet/config"
@@ -195,7 +194,6 @@ func NewMemberNode(
 	}
 
 	warpNetwork := config.Config().Node.Network
-	mainlineConfig := config.Config().Node.Mainline
 
 	dHashTable := dht.NewDHTable(
 		ctx,
@@ -204,10 +202,6 @@ func NewMemberNode(
 		dht.AddPeerCallbacks(discService.DiscoveryHandlerDHT),
 		dht.BootstrapNodes(bootstrapNodes...),
 		dht.Network(warpNetwork),
-		dht.Version(config.Config().Version),
-		dht.External(mainlineConfig.Port, mainlineConfig.Bootstrap...),
-		dht.ExternalTableFile(filepath.Join(filepath.Dir(config.Config().Database.Path), "mainline.nodes")),
-		dht.ExternalTraceFile(mainlineConfig.TraceFile),
 	)
 
 	opts := []warpnet.WarpOption{ //nolint:prealloc

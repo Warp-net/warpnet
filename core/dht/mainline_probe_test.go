@@ -3,7 +3,7 @@
 // Copyright 2025 Vadim Filin
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package mainline
+package dht
 
 import (
 	"context"
@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anacrolix/dht/v2"
+	btdht "github.com/anacrolix/dht/v2"
 	alog "github.com/anacrolix/log"
 	"github.com/stretchr/testify/require"
 )
@@ -72,7 +72,7 @@ func readRSS() uint64 {
 // TestPublicMainlineCost measures what the Mainline client costs against the
 // public BitTorrent DHT. It only reads: no put reaches the public DHT.
 //
-//	go test -tags mainlineprobe -run TestPublicMainlineCost -v -timeout 30m ./core/mainline/
+//	go test -tags mainlineprobe -run TestPublicMainlineCost -v -timeout 30m ./core/dht/
 func TestPublicMainlineCost(t *testing.T) {
 	idle := 5 * time.Minute
 	if v, err := time.ParseDuration(os.Getenv("PROBE_IDLE")); err == nil {
@@ -81,18 +81,18 @@ func TestPublicMainlineCost(t *testing.T) {
 	pc, err := net.ListenPacket("udp4", ":0")
 	require.NoError(t, err)
 	conn := &countingConn{PacketConn: pc}
-	cfg := dht.NewDefaultServerConfig()
+	cfg := btdht.NewDefaultServerConfig()
 	cfg.Conn = conn
 	cfg.Passive = true
 	cfg.NoSecurity = true
 	cfg.Logger = alog.Default.WithFilterLevel(alog.Error)
-	s, err := dht.NewServer(cfg)
+	s, err := btdht.NewServer(cfg)
 	require.NoError(t, err)
 	defer s.Close()
 
 	ctx := context.Background()
 	priv, _ := newPeerKey(t)
-	m := NewMainline(ctx, nil, priv, Network("probe", nil))
+	m := newMainline(ctx, nil, priv, mainlineConfig{network: "probe"})
 	boardPub := publicKeyBytes(m.boardKey.Public().(ed25519.PublicKey))
 	report := []string{}
 	start := takeSample(conn)

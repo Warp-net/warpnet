@@ -137,7 +137,7 @@ func runNode(ctx context.Context) error {
 	table := warpdht.NewDHTable(ctx,
 		warpdht.RoutingStore(dssync.MutexWrap(datastore.NewMapDatastore())),
 		warpdht.Network(network),
-		warpdht.External(port, strings.Split(os.Getenv("NATLAB_DHT"), ",")...),
+		warpdht.ExternalBootstrap(strings.Split(os.Getenv("NATLAB_DHT"), ",")...),
 		warpdht.ExternalTraceFile(filepath.Join(runDir, name+".csv")),
 	)
 	opts := append([]warpnet.WarpOption{

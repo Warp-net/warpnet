@@ -29,7 +29,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 
 	"github.com/Masterminds/semver/v3"
@@ -78,9 +77,6 @@ func init() {
 	pflag.Bool("node.self-update", true, "Replace the node binary with the latest GitHub release. A member node asks before it does")
 	pflag.String("node.meshrelay.device", "", "Meshtastic board for NAT hole punching over a radio mesh: serial port or tcp://host[:port]. Empty disables it")
 	pflag.Uint32("node.meshrelay.channel", 1, "Index of the Warpnet channel on the Meshtastic board")
-	pflag.Int("node.mainline.port", 0, "UDP port of the BitTorrent Mainline DHT client in relay-free builds. 0 takes the node port")
-	pflag.String("node.mainline.bootstrap", "", "Mainline DHT bootstrap nodes, host:port comma separated. Empty uses the public BitTorrent routers")
-	pflag.String("node.mainline.trace", "", "CSV file for Mainline connection traces. Empty logs only")
 
 	pflag.String("node.server.host", "0.0.0.0", "Dashboard HTTP/WS bind address. Set '127.0.0.1' to serve the dashboard to this host only")
 	pflag.String("node.server.port", "4999", "Dashboard HTTP/WS port")
@@ -132,15 +128,6 @@ func init() {
 
 	appPath := getAppPath()
 
-	var mainlineBootstrap []string
-	if s := strings.TrimSpace(viper.GetString("node.mainline.bootstrap")); s != "" {
-		mainlineBootstrap = strings.Split(s, ",")
-	}
-	mainlinePort := viper.GetInt("node.mainline.port")
-	if mainlinePort == 0 {
-		mainlinePort, _ = strconv.Atoi(port)
-	}
-
 	dbPath := filepath.Join(appPath, strings.TrimSpace(network), strings.TrimSpace(dbDir))
 
 	walletEndpoint := viper.GetString("wallet.endpoint")
@@ -165,11 +152,6 @@ func init() {
 			MeshRelay: meshRelay{
 				Device:  strings.TrimSpace(viper.GetString("node.meshrelay.device")),
 				Channel: viper.GetUint32("node.meshrelay.channel"),
-			},
-			Mainline: mainline{
-				Port:      mainlinePort,
-				Bootstrap: mainlineBootstrap,
-				TraceFile: strings.TrimSpace(viper.GetString("node.mainline.trace")),
 			},
 			Server: server{
 				Host: strings.TrimSpace(viper.GetString("node.server.host")),
@@ -231,7 +213,6 @@ type node struct {
 	IsPskPrinted bool
 	IsSelfUpdate bool
 	MeshRelay    meshRelay
-	Mainline     mainline
 	Server       server
 	Seed         string
 }
@@ -239,12 +220,6 @@ type node struct {
 type meshRelay struct {
 	Device  string
 	Channel uint32
-}
-
-type mainline struct {
-	Port      int
-	Bootstrap []string
-	TraceFile string
 }
 
 type server struct {
