@@ -4,30 +4,30 @@
 # gives CAP_NET_ADMIN inside the container's own network namespace, and
 # --network none keeps the lab off every real network.
 #
-#   ./deploy/natlab/run.sh pairs 20                 # punch matrix, 20 attempts per pair
-#   ./deploy/natlab/run.sh pairs 5 restricted       # one NAT type only
-#   ./deploy/natlab/run.sh mesh 20                  # discovery + connected graph
-#   ./deploy/natlab/run.sh all                      # both
-#   ./deploy/natlab/run.sh shell                    # topology only, interactive
+#   ./tests/natlab/run.sh pairs 20                 # punch matrix, 20 attempts per pair
+#   ./tests/natlab/run.sh pairs 5 restricted       # one NAT type only
+#   ./tests/natlab/run.sh mesh 20                  # discovery + connected graph
+#   ./tests/natlab/run.sh all                      # both
+#   ./tests/natlab/run.sh shell                    # topology only, interactive
 #
-# Results land in $OUT (default deploy/natlab/out): pairs.csv, pairs.txt,
+# Results land in $OUT (default tests/natlab/out): pairs.csv, pairs.txt,
 # newcomer.txt, graph.txt, resources.csv, traces/*.log, logs/*.log.
 
 set -euo pipefail
 
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 image=${IMAGE:-warpnet-natlab-mainline:latest}
-out=${OUT:-$repo_root/deploy/natlab/out}
+out=${OUT:-$repo_root/tests/natlab/out}
 bin_dir=$(mktemp -d)
 trap 'rm -rf "${bin_dir:?}"' EXIT
 
 cd "$repo_root"
 echo "== building natlab"
-CGO_ENABLED=0 go build -o "$bin_dir/natlab" ./deploy/natlab
-cp deploy/natlab/topology.sh "$bin_dir/"
+CGO_ENABLED=0 go build -o "$bin_dir/natlab" ./tests/natlab
+cp tests/natlab/topology.sh "$bin_dir/"
 
 echo "== building $image"
-docker build -q -t "$image" deploy/natlab >/dev/null
+docker build -q -t "$image" tests/natlab >/dev/null
 
 mkdir -p "$out"
 tty_args=()

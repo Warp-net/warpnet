@@ -9,12 +9,12 @@ cannot reach the internet, mainnet or testnet. Root is not needed: membership
 in the `docker` group is enough.
 
 ```
-./deploy/natlab/run.sh pairs 20 cone restricted   # punch matrix, 20 attempts per pair
-./deploy/natlab/run.sh pairs 5                    # all three NAT types
-./deploy/natlab/run.sh mesh 20                    # 20 nodes + a newcomer
-./deploy/natlab/run.sh all                        # pairs (ATTEMPTS=10) and mesh
-DHT_COUNT=32 KAD_WARMUP=540 ./deploy/natlab/run.sh kad 60   # the DHT facade over punched links
-./deploy/natlab/run.sh shell                      # topology only, interactive
+./tests/natlab/run.sh pairs 20 cone restricted   # punch matrix, 20 attempts per pair
+./tests/natlab/run.sh pairs 5                    # all three NAT types
+./tests/natlab/run.sh mesh 20                    # 20 nodes + a newcomer
+./tests/natlab/run.sh all                        # pairs (ATTEMPTS=10) and mesh
+DHT_COUNT=32 KAD_WARMUP=540 ./tests/natlab/run.sh kad 60   # the DHT facade over punched links
+./tests/natlab/run.sh shell                      # topology only, interactive
 ```
 
 The lab runs no relay nodes, so a node connects to others only directly. A lab node is `core/node.NewWarpNode` with

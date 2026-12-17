@@ -319,7 +319,7 @@ case "$scenario" in
       add_host $((t * 2 + 2)) "${types[$t]}"
     done
     run_pairs "$attempts" "${types[@]}"
-    [ "$scenario" = all ] && run_mesh 20
+    if [ "$scenario" = all ]; then run_mesh 20; fi
     ;;
   mesh) run_mesh "${1:-20}" ;;
   kad) run_kad "${1:-60}" ;;

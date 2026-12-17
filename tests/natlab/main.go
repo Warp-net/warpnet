@@ -172,13 +172,14 @@ func runNode(ctx context.Context) error {
 			start := time.Now()
 			connectCtx, cancel := context.WithTimeout(ctx, targetTimeout)
 			defer cancel()
-			err := host.Connect(connectCtx, warpnet.WarpAddrInfo{ID: targetID})
+			connectErr := make(chan error, 1)
+			go func() { connectErr <- host.Connect(connectCtx, warpnet.WarpAddrInfo{ID: targetID}) }()
 			for !isConnected(host, targetID) && connectCtx.Err() == nil {
-				time.Sleep(500 * time.Millisecond)
+				time.Sleep(100 * time.Millisecond)
 			}
 			result := "ok"
 			if !isConnected(host, targetID) {
-				result = fmt.Sprintf("failed: %v", err)
+				result = strings.Join(strings.Fields(fmt.Sprintf("failed: %v", <-connectErr)), " ")
 			}
 			line := fmt.Sprintf("result=%s total_ms=%d\n", result, time.Since(start).Milliseconds())
 			fmt.Print("NATLAB event=connect_done " + line)
