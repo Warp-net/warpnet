@@ -459,7 +459,7 @@ class NotificationsActivity : BaseActivity() {
         Notification.Type.Message -> R.drawable.ic_mail_24dp
         Notification.Type.Retweet -> R.drawable.ic_repeat_24dp
         Notification.Type.Reaction,
-        Notification.Type.PleromaEmojiReaction -> R.drawable.ic_star_24dp_filled
+        Notification.Type.PleromaEmojiReaction -> R.drawable.ic_heart_24dp_filled
         Notification.Type.Follow,
         Notification.Type.FollowRequest,
         Notification.Type.SignUp -> R.drawable.ic_person_add_24dp_mirrored
