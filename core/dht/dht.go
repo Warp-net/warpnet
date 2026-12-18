@@ -170,11 +170,15 @@ func (d *distributedHashTable) FindPeer(ctx context.Context, id warpnet.WarpPeer
 		return info, err
 	}
 	if p.IsPublic {
+		log.Debugf("dht: external: found public peer %s at %v", id, found.Addrs)
 		return found, nil
 	}
-	if p.IsPunchable {
-		go d.knock(found)
+	if !p.IsPunchable {
+		log.Debugf("dht: external: found peer %s behind an unpunchable NAT", id)
+		return info, err
 	}
+	log.Debugf("dht: external: found peer %s behind NAT, knocking", id)
+	go d.knock(found)
 	return info, err
 }
 
@@ -239,6 +243,7 @@ func (d *distributedHashTable) readMailbox() {
 	defer ticker.Stop()
 	for {
 		for _, p := range d.convertPeers(d.external.Knocks(d.ctx)) {
+			log.Debugf("dht: external: knock from peer %s at %v", p.ID, p.Addrs)
 			d.notifyKnock(p)
 		}
 		select {
@@ -252,6 +257,8 @@ func (d *distributedHashTable) readMailbox() {
 func (d *distributedHashTable) knock(p warpnet.WarpAddrInfo) {
 	if err := d.external.Knock(d.ctx, warpnet.FromIDToPubKey(p.ID)); err != nil {
 		log.Debugf("dht: external: knock %s: %v", p.ID, err)
+	} else {
+		log.Debugf("dht: external: knocked on peer %s", p.ID)
 	}
 	d.notifyKnock(p)
 }

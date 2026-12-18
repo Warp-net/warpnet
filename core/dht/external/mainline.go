@@ -29,7 +29,6 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"net"
 	"strconv"
@@ -206,11 +205,9 @@ func (m *mainline) FindPeer(ctx context.Context, key ed25519.PublicKey) (Peer, e
 	m.mx.Unlock()
 
 	lookupCtx, lookupCancel := context.WithTimeout(ctx, lookupTimeout)
-	start := time.Now()
 	found := traverse(lookupCtx, server, publicKeyBytes(key), m.addrSalt())
 	lookupCancel()
 	if found.value == nil {
-		m.writeLog(logEntry{event: eventRecordFound, remote: keyString(key), duration: time.Since(start), result: "not_found"})
 		return Peer{}, errValueNotFound
 	}
 	rec := found.value.records[0]
@@ -220,10 +217,6 @@ func (m *mainline) FindPeer(ctx context.Context, key ed25519.PublicKey) (Peer, e
 	if !bytes.Equal(rec.Key, key) {
 		return Peer{}, errWrongRecordPeer
 	}
-	m.writeLog(logEntry{
-		event: eventRecordFound, remote: keyString(key), remoteNAT: rec.NAT,
-		duration: time.Since(start), result: "ok", detail: fmt.Sprint(rec.Addrs),
-	})
 	return rec.peer(m.externalNAT()), nil
 }
 
@@ -257,10 +250,7 @@ func (m *mainline) Knock(ctx context.Context, key ed25519.PublicKey) error {
 	}
 	defer func() { <-m.lookups }()
 
-	start := time.Now()
-	err := m.writeKnock(ctx, key)
-	m.writeLog(logEntry{event: eventKnockWritten, remote: keyString(key), duration: time.Since(start), result: resultOf(err)})
-	return err
+	return m.writeKnock(ctx, key)
 }
 
 func (m *mainline) Knocks(ctx context.Context) []Peer {
@@ -281,10 +271,6 @@ func (m *mainline) Knocks(ctx context.Context) []Peer {
 			continue
 		}
 		m.seen.Add(seenKey, struct{}{})
-		m.writeLog(logEntry{
-			event: eventKnockSeen, remote: keyString(knock.Key), remoteNAT: knock.NAT,
-			duration: time.Since(knockedAt), result: "ok", detail: fmt.Sprint(knock.Addrs),
-		})
 		peers = append(peers, knock.peer(m.externalNAT()))
 	}
 	return peers
@@ -336,10 +322,7 @@ func (m *mainline) FindPeers(ctx context.Context) []Peer {
 	}
 	wg.Wait()
 
-	m.writeLog(logEntry{
-		event: eventBoardRead, duration: time.Since(start), result: "ok",
-		detail: fmt.Sprintf("peers=%d", len(peers)),
-	})
+	log.Debugf("mainline: read %d peers from the board in %s", len(peers), time.Since(start).Round(time.Millisecond))
 	found := make([]Peer, 0, len(peers))
 	for _, p := range peers {
 		found = append(found, p)
@@ -425,26 +408,30 @@ func (m *mainline) publish(ctx context.Context) error {
 	start := time.Now()
 	ext, err := detectExternalAddr(ctx, server, m.conn.LocalAddr().(*net.UDPAddr).Port)
 	m.mx.Lock()
+	prev := m.external
 	m.external = ext
 	m.mx.Unlock()
-	m.writeLog(logEntry{event: eventNATDetected, duration: time.Since(start), result: resultOf(err), detail: ext.ip.String()})
 	if err != nil {
 		return err
+	}
+	if ext.nat != prev.nat || !ext.ip.Equal(prev.ip) {
+		log.Infof("mainline: NAT %s, external IP %s, detected in %s", ext.nat, ext.ip, time.Since(start).Round(time.Millisecond))
 	}
 
 	rec := newPeerRecord(m.pubKey, m.ownAddrs(ext), ext.nat, time.Now()).sign(m.privKey)
 
 	start = time.Now()
-	err = put(ctx, server, m.privKey, m.addrSalt(), rec, recordMaxAge)
-	m.writeLog(logEntry{event: eventRecordPublished, duration: time.Since(start), result: resultOf(err), detail: fmt.Sprint(rec.Addrs)})
-	if err != nil {
+	if err := put(ctx, server, m.privKey, m.addrSalt(), rec, recordMaxAge); err != nil {
 		return err
 	}
+	log.Debugf("mainline: published addresses %v in %s", rec.Addrs, time.Since(start).Round(time.Millisecond))
 
 	start = time.Now()
-	err = m.writeBoard(ctx, rec)
-	m.writeLog(logEntry{event: eventBoardWritten, duration: time.Since(start), result: resultOf(err)})
-	return err
+	if err := m.writeBoard(ctx, rec); err != nil {
+		return err
+	}
+	log.Debugf("mainline: wrote own record to the board in %s", time.Since(start).Round(time.Millisecond))
+	return nil
 }
 
 func (m *mainline) ownAddrs(ext externalAddr) []string {
@@ -469,18 +456,6 @@ func (m *mainline) externalNAT() natType {
 	return m.external.nat
 }
 
-func (m *mainline) writeLog(r logEntry) {
-	nat := m.externalNAT()
-	if r.remote == "" {
-		log.Infof("mainline: %s: %s, nat %s, took %s %s", r.event, r.result, nat, r.duration.Round(time.Millisecond), r.detail)
-		return
-	}
-	log.Infof(
-		"mainline: %s: %s, nat %s, peer %s (%s), took %s %s",
-		r.event, r.result, nat, r.remote, r.remoteNAT, r.duration.Round(time.Millisecond), r.detail,
-	)
-}
-
 func (m *mainline) writeTrafficLog() {
 	m.mx.Lock()
 	conn, server := m.conn, m.server
@@ -489,14 +464,10 @@ func (m *mainline) writeTrafficLog() {
 		return
 	}
 	packetsIn, bytesIn, packetsOut, bytesOut := conn.traffic()
-	m.writeLog(logEntry{
-		event:  eventTraffic,
-		result: "ok",
-		detail: fmt.Sprintf(
-			"in_packets=%d in_bytes=%d out_packets=%d out_bytes=%d table_nodes=%d",
-			packetsIn, bytesIn, packetsOut, bytesOut, server.NumNodes(),
-		),
-	})
+	log.Debugf(
+		"mainline: received %d packets (%d bytes), sent %d packets (%d bytes), %d nodes in the table",
+		packetsIn, bytesIn, packetsOut, bytesOut, server.NumNodes(),
+	)
 }
 
 func (m *mainline) writeBoard(ctx context.Context, rec peerRecord) error {
@@ -568,17 +539,6 @@ func (m *mainline) pollMailbox(ctx context.Context) []peerRecord {
 func (m *mainline) knockSalt(to ed25519.PublicKey, slot int) []byte {
 	h := sha256.Sum256(append([]byte(m.cfg.network+"/"), to...))
 	return fmt.Appendf(nil, "warpnet/knock/%x/%d", h[:20], slot)
-}
-
-func keyString(key []byte) string {
-	return hex.EncodeToString(key[:min(len(key), 8)])
-}
-
-func resultOf(err error) string {
-	if err != nil {
-		return err.Error()
-	}
-	return "ok"
 }
 
 func boardSlot(key []byte, hour int64) int {
