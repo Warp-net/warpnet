@@ -217,8 +217,8 @@ func NewSelfUpdater(
 		current:  current,
 		artifact: a,
 		releases: forgeSources{
-			newForgeReleases(assets, codebergReleaseAPI),
 			newForgeReleases(assets, githubReleaseAPI),
+			newForgeReleases(assets, codebergReleaseAPI),
 		},
 		assets:             assets,
 		interval:           checkInterval,
@@ -344,7 +344,8 @@ func (u *SelfUpdater) checkAndUpdate(shutdownF func()) error {
 		u.announce(rel)
 		return nil
 	}
-	if err := u.verifyAssets(rel); err != nil {
+	forges, err := u.verifyAssets(rel)
+	if err != nil {
 		return err
 	}
 	if !u.isAllowed(rel) {
@@ -360,7 +361,7 @@ func (u *SelfUpdater) checkAndUpdate(shutdownF func()) error {
 	}
 	log.Infof("selfupdate: updating %s -> %s", u.current, rel.Version)
 
-	rollback, err := u.install(rel)
+	rollback, err := u.install(forges)
 	if err != nil {
 		return err
 	}
@@ -469,10 +470,18 @@ func (u *SelfUpdater) stopAsking(isAllowed bool) {
 	u.pendingURL = ""
 }
 
-// install puts the released binary in place of the running one and returns a
-// func restoring the previous binary.
-func (u *SelfUpdater) install(rel Release) (func(), error) {
-	path, err := u.stage(rel)
+// install puts the released binary, staged from the first forge that serves it
+// intact, in place of the running one and returns a func restoring the previous
+// binary.
+func (u *SelfUpdater) install(forges []Release) (func(), error) {
+	var path string
+	var err error
+	for _, rel := range forges {
+		if path, err = u.stage(rel); err == nil {
+			break
+		}
+		log.Warnf("selfupdate: %s: %v", rel.URL, err)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -481,26 +490,42 @@ func (u *SelfUpdater) install(rel Release) (func(), error) {
 	return u.binary.Install(path)
 }
 
-// verifyAssets checks that rel carries everything install reads. The release
-// is published before CI uploads its signature, so the owner is asked only
-// once the upload is over.
-func (u *SelfUpdater) verifyAssets(rel Release) error {
-	for _, name := range []string{u.artifact.AssetName, u.artifact.ChecksumName} {
-		if _, err := rel.AssetURL(name); err != nil {
-			return err
-		}
-	}
+// verifyAssets returns the forges of rel carrying everything install reads. The
+// release is published before CI uploads its signature, so the owner is asked
+// only once some forge has the upload over.
+func (u *SelfUpdater) verifyAssets(rel Release) ([]Release, error) {
 	key, err := releaseKey()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if key == nil {
-		return nil
+
+	var complete []Release
+	var firstErr error
+	for _, forge := range rel.forges() {
+		var missing error
+		for _, name := range []string{u.artifact.AssetName, u.artifact.ChecksumName} {
+			if _, missing = forge.AssetURL(name); missing != nil {
+				break
+			}
+		}
+		if missing == nil && key != nil {
+			if _, missing = forge.AssetURL(u.artifact.SignatureName); missing != nil {
+				missing = fmt.Errorf("%w: %w", ErrReleaseUnsigned, missing)
+			}
+		}
+		if missing != nil {
+			log.Debugf("selfupdate: %s: %v", forge.URL, missing)
+			if firstErr == nil {
+				firstErr = missing
+			}
+			continue
+		}
+		complete = append(complete, forge)
 	}
-	if _, err := rel.AssetURL(u.artifact.SignatureName); err != nil {
-		return fmt.Errorf("%w: %w", ErrReleaseUnsigned, err)
+	if len(complete) == 0 {
+		return nil, firstErr
 	}
-	return nil
+	return complete, nil
 }
 
 func (u *SelfUpdater) verifyListing(rel Release, listing []byte) error {
@@ -587,7 +612,7 @@ func (u *SelfUpdater) stage(rel Release) (string, error) {
 	}
 	if got != want {
 		return "", fmt.Errorf(
-			"selfupdate: %w: %s: got %s, want %s", ErrChecksumMismatch, u.artifact.AssetName, got, want,
+			"%w: %s: got %s, want %s", ErrChecksumMismatch, u.artifact.AssetName, got, want,
 		)
 	}
 
