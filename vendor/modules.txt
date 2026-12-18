@@ -27,7 +27,7 @@ github.com/Warp-net/jurisdiction
 # github.com/Warp-net/keepalive v0.0.0-20261108115934-582f57fecb24
 ## explicit; go 1.25.0
 github.com/Warp-net/keepalive
-# github.com/Warp-net/libp2p-camouflage-transport v0.0.4
+# github.com/Warp-net/libp2p-camouflage-transport v0.0.5
 ## explicit; go 1.26.0
 github.com/Warp-net/libp2p-camouflage-transport
 # github.com/Warp-net/meshrelay v0.0.0-20261210202607-bff4157d7c0a

@@ -301,6 +301,9 @@ func (t *CamouflageTransport) upgradeDialed(
 		_ = rawConn.Close()
 		return nil, err
 	}
+	if camouflaged.isServer {
+		direction = network.DirInbound
+	}
 
 	return t.upgrader.Upgrade(ctx, t, camouflaged, direction, p, connScope)
 }

@@ -28,6 +28,7 @@ resulting from the use or misuse of this software.
 package camouflage
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -37,6 +38,7 @@ import (
 	"crypto/x509/pkix"
 	"errors"
 	"fmt"
+	"io"
 	"math/big"
 	"net"
 	"slices"
@@ -66,9 +68,20 @@ var defaultALPNProtos = []string{"h2", "http/1.1"}
 
 // Sentinel errors for TLS camouflage.
 var (
-	errHandshakeFailed = errors.New("dpi: TLS handshake failed")
-	errALPNMismatch    = errors.New("dpi: ALPN protocol not in allowed set")
-	errPQDowngrade     = errors.New("dpi: X25519MLKEM768 offered but not negotiated")
+	errHandshakeFailed  = errors.New("dpi: TLS handshake failed")
+	errALPNMismatch     = errors.New("dpi: ALPN protocol not in allowed set")
+	errPQDowngrade      = errors.New("dpi: X25519MLKEM768 offered but not negotiated")
+	errSimultaneousOpen = errors.New("dpi: simultaneous open, taking the server role")
+	errEqualHelloRandom = errors.New("dpi: simultaneous open with equal ClientHello randoms")
+)
+
+const (
+	tlsRecordHeaderLen       = 5
+	tlsMaxRecordLen          = 16384 + 2048
+	tlsRecordTypeHandshake   = 22
+	tlsHandshakeClientHello  = 1
+	tlsClientHelloRandomFrom = 6
+	tlsClientHelloRandomTo   = tlsClientHelloRandomFrom + 32
 )
 
 // temporaryHandshakeError marks handshake failures as temporary so listener
@@ -119,8 +132,23 @@ func BuildCamouflageConfig(
 // with a plausible certificate chain. All traffic inside the tunnel is
 // indistinguishable from normal HTTPS browsing to DPI middleboxes.
 type CamouflageConn struct {
-	tlsConn net.Conn   // *utls.UConn (client) or *tls.Conn (server)
-	rawConn manet.Conn // underlying manet.Conn for multiaddr info
+	tlsConn  net.Conn   // *utls.UConn (client) or *tls.Conn (server)
+	rawConn  manet.Conn // underlying manet.Conn for multiaddr info
+	isServer bool
+}
+
+type simultaneousOpenConn struct {
+	replayConn
+
+	ownRandom []byte
+	isChecked bool
+	isServer  bool
+}
+
+type replayConn struct {
+	net.Conn
+
+	pending []byte
 }
 
 var _ manet.Conn = (*CamouflageConn)(nil)
@@ -153,6 +181,62 @@ func (cc *CamouflageConn) CloseWrite() error {
 	return nil
 }
 
+func (c *simultaneousOpenConn) Read(b []byte) (int, error) {
+	if !c.isChecked {
+		c.isChecked = true
+		record, err := readTLSRecord(c.Conn)
+		if err != nil {
+			return 0, err
+		}
+		peerRandom, isClientHello := clientHelloRandom(record)
+		switch {
+		case !isClientHello:
+			c.pending = record
+		case bytes.Equal(c.ownRandom, peerRandom):
+			return 0, errEqualHelloRandom
+		case bytes.Compare(c.ownRandom, peerRandom) > 0:
+			c.isServer = true
+			c.pending = record
+			return 0, errSimultaneousOpen
+		}
+	}
+	return c.replayConn.Read(b)
+}
+
+func (c *replayConn) Read(b []byte) (int, error) {
+	if len(c.pending) > 0 {
+		n := copy(b, c.pending)
+		c.pending = c.pending[n:]
+		return n, nil
+	}
+	return c.Conn.Read(b)
+}
+
+func readTLSRecord(r io.Reader) ([]byte, error) {
+	header := make([]byte, tlsRecordHeaderLen)
+	if _, err := io.ReadFull(r, header); err != nil {
+		return nil, err
+	}
+	length := int(header[3])<<8 | int(header[4])
+	if length > tlsMaxRecordLen {
+		return header, nil
+	}
+	record := make([]byte, tlsRecordHeaderLen+length)
+	copy(record, header)
+	if _, err := io.ReadFull(r, record[tlsRecordHeaderLen:]); err != nil {
+		return nil, err
+	}
+	return record, nil
+}
+
+func clientHelloRandom(record []byte) ([]byte, bool) {
+	body := record[tlsRecordHeaderLen:]
+	if record[0] != tlsRecordTypeHandshake || len(body) < tlsClientHelloRandomTo || body[0] != tlsHandshakeClientHello {
+		return nil, false
+	}
+	return body[tlsClientHelloRandomFrom:tlsClientHelloRandomTo], true
+}
+
 // NewCamouflageConn wraps conn with a real TLS tunnel and performs the
 // TLS handshake. isClient determines whether this side initiates the
 // handshake (uTLS with browser fingerprint) or accepts (crypto/tls server).
@@ -165,8 +249,9 @@ func NewCamouflageConn(conn manet.Conn, isClient bool, cfg *CamouflageConfig) (*
 
 	var tlsConn net.Conn
 	var err error
+	isServer := !isClient
 	if isClient {
-		tlsConn, err = clientTLSHandshake(conn, cfg)
+		tlsConn, isServer, err = clientTLSHandshake(conn, cfg)
 	} else {
 		tlsConn, err = serverTLSHandshake(conn, cfg)
 	}
@@ -179,13 +264,13 @@ func NewCamouflageConn(conn manet.Conn, isClient bool, cfg *CamouflageConfig) (*
 		log.Printf("dpi: clear handshake deadline: %v", err)
 	}
 
-	return &CamouflageConn{tlsConn: tlsConn, rawConn: conn}, nil
+	return &CamouflageConn{tlsConn: tlsConn, rawConn: conn, isServer: isServer}, nil
 }
 
 // clientTLSHandshake performs a TLS handshake using uTLS with a browser
 // ClientHello fingerprint. The resulting connection is indistinguishable
 // from a real browser HTTPS session to passive DPI observers.
-func clientTLSHandshake(conn net.Conn, cfg *CamouflageConfig) (net.Conn, error) {
+func clientTLSHandshake(conn net.Conn, cfg *CamouflageConfig) (net.Conn, bool, error) {
 	utlsConfig := &utls.Config{
 		ServerName: cfg.sni,
 		NextProtos: cfg.alpnProtos,
@@ -194,27 +279,33 @@ func clientTLSHandshake(conn net.Conn, cfg *CamouflageConfig) (net.Conn, error) 
 		InsecureSkipVerify: true, //nolint:gosec // identity verified by Noise
 	}
 
-	uconn, err := newUClient(conn, utlsConfig, cfg.clientHelloID)
+	probe := &simultaneousOpenConn{replayConn: replayConn{Conn: conn}}
+	uconn, err := newUClient(probe, utlsConfig, cfg.clientHelloID)
 	if err != nil {
-		return nil, fmt.Errorf("uTLS build ClientHello: %w", err)
+		return nil, false, fmt.Errorf("uTLS build ClientHello: %w", err)
 	}
 	if err := uconn.BuildHandshakeState(); err != nil {
-		return nil, fmt.Errorf("uTLS build ClientHello: %w", err)
+		return nil, false, fmt.Errorf("uTLS build ClientHello: %w", err)
 	}
+	probe.ownRandom = uconn.HandshakeState.Hello.Random
 	offeredPQ := clientOffersGroup(uconn, utls.X25519MLKEM768)
 
 	ctx, cancel := context.WithTimeout(context.Background(), cfg.handshakeTimeout)
 	defer cancel()
 	if err := uconn.HandshakeContext(ctx); err != nil {
-		return nil, fmt.Errorf("uTLS handshake: %w", err)
+		if probe.isServer {
+			serverConn, err := serverTLSHandshake(&probe.replayConn, cfg)
+			return serverConn, true, err
+		}
+		return nil, false, fmt.Errorf("uTLS handshake: %w", err)
 	}
 
 	if negotiated := clientNegotiatedGroup(uconn); offeredPQ && negotiated != utls.X25519MLKEM768 {
 		_ = uconn.Close()
-		return nil, fmt.Errorf("%w: got %v", errPQDowngrade, negotiated)
+		return nil, false, fmt.Errorf("%w: got %v", errPQDowngrade, negotiated)
 	}
 
-	return uconn, nil
+	return uconn, false, nil
 }
 
 var errConfigNotInit = errors.New("dpi: server TLS  config not initialized") //nolint:all
