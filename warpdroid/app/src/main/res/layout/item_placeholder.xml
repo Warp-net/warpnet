@@ -104,7 +104,7 @@
         app:layout_constraintEnd_toStartOf="@id/tweet_bookmark"
         app:layout_constraintStart_toEndOf="@id/retweetButtonPlaceholder"
         app:layout_constraintTop_toTopOf="@id/retweetButtonPlaceholder"
-        app:srcCompat="@drawable/ic_star_24dp"
+        app:srcCompat="@drawable/ic_heart_24dp"
         app:tint="?attr/placeholderColor" />
 
     <ImageButton

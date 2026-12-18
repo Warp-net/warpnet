@@ -728,7 +728,7 @@ class MainActivity : BottomSheetActivity(), ActionButtonActivity, MenuProvider {
                 },
                 primaryDrawerItem {
                     nameRes = R.string.title_reactions
-                    iconRes = R.drawable.ic_star_24dp
+                    iconRes = R.drawable.ic_heart_24dp
                     onClick = {
                         val intent = TweetListActivity.newLikesIntent(context)
                         startActivityWithSlideInAnimation(intent)
