@@ -43,6 +43,7 @@ import (
 	alog "github.com/anacrolix/log"
 	"github.com/hashicorp/golang-lru/v2/expirable"
 	log "github.com/sirupsen/logrus"
+	"golang.org/x/sync/singleflight"
 )
 
 const (
@@ -54,6 +55,7 @@ const (
 	knockedCapacity        = 1024
 	knockRetryAfter        = 10 * time.Minute
 	knockTTL               = 90 * time.Second
+	notFoundTTL            = 2 * time.Minute
 	lookupParallel         = 4
 	boardSlots             = 32
 	boardParallelReads     = 8
@@ -103,6 +105,8 @@ type mainline struct {
 	mailbox  [knockSlots]mailboxSlot
 	knocked  *expirable.LRU[string, struct{}]
 	seen     *expirable.LRU[string, struct{}]
+	notFound *expirable.LRU[string, struct{}]
+	flights  singleflight.Group
 	lookups  chan struct{}
 }
 
@@ -122,6 +126,7 @@ func NewMainline(ctx context.Context, privKey ed25519.PrivateKey, opts ...Option
 		external: externalAddr{nat: natUnknown},
 		knocked:  expirable.NewLRU[string, struct{}](knockedCapacity, nil, knockRetryAfter),
 		seen:     expirable.NewLRU[string, struct{}](knockedCapacity, nil, recordMaxAge),
+		notFound: expirable.NewLRU[string, struct{}](knockedCapacity, nil, notFoundTTL),
 		lookups:  make(chan struct{}, lookupParallel),
 	}
 }
@@ -189,35 +194,46 @@ func (m *mainline) FindPeer(ctx context.Context, key ed25519.PublicKey) (Peer, e
 	if m == nil || !m.isRunning.Load() {
 		return Peer{}, errNotRunning
 	}
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	defer context.AfterFunc(m.ctx, cancel)()
+	lookupKey := string(key)
+	if m.notFound.Contains(lookupKey) {
+		return Peer{}, errValueNotFound
+	}
+	flight := m.flights.DoChan(lookupKey, func() (any, error) {
+		select {
+		case m.lookups <- struct{}{}:
+		case <-m.ctx.Done():
+			return Peer{}, m.ctx.Err()
+		}
+		defer func() { <-m.lookups }()
+
+		m.mx.Lock()
+		server := m.server
+		m.mx.Unlock()
+
+		lookupCtx, lookupCancel := context.WithTimeout(m.ctx, lookupTimeout)
+		found := traverse(lookupCtx, server, publicKeyBytes(key), m.addrSalt())
+		lookupCancel()
+		if found.value == nil {
+			m.notFound.Add(lookupKey, struct{}{})
+			return Peer{}, errValueNotFound
+		}
+		rec := found.value.records[0]
+		if err := rec.verify(time.Now()); err != nil {
+			return Peer{}, err
+		}
+		if !bytes.Equal(rec.Key, key) {
+			return Peer{}, errWrongRecordPeer
+		}
+		return rec.peer(m.externalNAT()), nil
+	})
 
 	select {
-	case m.lookups <- struct{}{}:
+	case res := <-flight:
+		p, _ := res.Val.(Peer)
+		return p, res.Err
 	case <-ctx.Done():
 		return Peer{}, ctx.Err()
 	}
-	defer func() { <-m.lookups }()
-
-	m.mx.Lock()
-	server := m.server
-	m.mx.Unlock()
-
-	lookupCtx, lookupCancel := context.WithTimeout(ctx, lookupTimeout)
-	found := traverse(lookupCtx, server, publicKeyBytes(key), m.addrSalt())
-	lookupCancel()
-	if found.value == nil {
-		return Peer{}, errValueNotFound
-	}
-	rec := found.value.records[0]
-	if err := rec.verify(time.Now()); err != nil {
-		return Peer{}, err
-	}
-	if !bytes.Equal(rec.Key, key) {
-		return Peer{}, errWrongRecordPeer
-	}
-	return rec.peer(m.externalNAT()), nil
 }
 
 func (m *mainline) Knock(ctx context.Context, key ed25519.PublicKey) error {
