@@ -12,7 +12,9 @@ import (
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/libp2p/go-libp2p"
 	"github.com/libp2p/go-libp2p/core/peer"
+	"github.com/libp2p/go-libp2p/core/peerstore"
 	"github.com/libp2p/go-libp2p/p2p/host/peerstore/pstoremem"
+	"github.com/multiformats/go-multiaddr"
 	"github.com/stretchr/testify/require"
 )
 
@@ -105,6 +107,63 @@ func TestTheGaterCutsAPeerBlockedWhileConnected(t *testing.T) {
 		return len(member.Peerstore().Addrs(blocked.ID())) == 0
 	}, 5*time.Second, 20*time.Millisecond, "and the peerstore forgets it")
 	require.NotEmpty(t, member.Network().ConnsToPeer(other.ID()), "and leaves every other peer connected")
+}
+
+type certifiedPeerstore interface {
+	peerstore.Peerstore
+	peerstore.CertifiedAddrBook
+}
+
+// lateRestore is a peerstore on a slow machine: a clear lands late, and
+// identify's disconnect-time restore of the addresses it read lands later.
+type lateRestore struct {
+	certifiedPeerstore
+
+	delay time.Duration
+}
+
+func (s *lateRestore) AddAddrs(p peer.ID, addrs []multiaddr.Multiaddr, ttl time.Duration) {
+	if ttl == peerstore.RecentlyConnectedAddrTTL && len(addrs) > 0 {
+		time.Sleep(2 * s.delay)
+	}
+	s.certifiedPeerstore.AddAddrs(p, addrs, ttl)
+}
+
+func (s *lateRestore) ClearAddrs(p peer.ID) {
+	time.Sleep(s.delay)
+	s.certifiedPeerstore.ClearAddrs(p)
+}
+
+func TestABlockedPeerStaysForgottenWhenIdentifyRestoresItsAddrs(t *testing.T) {
+	const delay = 200 * time.Millisecond
+	ps, err := pstoremem.NewPeerstore()
+	require.NoError(t, err)
+	opts := append([]libp2p.Option{}, warpnet.CommonOptions...)
+	block := &mutableBlocklist{ids: map[string]bool{}}
+	member, err := libp2p.New(append(opts,
+		libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"),
+		libp2p.Peerstore(&lateRestore{certifiedPeerstore: ps, delay: delay}),
+		newBlocklistOption(block, 20*time.Millisecond),
+	)...)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = member.Close() })
+	blocked, err := libp2p.New(append(opts, libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))...)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = blocked.Close() })
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	require.NoError(t, blocked.Connect(ctx, peer.AddrInfo{ID: member.ID(), Addrs: member.Addrs()}))
+	require.Eventually(t, func() bool {
+		return len(member.Peerstore().Addrs(blocked.ID())) > 0
+	}, 5*time.Second, 20*time.Millisecond, "identify records the peer's addresses")
+
+	block.add(blocked.ID().String())
+	require.Eventually(t, func() bool {
+		return len(member.Network().ConnsToPeer(blocked.ID())) == 0
+	}, 5*time.Second, 20*time.Millisecond, "the gater closes the blocked peer's connection")
+	time.Sleep(5 * delay)
+	require.Empty(t, member.Peerstore().Addrs(blocked.ID()), "addresses identify restores on disconnect are wiped too")
 }
 
 func TestFindRelayNodeIdReadsTheRelayFromACircuitAddress(t *testing.T) {
