@@ -170,7 +170,7 @@ node_id() { NATLAB_ROLE=id NATLAB_SEED="$1" "$NATLAB_BIN" | tail -n1; }
 wait_published() {
   local name=$1 timeout=${2:-90}
   for _ in $(seq $((timeout * 2))); do
-    grep -q 'mainline: board_written: ok' "$LOG_DIR/$name.log" 2>/dev/null && return 0
+    grep -q 'mainline: wrote own record to the board' "$LOG_DIR/$name.log" 2>/dev/null && return 0
     sleep 0.5
   done
   return 1
@@ -243,7 +243,7 @@ run_mesh() {
   started=$(date +%s.%N)
   start_node "$nidx" newcomer "mesh-newcomer"
   for _ in $(seq 300); do
-    if [ -z "$found_at" ] && awk 'match($0, /mainline: board_read: .*peers=[0-9]+/) { split(substr($0, RSTART, RLENGTH), a, "peers="); if (a[2] + 0 >= 10) f = 1 } END { exit !f }' "$LOG_DIR/newcomer.log" 2>/dev/null; then
+    if [ -z "$found_at" ] && awk 'match($0, /mainline: read [0-9]+ peers from the board/) { split(substr($0, RSTART, RLENGTH), a, " "); if (a[3] + 0 >= 10) f = 1 } END { exit !f }' "$LOG_DIR/newcomer.log" 2>/dev/null; then
       found_at=$(date +%s.%N)
     fi
     local direct
@@ -300,7 +300,7 @@ run_kad() {
     ip netns exec "host-$((100 + i))" awk -v n="k$i" '/^Udp:/ { if (++l == 2) print n, $4, $6, $7 }' /proc/net/snmp
   done | awk '{ e += $2; r += $3; s += $4; if ($2 + $3 + $4 > 0) printf "  node udp %s InErrors=%d RcvbufErrors=%d SndbufErrors=%d\n", $1, $2, $3, $4 }
     END { printf "  node udp total InErrors=%d RcvbufErrors=%d SndbufErrors=%d\n", e, r, s }' | tail -8 | tee -a "$OUT/kad.txt"
-  cat "$LOG_DIR"/k*.log | awk '/mainline: knock_written:/ { w++ } /mainline: knock_seen:/ { s++ } /mainline: record_found: ok/ { r["ok"]++ } /mainline: record_found: not_found/ { r["not_found"]++ }
+  cat "$LOG_DIR"/k*.log | awk '/dht: external: knocked on peer/ { w++ } /dht: external: knock from peer/ { s++ } /dht: external: found .*peer/ { r["ok"]++ } /dht: external: find peer .*value not found/ { r["not_found"]++ }
     END { printf "  knocks written=%d seen=%d record lookups ok=%d not_found=%d\n", w, s, r["ok"], r["not_found"] }' | tee -a "$OUT/kad.txt"
   for name in "${!PIDS[@]}"; do stop_node "$name"; done
 }

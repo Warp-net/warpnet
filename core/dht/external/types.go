@@ -44,16 +44,6 @@ const (
 	natRemapped  natType = "remapped"
 	natSymmetric natType = "symmetric"
 
-	eventNATDetected     mainlineEvent = "nat_detected"
-	eventRecordPublished mainlineEvent = "record_published"
-	eventRecordFound     mainlineEvent = "record_found"
-	eventBoardWritten    mainlineEvent = "board_written"
-	eventBoardRead       mainlineEvent = "board_read"
-	eventKnockWritten    mainlineEvent = "knock_written"
-	eventKnockSeen       mainlineEvent = "knock_seen"
-	eventMailboxPolled   mainlineEvent = "mailbox_polled"
-	eventTraffic         mainlineEvent = "traffic"
-
 	errRecordSignature = mainlineError("record signature is invalid")
 	errRecordKey       = mainlineError("record key is invalid")
 	errRecordExpired   = mainlineError("record is expired")
@@ -62,8 +52,6 @@ const (
 type mainlineError string
 
 type natType string
-
-type mainlineEvent string
 
 type externalAddr struct {
 	ip  net.IP
@@ -104,15 +92,6 @@ type mailboxSlot struct {
 	nodes     []storageNode
 	refreshed time.Time
 	seq       *int64
-}
-
-type logEntry struct {
-	event     mainlineEvent
-	remote    string
-	remoteNAT natType
-	duration  time.Duration
-	result    string
-	detail    string
 }
 
 func newPeerRecord(key ed25519.PublicKey, addrs []string, nat natType, now time.Time) peerRecord {

@@ -6,11 +6,26 @@ package external
 import (
 	"context"
 	"net"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	btdht "github.com/anacrolix/dht/v2"
+	"github.com/anacrolix/dht/v2/bep44"
 	"github.com/stretchr/testify/require"
 )
+
+type countingServer struct {
+	*btdht.Server
+
+	gets atomic.Int64
+}
+
+func (s *countingServer) Get(ctx context.Context, addr btdht.Addr, target bep44.Target, seq *int64, rl btdht.QueryRateLimiting) btdht.QueryResult {
+	s.gets.Add(1)
+	return s.Server.Get(ctx, addr, target, seq, rl)
+}
 
 func TestMainlineRecordBoardAndKnock(t *testing.T) {
 	bootstrap := newLocalDHT(t, minTableNodes)
@@ -27,20 +42,16 @@ func TestMainlineRecordBoardAndKnock(t *testing.T) {
 	t.Cleanup(a.Close)
 	t.Cleanup(b.Close)
 
-	var found Peer
-	require.Eventually(t, func() bool {
-		p, err := a.FindPeer(ctx, pubB)
-		found = p
-		return err == nil
-	}, 30*time.Second, 200*time.Millisecond, "B publishes its address record")
-	require.Equal(t, Peer{Key: pubB, Addrs: addrsB(nil), IsPublic: true, IsPunchable: true}, found)
-
 	var onBoard []Peer
 	require.Eventually(t, func() bool {
 		onBoard = a.FindPeers(ctx)
 		return len(onBoard) > 0
 	}, 30*time.Second, 500*time.Millisecond, "A finds B on the board")
 	require.Equal(t, pubB, onBoard[0].Key)
+
+	found, err := a.FindPeer(ctx, pubB)
+	require.NoError(t, err)
+	require.Equal(t, Peer{Key: pubB, Addrs: addrsB(nil), IsPublic: true, IsPunchable: true}, found)
 
 	require.NoError(t, a.Knock(ctx, pubB))
 	require.ErrorIs(t, a.Knock(ctx, pubB), errKnockedRecently)
@@ -51,4 +62,34 @@ func TestMainlineRecordBoardAndKnock(t *testing.T) {
 	require.Empty(t, b.Knocks(ctx), "a knock already read is not returned again")
 
 	require.NotEmpty(t, a.Nodes())
+}
+
+func TestFindPeerSharesConcurrentLookupsAndCachesNotFound(t *testing.T) {
+	bootstrap := newLocalDHT(t, minTableNodes)
+	priv, _ := newPeerKey(t)
+	m := NewMainline(context.Background(), priv, Network("natlab"))
+	server := &countingServer{Server: newClient(t, bootstrap)}
+	m.server = server
+	m.isRunning.Store(true)
+
+	_, single := newPeerKey(t)
+	_, err := m.FindPeer(context.Background(), single)
+	require.ErrorIs(t, err, errValueNotFound)
+	singleGets := server.gets.Swap(0)
+	require.Positive(t, singleGets)
+
+	_, missing := newPeerKey(t)
+	var wg sync.WaitGroup
+	for range 5 {
+		wg.Go(func() {
+			_, err := m.FindPeer(context.Background(), missing)
+			require.ErrorIs(t, err, errValueNotFound)
+		})
+	}
+	wg.Wait()
+	require.Less(t, server.gets.Swap(0), 2*singleGets, "concurrent lookups of one peer share a traversal")
+
+	_, err = m.FindPeer(context.Background(), missing)
+	require.ErrorIs(t, err, errValueNotFound)
+	require.Zero(t, server.gets.Load(), "a recent miss is answered from the cache")
 }

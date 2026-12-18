@@ -58,6 +58,7 @@ var (
 
 func main() {
 	log.SetOutput(os.Stdout)
+	log.SetLevel(log.DebugLevel)
 	log.SetFormatter(&log.TextFormatter{FullTimestamp: true, TimestampFormat: "15:04:05.000"})
 
 	if err := run(); err != nil {

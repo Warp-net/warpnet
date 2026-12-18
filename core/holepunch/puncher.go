@@ -147,10 +147,10 @@ func (h *holePuncher) punch(info warpnet.WarpAddrInfo) {
 
 	h.host.Peerstore().AddAddrs(info.ID, addrs, punchWindow)
 	if err := h.dial(info.ID); err != nil {
-		log.Infof("holepunch: %s: %v", info.ID, err)
+		log.Debugf("holepunch: punch to peer %s failed: %v", info.ID, err)
 		return
 	}
-	log.Infof("holepunch: direct connection to %s", info.ID)
+	log.Infof("holepunch: punched a direct connection to peer %s", info.ID)
 }
 
 func (h *holePuncher) dial(id warpnet.WarpPeerID) error {
