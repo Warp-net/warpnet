@@ -156,18 +156,13 @@ func (h *holePuncher) punch(info warpnet.WarpAddrInfo) {
 func (h *holePuncher) dial(id warpnet.WarpPeerID) error {
 	ctx, cancel := context.WithTimeout(h.ctx, punchWindow)
 	defer cancel()
-	isClient := h.host.ID() < id
 	var lastErr error
 	for attempt := 0; ; attempt++ {
 		if warpnet.IsDirectlyConnected(h.host.Network(), id) {
 			return nil
 		}
 		attemptStart := time.Now()
-		dialCtx := network.WithForceDirectDial(ctx, punchReason)
-		if attempt%2 == 1 {
-			dialCtx = network.WithSimultaneousConnect(dialCtx, isClient, punchReason)
-		}
-		dialCtx = network.WithDialPeerTimeout(dialCtx, punchInterval)
+		dialCtx := network.WithDialPeerTimeout(network.WithForceDirectDial(ctx, punchReason), punchInterval)
 		_, lastErr = h.host.Network().DialPeer(dialCtx, id)
 		select {
 		case <-h.stopChan:
