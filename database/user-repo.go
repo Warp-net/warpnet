@@ -134,6 +134,9 @@ func (repo *UserRepo) CreateWithTTL(user domain.User, ttl time.Duration) (domain
 		user.Network = DefaultWarpnetUserNetwork
 	}
 
+	// Zero-padded so the range sorts numerically.
+	rttRange := local_store.RangePrefix(fmt.Sprintf("%019d", user.RoundTripTime))
+
 	fixedKey := local_store.NewPrefixBuilder(UsersRepoName).
 		AddSubPrefix(userSubNamespace).
 		AddRootID(noneNamespace).
@@ -149,8 +152,7 @@ func (repo *UserRepo) CreateWithTTL(user domain.User, ttl time.Duration) (domain
 	sortableKey := local_store.NewPrefixBuilder(UsersRepoName).
 		AddSubPrefix(userSubNamespace).
 		AddRootID(root).
-		// Zero-padded so the range sorts numerically.
-		AddRange(local_store.RangePrefix(fmt.Sprintf("%019d", user.RoundTripTime))).
+		AddRange(rttRange).
 		AddParentId(user.Id).
 		Build()
 
