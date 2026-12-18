@@ -149,7 +149,8 @@ func (repo *UserRepo) CreateWithTTL(user domain.User, ttl time.Duration) (domain
 	sortableKey := local_store.NewPrefixBuilder(UsersRepoName).
 		AddSubPrefix(userSubNamespace).
 		AddRootID(root).
-		AddRange(rttRange(user.RoundTripTime)).
+		// Zero-padded so the range sorts numerically.
+		AddRange(local_store.RangePrefix(fmt.Sprintf("%019d", user.RoundTripTime))).
 		AddParentId(user.Id).
 		Build()
 
@@ -340,7 +341,7 @@ func (repo *UserRepo) Update(userId string, newUser domain.User) (domain.User, e
 		movedKey := local_store.NewPrefixBuilder(UsersRepoName).
 			AddSubPrefix(userSubNamespace).
 			AddRootID(root).
-			AddRange(rttRange(rtt)).
+			AddRange(local_store.RangePrefix(fmt.Sprintf("%019d", rtt))).
 			AddParentId(userId).
 			Build()
 		if err = txn.Delete(local_store.DatabaseKey(sortableKeyBytes)); err != nil {
@@ -734,12 +735,6 @@ func (repo *UserRepo) GetBatch(userIDs ...string) (users []domain.User, err erro
 	}
 
 	return users, txn.Commit()
-}
-
-// rttRange zero-pads the RTT so the range sorts numerically: unpadded,
-// "45000" sorted after "125000".
-func rttRange(rtt int64) local_store.RangePrefix {
-	return local_store.RangePrefix(fmt.Sprintf("%019d", rtt))
 }
 
 func isULID(id string) bool {
