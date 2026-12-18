@@ -28,12 +28,12 @@ resulting from the use or misuse of this software.
 package database
 
 import (
+	"fmt"
 	"github.com/Warp-net/warpnet/core/bridge"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/oklog/ulid/v2"
 	"maps"
 	"math"
-	"strconv"
 	"strings"
 	"time"
 
@@ -134,8 +134,6 @@ func (repo *UserRepo) CreateWithTTL(user domain.User, ttl time.Duration) (domain
 		user.Network = DefaultWarpnetUserNetwork
 	}
 
-	rttRange := local_store.RangePrefix(strconv.FormatInt(user.RoundTripTime, 10))
-
 	fixedKey := local_store.NewPrefixBuilder(UsersRepoName).
 		AddSubPrefix(userSubNamespace).
 		AddRootID(noneNamespace).
@@ -151,7 +149,7 @@ func (repo *UserRepo) CreateWithTTL(user domain.User, ttl time.Duration) (domain
 	sortableKey := local_store.NewPrefixBuilder(UsersRepoName).
 		AddSubPrefix(userSubNamespace).
 		AddRootID(root).
-		AddRange(rttRange).
+		AddRange(rttRange(user.RoundTripTime)).
 		AddParentId(user.Id).
 		Build()
 
@@ -161,7 +159,9 @@ func (repo *UserRepo) CreateWithTTL(user domain.User, ttl time.Duration) (domain
 	}
 	defer txn.Rollback()
 
-	if user.NodeId != "" {
+	// A short-lived record never claims its node: the node index would expire
+	// with it and lose the node's lasting owner.
+	if user.NodeId != "" && ttl == math.MaxInt64 {
 		nodeUserKey := local_store.NewPrefixBuilder(UsersRepoName).
 			AddSubPrefix(nodeSubNamespace).
 			AddRootID(user.NodeId).
@@ -340,7 +340,7 @@ func (repo *UserRepo) Update(userId string, newUser domain.User) (domain.User, e
 		movedKey := local_store.NewPrefixBuilder(UsersRepoName).
 			AddSubPrefix(userSubNamespace).
 			AddRootID(root).
-			AddRange(local_store.RangePrefix(strconv.FormatInt(rtt, 10))).
+			AddRange(rttRange(rtt)).
 			AddParentId(userId).
 			Build()
 		if err = txn.Delete(local_store.DatabaseKey(sortableKeyBytes)); err != nil {
@@ -734,6 +734,99 @@ func (repo *UserRepo) GetBatch(userIDs ...string) (users []domain.User, err erro
 	}
 
 	return users, txn.Commit()
+}
+
+// rttRange zero-pads the RTT so the range sorts numerically: unpadded,
+// "45000" sorted after "125000".
+func rttRange(rtt int64) local_store.RangePrefix {
+	return local_store.RangePrefix(fmt.Sprintf("%019d", rtt))
+}
+
+const pruneScanPage = uint64(500)
+
+// PruneNodeUsers deletes every user bound to nodeId whose id keep rejects and
+// returns how many it deleted. The node index is left alone unless it points
+// at a deleted row.
+func (repo *UserRepo) PruneNodeUsers(nodeId string, keep func(userId string) bool) (int, error) {
+	if nodeId == "" {
+		return 0, ErrUserNotFound
+	}
+	prefix := local_store.NewPrefixBuilder(UsersRepoName).
+		AddSubPrefix(userSubNamespace).
+		Build()
+
+	var (
+		victims = map[string]string{} // user id -> row key
+		cursor  string
+		page    = pruneScanPage
+	)
+	for cursor != local_store.EndCursor {
+		txn, err := repo.db.NewTxn()
+		if err != nil {
+			return 0, err
+		}
+		items, next, err := txn.List(prefix, &page, &cursor)
+		txn.Rollback()
+		if err != nil {
+			return 0, err
+		}
+		for _, item := range items {
+			var u domain.User
+			if err := json.Unmarshal(item.Value, &u); err != nil {
+				continue
+			}
+			if u.NodeId == nodeId && !keep(u.Id) {
+				victims[u.Id] = item.Key
+			}
+		}
+		if next == "" || len(items) == 0 {
+			break
+		}
+		cursor = next
+	}
+
+	nodeUserKey := local_store.NewPrefixBuilder(UsersRepoName).
+		AddSubPrefix(nodeSubNamespace).
+		AddRootID(nodeId).
+		Build()
+	deleted := 0
+	for userId, rowKey := range victims {
+		if err := repo.deleteRow(userId, rowKey, nodeUserKey); err != nil {
+			return deleted, err
+		}
+		deleted++
+	}
+	return deleted, nil
+}
+
+func (repo *UserRepo) deleteRow(userId, rowKey string, nodeUserKey local_store.DatabaseKey) error {
+	fixedKey := local_store.NewPrefixBuilder(UsersRepoName).
+		AddSubPrefix(userSubNamespace).
+		AddRootID(noneNamespace).
+		AddRange(local_store.FixedRangeKey).
+		AddParentId(userId).
+		Build()
+
+	txn, err := repo.db.NewTxn()
+	if err != nil {
+		return err
+	}
+	defer txn.Rollback()
+
+	if pointed, err := txn.Get(fixedKey); err == nil && string(pointed) == rowKey {
+		if err = txn.Delete(fixedKey); err != nil {
+			return err
+		}
+	}
+	if err = txn.Delete(local_store.DatabaseKey(rowKey)); err != nil {
+		return err
+	}
+	if pointed, err := txn.Get(nodeUserKey); err == nil && string(pointed) == rowKey {
+		if err = txn.Delete(nodeUserKey); err != nil {
+			return err
+		}
+	}
+	return txn.Commit()
 }
 
 func isULID(id string) bool {

@@ -137,7 +137,7 @@ func TestCreatePicksTheRoot(t *testing.T) {
 	}
 
 	t.Run("the RTT range stays inside the root", func(t *testing.T) {
-		for rtt, range_ := range map[int64]string{0: "125000", 7: "7", math.MaxInt64: fmt.Sprint(int64(math.MaxInt64)), -1: "-1"} {
+		for rtt, range_ := range map[int64]string{0: "0000000000000125000", 7: "0000000000000000007", math.MaxInt64: fmt.Sprint(int64(math.MaxInt64)), -1: "-000000000000000001"} {
 			id := fmt.Sprintf("rtt%d@mastodon.social", rtt)
 			_, err := repo.Create(domain.User{Id: id, NodeId: "n-" + id, Network: bridge.MastodonNetwork, RoundTripTime: rtt})
 			require.NoError(t, err)
@@ -781,7 +781,7 @@ func TestUpdateMovesARowOnlyWhenItsRootChanges(t *testing.T) {
 		require.NoError(t, err)
 
 		after := storedKeyOf(t, repo, "mover@x.example")
-		require.Equal(t, threadsRoot+"42/mover@x.example", after)
+		require.Equal(t, threadsRoot+"0000000000000000042/mover@x.example", after)
 		_, err = repo.db.Get(local_store.DatabaseKey(before))
 		require.True(t, local_store.IsNotFoundError(err), "the old row must not linger")
 	})

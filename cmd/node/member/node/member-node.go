@@ -172,6 +172,7 @@ func NewMemberNode(
 
 	// Seed the mastodon gateway user with a plain repo so it doesn't notify.
 	bridge.SeedEntryUser(database.NewUserRepo(db))
+	go pruneGatewayUsers(database.NewUserRepo(db), followRepo, owner.UserId)
 
 	notifier := notifications.New(
 		notifications.NewStoreChannel(database.NewNotificationsRepo(db)),
@@ -262,6 +263,23 @@ func NewMemberNode(
 	}
 
 	return mn, nil
+}
+
+// pruneGatewayUsers drops the gateway suggestions older versions stored for
+// good, keeping the accounts the owner follows or is followed by, then
+// re-seeds the entry users so the gateway's node index stays valid.
+func pruneGatewayUsers(repo *database.UserRepo, follows *database.FollowRepo, ownerId string) {
+	deleted, err := repo.PruneNodeUsers(bridge.GatewayNodeID(), func(id string) bool {
+		return id == bridge.EntryHandle || id == bridge.ThreadsEntryHandle ||
+			follows.IsFollowing(ownerId, id) || follows.IsFollower(ownerId, id)
+	})
+	if err != nil {
+		log.Errorf("member: prune gateway users: %v", err)
+	}
+	if deleted > 0 {
+		log.Infof("member: pruned %d stored gateway users", deleted)
+	}
+	bridge.SeedEntryUser(repo)
 }
 
 func (m *MemberNode) Start() (err error) {
