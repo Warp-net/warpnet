@@ -144,7 +144,7 @@ private fun PlaceholderButtons(
         )
 
         Icon(
-            painter = painterResource(R.drawable.ic_star_24dp),
+            painter = painterResource(R.drawable.ic_heart_24dp),
             tint = warpdroidColors.placeholderColor,
             contentDescription = null,
             modifier = Modifier

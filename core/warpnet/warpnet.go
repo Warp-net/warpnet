@@ -476,6 +476,20 @@ func IDFromPublicKey(pk ed25519.PublicKey) (WarpPeerID, error) {
 	return peer.IDFromPublicKey(pub)
 }
 
+func AddrInfoFromPublicKey(pk ed25519.PublicKey, addrs []string) (WarpAddrInfo, error) {
+	id, err := IDFromPublicKey(pk)
+	if err != nil {
+		return WarpAddrInfo{}, err
+	}
+	info := WarpAddrInfo{ID: id}
+	for _, s := range addrs {
+		if a, err := NewMultiaddr(s); err == nil {
+			info.Addrs = append(info.Addrs, a)
+		}
+	}
+	return info, nil
+}
+
 func UnmarshalEd25519PublicKey(data []byte) (p2pCrypto.PubKey, error) {
 	return p2pCrypto.UnmarshalEd25519PublicKey(data)
 }
@@ -546,6 +560,45 @@ func IsPublicMultiAddress(maddr WarpAddress) bool {
 		}
 	}
 	return true
+}
+
+func CollectPublicAddrs(host P2PNode, externalIP gonet.IP) []string {
+	var addrs []WarpAddress
+	if externalIP.To4() != nil {
+		for _, a := range host.Network().ListenAddresses() {
+			port, err := a.ValueForProtocol(P_TCP)
+			if err != nil {
+				continue
+			}
+			if ext, err := NewMultiaddr(fmt.Sprintf("/ip4/%s/tcp/%s", externalIP, port)); err == nil {
+				addrs = append(addrs, ext)
+			}
+		}
+	}
+	addrs = append(addrs, host.Addrs()...)
+
+	public := make([]string, 0, len(addrs))
+	for _, a := range addrs {
+		if !IsPublicMultiAddress(a) || IsRelayMultiaddress(a) {
+			continue
+		}
+		if _, err := a.ValueForProtocol(P_IP4); err != nil {
+			continue
+		}
+		if !slices.Contains(public, a.String()) {
+			public = append(public, a.String())
+		}
+	}
+	return public
+}
+
+func IsDirectlyConnected(n WarpNetwork, id WarpPeerID) bool {
+	for _, c := range n.ConnsToPeer(id) {
+		if !c.Stat().Limited && !IsRelayMultiaddress(c.RemoteMultiaddr()) {
+			return true
+		}
+	}
+	return false
 }
 
 func IsRelayAddress(addr string) bool {

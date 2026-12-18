@@ -68,7 +68,7 @@ fun NotificationInfo(
         }
         Notification.Type.Reaction -> {
             NotificationInfo(
-                icon = R.drawable.ic_star_24dp_filled,
+                icon = R.drawable.ic_heart_24dp_filled,
                 iconColor = warpdroidColors.reactionButtonActiveColor,
                 text = R.string.notification_reaction_format,
                 account = notificationViewData.account,
@@ -99,7 +99,7 @@ fun NotificationInfo(
                 )
                 // reaction with no emoji info, fall back to star
                 else -> NotificationInfo(
-                    icon = R.drawable.ic_star_24dp_filled,
+                    icon = R.drawable.ic_heart_24dp_filled,
                     iconColor = warpdroidColors.reactionButtonActiveColor,
                     text = R.string.notification_pleroma_reaction_format,
                     account = notificationViewData.account,

@@ -56,7 +56,7 @@ func newBlocklistOption(blocklist Blocklister, sweepInterval time.Duration) warp
 			g.emitter = emitter
 		}),
 		warpnet.NewSwarmInvokeOption(func(lc warpnet.WarpLifecycle, s *warpnet.Swarm) {
-			s.Notify(&warpnet.WarpNotifyBundle{ConnectedF: g.closeBlocked})
+			s.Notify(&warpnet.WarpNotifyBundle{ConnectedF: g.closeBlocked, DisconnectedF: g.forgetBlocked})
 			stop := make(chan struct{})
 			lc.Append(warpnet.WarpHook{
 				OnStart: func(context.Context) error {
@@ -125,6 +125,18 @@ func (g *blocklistGater) closeBlocked(_ warpnet.WarpNetwork, c warpnet.WarpConn)
 	go func() { _ = c.Close() }()
 }
 
+// forgetBlocked wipes a blocked peer once its connection is gone. Identify's
+// own Disconnected writes the addresses back, so clearing them right after
+// ClosePeer loses the race; Disconnected handlers run one after another.
+func (g *blocklistGater) forgetBlocked(n warpnet.WarpNetwork, c warpnet.WarpConn) {
+	id := c.RemotePeer()
+	if g.InterceptPeerDial(id) {
+		return
+	}
+	n.Peerstore().RemovePeer(id)
+	n.Peerstore().ClearAddrs(id)
+}
+
 func (g *blocklistGater) sweepBlocked(s *warpnet.Swarm, interval time.Duration, stop <-chan struct{}) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
@@ -138,8 +150,6 @@ func (g *blocklistGater) sweepBlocked(s *warpnet.Swarm, interval time.Duration, 
 					continue
 				}
 				_ = s.ClosePeer(id)
-				s.Peerstore().RemovePeer(id)
-				s.Peerstore().ClearAddrs(id)
 			}
 		}
 	}

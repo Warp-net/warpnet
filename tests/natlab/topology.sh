@@ -1,0 +1,328 @@
+#!/usr/bin/env bash
+#
+# NAT lab for the relay-free prototype. Runs inside a privileged container
+# (run.sh); nothing outside the container's network namespace is touched.
+#
+#   root ns = "the internet", bridge inet 11.0.0.0/16
+#     ├── local Mainline DHT       11.0.0.1:6881..6888 (anacrolix nodes)
+#     ├── public node N            11.0.2.N
+#     └── [ns rtr-N] wan 11.0.1.N  NAT of type cone|restricted|symmetric
+#              └── [ns host-N] 10.N.0.2  node behind the NAT
+#
+# NAT types (RFC 4787 terms):
+#   cone        endpoint-independent mapping, port preserved, endpoint-independent
+#               filtering: once the host sent from a port, anyone reaches it
+#   restricted  endpoint-independent mapping, port preserved, address-and-port-
+#               dependent filtering (plain masquerade: the common home router)
+#   symmetric   endpoint-dependent mapping (masquerade fully-random)
+#
+#   topology.sh pairs [ATTEMPTS] [TYPES...]   punch success matrix -> pairs.csv
+#   topology.sh mesh [NODES]                  discovery + connected graph check
+#   topology.sh all
+
+set -euo pipefail
+
+NATLAB_BIN=${NATLAB_BIN:-/natlab/natlab}
+OUT=${OUT:-/out}
+RUN_DIR=$OUT/run
+LOG_DIR=$OUT/logs
+PORT=4001
+DHT_IP=11.0.0.1
+DHT_COUNT=${DHT_COUNT:-8}
+DHT_LIST=$(for i in $(seq 0 $((DHT_COUNT - 1))); do printf '%s:%d,' "$DHT_IP" $((6881 + i)); done)
+DHT_LIST=${DHT_LIST%,}
+GOMEMLIMIT=${GOMEMLIMIT:-384MiB}
+export GOMEMLIMIT
+
+declare -A PIDS=()
+DHT_PID=
+
+say() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
+die() { printf '\033[31mFAIL: %s\033[0m\n' "$*" >&2; exit 1; }
+
+cleanup() {
+  local pid
+  for pid in "${PIDS[@]:-}" "$DHT_PID"; do
+    [ -n "$pid" ] && kill "$pid" 2>/dev/null || true
+  done
+  wait 2>/dev/null || true
+}
+trap cleanup EXIT
+
+setup_internet() {
+  ip link add inet type bridge
+  ip addr add 11.0.0.254/16 dev inet
+  ip addr add "$DHT_IP/16" dev inet
+  ip link set inet up
+  mkdir -p "$RUN_DIR" "$LOG_DIR"
+  NATLAB_ROLE=dht NATLAB_IP=$DHT_IP NATLAB_DHT_COUNT=$DHT_COUNT \
+    "$NATLAB_BIN" >"$LOG_DIR/dht.log" 2>&1 &
+  DHT_PID=$!
+  for _ in $(seq 40); do grep -q event=dht_up "$LOG_DIR/dht.log" 2>/dev/null && return; sleep 0.25; done
+  die "local Mainline did not start"
+}
+
+# add_host IDX TYPE: creates the namespaces for node IDX behind a NAT of TYPE.
+add_host() {
+  local i=$1 type=$2 rtr=rtr-$1 host=host-$1 wan=w$1 lan=l$1
+  ip netns add "$host"
+  ip -n "$host" link set lo up
+  if [ "$type" = public ]; then
+    ip link add "h$i" type veth peer name "b$i"
+    ip link set "b$i" master inet up
+    ip link set "h$i" netns "$host"
+    ip -n "$host" addr add "11.0.2.$i/16" dev "h$i"
+    ip -n "$host" link set "h$i" up
+    return
+  fi
+  ip netns add "$rtr"
+  ip -n "$rtr" link set lo up
+  ip link add "$wan" type veth peer name "b$i"
+  ip link set "b$i" master inet up
+  ip link set "$wan" netns "$rtr"
+  ip -n "$rtr" addr add "11.0.1.$i/16" dev "$wan"
+  ip -n "$rtr" link set "$wan" up
+  ip link add "$lan" type veth peer name "h$i"
+  ip link set "$lan" netns "$rtr"
+  ip link set "h$i" netns "$host"
+  ip -n "$rtr" addr add "10.$i.0.1/24" dev "$lan"
+  ip -n "$rtr" link set "$lan" up
+  ip -n "$host" addr add "10.$i.0.2/24" dev "h$i"
+  ip -n "$host" link set "h$i" up
+  ip -n "$host" route add default via "10.$i.0.1"
+  ip netns exec "$rtr" sysctl -qw net.ipv4.ip_forward=1
+  nat_rules "$i" "$type" | ip netns exec "$rtr" nft -f -
+}
+
+nat_rules() {
+  local wan=w$1 hostip=10.$1.0.2 type=$2 masq=masquerade
+  [ "$type" = symmetric ] && masq="masquerade fully-random"
+  echo "table ip natlab {"
+  if [ "$type" = cone ]; then
+    cat <<NFT
+  set tcp_open { type inet_service; flags timeout; timeout 120s; }
+  set udp_open { type inet_service; flags timeout; timeout 120s; }
+  chain nat_pre {
+    type nat hook prerouting priority dstnat; policy accept;
+    iifname "$wan" tcp dport @tcp_open dnat to $hostip
+    iifname "$wan" udp dport @udp_open dnat to $hostip
+  }
+  chain open_ports {
+    type filter hook postrouting priority 110; policy accept;
+    oifname "$wan" ip protocol tcp update @tcp_open { tcp sport }
+    oifname "$wan" ip protocol udp update @udp_open { udp sport }
+  }
+NFT
+  fi
+  cat <<NFT
+  chain nat_post {
+    type nat hook postrouting priority srcnat; policy accept;
+    oifname "$wan" $masq
+  }
+  chain filter_forward {
+    type filter hook forward priority filter; policy accept;
+    iifname "$wan" ct status dnat accept
+    iifname "$wan" ct state new,invalid drop
+  }
+  chain filter_input {
+    type filter hook input priority filter; policy accept;
+    iifname "$wan" ct state new,invalid drop
+  }
+}
+NFT
+}
+
+reset_nat() {
+  local i=$1
+  ip netns exec "rtr-$i" conntrack -F >/dev/null 2>&1 || true
+  ip netns exec "rtr-$i" nft flush set ip natlab tcp_open 2>/dev/null || true
+  ip netns exec "rtr-$i" nft flush set ip natlab udp_open 2>/dev/null || true
+}
+
+# start_node IDX NAME SEED [TARGET]
+start_node() {
+  local i=$1 name=$2 seed=$3 target=${4:-}
+  rm -f "${RUN_DIR:?}/${name:?}".{peers,result}
+  ip netns exec "host-$i" env NATLAB_ROLE=node NATLAB_NAME="$name" NATLAB_SEED="$seed" \
+    NATLAB_PORT=$PORT NATLAB_DHT="$DHT_LIST" NATLAB_RUN_DIR="$RUN_DIR" NATLAB_TARGET="$target" \
+    NATLAB_LOOKUP_AT="${LOOKUP_AT:-0}" NATLAB_NETWORK="${NETWORK:-natlab}" \
+    "$NATLAB_BIN" >"$LOG_DIR/$name.log" 2>&1 &
+  PIDS[$name]=$!
+}
+
+stop_node() {
+  local name=$1 pid=${PIDS[$1]:-}
+  [ -z "$pid" ] && return
+  # peak RSS (KiB) and CPU time (clock ticks) of the node, for the resource table
+  if [ -r "/proc/$pid/status" ]; then
+    local hwm ticks
+    hwm=$(awk '/VmHWM/ {print $2}' "/proc/$pid/status")
+    ticks=$(awk '{print $14 + $15}' "/proc/$pid/stat")
+    echo "$name,$hwm,$ticks" >>"$OUT/resources.csv"
+  fi
+  kill "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
+  unset "PIDS[$name]"
+}
+
+node_id() { NATLAB_ROLE=id NATLAB_SEED="$1" "$NATLAB_BIN" | tail -n1; }
+
+wait_published() {
+  local name=$1 timeout=${2:-90}
+  for _ in $(seq $((timeout * 2))); do
+    grep -q 'mainline: wrote own record to the board' "$LOG_DIR/$name.log" 2>/dev/null && return 0
+    sleep 0.5
+  done
+  return 1
+}
+
+# ------------------------------------------------------------------ pairs
+
+run_pairs() {
+  local attempts=$1; shift
+  local types=("$@")
+  say "pairs: ${types[*]}, $attempts attempts each"
+  echo "a_type,b_type,attempt,result,total_ms" >"$OUT/pairs.csv"
+  echo "name,vm_hwm_kib,cpu_ticks" >"$OUT/resources.csv"
+  local n=${#types[@]} ai bi k
+  for ((ai = 0; ai < n; ai++)); do
+    for ((bi = ai; bi < n; bi++)); do
+      local ta=${types[$ai]} tb=${types[$bi]} ia=$((ai * 2 + 1)) ib=$((bi * 2 + 2))
+      for ((k = 1; k <= attempts; k++)); do
+        reset_nat "$ia"; reset_nat "$ib"
+        local seed_b="pair-$ta-$tb-$k-b" seed_a="pair-$ta-$tb-$k-a" NETWORK="pair-$ta-$tb-$k"
+        start_node "$ib" "B-$tb" "$seed_b"
+        if ! wait_published "B-$tb" 90; then
+          echo "$ta,$tb,$k,b_not_published,0" | tee -a "$OUT/pairs.csv"
+          stop_node "B-$tb"; continue
+        fi
+        start_node "$ia" "A-$ta" "$seed_a" "$(node_id "$seed_b")"
+        local res="timeout,0"
+        for _ in $(seq 300); do
+          if [ -s "$RUN_DIR/A-$ta.result" ]; then
+            res=$(sed -E 's/^result=(ok|failed).* total_ms=([0-9]+).*/\1,\2/' "$RUN_DIR/A-$ta.result")
+            break
+          fi
+          sleep 0.5
+        done
+        echo "$ta,$tb,$k,$res" | tee -a "$OUT/pairs.csv"
+        mkdir -p "$OUT/traces"
+        cp "$LOG_DIR/A-$ta.log" "$OUT/traces/$ta-$tb-$k-a.log" 2>/dev/null || true
+        cp "$LOG_DIR/B-$tb.log" "$OUT/traces/$ta-$tb-$k-b.log" 2>/dev/null || true
+        stop_node "A-$ta"; stop_node "B-$tb"
+      done
+    done
+  done
+  say "pair results"
+  awk -F, 'NR > 1 { key = $1 "-" $2; n[key]++; if ($4 == "ok") { ok[key]++; t[key] = t[key] " " $5 } }
+    END { for (k in n) printf "  %-22s %2d/%-2d ok  times_ms:%s\n", k, ok[k], n[k], t[k] }' "$OUT/pairs.csv" | sort | tee "$OUT/pairs.txt"
+}
+
+# ------------------------------------------------------------------- mesh
+
+run_mesh() {
+  local count=$1 i
+  local mix=(public cone restricted restricted symmetric restricted cone restricted restricted restricted)
+  say "mesh: $count nodes + a newcomer"
+  rm -f "${RUN_DIR:?}"/*.peers
+  echo "name,vm_hwm_kib,cpu_ticks" >"$OUT/resources.csv"
+  local base=100
+  for ((i = 0; i < count; i++)); do
+    local type=${mix[$((i % ${#mix[@]}))]} idx=$((base + i))
+    add_host "$idx" "$type"
+    start_node "$idx" "m$i-$type" "mesh-$i"
+  done
+  for ((i = 0; i < count; i++)); do
+    local type=${mix[$((i % ${#mix[@]}))]}
+    wait_published "m$i-$type" 120 || echo "  m$i-$type did not publish"
+  done
+
+  local nidx=$((base + count))
+  add_host "$nidx" restricted
+  local started found_at="" linked_at=""
+  started=$(date +%s.%N)
+  start_node "$nidx" newcomer "mesh-newcomer"
+  for _ in $(seq 300); do
+    if [ -z "$found_at" ] && awk 'match($0, /mainline: read [0-9]+ peers from the board/) { split(substr($0, RSTART, RLENGTH), a, " "); if (a[3] + 0 >= 10) f = 1 } END { exit !f }' "$LOG_DIR/newcomer.log" 2>/dev/null; then
+      found_at=$(date +%s.%N)
+    fi
+    local direct
+    direct=$(grep -c '^direct ' "$RUN_DIR/newcomer.peers" 2>/dev/null || true)
+    if [ -z "$linked_at" ] && [ "${direct:-0}" -ge 10 ]; then
+      linked_at=$(date +%s.%N)
+    fi
+    [ -n "$found_at" ] && [ -n "$linked_at" ] && break
+    sleep 0.5
+  done
+  awk -v s="$started" -v f="${found_at:-0}" -v l="${linked_at:-0}" 'BEGIN {
+    printf "NATLAB event=newcomer found_10_s=%s connected_10_s=%s\n",
+      (f > 0 ? sprintf("%.1f", f - s) : "never"), (l > 0 ? sprintf("%.1f", l - s) : "never") }' | tee "$OUT/newcomer.txt"
+
+  say "letting the mesh settle for ${SETTLE:-240}s"
+  sleep "${SETTLE:-240}"
+  NATLAB_ROLE=graph NATLAB_RUN_DIR="$RUN_DIR" NATLAB_EXPECT=$((count + 1)) "$NATLAB_BIN" | tee "$OUT/graph.txt" || true
+  echo "log lines mentioning p2p-circuit: $(cat "$LOG_DIR"/m*.log "$LOG_DIR/newcomer.log" | grep -c p2p-circuit || true)" | tee -a "$OUT/graph.txt"
+  for name in "${!PIDS[@]}"; do stop_node "$name"; done
+}
+
+# ------------------------------------------------------------------- kad
+
+run_kad() {
+  local count=$1 i
+  local mix=(public cone restricted restricted symmetric restricted cone restricted restricted restricted)
+  local warmup=${KAD_WARMUP:-420} now
+  now=$(date +%s)
+  LOOKUP_AT=$((now + warmup))
+  say "kad: $count nodes, rendezvous lookups at +${warmup}s"
+  echo "name,vm_hwm_kib,cpu_ticks" >"$OUT/resources.csv"
+  for ((i = 0; i < count; i++)); do
+    local type=${mix[$((i % ${#mix[@]}))]} idx=$((100 + i))
+    add_host "$idx" "$type"
+    start_node "$idx" "k$i-$type" "kad-$i"
+  done
+  local deadline=$((LOOKUP_AT + 300))
+  while [ "$(date +%s)" -lt "$deadline" ] && [ "$(find "$RUN_DIR" -name '*.lookups' | wc -l)" -lt "$count" ]; do
+    sleep 5
+  done
+  NATLAB_ROLE=graph NATLAB_RUN_DIR="$RUN_DIR" NATLAB_EXPECT="$count" "$NATLAB_BIN" | tee "$OUT/graph.txt" || true
+  echo "name,found,ms" >"$OUT/lookups.csv"
+  cat "$RUN_DIR"/*.lookups >>"$OUT/lookups.csv" 2>/dev/null || true
+  awk -F, -v peers=$((count - 1)) 'NR > 1 {
+      n++; sum += $2; if (min == "" || $2 < min) min = $2; ms += $3
+      split($1, a, "-"); tn[a[2]]++; ts[a[2]] += $2
+    }
+    END {
+      printf "rendezvous lookups=%d avg_found=%.1f/%d min_found=%d avg_ms=%.0f\n", n, (n ? sum / n : 0), peers, min, (n ? ms / n : 0)
+      for (k in tn) printf "  %-12s avg_found=%.1f\n", k, ts[k] / tn[k]
+    }' "$OUT/lookups.csv" | tee "$OUT/kad.txt"
+  awk '/^Udp:/ { n++; if (n == 1) split($0, h); else for (i = 2; i <= NF; i++) if (h[i] ~ /Errors/) printf "  lab dht udp %s=%s\n", h[i], $i }' /proc/net/snmp | tee -a "$OUT/kad.txt"
+  for ((i = 0; i < count; i++)); do
+    ip netns exec "host-$((100 + i))" awk -v n="k$i" '/^Udp:/ { if (++l == 2) print n, $4, $6, $7 }' /proc/net/snmp
+  done | awk '{ e += $2; r += $3; s += $4; if ($2 + $3 + $4 > 0) printf "  node udp %s InErrors=%d RcvbufErrors=%d SndbufErrors=%d\n", $1, $2, $3, $4 }
+    END { printf "  node udp total InErrors=%d RcvbufErrors=%d SndbufErrors=%d\n", e, r, s }' | tail -8 | tee -a "$OUT/kad.txt"
+  cat "$LOG_DIR"/k*.log | awk '/dht: external: knocked on peer/ { w++ } /dht: external: knock from peer/ { s++ } /dht: external: found .*peer/ { r["ok"]++ } /dht: external: find peer .*value not found/ { r["not_found"]++ }
+    END { printf "  knocks written=%d seen=%d record lookups ok=%d not_found=%d\n", w, s, r["ok"], r["not_found"] }' | tee -a "$OUT/kad.txt"
+  for name in "${!PIDS[@]}"; do stop_node "$name"; done
+}
+
+setup_internet
+scenario=${1:-all}
+shift || true
+case "$scenario" in
+  pairs | all)
+    attempts=${1:-${ATTEMPTS:-10}}
+    shift || true
+    types=("$@")
+    [ ${#types[@]} -eq 0 ] && types=(cone restricted symmetric)
+    for ((t = 0; t < ${#types[@]}; t++)); do
+      add_host $((t * 2 + 1)) "${types[$t]}"
+      add_host $((t * 2 + 2)) "${types[$t]}"
+    done
+    run_pairs "$attempts" "${types[@]}"
+    if [ "$scenario" = all ]; then run_mesh 20; fi
+    ;;
+  mesh) run_mesh "${1:-20}" ;;
+  kad) run_kad "${1:-60}" ;;
+  shell) exec bash ;;
+  *) die "unknown scenario $scenario" ;;
+esac

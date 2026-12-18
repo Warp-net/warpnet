@@ -30,6 +30,7 @@ import (
 
 	"github.com/Warp-net/warpnet/cmd/node/member/pubsub"
 	"github.com/Warp-net/warpnet/core/discovery"
+	"github.com/Warp-net/warpnet/core/holepunch"
 	"github.com/Warp-net/warpnet/core/mdns"
 	"github.com/Warp-net/warpnet/core/meshrelay"
 	"github.com/Warp-net/warpnet/core/ratelimit"
@@ -57,6 +58,11 @@ type MDNSStarterCloser interface {
 
 type MeshRelayStarterCloser interface {
 	Start(n meshrelay.NodeConnector)
+	Close()
+}
+
+type HolePunchRunCloser interface {
+	Run(n holepunch.NodeConnector)
 	Close()
 }
 

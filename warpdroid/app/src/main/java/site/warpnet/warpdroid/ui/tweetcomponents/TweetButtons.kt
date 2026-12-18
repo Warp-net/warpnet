@@ -295,7 +295,7 @@ fun TweetButtons(
                             )
                         } else {
                             Icon(
-                                painter = painterResource(R.drawable.ic_star_24dp),
+                                painter = painterResource(R.drawable.ic_heart_24dp),
                                 tint = warpdroidColors.tertiaryTextColor,
                                 contentDescription = null,
                                 modifier = Modifier.size(24.dp)

@@ -1,0 +1,175 @@
+/*
+
+Warpnet - Decentralized Social Network
+Copyright (C) 2026 Vadim Filin, https://github.com/Warp-net,
+<github.com.mecdy@passmail.net>
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+WarpNet is provided “as is” without warranty of any kind, either expressed or implied.
+Use at your own risk. The maintainers shall not be liable for any damages or data loss
+resulting from the use or misuse of this software.
+*/
+
+package holepunch
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/libp2p/go-libp2p/core/network"
+	log "github.com/sirupsen/logrus"
+)
+
+type NodeConnector interface {
+	Node() warpnet.P2PNode
+}
+
+type puncherHost interface {
+	ID() warpnet.WarpPeerID
+	Network() warpnet.WarpNetwork
+	Peerstore() warpnet.WarpPeerstore
+}
+
+type holePuncher struct {
+	ctx       context.Context
+	host      puncherHost
+	punchChan chan warpnet.WarpAddrInfo
+	stopChan  chan struct{}
+	closeOnce sync.Once
+	mx        sync.Mutex
+	punching  map[warpnet.WarpPeerID]struct{}
+}
+
+const (
+	punchChanSize = 128
+	punchWindow   = 90 * time.Second
+	punchInterval = 2 * time.Second
+	punchReason   = "holepunch"
+
+	errPuncherClosed warpnet.WarpError = "holepunch: puncher closed"
+)
+
+func NewHolePuncher(ctx context.Context) *holePuncher {
+	return &holePuncher{
+		ctx:       ctx,
+		punchChan: make(chan warpnet.WarpAddrInfo, punchChanSize),
+		stopChan:  make(chan struct{}),
+		punching:  map[warpnet.WarpPeerID]struct{}{},
+	}
+}
+
+func (h *holePuncher) Run(n NodeConnector) {
+	h.host = n.Node()
+	log.Infoln("holepunch: puncher started")
+
+	go func() {
+		for {
+			select {
+			case <-h.ctx.Done():
+				return
+			case <-h.stopChan:
+				return
+			case info := <-h.punchChan:
+				go h.punch(info)
+			}
+		}
+	}()
+}
+
+func (h *holePuncher) HolePunchHandler(pi warpnet.WarpAddrInfo) {
+	if h == nil || h.isStopped() {
+		return
+	}
+	select {
+	case h.punchChan <- pi:
+	default:
+		log.Warnf("holepunch: channel overflow %d, dropping peer %s", cap(h.punchChan), pi.ID)
+	}
+}
+
+func (h *holePuncher) Close() {
+	if h == nil {
+		return
+	}
+	h.closeOnce.Do(func() {
+		close(h.stopChan)
+		log.Infoln("holepunch: puncher closed")
+	})
+}
+
+func (h *holePuncher) isStopped() bool {
+	select {
+	case <-h.stopChan:
+		return true
+	default:
+		return false
+	}
+}
+
+func (h *holePuncher) punch(info warpnet.WarpAddrInfo) {
+	var addrs []warpnet.WarpAddress
+	for _, a := range info.Addrs {
+		if !warpnet.IsRelayMultiaddress(a) {
+			addrs = append(addrs, a)
+		}
+	}
+	if info.ID == h.host.ID() || len(addrs) == 0 || warpnet.IsDirectlyConnected(h.host.Network(), info.ID) {
+		return
+	}
+	h.mx.Lock()
+	_, isPunching := h.punching[info.ID]
+	h.punching[info.ID] = struct{}{}
+	h.mx.Unlock()
+	if isPunching {
+		return
+	}
+	defer func() {
+		h.mx.Lock()
+		delete(h.punching, info.ID)
+		h.mx.Unlock()
+	}()
+
+	h.host.Peerstore().AddAddrs(info.ID, addrs, punchWindow)
+	if err := h.dial(info.ID); err != nil {
+		log.Debugf("holepunch: punch to peer %s failed: %v", info.ID, err)
+		return
+	}
+	log.Infof("holepunch: punched a direct connection to peer %s", info.ID)
+}
+
+func (h *holePuncher) dial(id warpnet.WarpPeerID) error {
+	ctx, cancel := context.WithTimeout(h.ctx, punchWindow)
+	defer cancel()
+	var lastErr error
+	for attempt := 0; ; attempt++ {
+		if warpnet.IsDirectlyConnected(h.host.Network(), id) {
+			return nil
+		}
+		attemptStart := time.Now()
+		dialCtx := network.WithDialPeerTimeout(network.WithForceDirectDial(ctx, punchReason), punchInterval)
+		_, lastErr = h.host.Network().DialPeer(dialCtx, id)
+		select {
+		case <-h.stopChan:
+			return errPuncherClosed
+		case <-ctx.Done():
+			return fmt.Errorf("holepunch: %d attempts: %w", attempt+1, errors.Join(ctx.Err(), lastErr))
+		case <-time.After(punchInterval - time.Since(attemptStart)):
+		}
+	}
+}
