@@ -4,6 +4,7 @@ package handler
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/Warp-net/warpnet/core/bridge"
 	"github.com/Warp-net/warpnet/core/stream"
@@ -167,11 +168,22 @@ func TestRefreshUsers(t *testing.T) {
 	ev := event.GetAllUsersEvent{UserId: "other-user"}
 
 	t.Run("owner refreshes fediverse users from the gateway", func(t *testing.T) {
-		var updated []string
-		repo := stubUserFetcher{updateFn: func(userId string, u domain.User) (domain.User, error) {
-			updated = append(updated, userId)
-			return u, nil
-		}}
+		var expiring []string
+		repo := stubUserFetcher{
+			createFn: func(u domain.User) (domain.User, error) {
+				t.Fatalf("a gateway suggestion was stored for good: %s", u.Id)
+				return u, nil
+			},
+			updateFn: func(userId string, u domain.User) (domain.User, error) {
+				t.Fatalf("a gateway suggestion was updated, which drops its expiry: %s", userId)
+				return u, nil
+			},
+			createWithTTLFn: func(u domain.User, ttl time.Duration) (domain.User, error) {
+				require.Equal(t, bridgedUserTTL, ttl)
+				expiring = append(expiring, u.Id)
+				return u, nil
+			},
+		}
 		ownerEv := event.GetAllUsersEvent{UserId: selfInfo.OwnerId}
 		streamer := stubUserStreamer{nodeInfo: selfInfo, genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
 			require.Equal(t, bridge.GatewayNodeID(), nodeId)
@@ -182,7 +194,18 @@ func TestRefreshUsers(t *testing.T) {
 			}})
 		}}
 		refreshUsers(repo, ownerEv, streamer)
-		require.Equal(t, []string{"alice@mastodon.social"}, updated)
+		require.Equal(t, []string{"alice@mastodon.social"}, expiring)
+	})
+
+	t.Run("a bridged account's users are not asked of the gateway", func(t *testing.T) {
+		repo := stubUserFetcher{getFn: func(id string) (domain.User, error) {
+			return domain.User{Id: id, NodeId: bridge.GatewayNodeID(), Network: bridge.MastodonNetwork}, nil
+		}}
+		streamer := stubUserStreamer{nodeInfo: selfInfo, genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
+			t.Fatal("the gateway was asked for users on behalf of a bridged account")
+			return nil, nil
+		}}
+		refreshUsers(repo, event.GetAllUsersEvent{UserId: bridge.EntryHandle}, streamer)
 	})
 
 	t.Run("unknown user is skipped", func(t *testing.T) {
@@ -252,6 +275,29 @@ func TestRefreshUsers(t *testing.T) {
 		}}
 		refreshUsers(repo, ev, streamer)
 		require.Equal(t, []string{"keep-me"}, stored)
+	})
+
+	t.Run("bridged users relayed by another node expire", func(t *testing.T) {
+		var stored, expiring []string
+		repo := otherNodeRepo(func(u domain.User) (domain.User, error) {
+			stored = append(stored, u.Id)
+			return u, nil
+		})
+		repo.createWithTTLFn = func(u domain.User, ttl time.Duration) (domain.User, error) {
+			require.Equal(t, bridgedUserTTL, ttl)
+			expiring = append(expiring, u.Id)
+			return u, nil
+		}
+		streamer := stubUserStreamer{nodeInfo: selfInfo, genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
+			return json.Marshal(event.UsersResponse{Users: []domain.User{
+				{Id: "native", NodeId: "far-node"},
+				{Id: "bob@mastodon.social", NodeId: bridge.GatewayNodeID(), Network: bridge.MastodonNetwork},
+				{Id: "npub1x@nostr.com", NodeId: "other-gateway", Network: bridge.NostrNetwork},
+			}})
+		}}
+		refreshUsers(repo, ev, streamer)
+		require.Equal(t, []string{"native"}, stored)
+		require.Equal(t, []string{"bob@mastodon.social", "npub1x@nostr.com"}, expiring)
 	})
 }
 

@@ -48,6 +48,10 @@ import (
 const (
 	errEmptyUserId      = warpnet.WarpError("empty user id")
 	errNodeInfoRejected = warpnet.WarpError("node rejected info request")
+
+	// bridgedUserTTL bounds how long a gateway suggestion stays in the users
+	// store, so suggestions cannot pile up there.
+	bridgedUserTTL = 24 * time.Hour
 )
 
 type UserStreamer interface {
@@ -287,7 +291,9 @@ func refreshUsers(
 		log.Errorf("get users handler: get user %v", err)
 		return
 	}
-	if ownNodeInfo.ID.String() == otherUser.NodeId {
+	// The gateway answers with its who-to-follow page, which the owner branch
+	// already fetches; asking on behalf of a bridged account only bloats the store.
+	if ownNodeInfo.ID.String() == otherUser.NodeId || otherUser.NodeId == bridge.GatewayNodeID() {
 		return
 	}
 
@@ -472,6 +478,10 @@ func storeUsers(userRepo UserFetcher, users []domain.User, sourceNodeId string, 
 			continue
 		}
 		if selfOwnerID != "" && user.Id == selfOwnerID {
+			continue
+		}
+		if user.NodeId == bridge.GatewayNodeID() || bridge.IsBridgedUserID(user.Id) {
+			_, _ = userRepo.CreateWithTTL(user, bridgedUserTTL)
 			continue
 		}
 		_, _ = userRepo.Create(user)
