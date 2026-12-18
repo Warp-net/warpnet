@@ -59,6 +59,14 @@ type Release struct {
 	Version *semver.Version
 	URL     string            // page a human downloads it from
 	assets  map[string]string // asset name -> download URL
+	mirrors []Release         // the same version on the other forges
+}
+
+// forges returns r and its mirrors, in the order they are downloaded from.
+func (r Release) forges() []Release {
+	primary := r
+	primary.mirrors = nil
+	return append([]Release{primary}, r.mirrors...)
 }
 
 // AssetURL returns the download URL of the named asset.
@@ -111,8 +119,11 @@ func (f forgeSources) Latest() (Release, error) {
 			lastErr = err
 			continue
 		}
-		if newest.Version == nil || release.Version.GreaterThan(newest.Version) {
+		switch {
+		case newest.Version == nil || release.Version.GreaterThan(newest.Version):
 			newest = release
+		case release.Version.Equal(newest.Version):
+			newest.mirrors = append(newest.mirrors, release)
 		}
 	}
 

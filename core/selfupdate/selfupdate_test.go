@@ -510,6 +510,40 @@ func TestSelfUpdaterDoesNotAskAboutUnsignedRelease(t *testing.T) {
 	assert.False(t, binary.restarted)
 }
 
+func TestSelfUpdaterFallsBackToForgeWithIntactArchive(t *testing.T) {
+	archive := tarGz(t, testBinary, []byte("new binary"))
+	sums := sumsFor(archive)
+	signature := signRelease(t, sums)
+	u, binary := signedUpdaterFixture(t, "v0.7.548", archive, sums, signature)
+
+	broken := append([]byte("Content-Type: multipart/form-data\r\n\r\n"), archive...)
+	u.releases = forgeSources{
+		newForgeReleases(u.assets.(*assetClient), releaseServer(t, "v0.7.548", broken, sums, signature).URL+"/latest"),
+		u.releases.(forgeSources)[0],
+	}
+
+	require.NoError(t, u.checkAndUpdate(nil))
+
+	assert.Equal(t, "new binary", read(t, binary.path))
+	assert.True(t, binary.restarted)
+}
+
+func TestSelfUpdaterFallsBackToForgeWithSignature(t *testing.T) {
+	archive := tarGz(t, testBinary, []byte("new binary"))
+	sums := sumsFor(archive)
+	u, binary := signedUpdaterFixture(t, "v0.7.548", archive, sums, signRelease(t, sums))
+
+	u.releases = forgeSources{
+		newForgeReleases(u.assets.(*assetClient), releaseServer(t, "v0.7.548", archive, sums, nil).URL+"/latest"),
+		u.releases.(forgeSources)[0],
+	}
+
+	require.NoError(t, u.checkAndUpdate(nil))
+
+	assert.Equal(t, "new binary", read(t, binary.path))
+	assert.True(t, binary.restarted)
+}
+
 func TestSelfUpdaterRejectsForgedListing(t *testing.T) {
 	forged := tarGz(t, testBinary, []byte("forged binary"))
 	sums := sumsFor(forged)
@@ -575,6 +609,17 @@ func TestForgeSourcesTakeTheNewestRelease(t *testing.T) {
 	}
 }
 
+func TestForgeSourcesKeepTheSameReleaseOnEveryForge(t *testing.T) {
+	sources := forgeSources{stubSource{tag: "0.7.548"}, stubSource{tag: "0.7.547"}, stubSource{tag: "0.7.548"}}
+
+	release, err := sources.Latest()
+	require.NoError(t, err)
+	require.Len(t, release.forges(), 2, "a forge serving the newest release is a fallback to download from")
+	for _, forge := range release.forges() {
+		assert.Equal(t, "0.7.548", forge.Version.String())
+	}
+}
+
 func TestForgeSourcesSurviveOneForgeBeingDown(t *testing.T) {
 	down := stubSource{err: errors.New("codeberg is unreachable")}
 	sources := forgeSources{down, stubSource{tag: "0.7.548"}}
@@ -600,8 +645,8 @@ func TestNewSelfUpdaterReadsBothForges(t *testing.T) {
 	require.True(t, ok)
 	require.Len(t, sources, 2)
 
-	assert.Equal(t, codebergReleaseAPI, sources[0].(*forgeReleases).apiURL)
-	assert.Equal(t, githubReleaseAPI, sources[1].(*forgeReleases).apiURL)
+	assert.Equal(t, githubReleaseAPI, sources[0].(*forgeReleases).apiURL)
+	assert.Equal(t, codebergReleaseAPI, sources[1].(*forgeReleases).apiURL)
 }
 
 func TestMemberArtifact(t *testing.T) {
