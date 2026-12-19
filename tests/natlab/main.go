@@ -57,6 +57,7 @@ var (
 	errUnknownRole  = errors.New("unknown NATLAB_ROLE")
 	errCircuits     = errors.New("circuit connections found")
 	errDisconnected = errors.New("network is not connected")
+	errNoiseRate    = errors.New("NATLAB_NOISE_RATE must be a positive number")
 )
 
 func main() {
@@ -247,12 +248,14 @@ func runNode(ctx context.Context) error {
 // trip to a Mainline node; the kernel here has no netem.
 type delayedConn struct {
 	net.PacketConn
+
 	delay time.Duration
 }
 
 func (c delayedConn) WriteTo(b []byte, addr net.Addr) (int, error) {
 	buf := bytes.Clone(b)
-	time.AfterFunc(c.delay/2+rand.N(c.delay), func() { _, _ = c.PacketConn.WriteTo(buf, addr) })
+	jitter := rand.N(c.delay) //nolint:gosec // lab jitter, not crypto
+	time.AfterFunc(c.delay/2+jitter, func() { _, _ = c.PacketConn.WriteTo(buf, addr) })
 	return len(b), nil
 }
 
@@ -261,7 +264,7 @@ func (c delayedConn) WriteTo(b []byte, addr net.Addr) (int, error) {
 func runNoise(ctx context.Context) error {
 	rate, err := strconv.ParseFloat(os.Getenv("NATLAB_NOISE_RATE"), 64)
 	if err != nil || rate <= 0 {
-		return fmt.Errorf("NATLAB_NOISE_RATE: %q", os.Getenv("NATLAB_NOISE_RATE"))
+		return fmt.Errorf("%w: %q", errNoiseRate, os.Getenv("NATLAB_NOISE_RATE"))
 	}
 	dst := os.Getenv("NATLAB_NOISE_DST")
 	var d net.Dialer
@@ -269,7 +272,7 @@ func runNoise(ctx context.Context) error {
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-time.After(time.Duration(rand.ExpFloat64() / rate * float64(time.Second))):
+		case <-time.After(time.Duration(rand.ExpFloat64() / rate * float64(time.Second))): //nolint:gosec // lab traffic, not crypto
 		}
 		c, err := d.DialContext(ctx, "udp4", dst)
 		if err != nil {
