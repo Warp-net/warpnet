@@ -1123,3 +1123,78 @@ func TestRetweetOfRootTweetWithItsOwnIdAsParentIsChecked(t *testing.T) {
 		t.Fatalf("a root tweet naming itself as parent is not a reply, got %v", err)
 	}
 }
+
+func TestRetweetKeepsTheSourceMedia(t *testing.T) {
+	f := newOwnRetweetFixture(t)
+	video := "vid-1"
+	source, err := f.tweetRepo.Create("bob", domain.Tweet{
+		UserId: "bob", Text: "look", ImageKeys: []string{"img-1"}, VideoKey: &video, CreatedAt: time.Now(),
+	})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+
+	by := f.owner
+	h := StreamNewReTweetHandler(f.users, f.tweetRepo, f.timeline, stubModerationNotifier{}, f.streamer)
+	payload := event.NewRetweetEvent{Id: source.Id, UserId: "bob", Text: source.Text, RetweetedBy: &by, CreatedAt: time.Now()}
+	if _, err := h(marshal(t, payload), f.conn); err != nil {
+		t.Fatalf("retweet: %v", err)
+	}
+
+	feed, _, err := f.timeline.GetTimeline(f.owner, nil, nil)
+	if err != nil {
+		t.Fatalf("timeline: %v", err)
+	}
+	for _, tweet := range feed {
+		if tweet.Id != source.Id {
+			continue
+		}
+		if len(tweet.ImageKeys) != 1 || tweet.ImageKeys[0] != "img-1" || tweet.VideoKey == nil || *tweet.VideoKey != video {
+			t.Fatalf("the retweet lost the media: %+v", tweet)
+		}
+		return
+	}
+	t.Fatal("the retweet is not in the feed")
+}
+
+func TestRetweetedTweetOpensWhenItsAuthorCannotServeIt(t *testing.T) {
+	parent := "carols-root"
+	notFound := marshal(t, event.ResponseError{Code: 500, Message: database.ErrTweetNotFound.Error()})
+	tests := []struct {
+		name     string
+		parentId *string
+		resp     []byte
+		err      error
+	}{
+		{name: "author is offline", err: warpnet.ErrNodeIsOffline},
+		{name: "a reply is asked for without its parent", parentId: &parent, resp: notFound},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newOwnRetweetFixture(t)
+			by := f.owner
+			h := StreamNewReTweetHandler(f.users, f.tweetRepo, f.timeline, stubModerationNotifier{}, f.streamer)
+			payload := event.NewRetweetEvent{
+				Id: "bobs-tweet", UserId: "bob", Text: "look", ImageKeys: []string{"img-1"},
+				ParentId: tt.parentId, RetweetedBy: &by, CreatedAt: time.Now(),
+			}
+			if _, err := h(marshal(t, payload), f.conn); err != nil {
+				t.Fatalf("retweet: %v", err)
+			}
+
+			get := StreamGetTweetHandler(f.tweetRepo, stubAuth{owner: domain.Owner{UserId: f.owner}}, stubTweetUserRepo{}, stubStreamer{
+				genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) { return tt.resp, tt.err },
+			})
+			resp, err := get(marshal(t, event.GetTweetEvent{UserId: "bob", TweetId: "bobs-tweet"}), nil)
+			if err != nil {
+				t.Fatalf("a retweeted tweet must open: %v", err)
+			}
+			if tweet := resp.(domain.Tweet); tweet.Text != "look" || len(tweet.ImageKeys) != 1 {
+				t.Fatalf("unexpected tweet: %+v", tweet)
+			}
+			if _, err := get(marshal(t, event.GetTweetEvent{UserId: "carol", TweetId: "bobs-tweet"}), nil); !errors.Is(err, database.ErrTweetNotFound) {
+				t.Fatalf("a retweet must not answer for another author, got %v", err)
+			}
+		})
+	}
+}

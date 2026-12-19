@@ -137,6 +137,11 @@ func StreamNewReTweetHandler(
 			retweetEvent.Text = source.Text
 			retweetEvent.Username = source.Username
 		}
+		// Not every client names the source's media.
+		if err == nil && !isQuote && len(retweetEvent.ImageKeys) == 0 && retweetEvent.VideoKey == nil {
+			retweetEvent.ImageKeys = source.ImageKeys
+			retweetEvent.VideoKey = source.VideoKey
+		}
 		*retweetEvent = retweetEvent.Teaser()
 
 		// The network-wide (CRDT) retweet counter is bumped only on the

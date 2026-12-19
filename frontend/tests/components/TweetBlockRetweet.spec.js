@@ -7,6 +7,7 @@ vi.mock('@/service/service', () => ({
     isStrangerMediaShown: vi.fn(() => false),
     getProfile: vi.fn(),
     getImage: vi.fn(),
+    getSponsoredImage: vi.fn(),
     getOwnerProfile: vi.fn(),
     getTweetStats: vi.fn(),
     getReactorEmoji: vi.fn(),
@@ -50,6 +51,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   warpnetService.getProfile.mockResolvedValue({ id: 'author1', username: 'author', avatar_key: '' });
   warpnetService.getImage.mockResolvedValue(null);
+  warpnetService.getSponsoredImage.mockResolvedValue(null);
   warpnetService.getOwnerProfile.mockReturnValue(owner);
   warpnetService.getReactorEmoji.mockResolvedValue('');
   warpnetService.hasRetweeter.mockResolvedValue(false);
@@ -117,10 +119,34 @@ describe('TweetBlock retweet button', () => {
       userId: 'author1',
       username: 'author',
       text: 'hello world',
+      imageKeys: [],
     }));
     expect(warpnetService.setRetweeter).toHaveBeenCalledWith('t1', owner.user_id, owner);
     expect(warpnetService.unretweetTweet).not.toHaveBeenCalled();
     await waitForLabel('Undo retweet');
+  });
+
+  it('passes the media of the retweeted tweet on', async () => {
+    await renderTweet({ image_keys: ['img-1'], video_key: 'vid-1' });
+    await waitForLabel('Retweet');
+
+    await fireEvent.click(retweetButton());
+    await fireEvent.click(menuItem('Retweet'));
+
+    await waitFor(() => expect(warpnetService.retweetTweet).toHaveBeenCalledWith(
+      expect.objectContaining({ imageKeys: ['img-1'], videoKey: 'vid-1' }),
+    ));
+  });
+
+  it('keeps the media of a sponsored tweet out of the retweet', async () => {
+    await renderTweet({ image_keys: ['img-1'], price: { amount: '1', units: 1000000 } });
+    await waitForLabel('Retweet');
+
+    await fireEvent.click(retweetButton());
+    await fireEvent.click(menuItem('Retweet'));
+
+    await waitFor(() => expect(warpnetService.retweetTweet).toHaveBeenCalled());
+    expect(warpnetService.retweetTweet.mock.calls[0][0]).not.toHaveProperty('imageKeys');
   });
 
   it('names the parent when the retweeted tweet is a reply', async () => {
