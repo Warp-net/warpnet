@@ -34,6 +34,8 @@ github.com/Warp-net/keepalive v0.0.0-20261108115934-582f57fecb24 h1:m8paJWDzvGix
 github.com/Warp-net/keepalive v0.0.0-20261108115934-582f57fecb24/go.mod h1:n8euKyIV+7lD9OyqfAoH8Agby51oibOEP7+i80KCKA4=
 github.com/Warp-net/libp2p-camouflage-transport v0.0.5 h1:SFwJR7pj7uN2+jFiYPfzYMLFI3tLVRXKApGrzYZ6dko=
 github.com/Warp-net/libp2p-camouflage-transport v0.0.5/go.mod h1:Ki1TfLYtJgF4vxRYfZwfk8m4FJOVxP8eVmr6VemVkpQ=
+github.com/Warp-net/libp2p-nat-predict v0.0.0-20261219171357-7316e51329e3 h1:mOOTuvTq/aWQj2obyOwFAXKTrmap2aah0/BW2wRkbhc=
+github.com/Warp-net/libp2p-nat-predict v0.0.0-20261219171357-7316e51329e3/go.mod h1:DIuwhXtWbt1pAvoqVopmiXOsV4UdtUYpmMkDKUBHHwE=
 github.com/Warp-net/meshrelay v0.0.0-20261210202607-bff4157d7c0a h1:kCse7NjO0jOKjzg9eTO+bxLFqMcdzoSO1h4LWJbec/A=
 github.com/Warp-net/meshrelay v0.0.0-20261210202607-bff4157d7c0a/go.mod h1:yQqR2N6RV0gbVZIS9QjATHD7y/VtMSe++iUd3gc7Umc=
 github.com/Warp-net/payment-engine-lib v0.0.10 h1:P+0ioU24NGqse6yBv4cnqY4t2kHD24h25grTK4CKqNM=

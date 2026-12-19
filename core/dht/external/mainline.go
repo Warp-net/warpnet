@@ -31,6 +31,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"net"
+	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -108,6 +109,8 @@ type mainline struct {
 	notFound *expirable.LRU[string, struct{}]
 	flights  singleflight.Group
 	lookups  chan struct{}
+	// knocking holds a channel per knock that has not reached ready yet
+	knocking sync.Map
 }
 
 func NewMainline(ctx context.Context, privKey ed25519.PrivateKey, opts ...Option) *mainline {
@@ -236,15 +239,38 @@ func (m *mainline) FindPeer(ctx context.Context, key ed25519.PublicKey) (Peer, e
 	}
 }
 
-func (m *mainline) Knock(ctx context.Context, key ed25519.PublicKey) error {
+// Knock writes our record into the mailbox of key. ready runs once, as soon as
+// our side may dial: after the forecast of our next mapping, before the write.
+func (m *mainline) Knock(ctx context.Context, key ed25519.PublicKey, ready func()) error {
+	var once sync.Once
+	readyOnce := func() {
+		if ready != nil {
+			once.Do(ready)
+		}
+	}
+	defer readyOnce()
 	if m == nil || !m.isRunning.Load() {
 		return errNotRunning
 	}
 	knockedKey := string(key)
 	if m.knocked.Contains(knockedKey) {
+		// the punch of a knock in flight waits for its forecast
+		if pending, ok := m.knocking.Load(knockedKey); ok {
+			select {
+			case <-pending.(chan struct{}):
+			case <-ctx.Done():
+			}
+		}
 		return errKnockedRecently
 	}
 	m.knocked.Add(knockedKey, struct{}{})
+	pending := make(chan struct{})
+	m.knocking.Store(knockedKey, pending)
+	released := sync.OnceFunc(func() {
+		m.knocking.Delete(knockedKey)
+		close(pending)
+	})
+	defer released()
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -259,6 +285,10 @@ func (m *mainline) Knock(ctx context.Context, key ed25519.PublicKey) error {
 		}
 	}
 
+	predicted := m.predictAddrs(ctx)
+	readyOnce()
+	released()
+
 	select {
 	case m.lookups <- struct{}{}:
 	case <-ctx.Done():
@@ -266,7 +296,23 @@ func (m *mainline) Knock(ctx context.Context, key ed25519.PublicKey) error {
 	}
 	defer func() { <-m.lookups }()
 
-	return m.writeKnock(ctx, key)
+	return m.writeKnock(ctx, key, predicted)
+}
+
+func (m *mainline) predictAddrs(ctx context.Context) []string {
+	if m.cfg.predict == nil || m.externalNAT() != natSymmetric {
+		return nil
+	}
+	m.mx.Lock()
+	server := m.server
+	m.mx.Unlock()
+	var nodes []string
+	for _, n := range server.Nodes() {
+		if n.Addr.IP.To4() != nil {
+			nodes = append(nodes, n.Addr.String())
+		}
+	}
+	return m.cfg.predict(ctx, nodes)
 }
 
 func (m *mainline) Knocks(ctx context.Context) []Peer {
@@ -274,6 +320,7 @@ func (m *mainline) Knocks(ctx context.Context) []Peer {
 		return nil
 	}
 	var peers []Peer
+	knockBack := m.cfg.predict != nil && m.externalNAT() == natSymmetric
 	for _, knock := range m.pollMailbox(ctx) {
 		if err := knock.verify(time.Now()); err != nil {
 			continue
@@ -287,7 +334,9 @@ func (m *mainline) Knocks(ctx context.Context) []Peer {
 			continue
 		}
 		m.seen.Add(seenKey, struct{}{})
-		peers = append(peers, knock.peer(m.externalNAT()))
+		p := knock.peer(m.externalNAT())
+		p.KnockBack = knockBack
+		peers = append(peers, p)
 	}
 	return peers
 }
@@ -497,12 +546,15 @@ func (m *mainline) boardSalt(hour int64, slot int) []byte {
 	return fmt.Appendf(nil, "warpnet/board/%x/%d/%d", h[:16], hour, slot)
 }
 
-func (m *mainline) writeKnock(ctx context.Context, to ed25519.PublicKey) error {
+func (m *mainline) writeKnock(ctx context.Context, to ed25519.PublicKey, predicted []string) error {
 	m.mx.Lock()
 	server, ext := m.server, m.external
 	m.mx.Unlock()
 
-	rec := newPeerRecord(m.pubKey, m.ownAddrs(ext), ext.nat, time.Now()).sign(m.privKey)
+	rec := newPeerRecord(m.pubKey, nil, ext.nat, time.Now())
+	addrs := slices.Concat(predicted, m.ownAddrs(ext))
+	rec.Addrs = addrs[:min(len(addrs), maxKnockAddrs)]
+	rec = rec.sign(m.privKey)
 	slot := int(sha256.Sum256(m.pubKey)[0]) % knockSlots
 	return put(ctx, server, m.boardKey, m.knockSalt(to, slot), rec, knockTTL)
 }

@@ -29,6 +29,7 @@ import (
 	"crypto/ed25519"
 	"errors"
 	"fmt"
+	"strconv"
 
 	memberPubSub "github.com/Warp-net/warpnet/cmd/node/member/pubsub"
 	"github.com/Warp-net/warpnet/config"
@@ -44,6 +45,7 @@ import (
 	"github.com/Warp-net/warpnet/core/mdns"
 	"github.com/Warp-net/warpnet/core/meshrelay"
 	"github.com/Warp-net/warpnet/core/middleware"
+	"github.com/Warp-net/warpnet/core/natforecast"
 	"github.com/Warp-net/warpnet/core/node"
 	"github.com/Warp-net/warpnet/core/notifications"
 	"github.com/Warp-net/warpnet/core/ratelimit"
@@ -72,6 +74,7 @@ type MemberNode struct {
 	mdnsService      MDNSStarterCloser
 	meshRelay        MeshRelayStarterCloser
 	holePuncher      HolePunchRunCloser
+	forecaster       *natforecast.Forecaster
 	pubsubService    PubSubProvider
 	dHashTable       DistributedHashTableCloser
 	nodeRepo         NodeProvider
@@ -196,6 +199,8 @@ func NewMemberNode(
 	}
 
 	holePuncher := holepunch.NewHolePuncher(ctx)
+	listenPort, _ := strconv.Atoi(networkSettings.Port)
+	forecaster := natforecast.New(ctx, listenPort)
 
 	warpNetwork := config.Config().Node.Network
 
@@ -205,6 +210,7 @@ func NewMemberNode(
 		dht.Ratings(ratings),
 		dht.AddPeerCallbacks(discService.DiscoveryHandlerDHT),
 		dht.KnockCallbacks(holePuncher.HolePunchHandler),
+		dht.Predict(forecaster.Predict),
 		dht.BootstrapNodes(bootstrapNodes...),
 		dht.Network(warpNetwork),
 	)
@@ -239,6 +245,7 @@ func NewMemberNode(
 		mdnsService:   mdnsService,
 		meshRelay:     meshRelay,
 		holePuncher:   holePuncher,
+		forecaster:    forecaster,
 		pubsubService: pubsubService,
 		dHashTable:    dHashTable,
 		nodeRepo:      nodeRepo,
@@ -288,6 +295,9 @@ func (m *MemberNode) Start() (err error) {
 	m.mdnsService.Start(m)
 	m.meshRelay.Start(m)
 	m.holePuncher.Run(m)
+	if err := m.forecaster.Run(m.node.Node()); err != nil {
+		log.Warnf("member: natforecast: %v", err)
+	}
 
 	nodeInfo := m.NodeInfo()
 
@@ -1262,6 +1272,7 @@ func (m *MemberNode) Stop() {
 	if m.holePuncher != nil {
 		m.holePuncher.Close()
 	}
+	m.forecaster.Close()
 	if m.dHashTable != nil {
 		m.dHashTable.Close()
 	}

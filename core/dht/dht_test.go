@@ -53,10 +53,13 @@ func (f *fakeExternal) FindPeer(context.Context, ed25519.PublicKey) (external.Pe
 	f.lookups++
 	return f.peer, f.err
 }
-func (f *fakeExternal) Knock(_ context.Context, key ed25519.PublicKey) error {
+func (f *fakeExternal) Knock(_ context.Context, key ed25519.PublicKey, ready func()) error {
 	f.mx.Lock()
-	defer f.mx.Unlock()
 	f.knocked = append(f.knocked, key)
+	f.mx.Unlock()
+	if ready != nil {
+		ready()
+	}
 	return nil
 }
 

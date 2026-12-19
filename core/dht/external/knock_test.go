@@ -53,8 +53,8 @@ func TestMainlineRecordBoardAndKnock(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, Peer{Key: pubB, Addrs: addrsB(nil), IsPublic: true, IsPunchable: true}, found)
 
-	require.NoError(t, a.Knock(ctx, pubB))
-	require.ErrorIs(t, a.Knock(ctx, pubB), errKnockedRecently)
+	require.NoError(t, a.Knock(ctx, pubB, nil))
+	require.ErrorIs(t, a.Knock(ctx, pubB, nil), errKnockedRecently)
 
 	knocks := b.Knocks(ctx)
 	require.Len(t, knocks, 1)
@@ -92,4 +92,112 @@ func TestFindPeerSharesConcurrentLookupsAndCachesNotFound(t *testing.T) {
 	_, err = m.FindPeer(context.Background(), missing)
 	require.ErrorIs(t, err, errValueNotFound)
 	require.Zero(t, server.gets.Load(), "a recent miss is answered from the cache")
+}
+
+func setNAT(t *testing.T, m *mainline, nat natType) {
+	t.Helper()
+	require.Eventually(t, func() bool { return m.externalNAT() != natUnknown }, 30*time.Second, 100*time.Millisecond)
+	m.mx.Lock()
+	m.external = externalAddr{ip: net.ParseIP("11.0.1.1"), nat: nat}
+	m.mx.Unlock()
+}
+
+func TestKnockCarriesForecastOfSymmetricNAT(t *testing.T) {
+	bootstrap := newLocalDHT(t, minTableNodes)
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+
+	forecast := []string{"/ip4/11.0.1.1/tcp/20001", "/ip4/11.0.1.1/tcp/20002"}
+	var (
+		mx    sync.Mutex
+		steps []string
+		nodes []string
+	)
+	step := func(s string) {
+		mx.Lock()
+		defer mx.Unlock()
+		steps = append(steps, s)
+	}
+	predict := func(_ context.Context, n []string) []string {
+		step("predict")
+		mx.Lock()
+		nodes = n
+		mx.Unlock()
+		return forecast
+	}
+	privA, _ := newPeerKey(t)
+	privB, pubB := newPeerKey(t)
+	a := NewMainline(ctx, privA, Network("natlab"), Bootstrap(bootstrap...), Predict(predict))
+	b := NewMainline(ctx, privB, Network("natlab"), Bootstrap(bootstrap...), Predict(predict))
+	require.NoError(t, a.Start())
+	require.NoError(t, b.Start())
+	t.Cleanup(a.Close)
+	t.Cleanup(b.Close)
+	setNAT(t, a, natSymmetric)
+	setNAT(t, b, natSymmetric)
+
+	require.NoError(t, a.Knock(ctx, pubB, func() { step("ready") }))
+	require.Equal(t, []string{"predict", "ready"}, steps, "the punch starts after the forecast")
+	require.NotEmpty(t, nodes, "the forecast probes the nodes of the table")
+
+	knocks := b.Knocks(ctx)
+	require.Len(t, knocks, 1)
+	require.Equal(t, forecast, knocks[0].Addrs[:len(forecast)])
+	require.True(t, knocks[0].KnockBack, "a symmetric node answers with its own forecast")
+}
+
+func TestKnockSkipsForecastOutsideSymmetricNAT(t *testing.T) {
+	bootstrap := newLocalDHT(t, minTableNodes)
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+
+	var called atomic.Bool
+	predict := func(context.Context, []string) []string { called.Store(true); return nil }
+	privA, _ := newPeerKey(t)
+	privB, pubB := newPeerKey(t)
+	a := NewMainline(ctx, privA, Network("natlab"), Bootstrap(bootstrap...), Predict(predict))
+	b := NewMainline(ctx, privB, Network("natlab"), Bootstrap(bootstrap...), Predict(predict))
+	require.NoError(t, a.Start())
+	require.NoError(t, b.Start())
+	t.Cleanup(a.Close)
+	t.Cleanup(b.Close)
+	setNAT(t, a, natPreserved)
+	setNAT(t, b, natPreserved)
+
+	require.NoError(t, a.Knock(ctx, pubB, nil))
+	require.False(t, called.Load())
+	knocks := b.Knocks(ctx)
+	require.Len(t, knocks, 1)
+	require.False(t, knocks[0].KnockBack)
+}
+
+func TestRepeatedKnockWaitsForForecast(t *testing.T) {
+	bootstrap := newLocalDHT(t, minTableNodes)
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+
+	release := make(chan struct{})
+	predicting := make(chan struct{})
+	predict := func(context.Context, []string) []string {
+		close(predicting)
+		<-release
+		return nil
+	}
+	privA, _ := newPeerKey(t)
+	_, pubB := newPeerKey(t)
+	a := NewMainline(ctx, privA, Network("natlab"), Bootstrap(bootstrap...), Predict(predict))
+	require.NoError(t, a.Start())
+	t.Cleanup(a.Close)
+	setNAT(t, a, natSymmetric)
+
+	go func() { _ = a.Knock(ctx, pubB, nil) }()
+	<-predicting
+	var ready atomic.Bool
+	done := make(chan error, 1)
+	go func() { done <- a.Knock(ctx, pubB, func() { ready.Store(true) }) }()
+	time.Sleep(200 * time.Millisecond)
+	require.False(t, ready.Load(), "a repeated knock does not punch before the forecast")
+	close(release)
+	require.ErrorIs(t, <-done, errKnockedRecently)
+	require.True(t, ready.Load())
 }

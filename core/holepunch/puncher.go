@@ -132,6 +132,9 @@ func (h *holePuncher) punch(info warpnet.WarpAddrInfo) {
 	if info.ID == h.host.ID() || len(addrs) == 0 || warpnet.IsDirectlyConnected(h.host.Network(), info.ID) {
 		return
 	}
+	// a punch already running dials these too: a knock back carries the
+	// forecast of the peer's next mapping
+	h.host.Peerstore().AddAddrs(info.ID, addrs, punchWindow)
 	h.mx.Lock()
 	_, isPunching := h.punching[info.ID]
 	h.punching[info.ID] = struct{}{}
@@ -145,7 +148,6 @@ func (h *holePuncher) punch(info warpnet.WarpAddrInfo) {
 		h.mx.Unlock()
 	}()
 
-	h.host.Peerstore().AddAddrs(info.ID, addrs, punchWindow)
 	if err := h.dial(info.ID); err != nil {
 		log.Debugf("holepunch: punch to peer %s failed: %v", info.ID, err)
 		return
