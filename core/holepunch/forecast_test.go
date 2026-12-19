@@ -84,13 +84,18 @@ func TestAddrsFactoryAddsTheForecast(t *testing.T) {
 func TestPunchWaitsForProbesInFlight(t *testing.T) {
 	f := newPortForecast(context.Background(), 4001, newMainlineNodes(t, 8))
 	t.Cleanup(f.svc.Close)
-	first := make(chan struct{})
-	go func() { f.predict(context.Background()); close(first) }()
-	time.Sleep(100 * time.Millisecond)
-	f.predict(context.Background())
+	f.probing.Lock() // a series in flight
+	done := make(chan struct{})
+	go func() { f.predict(context.Background()); close(done) }()
 	select {
-	case <-first:
-	default:
-		t.Fatal("a second forecast returned while the first series was probing")
+	case <-done:
+		t.Fatal("a forecast returned while a series was probing")
+	case <-time.After(200 * time.Millisecond):
+	}
+	f.probing.Unlock()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the forecast never ran after the series")
 	}
 }
