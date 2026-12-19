@@ -15,9 +15,13 @@
 #   restricted  endpoint-independent mapping, port preserved, address-and-port-
 #               dependent filtering (plain masquerade: the common home router)
 #   symmetric   endpoint-dependent mapping (masquerade fully-random)
+#   sequential  endpoint-dependent mapping from one counter shared by TCP and
+#               UDP: every new flow takes the next port (SEQ_BASE..)
 #
 #   topology.sh pairs [ATTEMPTS] [TYPES...]   punch success matrix -> pairs.csv
 #   topology.sh mesh [NODES]                  discovery + connected graph check
+#   topology.sh predict [ATTEMPTS] [A:B...]   punches with symmetric NATs, with and
+#                                             without the port forecast -> predict.csv
 #   topology.sh all
 
 set -euo pipefail
@@ -31,10 +35,14 @@ DHT_IP=11.0.0.1
 DHT_COUNT=${DHT_COUNT:-8}
 DHT_LIST=$(for i in $(seq 0 $((DHT_COUNT - 1))); do printf '%s:%d,' "$DHT_IP" $((6881 + i)); done)
 DHT_LIST=${DHT_LIST%,}
+SEQ_BASE=20000
+SEQ_PORTS=${SEQ_PORTS:-40000}
+NOISE_DST=11.0.0.254:9
 GOMEMLIMIT=${GOMEMLIMIT:-384MiB}
 export GOMEMLIMIT
 
 declare -A PIDS=()
+declare -A NOISE_PIDS=()
 DHT_PID=
 
 say() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
@@ -42,7 +50,7 @@ die() { printf '\033[31mFAIL: %s\033[0m\n' "$*" >&2; exit 1; }
 
 cleanup() {
   local pid
-  for pid in "${PIDS[@]:-}" "$DHT_PID"; do
+  for pid in "${PIDS[@]:-}" "${NOISE_PIDS[@]:-}" "$DHT_PID"; do
     [ -n "$pid" ] && kill "$pid" 2>/dev/null || true
   done
   wait 2>/dev/null || true
@@ -55,7 +63,7 @@ setup_internet() {
   ip addr add "$DHT_IP/16" dev inet
   ip link set inet up
   mkdir -p "$RUN_DIR" "$LOG_DIR"
-  NATLAB_ROLE=dht NATLAB_IP=$DHT_IP NATLAB_DHT_COUNT=$DHT_COUNT \
+  NATLAB_ROLE=dht NATLAB_IP=$DHT_IP NATLAB_DHT_COUNT=$DHT_COUNT NATLAB_DHT_DELAY_MS=${DHT_DELAY_MS:-0} \
     "$NATLAB_BIN" >"$LOG_DIR/dht.log" 2>&1 &
   DHT_PID=$!
   for _ in $(seq 40); do grep -q event=dht_up "$LOG_DIR/dht.log" 2>/dev/null && return; sleep 0.25; done
@@ -98,6 +106,14 @@ nat_rules() {
   local wan=w$1 hostip=10.$1.0.2 type=$2 masq=masquerade
   [ "$type" = symmetric ] && masq="masquerade fully-random"
   echo "table ip natlab {"
+  if [ "$type" = sequential ]; then
+    # numgen counts new flows; the map turns the count into a port
+    printf '  map seq_ports { type mark : inet_service; elements = { '
+    for ((p = 0; p < SEQ_PORTS; p++)); do printf '%d : %d, ' "$p" $((SEQ_BASE + p)); done
+    printf '} ; }\n'
+    masq="meta l4proto { tcp, udp } snat ip to 11.0.1.$1 : numgen inc mod $SEQ_PORTS map @seq_ports
+    oifname \"$wan\" masquerade"
+  fi
   if [ "$type" = cone ]; then
     cat <<NFT
   set tcp_open { type inet_service; flags timeout; timeout 120s; }
@@ -139,11 +155,29 @@ reset_nat() {
   ip netns exec "rtr-$i" nft flush set ip natlab udp_open 2>/dev/null || true
 }
 
+# start_noise IDX RATE: foreign flows through the NAT of node IDX
+start_noise() {
+  local i=$1 rate=$2
+  [ "$rate" = 0 ] && return
+  ip netns exec "host-$i" env NATLAB_ROLE=noise NATLAB_NOISE_RATE="$rate" NATLAB_NOISE_DST="$NOISE_DST" \
+    "$NATLAB_BIN" >/dev/null 2>&1 &
+  NOISE_PIDS[$i]=$!
+}
+
+stop_noise() {
+  local pid=${NOISE_PIDS[$1]:-}
+  [ -z "$pid" ] && return
+  kill "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
+  unset "NOISE_PIDS[$1]"
+}
+
 # start_node IDX NAME SEED [TARGET]
 start_node() {
   local i=$1 name=$2 seed=$3 target=${4:-}
   rm -f "${RUN_DIR:?}/${name:?}".{peers,result}
   ip netns exec "host-$i" env NATLAB_ROLE=node NATLAB_NAME="$name" NATLAB_SEED="$seed" \
+    NATLAB_PREDICT="${PREDICT:-0}" \
     NATLAB_PORT=$PORT NATLAB_DHT="$DHT_LIST" NATLAB_RUN_DIR="$RUN_DIR" NATLAB_TARGET="$target" \
     NATLAB_LOOKUP_AT="${LOOKUP_AT:-0}" NATLAB_NETWORK="${NETWORK:-natlab}" \
     "$NATLAB_BIN" >"$LOG_DIR/$name.log" 2>&1 &
@@ -216,6 +250,96 @@ run_pairs() {
   say "pair results"
   awk -F, 'NR > 1 { key = $1 "-" $2; n[key]++; if ($4 == "ok") { ok[key]++; t[key] = t[key] " " $5 } }
     END { for (k in n) printf "  %-22s %2d/%-2d ok  times_ms:%s\n", k, ok[k], n[k], t[k] }' "$OUT/pairs.csv" | sort | tee "$OUT/pairs.txt"
+}
+
+# ---------------------------------------------------------------- predict
+
+# tcp_port IDX: the external port the NAT of node IDX mapped its listen port
+# to, for the punch (the reply tuple of the conntrack entry)
+tcp_port() {
+  ip netns exec "rtr-$1" conntrack -L -p tcp --orig-port-src "$PORT" 2>/dev/null |
+    awk '{ n = 0; for (i = 1; i <= NF; i++) if ($i ~ /^dport=/ && ++n == 2) { sub("dport=", "", $i); print $i; exit } }'
+}
+
+# forecast_ports LOG: the ports of the last forecast the node made
+forecast_ports() {
+  grep 'natforecast: class' "$1" 2>/dev/null | tail -n1 | sed -E 's/.*ports \[([0-9 ]*)\].*/\1/'
+}
+
+# forecast_rank IDX LOG: "rank,port": the 1-based rank of the mapped port in
+# the forecast (0 if missing, - if the node made none) and the port itself
+forecast_rank() {
+  local ports actual k=0 p
+  ports=$(forecast_ports "$2")
+  actual=$(tcp_port "$1")
+  [ -z "$ports" ] && { echo "-,${actual:--}"; return; }
+  for p in $ports; do
+    k=$((k + 1))
+    [ "$p" = "$actual" ] && { echo "$k,$actual"; return; }
+  done
+  echo "0,${actual:--}"
+}
+
+symmetric_type() { [ "$1" = symmetric ] || [ "$1" = sequential ]; }
+
+run_predict() {
+  local attempts=$1; shift
+  local pairs=("$@") modes=(${PREDICT_MODES:-1 0}) noises=(${NOISE:-0})
+  say "predict: ${pairs[*]}, modes ${modes[*]}, noise ${noises[*]}/s, DHT delay ${DHT_DELAY_MS:-0}ms, $attempts attempts each"
+  echo "a_type,b_type,predict,noise,attempt,result,total_ms,forecast_rank,mapped_port" >"$OUT/predict.csv"
+  echo "name,vm_hwm_kib,cpu_ticks" >"$OUT/resources.csv"
+  local idx=1 pair
+  declare -A slot=()
+  for pair in "${pairs[@]}"; do
+    local ta=${pair%%:*} tb=${pair##*:}
+    slot[$pair]=$idx
+    add_host "$idx" "$ta"
+    add_host $((idx + 1)) "$tb"
+    idx=$((idx + 2))
+  done
+  local mode noise k
+  for noise in "${noises[@]}"; do
+    for mode in "${modes[@]}"; do
+      for pair in "${pairs[@]}"; do
+        local ta=${pair%%:*} tb=${pair##*:} ia=${slot[$pair]} ib=$((${slot[$pair]} + 1))
+        for ((k = 1; k <= attempts; k++)); do
+          reset_nat "$ia"; reset_nat "$ib"
+          symmetric_type "$ta" && start_noise "$ia" "$noise"
+          symmetric_type "$tb" && start_noise "$ib" "$noise"
+          local tag="$ta-$tb-p$mode-n$noise-$k" PREDICT=$mode
+          local NETWORK="predict-$tag"
+          start_node "$ib" "B-$tb" "$tag-b"
+          if ! wait_published "B-$tb" 90; then
+            echo "$ta,$tb,$mode,$noise,$k,b_not_published,0,-,-" | tee -a "$OUT/predict.csv"
+            stop_node "B-$tb"; stop_noise "$ia"; stop_noise "$ib"; continue
+          fi
+          start_node "$ia" "A-$ta" "$tag-a" "$(node_id "$tag-b")"
+          local res="timeout,0"
+          for _ in $(seq 300); do
+            if [ -s "$RUN_DIR/A-$ta.result" ]; then
+              res=$(sed -E 's/^result=(ok|failed).* total_ms=([0-9]+).*/\1,\2/' "$RUN_DIR/A-$ta.result")
+              break
+            fi
+            sleep 0.5
+          done
+          local rank=-,-
+          if symmetric_type "$ta"; then rank=$(forecast_rank "$ia" "$LOG_DIR/A-$ta.log")
+          elif symmetric_type "$tb"; then rank=$(forecast_rank "$ib" "$LOG_DIR/B-$tb.log"); fi
+          echo "$ta,$tb,$mode,$noise,$k,$res,$rank" | tee -a "$OUT/predict.csv"
+          mkdir -p "$OUT/traces"
+          cp "$LOG_DIR/A-$ta.log" "$OUT/traces/$tag-a.log" 2>/dev/null || true
+          cp "$LOG_DIR/B-$tb.log" "$OUT/traces/$tag-b.log" 2>/dev/null || true
+          stop_node "A-$ta"; stop_node "B-$tb"; stop_noise "$ia"; stop_noise "$ib"
+        done
+      done
+    done
+  done
+  say "predict results"
+  awk -F, 'NR > 1 { key = sprintf("%-22s predict=%s noise=%-3s", $1 "->" $2, $3, $4); n[key]++
+      if ($6 == "ok") ok[key]++
+      if ($8 != "-") { f[key]++; if ($8 > 0) hit[key]++ } }
+    END { for (k in n) printf "  %s  punched %3d/%-3d %5.1f%%   forecast hit %s\n", k, ok[k], n[k], 100 * ok[k] / n[k],
+      (f[k] ? sprintf("%d/%d", hit[k], f[k]) : "-") }' "$OUT/predict.csv" | sort | tee "$OUT/predict.txt"
 }
 
 # ------------------------------------------------------------------- mesh
@@ -320,6 +444,13 @@ case "$scenario" in
     done
     run_pairs "$attempts" "${types[@]}"
     if [ "$scenario" = all ]; then run_mesh 20; fi
+    ;;
+  predict)
+    attempts=${1:-${ATTEMPTS:-10}}
+    shift || true
+    pairs=("$@")
+    [ ${#pairs[@]} -eq 0 ] && pairs=(sequential:restricted restricted:sequential sequential:cone cone:sequential symmetric:restricted restricted:symmetric)
+    run_predict "$attempts" "${pairs[@]}"
     ;;
   mesh) run_mesh "${1:-20}" ;;
   kad) run_kad "${1:-60}" ;;

@@ -14,6 +14,8 @@ in the `docker` group is enough.
 ./tests/natlab/run.sh mesh 20                    # 20 nodes + a newcomer
 ./tests/natlab/run.sh all                        # pairs (ATTEMPTS=10) and mesh
 DHT_COUNT=32 KAD_WARMUP=540 ./tests/natlab/run.sh kad 60   # the DHT facade over punched links
+./tests/natlab/run.sh predict 20                 # symmetric NATs with and without the port forecast
+NOISE="0 20 100" DHT_DELAY_MS=100 ./tests/natlab/run.sh predict 15 sequential:restricted
 ./tests/natlab/run.sh shell                      # topology only, interactive
 ```
 
@@ -35,7 +37,8 @@ root ns = "the internet", bridge 11.0.0.0/16
 | ------------ | ----------------------------- | --------------------------------- | -------- |
 | `cone`       | endpoint-independent, port kept | endpoint-independent (full cone) | masquerade + a timed set of opened ports, DNAT on it |
 | `restricted` | endpoint-independent, port kept | address- and port-dependent      | masquerade, new inbound dropped |
-| `symmetric`  | endpoint-dependent            | address- and port-dependent       | masquerade fully-random |
+| `symmetric`  | endpoint-dependent, random    | address- and port-dependent       | masquerade fully-random |
+| `sequential` | endpoint-dependent, every new flow takes the next port (one counter for TCP and UDP) | address- and port-dependent | snat to `numgen inc` mapped onto 20000.. |
 
 Unsolicited inbound packets are dropped, not rejected: a home router that sends
 RST would abort the other side's SYN before the simultaneous open completes.
@@ -69,6 +72,55 @@ Every node logs its Mainline events to stdout (`logs/*.log`) as
 `mainline: <event>: <result>, nat <type>, peer <key> (<nat>), took <duration>`.
 `traffic` lines carry the Mainline UDP counters, and `resources.csv` holds
 the peak RSS and CPU ticks of every stopped node.
+
+**predict**: punches across a symmetric NAT, with the port forecast of
+`core/natforecast` (`github.com/Warp-net/libp2p-nat-predict`) on and off.
+Every `A:B` pair runs `ATTEMPTS` times for every value of `PREDICT_MODES`
+(`1 0` by default) and of `NOISE`, the foreign flows a second other hosts
+behind the symmetric NAT open (`0` by default). `DHT_DELAY_MS` holds every
+reply of the lab Mainline for that long ± 50%: the round trip to a real
+node, which is the window foreign flows have to take the forecast ports.
+The kernel of the lab has no netem, so the delay is in the DHT. Results:
+`predict.csv` (with the rank of the mapped port in the forecast and the
+port itself, read from conntrack), `predict.txt`, `traces/*.log`.
+
+A node behind a symmetric NAT forecasts before every knock: it pings 8
+Mainline nodes, each from a fresh UDP socket, reads the address each saw
+(BEP 42), starts its punch, so its first SYN takes the forecast port, and
+writes the knock with up to 8 candidate addresses, best first. A symmetric
+node answers a knock with a knock of its own that carries its forecast; the
+knocking peer adds the candidates to the punch it runs. Two symmetric NATs
+stay unpunchable and are not tried.
+
+### Results, December 2026
+
+Lab Mainline without delay, `sequential` and `symmetric` against the
+port-restricted `restricted` NAT and the full `cone`:
+
+| A → B | forecast | noise/s | punched | mapped port in the forecast |
+|---|---|---|---|---|
+| sequential → restricted | off | 0 | 0/10 (0%) | |
+| restricted → sequential | off | 0 | 0/10 (0%) | |
+| sequential → restricted | on | 0, 5, 20 | 20/20, 20/20, 19/20 (98%) | 59/60, 58 of them first |
+| restricted → sequential | on | 0, 5, 20 | 20/20, 20/20, 20/20 (100%) | 60/60, every hit first |
+| sequential ↔ cone | off | 0 | 20/20 | |
+| sequential ↔ cone | on | 0 | 20/20 | 20/20 |
+| symmetric ↔ restricted | off | 0 | 0/20 (0%) | |
+| symmetric ↔ restricted | on | 0 | 0/20 (0%) | class `random`, nothing sent |
+
+Lab Mainline with `DHT_DELAY_MS=100`, 15 attempts each way:
+
+| noise/s | sequential → restricted | restricted → sequential | punched | in the top 8 | first |
+|---|---|---|---|---|---|
+| 0 | 15/15 | 15/15 | 100% | 30/30 | 30 |
+| 20 | 15/15 | 15/15 | 100% | 30/30 | 10 |
+| 100 | 10/15 | 12/15 | 73% | 25/30 | 3 |
+| 300 (≈200 measured) | 10/15 | 10/15 | 67% | 22/30 | 5 |
+
+The cone NAT accepts any source, so the forecast changes nothing there. A
+random allocator is classified as such and gets no candidates. A punch
+fails when the mapped port is outside the forecast; the attempt then waits
+out the 2 minute target timeout.
 
 ## Public Mainline cost
 

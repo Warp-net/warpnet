@@ -8,6 +8,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/ed25519"
@@ -15,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"math/rand/v2"
 	"net"
 	"os"
 	"os/signal"
@@ -26,6 +28,7 @@ import (
 
 	warpdht "github.com/Warp-net/warpnet/core/dht"
 	"github.com/Warp-net/warpnet/core/holepunch"
+	"github.com/Warp-net/warpnet/core/natforecast"
 	"github.com/Warp-net/warpnet/core/node"
 	"github.com/Warp-net/warpnet/core/ratelimit"
 	"github.com/Warp-net/warpnet/core/warpnet"
@@ -80,6 +83,8 @@ func run() error {
 		return runDHT(ctx)
 	case "node":
 		return runNode(ctx)
+	case "noise":
+		return runNoise(ctx)
 	case "graph":
 		runDir, err := os.OpenRoot(os.Getenv("NATLAB_RUN_DIR"))
 		if err != nil {
@@ -102,6 +107,9 @@ func runDHT(ctx context.Context) error {
 		conn, err := (&net.ListenConfig{}).ListenPacket(ctx, "udp4", net.JoinHostPort(ip, strconv.Itoa(base+i)))
 		if err != nil {
 			return err
+		}
+		if delay := time.Duration(envInt("NATLAB_DHT_DELAY_MS", 0)) * time.Millisecond; delay > 0 {
+			conn = delayedConn{PacketConn: conn, delay: delay}
 		}
 		cfg := dht.NewDefaultServerConfig()
 		cfg.Conn = conn
@@ -144,12 +152,19 @@ func runNode(ctx context.Context) error {
 	psk := sha256.Sum256([]byte(network))
 
 	puncher := holepunch.NewHolePuncher(ctx)
-	table := warpdht.NewDHTable(ctx,
+	dhtOpts := []warpdht.Option{
 		warpdht.RoutingStore(dssync.MutexWrap(datastore.NewMapDatastore())),
 		warpdht.Network(network),
 		warpdht.ExternalBootstrap(strings.Split(os.Getenv("NATLAB_DHT"), ",")...),
 		warpdht.KnockCallbacks(puncher.HolePunchHandler),
-	)
+	}
+	var forecaster *natforecast.Forecaster
+	if os.Getenv("NATLAB_PREDICT") == "1" {
+		forecaster = natforecast.New(ctx, port)
+		defer forecaster.Close()
+		dhtOpts = append(dhtOpts, warpdht.Predict(forecaster.Predict))
+	}
+	table := warpdht.NewDHTable(ctx, dhtOpts...)
 	opts := append([]warpnet.WarpOption{
 		warpnet.WarpIdentity(priv),
 		warpnet.NewWarpPrivateNetworkOption(warpnet.PSK(psk[:])),
@@ -165,6 +180,9 @@ func runNode(ctx context.Context) error {
 	puncher.Run(wn)
 	defer puncher.Close()
 	host := wn.Node()
+	if err := forecaster.Run(host); err != nil {
+		return err
+	}
 	fmt.Printf("NATLAB event=node_up name=%s id=%s\n", name, id)
 
 	if target := os.Getenv("NATLAB_TARGET"); target != "" {
@@ -222,6 +240,43 @@ func runNode(ctx context.Context) error {
 			return nil
 		case <-ticker.C:
 		}
+	}
+}
+
+// delayedConn holds every reply of the lab DHT for delay ± 50%, the round
+// trip to a Mainline node; the kernel here has no netem.
+type delayedConn struct {
+	net.PacketConn
+	delay time.Duration
+}
+
+func (c delayedConn) WriteTo(b []byte, addr net.Addr) (int, error) {
+	buf := bytes.Clone(b)
+	time.AfterFunc(c.delay/2+rand.N(c.delay), func() { _, _ = c.PacketConn.WriteTo(buf, addr) })
+	return len(b), nil
+}
+
+// runNoise is the foreign traffic of other hosts behind the NAT: new UDP flows
+// with exponential gaps, NATLAB_NOISE_RATE a second on average.
+func runNoise(ctx context.Context) error {
+	rate, err := strconv.ParseFloat(os.Getenv("NATLAB_NOISE_RATE"), 64)
+	if err != nil || rate <= 0 {
+		return fmt.Errorf("NATLAB_NOISE_RATE: %q", os.Getenv("NATLAB_NOISE_RATE"))
+	}
+	dst := os.Getenv("NATLAB_NOISE_DST")
+	var d net.Dialer
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(time.Duration(rand.ExpFloat64() / rate * float64(time.Second))):
+		}
+		c, err := d.DialContext(ctx, "udp4", dst)
+		if err != nil {
+			continue
+		}
+		_, _ = c.Write([]byte{0})
+		_ = c.Close()
 	}
 }
 
