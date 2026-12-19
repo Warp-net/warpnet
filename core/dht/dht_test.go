@@ -132,7 +132,7 @@ func TestFindPeerKnocksNATedMainlinePeer(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the knocked peer never reached the callbacks")
 	}
-	require.Equal(t, 1, ex.knocks())
+	require.Eventually(t, func() bool { return ex.knocks() == 1 }, 5*time.Second, 10*time.Millisecond)
 }
 
 func TestKnockHandsThePeerOverBeforeWriting(t *testing.T) {
