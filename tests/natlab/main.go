@@ -28,7 +28,6 @@ import (
 
 	warpdht "github.com/Warp-net/warpnet/core/dht"
 	"github.com/Warp-net/warpnet/core/holepunch"
-	"github.com/Warp-net/warpnet/core/natforecast"
 	"github.com/Warp-net/warpnet/core/node"
 	"github.com/Warp-net/warpnet/core/ratelimit"
 	"github.com/Warp-net/warpnet/core/warpnet"
@@ -152,25 +151,31 @@ func runNode(ctx context.Context) error {
 	network := cmp.Or(os.Getenv("NATLAB_NETWORK"), defaultNetwork)
 	psk := sha256.Sum256([]byte(network))
 
-	puncher := holepunch.NewHolePuncher(ctx)
-	dhtOpts := []warpdht.Option{
+	mainlineNodes := strings.Split(os.Getenv("NATLAB_DHT"), ",")
+	var (
+		punchOpts []holepunch.Option
+		routing   holepunch.PeerFinder
+	)
+	if os.Getenv("NATLAB_PREDICT") == "1" {
+		findPeer := func(ctx context.Context, id warpnet.WarpPeerID) (warpnet.WarpAddrInfo, error) {
+			return routing(ctx, id)
+		}
+		punchOpts = append(punchOpts, holepunch.PortForecast(port, findPeer, mainlineNodes...))
+	}
+	puncher := holepunch.NewHolePuncher(ctx, punchOpts...)
+	table := warpdht.NewDHTable(ctx,
 		warpdht.RoutingStore(dssync.MutexWrap(datastore.NewMapDatastore())),
 		warpdht.Network(network),
-		warpdht.ExternalBootstrap(strings.Split(os.Getenv("NATLAB_DHT"), ",")...),
+		warpdht.ExternalBootstrap(mainlineNodes...),
 		warpdht.KnockCallbacks(puncher.HolePunchHandler),
-	}
-	var forecaster *natforecast.Forecaster
-	if os.Getenv("NATLAB_PREDICT") == "1" {
-		forecaster = natforecast.New(ctx, port)
-		defer forecaster.Close()
-		dhtOpts = append(dhtOpts, warpdht.Predict(forecaster.Predict))
-	}
-	table := warpdht.NewDHTable(ctx, dhtOpts...)
+	)
+	routing = table.FindPeer
 	opts := append([]warpnet.WarpOption{
 		warpnet.WarpIdentity(priv),
 		warpnet.NewWarpPrivateNetworkOption(warpnet.PSK(psk[:])),
 		warpnet.NewListenAddrStringsOption(fmt.Sprintf("/ip4/0.0.0.0/tcp/%d", port)),
 		warpnet.NewRoutingOption(table.StartRouting),
+		warpnet.NewAddrsFactoryOption(puncher.AddrsFactory),
 	}, warpnet.CommonOptions...)
 	wn, err := node.NewWarpNode(ctx, noRatings{}, ratelimit.Settings{}, opts...)
 	if err != nil {
@@ -181,9 +186,6 @@ func runNode(ctx context.Context) error {
 	puncher.Run(wn)
 	defer puncher.Close()
 	host := wn.Node()
-	if err := forecaster.Run(host); err != nil {
-		return err
-	}
 	fmt.Printf("NATLAB event=node_up name=%s id=%s\n", name, id)
 
 	if target := os.Getenv("NATLAB_TARGET"); target != "" {

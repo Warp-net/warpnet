@@ -64,9 +64,6 @@ type Peer struct {
 	Addrs       []string
 	IsPublic    bool
 	IsPunchable bool
-	// KnockBack asks to answer the knock with ours: it carries the forecast of
-	// our next mapping, which the knocking peer has to dial.
-	KnockBack bool
 }
 
 type peerRecord struct {

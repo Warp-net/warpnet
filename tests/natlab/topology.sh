@@ -263,7 +263,7 @@ tcp_port() {
 
 # forecast_ports LOG: the ports of the last forecast the node made
 forecast_ports() {
-  grep 'natforecast: class' "$1" 2>/dev/null | tail -n1 | sed -E 's/.*ports \[([0-9 ]*)\].*/\1/'
+  grep 'holepunch: forecast: class' "$1" 2>/dev/null | tail -n1 | sed -E 's/.*ports \[([0-9 ]*)\].*/\1/'
 }
 
 # forecast_rank IDX LOG: "rank,port": the 1-based rank of the mapped port in

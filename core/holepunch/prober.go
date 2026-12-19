@@ -22,19 +22,21 @@ Use at your own risk. The maintainers shall not be liable for any damages or dat
 resulting from the use or misuse of this software.
 */
 
-package natforecast
+package holepunch
 
 import (
 	"context"
 	"crypto/rand"
-	"errors"
 	mrand "math/rand/v2"
 	"net"
 	"net/netip"
+	"slices"
 	"sync"
 	"time"
 
 	"github.com/Warp-net/libp2p-nat-predict"
+	"github.com/Warp-net/warpnet/core/warpnet"
+	btdht "github.com/anacrolix/dht/v2"
 	"github.com/anacrolix/dht/v2/krpc"
 	"github.com/anacrolix/torrent/bencode"
 )
@@ -42,40 +44,42 @@ import (
 const (
 	probeTimeout   = 2 * time.Second
 	maxReplySize   = 1500
+	maxProbeNodes  = 64
 	transactionLen = 2
+
+	errNoProbeNodes warpnet.WarpError = "holepunch: no Mainline nodes to probe"
+	errNoReplyAddr  warpnet.WarpError = "holepunch: the reply carries no external address"
 )
 
-var (
-	errNoTargets = errors.New("natforecast: no DHT nodes to probe")
-	errNoAddress = errors.New("natforecast: the reply carries no external address")
-)
-
-// krpcProber pings Mainline nodes, each time from a fresh UDP socket, and reads
-// the external address the node saw (BEP 42). A fresh socket makes every
-// probe a new mapping, even towards a node the DHT socket already talks to.
-type krpcProber struct {
+// mainlineProber asks Mainline nodes for nodes, each time from a fresh UDP
+// socket, and reads the external address the node saw (BEP 42): every probe is
+// a new mapping of the NAT.
+type mainlineProber struct {
 	mx    sync.Mutex
 	nodes []string
 }
 
-func (p *krpcProber) setTargets(nodes []string) {
-	p.mx.Lock()
-	defer p.mx.Unlock()
-	p.nodes = append(p.nodes[:0], nodes...)
+// newMainlineProber starts from the bootstrap nodes, the global Mainline ones
+// if none, as the DHT does.
+func newMainlineProber(bootstrap []string) *mainlineProber {
+	if len(bootstrap) == 0 {
+		bootstrap = btdht.DefaultGlobalBootstrapHostPorts
+	}
+	return &mainlineProber{nodes: append([]string(nil), bootstrap...)}
 }
 
-func (p *krpcProber) ProbeTargets(_ context.Context, n int) ([]string, error) {
+func (p *mainlineProber) ProbeTargets(_ context.Context, n int) ([]string, error) {
 	p.mx.Lock()
 	targets := append([]string(nil), p.nodes...)
 	p.mx.Unlock()
 	if len(targets) == 0 {
-		return nil, errNoTargets
+		return nil, errNoProbeNodes
 	}
-	mrand.Shuffle(len(targets), func(i, j int) { targets[i], targets[j] = targets[j], targets[i] })
+	mrand.Shuffle(len(targets), func(i, j int) { targets[i], targets[j] = targets[j], targets[i] }) //nolint:gosec // probe order, not crypto
 	return targets[:min(n, len(targets))], nil
 }
 
-func (p *krpcProber) Probe(ctx context.Context, dst string) (natpredict.Observation, error) {
+func (p *mainlineProber) Probe(ctx context.Context, dst string) (natpredict.Observation, error) {
 	raddr, err := net.ResolveUDPAddr("udp4", dst)
 	if err != nil {
 		return natpredict.Observation{}, err
@@ -92,11 +96,14 @@ func (p *krpcProber) Probe(ctx context.Context, dst string) (natpredict.Observat
 	}
 	_ = conn.SetDeadline(deadline)
 
-	var id krpc.ID
+	var id, target krpc.ID
 	_, _ = rand.Read(id[:])
+	_, _ = rand.Read(target[:])
 	txn := make([]byte, transactionLen)
 	_, _ = rand.Read(txn)
-	query, err := bencode.Marshal(krpc.Msg{T: string(txn), Y: krpc.YQuery, Q: "ping", A: &krpc.MsgArgs{ID: id}})
+	query, err := bencode.Marshal(krpc.Msg{
+		T: string(txn), Y: krpc.YQuery, Q: "find_node", A: &krpc.MsgArgs{ID: id, Target: target},
+	})
 	if err != nil {
 		return natpredict.Observation{}, err
 	}
@@ -118,9 +125,12 @@ func (p *krpcProber) Probe(ctx context.Context, dst string) (natpredict.Observat
 		if bencode.Unmarshal(buf[:n], &reply) != nil || reply.T != string(txn) {
 			continue
 		}
+		if reply.R != nil {
+			p.learn(reply.R.Nodes)
+		}
 		ext, ok := netip.AddrFromSlice(reply.IP.IP)
 		if !ok || reply.IP.Port == 0 {
-			return natpredict.Observation{}, errNoAddress
+			return natpredict.Observation{}, errNoReplyAddr
 		}
 		return natpredict.Observation{
 			Time:      sent,
@@ -129,5 +139,19 @@ func (p *krpcProber) Probe(ctx context.Context, dst string) (natpredict.Observat
 			ExtIP:     ext.Unmap(),
 			ExtPort:   reply.IP.Port,
 		}, nil
+	}
+}
+
+func (p *mainlineProber) learn(nodes krpc.CompactIPv4NodeInfo) {
+	p.mx.Lock()
+	defer p.mx.Unlock()
+	for _, n := range nodes {
+		if len(p.nodes) >= maxProbeNodes {
+			return
+		}
+		addr := n.Addr.String()
+		if n.Addr.Port != 0 && n.Addr.IP.To4() != nil && !slices.Contains(p.nodes, addr) {
+			p.nodes = append(p.nodes, addr)
+		}
 	}
 }

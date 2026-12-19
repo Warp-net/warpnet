@@ -46,6 +46,12 @@ type puncherHost interface {
 	Peerstore() warpnet.WarpPeerstore
 }
 
+// PeerFinder looks a peer up in the routing; for a peer behind a NAT that
+// knocks on it with the addresses of the host.
+type PeerFinder func(ctx context.Context, id warpnet.WarpPeerID) (warpnet.WarpAddrInfo, error)
+
+type Option func(*holePuncher)
+
 type holePuncher struct {
 	ctx       context.Context
 	host      puncherHost
@@ -54,6 +60,8 @@ type holePuncher struct {
 	closeOnce sync.Once
 	mx        sync.Mutex
 	punching  map[warpnet.WarpPeerID]struct{}
+	forecast  *portForecast
+	findPeer  PeerFinder
 }
 
 const (
@@ -61,21 +69,44 @@ const (
 	punchWindow   = 90 * time.Second
 	punchInterval = 2 * time.Second
 	punchReason   = "holepunch"
+	// knockBackDelay lets the first SYN leave before the lookup of the knock back
+	// sends packets that may take ports of the NAT
+	knockBackDelay = 200 * time.Millisecond
 
 	errPuncherClosed warpnet.WarpError = "holepunch: puncher closed"
 )
 
-func NewHolePuncher(ctx context.Context) *holePuncher {
-	return &holePuncher{
+func NewHolePuncher(ctx context.Context, opts ...Option) *holePuncher {
+	h := &holePuncher{
 		ctx:       ctx,
 		punchChan: make(chan warpnet.WarpAddrInfo, punchChanSize),
 		stopChan:  make(chan struct{}),
 		punching:  map[warpnet.WarpPeerID]struct{}{},
 	}
+	for _, opt := range opts {
+		opt(h)
+	}
+	return h
+}
+
+// PortForecast lets a node behind a symmetric NAT forecast the port of its next
+// mapping before it punches, probing Mainline nodes from bootstrap on. The host
+// advertises the forecast while the punch runs, and findPeer knocks on the
+// peer with it.
+func PortForecast(listenPort int, findPeer PeerFinder, bootstrap ...string) Option {
+	return func(h *holePuncher) {
+		h.forecast = newPortForecast(h.ctx, listenPort, bootstrap)
+		h.findPeer = findPeer
+	}
 }
 
 func (h *holePuncher) Run(n NodeConnector) {
 	h.host = n.Node()
+	if h.forecast != nil {
+		if err := h.forecast.svc.Run(n.Node()); err != nil {
+			log.Warnf("holepunch: forecast: %v", err)
+		}
+	}
 	log.Infoln("holepunch: puncher started")
 
 	go func() {
@@ -96,6 +127,10 @@ func (h *holePuncher) HolePunchHandler(pi warpnet.WarpAddrInfo) {
 	if h == nil || h.isStopped() {
 		return
 	}
+	// the forecast is made before the punch, so the punch takes the forecast port
+	if h.forecast != nil && !h.isPunching(pi.ID) {
+		h.forecast.predict(h.ctx)
+	}
 	select {
 	case h.punchChan <- pi:
 	default:
@@ -103,14 +138,33 @@ func (h *holePuncher) HolePunchHandler(pi warpnet.WarpAddrInfo) {
 	}
 }
 
+// AddrsFactory adds the port forecast of the running punch to the addresses of
+// the host.
+func (h *holePuncher) AddrsFactory(addrs []warpnet.WarpAddress) []warpnet.WarpAddress {
+	if h == nil || h.forecast == nil {
+		return addrs
+	}
+	return append(addrs, h.forecast.current()...)
+}
+
 func (h *holePuncher) Close() {
 	if h == nil {
 		return
 	}
 	h.closeOnce.Do(func() {
+		if h.forecast != nil {
+			h.forecast.svc.Close()
+		}
 		close(h.stopChan)
 		log.Infoln("holepunch: puncher closed")
 	})
+}
+
+func (h *holePuncher) isPunching(id warpnet.WarpPeerID) bool {
+	h.mx.Lock()
+	defer h.mx.Unlock()
+	_, ok := h.punching[id]
+	return ok
 }
 
 func (h *holePuncher) isStopped() bool {
@@ -164,6 +218,9 @@ func (h *holePuncher) dial(id warpnet.WarpPeerID) error {
 			return nil
 		}
 		attemptStart := time.Now()
+		if attempt == 0 && h.forecast != nil && h.findPeer != nil && len(h.forecast.current()) > 0 {
+			time.AfterFunc(knockBackDelay, func() { h.knockBack(id) })
+		}
 		dialCtx := network.WithDialPeerTimeout(network.WithForceDirectDial(ctx, punchReason), punchInterval)
 		_, lastErr = h.host.Network().DialPeer(dialCtx, id)
 		select {
@@ -174,4 +231,13 @@ func (h *holePuncher) dial(id warpnet.WarpPeerID) error {
 		case <-time.After(punchInterval - time.Since(attemptStart)):
 		}
 	}
+}
+
+// knockBack tells the peer our forecast: the knock that brought it here carried
+// none of ours.
+func (h *holePuncher) knockBack(id warpnet.WarpPeerID) {
+	ctx, cancel := context.WithTimeout(h.ctx, punchWindow)
+	defer cancel()
+	// the routing answers a peer behind a NAT with an error after it knocked
+	_, _ = h.findPeer(ctx, id)
 }

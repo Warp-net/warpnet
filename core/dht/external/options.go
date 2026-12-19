@@ -24,17 +24,13 @@ resulting from the use or misuse of this software.
 
 package external
 
-import (
-	"context"
-	"net"
-)
+import "net"
 
 type config struct {
 	network   string
 	bootstrap []string
 	nodes     []byte
 	addrs     func(externalIP net.IP) []string
-	predict   func(ctx context.Context, nodes []string) []string
 }
 
 type Option func(*config)
@@ -60,14 +56,5 @@ func Nodes(nodes []byte) Option {
 func Addrs(addrs func(externalIP net.IP) []string) Option {
 	return func(c *config) {
 		c.addrs = addrs
-	}
-}
-
-// Predict forecasts the addresses a symmetric NAT maps the next connection to,
-// probing the given DHT nodes. Knocks carry them, and a knock received is
-// answered with one.
-func Predict(predict func(ctx context.Context, nodes []string) []string) Option {
-	return func(c *config) {
-		c.predict = predict
 	}
 }

@@ -74,7 +74,7 @@ Every node logs its Mainline events to stdout (`logs/*.log`) as
 the peak RSS and CPU ticks of every stopped node.
 
 **predict**: punches across a symmetric NAT, with the port forecast of
-`core/natforecast` (`github.com/Warp-net/libp2p-nat-predict`) on and off.
+`core/holepunch` (`github.com/Warp-net/libp2p-nat-predict`) on and off.
 Every `A:B` pair runs `ATTEMPTS` times for every value of `PREDICT_MODES`
 (`1 0` by default) and of `NOISE`, the foreign flows a second other hosts
 behind the symmetric NAT open (`0` by default). `DHT_DELAY_MS` holds every
@@ -84,13 +84,13 @@ The kernel of the lab has no netem, so the delay is in the DHT. Results:
 `predict.csv` (with the rank of the mapped port in the forecast and the
 port itself, read from conntrack), `predict.txt`, `traces/*.log`.
 
-A node behind a symmetric NAT forecasts before every knock: it pings 8
-Mainline nodes, each from a fresh UDP socket, reads the address each saw
-(BEP 42), starts its punch, so its first SYN takes the forecast port, and
-writes the knock with up to 8 candidate addresses, best first. A symmetric
-node answers a knock with a knock of its own that carries its forecast; the
-knocking peer adds the candidates to the punch it runs. Two symmetric NATs
-stay unpunchable and are not tried.
+Before a punch the puncher of a node behind a symmetric NAT pings 8 Mainline
+nodes, each from a fresh UDP socket, reads the address each saw (BEP 42) and
+forecasts the port of its next mapping. While the punch runs the host
+advertises the forecast, so the knock the DHT writes carries it; the punch
+starts first and takes the forecast port. A puncher answering a knock knocks
+back through the routing, so the knocking peer dials its forecast too. Two
+symmetric NATs stay unpunchable and are not tried.
 
 ### Results, December 2026
 
@@ -101,26 +101,27 @@ port-restricted `restricted` NAT and the full `cone`:
 |---|---|---|---|---|
 | sequential → restricted | off | 0 | 0/10 (0%) | |
 | restricted → sequential | off | 0 | 0/10 (0%) | |
-| sequential → restricted | on | 0, 5, 20 | 20/20, 20/20, 19/20 (98%) | 59/60, 58 of them first |
-| restricted → sequential | on | 0, 5, 20 | 20/20, 20/20, 20/20 (100%) | 60/60, every hit first |
+| sequential → restricted | on | 0, 5, 20 | 20/20, 18/20, 20/20 (97%) | 60/60, every one first |
+| restricted → sequential | on | 0, 5, 20 | 20/20, 19/20, 20/20 (98%) | 60/60, every one first |
 | sequential ↔ cone | off | 0 | 20/20 | |
-| sequential ↔ cone | on | 0 | 20/20 | 20/20 |
-| symmetric ↔ restricted | off | 0 | 0/20 (0%) | |
-| symmetric ↔ restricted | on | 0 | 0/20 (0%) | class `random`, nothing sent |
+| sequential ↔ cone | on | 0 | 20/20 | |
+| symmetric ↔ restricted | off | 0 | 0/10 (0%) | |
+| symmetric ↔ restricted | on | 0 | 0/10 (0%) | class `random`, nothing sent |
 
 Lab Mainline with `DHT_DELAY_MS=100`, 15 attempts each way:
 
 | noise/s | sequential → restricted | restricted → sequential | punched | in the top 8 | first |
 |---|---|---|---|---|---|
 | 0 | 15/15 | 15/15 | 100% | 30/30 | 30 |
-| 20 | 15/15 | 15/15 | 100% | 30/30 | 10 |
-| 100 | 10/15 | 12/15 | 73% | 25/30 | 3 |
-| 300 (≈200 measured) | 10/15 | 10/15 | 67% | 22/30 | 5 |
+| 20 | 15/15 | 15/15 | 100% | 30/30 | 11 |
+| 100 | 13/15 | 14/15 | 90% | 29/30 | 5 |
+| 300 (≈200 measured) | 11/15 | 8/15 | 63% | 20/30 | 3 |
 
 The cone NAT accepts any source, so the forecast changes nothing there. A
 random allocator is classified as such and gets no candidates. A punch
-fails when the mapped port is outside the forecast; the attempt then waits
-out the 2 minute target timeout.
+fails when the mapped port is outside the forecast, and now and then with
+the port in it: the punched connection closes and the next dial takes a new
+mapping. The attempt then waits out the 2 minute target timeout.
 
 ## Public Mainline cost
 

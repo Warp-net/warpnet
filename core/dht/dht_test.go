@@ -53,13 +53,10 @@ func (f *fakeExternal) FindPeer(context.Context, ed25519.PublicKey) (external.Pe
 	f.lookups++
 	return f.peer, f.err
 }
-func (f *fakeExternal) Knock(_ context.Context, key ed25519.PublicKey, ready func()) error {
+func (f *fakeExternal) Knock(_ context.Context, key ed25519.PublicKey) error {
 	f.mx.Lock()
+	defer f.mx.Unlock()
 	f.knocked = append(f.knocked, key)
-	f.mx.Unlock()
-	if ready != nil {
-		ready()
-	}
 	return nil
 }
 
@@ -136,6 +133,22 @@ func TestFindPeerKnocksNATedMainlinePeer(t *testing.T) {
 		t.Fatal("the knocked peer never reached the callbacks")
 	}
 	require.Equal(t, 1, ex.knocks())
+}
+
+func TestKnockHandsThePeerOverBeforeWriting(t *testing.T) {
+	p, id := newPeer(t, false, true)
+	ex := &fakeExternal{peer: p}
+	knocksAtCallback := make(chan int, 1)
+	d := newTestTable(t, &fakeInternal{err: errTestNotFound}, ex, func(warpnet.WarpAddrInfo) { knocksAtCallback <- ex.knocks() })
+
+	_, _ = d.FindPeer(context.Background(), id)
+	select {
+	case n := <-knocksAtCallback:
+		require.Zero(t, n, "the knock carries the addresses the callbacks leave on the host")
+	case <-time.After(5 * time.Second):
+		t.Fatal("the knocked peer never reached the callbacks")
+	}
+	require.Eventually(t, func() bool { return ex.knocks() == 1 }, 5*time.Second, 10*time.Millisecond)
 }
 
 func TestFindPeerSkipsKnockForUnpunchablePeer(t *testing.T) {

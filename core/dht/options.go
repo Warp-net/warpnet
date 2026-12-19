@@ -24,11 +24,7 @@ resulting from the use or misuse of this software.
 
 package dht
 
-import (
-	"context"
-
-	"github.com/Warp-net/warpnet/core/warpnet"
-)
+import "github.com/Warp-net/warpnet/core/warpnet"
 
 type dhtConfig struct {
 	store                         RoutingStorer
@@ -38,7 +34,6 @@ type dhtConfig struct {
 	bootstrapNodes                []warpnet.WarpAddrInfo
 	network                       string
 	externalBootstrap             []string
-	predict                       func(ctx context.Context, nodes []string) []string
 }
 type Option func(*dhtConfig)
 
@@ -91,13 +86,5 @@ func Network(network string) Option {
 func ExternalBootstrap(hostPorts ...string) Option {
 	return func(c *dhtConfig) {
 		c.externalBootstrap = hostPorts
-	}
-}
-
-// Predict lets knocks of a node behind a symmetric NAT carry the forecast of
-// its next mapping; see external.Predict.
-func Predict(predict func(ctx context.Context, nodes []string) []string) Option {
-	return func(c *dhtConfig) {
-		c.predict = predict
 	}
 }
