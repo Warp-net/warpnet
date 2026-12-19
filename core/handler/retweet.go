@@ -132,15 +132,17 @@ func StreamNewReTweetHandler(
 		if err == nil && source.IsSponsored() {
 			retweetEvent.Price = source.Price
 		}
-		// A Fediverse boost names only the source, so echo it like a client does.
-		if err == nil && !isQuote && retweetEvent.Text == "" {
-			retweetEvent.Text = source.Text
-			retweetEvent.Username = source.Username
-		}
-		// Not every client names the source's media.
-		if err == nil && !isQuote && len(retweetEvent.ImageKeys) == 0 && retweetEvent.VideoKey == nil {
-			retweetEvent.ImageKeys = source.ImageKeys
-			retweetEvent.VideoKey = source.VideoKey
+		// A Fediverse boost names only the source, and not every client names
+		// its media, so echo what is missing.
+		if err == nil && !isQuote {
+			if retweetEvent.Text == "" {
+				retweetEvent.Text = source.Text
+				retweetEvent.Username = source.Username
+			}
+			if len(retweetEvent.ImageKeys) == 0 && retweetEvent.VideoKey == nil {
+				retweetEvent.ImageKeys = source.ImageKeys
+				retweetEvent.VideoKey = source.VideoKey
+			}
 		}
 		*retweetEvent = retweetEvent.Teaser()
 

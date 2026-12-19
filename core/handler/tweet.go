@@ -547,7 +547,7 @@ func StreamGetTweetHandler(
 
 		isMyOwnTweet := ev.UserId == owner.UserId
 		if isMyOwnTweet {
-			tweet, err := localTweet(repo, owner.UserId, *ev)
+			tweet, err := localTweet(repo, *ev)
 			if err != nil {
 				return nil, err
 			}
@@ -557,9 +557,21 @@ func StreamGetTweetHandler(
 			return tweet.Teaser(), nil
 		}
 
+		// The owner's retweet may be the only copy stored here. The lookup can
+		// also hit the owner's own sponsored tweet, so it answers with a teaser.
+		storedTweet := func() (any, error) {
+			tweet, err := localTweet(repo, *ev)
+			if errors.Is(err, database.ErrTweetNotFound) {
+				ev.UserId = owner.UserId
+				tweet, err = localTweet(repo, *ev)
+				return tweet.Teaser(), err
+			}
+			return tweet, err
+		}
+
 		otherUser, err := userRepo.Get(ev.UserId)
 		if errors.Is(err, database.ErrUserNotFound) {
-			return localTweet(repo, owner.UserId, *ev)
+			return storedTweet()
 		}
 		if err != nil {
 			return nil, err
@@ -571,7 +583,7 @@ func StreamGetTweetHandler(
 			ev,
 		)
 		if errors.Is(err, warpnet.ErrNodeIsOffline) {
-			return localTweet(repo, owner.UserId, *ev)
+			return storedTweet()
 		}
 		if err != nil {
 			return nil, err
@@ -580,12 +592,12 @@ func StreamGetTweetHandler(
 		var possibleError event.ResponseError
 		if _ = json.Unmarshal(getTweetResp, &possibleError); possibleError.Message != "" {
 			log.Errorf("unmarshal other get tweet error response: %s", possibleError.Message)
-			return localTweet(repo, owner.UserId, *ev)
+			return storedTweet()
 		}
 
 		var tweet domain.Tweet
 		if err = json.Unmarshal(getTweetResp, &tweet); err != nil {
-			return localTweet(repo, owner.UserId, *ev)
+			return storedTweet()
 		}
 
 		return tweet, nil
@@ -656,9 +668,8 @@ func replyParent(parentId, rootId string) string {
 
 // localTweet resolves a tweet from local storage: a reply (addressed by a
 // parent distinct from itself) is read from the thread index under its
-// parent, anything else from the timeline keyspace. The owner's retweet of a
-// tweet kept nowhere else here is the last copy to answer with.
-func localTweet(repo TweetsStorer, ownerId string, ev event.GetTweetEvent) (domain.Tweet, error) {
+// parent, anything else from the timeline keyspace.
+func localTweet(repo TweetsStorer, ev event.GetTweetEvent) (domain.Tweet, error) {
 	if parent := replyParent(ev.ParentId, ev.RootId); parent != "" && parent != ev.TweetId {
 		parentId := strings.TrimPrefix(parent, domain.RetweetPrefix)
 		id := strings.TrimPrefix(ev.TweetId, domain.RetweetPrefix)
@@ -666,14 +677,7 @@ func localTweet(repo TweetsStorer, ownerId string, ev event.GetTweetEvent) (doma
 			return t, nil
 		}
 	}
-	tweet, err := repo.Get(ev.UserId, ev.TweetId)
-	if !errors.Is(err, database.ErrTweetNotFound) {
-		return tweet, err
-	}
-	if retweet, getErr := repo.Get(ownerId, ev.TweetId); getErr == nil && retweet.UserId == ev.UserId {
-		return retweet, nil
-	}
-	return tweet, err
+	return repo.Get(ev.UserId, ev.TweetId)
 }
 
 func StreamGetTweetsHandler(

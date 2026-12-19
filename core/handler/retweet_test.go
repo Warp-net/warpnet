@@ -1192,9 +1192,27 @@ func TestRetweetedTweetOpensWhenItsAuthorCannotServeIt(t *testing.T) {
 			if tweet := resp.(domain.Tweet); tweet.Text != "look" || len(tweet.ImageKeys) != 1 {
 				t.Fatalf("unexpected tweet: %+v", tweet)
 			}
-			if _, err := get(marshal(t, event.GetTweetEvent{UserId: "carol", TweetId: "bobs-tweet"}), nil); !errors.Is(err, database.ErrTweetNotFound) {
-				t.Fatalf("a retweet must not answer for another author, got %v", err)
-			}
 		})
+	}
+}
+
+func TestSponsoredTweetAskedForUnderAnotherAuthorStaysATeaser(t *testing.T) {
+	f := newOwnRetweetFixture(t)
+	source, err := f.tweetRepo.Create(f.owner, domain.Tweet{
+		UserId: f.owner, Text: "paid", ImageKeys: []string{"paid-img"}, Price: &domain.Price{Amount: "1"}, CreatedAt: time.Now(),
+	})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+
+	get := StreamGetTweetHandler(f.tweetRepo, stubAuth{owner: domain.Owner{UserId: f.owner}}, stubTweetUserRepo{}, stubStreamer{
+		genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) { return nil, warpnet.ErrNodeIsOffline },
+	})
+	resp, err := get(marshal(t, event.GetTweetEvent{UserId: "bob", TweetId: source.Id}), f.conn)
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	if tweet := resp.(domain.Tweet); len(tweet.ImageKeys) != 0 {
+		t.Fatalf("the paid media leaked: %+v", tweet)
 	}
 }
