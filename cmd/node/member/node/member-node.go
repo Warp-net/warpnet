@@ -29,7 +29,6 @@ import (
 	"crypto/ed25519"
 	"errors"
 	"fmt"
-	"strconv"
 
 	memberPubSub "github.com/Warp-net/warpnet/cmd/node/member/pubsub"
 	"github.com/Warp-net/warpnet/config"
@@ -197,9 +196,8 @@ func NewMemberNode(
 		return nil, err
 	}
 
-	listenPort, _ := strconv.Atoi(networkSettings.Port)
 	holePuncher := holepunch.NewHolePuncher(ctx,
-		holepunch.ProbeNAT(listenPort, external.NewReflector()),
+		holepunch.ProbeNAT(networkSettings.Port, external.NewReflector()),
 		holepunch.PredictPorts(),
 	)
 

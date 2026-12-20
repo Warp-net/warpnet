@@ -28,6 +28,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"sync"
 	"time"
 
@@ -91,9 +92,13 @@ func NewHolePuncher(ctx context.Context, opts ...Option) *holePuncher {
 
 // ProbeNAT learns the NAT through the reflector; the host advertises the
 // external address of the listen port.
-func ProbeNAT(listenPort int, reflector Reflector) Option {
+func ProbeNAT(listenPort string, reflector Reflector) Option {
 	return func(h *holePuncher) {
-		h.nat = newNATState(h.ctx, listenPort, reflector)
+		port, err := strconv.Atoi(listenPort)
+		if err != nil {
+			log.Warnf("holepunch: NAT: listen port %q: %v", listenPort, err)
+		}
+		h.nat = newNATState(h.ctx, port, reflector)
 	}
 }
 
