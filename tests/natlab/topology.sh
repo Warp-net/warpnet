@@ -336,6 +336,7 @@ run_predict() {
           start_node "$ib" "B-$tb" "$tag-b"
           if ! wait_published "B-$tb" 90; then
             echo "$ta,$tb,$mode,$noise,$k,b_not_published,0,-,-" | tee -a "$OUT/predict.csv"
+            mkdir -p "$OUT/traces" && cp "$LOG_DIR/B-$tb.log" "$OUT/traces/$tag-b.log" 2>/dev/null || true
             stop_node "B-$tb"; stop_noise "$ia"; stop_noise "$ib"; continue
           fi
           start_node "$ia" "A-$ta" "$tag-a" "$(node_id "$tag-b")"

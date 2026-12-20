@@ -30,6 +30,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/netip"
+	"slices"
 	"sync"
 	"time"
 
@@ -165,21 +166,23 @@ func (n *natState) best(at time.Time) natpredict.Prognosis {
 	return udp
 }
 
-// addrs is the external address of the listen port and the prognosis of the
-// punch running now. Behind a symmetric NAT the port of the first is wrong,
-// but a peer that dials it opens its own NAT towards our IP, which is all a
-// cone NAT needs to let our SYN in.
+// addrs is the prognosis of the punch running now, or else the external
+// address of the listen port. Behind a symmetric NAT the port of the latter is
+// wrong, but a peer that dials it opens its own NAT towards our IP, which is
+// all a cone NAT needs to let our SYN in; the prognosis does the same and
+// keeps every address it carries within the dials libp2p runs at once.
 func (n *natState) addrs() []warpnet.WarpAddress {
 	n.mx.Lock()
 	defer n.mx.Unlock()
-	var addrs []warpnet.WarpAddress
-	if n.class != "" && n.class != natpredict.ClassUnknown && n.extIP.Is4() {
-		if a, err := warpnet.NewMultiaddr(fmt.Sprintf("/ip4/%s/tcp/%d", n.extIP, n.listenPort)); err == nil {
-			addrs = append(addrs, a)
-		}
+	if len(n.prognosis) > 0 && time.Since(n.prognosisAt) <= punchWindow {
+		return slices.Clone(n.prognosis)
 	}
-	if time.Since(n.prognosisAt) <= punchWindow {
-		addrs = append(addrs, n.prognosis...)
+	if n.class == "" || n.class == natpredict.ClassUnknown || !n.extIP.Is4() {
+		return nil
 	}
-	return addrs
+	a, err := warpnet.NewMultiaddr(fmt.Sprintf("/ip4/%s/tcp/%d", n.extIP, n.listenPort))
+	if err != nil {
+		return nil
+	}
+	return []warpnet.WarpAddress{a}
 }
