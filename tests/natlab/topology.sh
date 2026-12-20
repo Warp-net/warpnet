@@ -17,6 +17,9 @@
 #   symmetric   endpoint-dependent mapping (masquerade fully-random)
 #   sequential  endpoint-dependent mapping from one counter shared by TCP and
 #               UDP: every new flow takes the next port (SEQ_BASE..)
+#   parity      the same counter with step 2
+#   jump        the same counter with steps +1 +1 +5 repeating (a jump function)
+#   block       a random port inside one block of 256 (a CGN port block)
 #
 #   topology.sh pairs [ATTEMPTS] [TYPES...]   punch success matrix -> pairs.csv
 #   topology.sh mesh [NODES]                  discovery + connected graph check
@@ -37,6 +40,7 @@ DHT_LIST=$(for i in $(seq 0 $((DHT_COUNT - 1))); do printf '%s:%d,' "$DHT_IP" $(
 DHT_LIST=${DHT_LIST%,}
 SEQ_BASE=20000
 SEQ_PORTS=${SEQ_PORTS:-40000}
+BLOCK_PORTS=256
 NOISE_DST=11.0.0.254:9
 GOMEMLIMIT=${GOMEMLIMIT:-384MiB}
 export GOMEMLIMIT
@@ -102,18 +106,37 @@ add_host() {
   nat_rules "$i" "$type" | ip netns exec "$rtr" nft -f -
 }
 
+# counter_ports TYPE: "flow : port, " for every flow a counter allocator of
+# TYPE serves before it runs out of ports
+counter_ports() {
+  awk -v t="$1" -v base="$SEQ_BASE" -v max="$SEQ_PORTS" 'BEGIN {
+    for (i = 0; i < max; i++) {
+      if (t == "parity") p = base + 2 * i
+      else if (t == "jump") p = base + 7 * int(i / 3) + i % 3
+      else p = base + i
+      if (p > 65535) break
+      printf "%d : %d, ", i, p
+    }
+  }'
+}
+
 nat_rules() {
   local wan=w$1 hostip=10.$1.0.2 type=$2 masq=masquerade
   [ "$type" = symmetric ] && masq="masquerade fully-random"
-  echo "table ip natlab {"
-  if [ "$type" = sequential ]; then
-    # numgen counts new flows; the map turns the count into a port
-    printf '  map seq_ports { type mark : inet_service; elements = { '
-    for ((p = 0; p < SEQ_PORTS; p++)); do printf '%d : %d, ' "$p" $((SEQ_BASE + p)); done
-    printf '} ; }\n'
-    masq="meta l4proto { tcp, udp } snat ip to 11.0.1.$1 : numgen inc mod $SEQ_PORTS map @seq_ports
+  [ "$type" = block ] && masq="meta l4proto { tcp, udp } snat ip to 11.0.1.$1:$SEQ_BASE-$((SEQ_BASE + BLOCK_PORTS - 1)) random
     oifname \"$wan\" masquerade"
-  fi
+  echo "table ip natlab {"
+  case $type in
+    sequential | parity | jump)
+      # numgen counts new flows; the map turns the count into a port
+      local elements count
+      elements=$(counter_ports "$type")
+      count=$(grep -o ' : ' <<<"$elements" | wc -l)
+      printf '  map seq_ports { type mark : inet_service; elements = { %s} ; }\n' "$elements"
+      masq="meta l4proto { tcp, udp } snat ip to 11.0.1.$1 : numgen inc mod $count map @seq_ports
+    oifname \"$wan\" masquerade"
+      ;;
+  esac
   if [ "$type" = cone ]; then
     cat <<NFT
   set tcp_open { type inet_service; flags timeout; timeout 120s; }
@@ -263,7 +286,7 @@ tcp_port() {
 
 # forecast_ports LOG: the ports of the last forecast the node made
 forecast_ports() {
-  grep 'holepunch: forecast: class' "$1" 2>/dev/null | tail -n1 | sed -E 's/.*ports \[([0-9 ]*)\].*/\1/'
+  grep 'holepunch: NAT: class' "$1" 2>/dev/null | tail -n1 | sed -E 's/.*ports \[([0-9 ]*)\].*/\1/'
 }
 
 # forecast_rank IDX LOG: "rank,port": the 1-based rank of the mapped port in
@@ -280,7 +303,7 @@ forecast_rank() {
   echo "0,${actual:--}"
 }
 
-symmetric_type() { [ "$1" = symmetric ] || [ "$1" = sequential ]; }
+symmetric_type() { case $1 in symmetric | sequential | parity | jump | block) return 0 ;; esac; return 1; }
 
 run_predict() {
   local attempts=$1; shift

@@ -39,6 +39,9 @@ root ns = "the internet", bridge 11.0.0.0/16
 | `restricted` | endpoint-independent, port kept | address- and port-dependent      | masquerade, new inbound dropped |
 | `symmetric`  | endpoint-dependent, random    | address- and port-dependent       | masquerade fully-random |
 | `sequential` | endpoint-dependent, every new flow takes the next port (one counter for TCP and UDP) | address- and port-dependent | snat to `numgen inc` mapped onto 20000.. |
+| `parity`     | the same counter with step 2  | address- and port-dependent       | snat to `numgen inc` mapped onto 20000, 20002, … |
+| `jump`       | the same counter with steps +1 +1 +5 repeating | address- and port-dependent | snat to `numgen inc` mapped onto 20000, 20001, 20002, 20007, … |
+| `block`      | a random port in one block of 256 (a CGN port block) | address- and port-dependent | snat to 20000-20255 random |
 
 Unsolicited inbound packets are dropped, not rejected: a home router that sends
 RST would abort the other side's SYN before the simultaneous open completes.
@@ -68,8 +71,8 @@ up the providers of the rendezvous namespace, which every node advertises.
 errors and the knock counters. `DHT_COUNT` sets the number of lab Mainline
 servers; 8 of them drop replies under a 60-node knock burst.
 
-Every node logs its Mainline events to stdout (`logs/*.log`) as
-`mainline: <event>: <result>, nat <type>, peer <key> (<nat>), took <duration>`.
+Every node logs its Mainline events to stdout (`logs/*.log`) as `mainline: …`
+lines and what its puncher learned of the NAT as `holepunch: NAT: …` lines.
 `traffic` lines carry the Mainline UDP counters, and `resources.csv` holds
 the peak RSS and CPU ticks of every stopped node.
 
@@ -89,8 +92,11 @@ nodes, each from a fresh UDP socket, reads the address each saw (BEP 42) and
 forecasts the port of its next mapping. While the punch runs the host
 advertises the forecast, so the knock the DHT writes carries it; the punch
 starts first and takes the forecast port. A puncher answering a knock knocks
-back through the routing, so the knocking peer dials its forecast too. Two
-symmetric NATs stay unpunchable and are not tried.
+back through the routing, so the knocking peer dials its forecast too. For a
+NAT that keeps one mapping for every destination the puncher advertises the
+external address of the listen port instead. The DHT knows nothing of NATs: it
+carries the addresses the host advertises, and two symmetric NATs are tried
+too; the lab has not measured that pair.
 
 ### Results, December 2026
 
@@ -126,7 +132,7 @@ mapping. The attempt then waits out the 2 minute target timeout.
 ## Public Mainline cost
 
 `core/dht/mainline_probe_test.go` (build tag `mainlineprobe`) measures the client
-against the real Mainline DHT. It only reads: bootstrap, NAT detection, 32 get
+against the real Mainline DHT. It only reads: bootstrap, 32 get
 traversals and mailbox polls, then an idle period.
 
 ```

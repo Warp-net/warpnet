@@ -26,7 +26,6 @@ package external
 
 import (
 	"crypto/ed25519"
-	"net"
 	"time"
 
 	"github.com/anacrolix/dht/v2/krpc"
@@ -39,12 +38,6 @@ const (
 	recordMaxAge    = 2 * time.Hour
 	recordSigDomain = "warpnet/mainline/record:"
 
-	natUnknown   natType = "unknown"
-	natPublic    natType = "public"
-	natPreserved natType = "preserved"
-	natRemapped  natType = "remapped"
-	natSymmetric natType = "symmetric"
-
 	errRecordSignature = mainlineError("record signature is invalid")
 	errRecordKey       = mainlineError("record key is invalid")
 	errRecordExpired   = mainlineError("record is expired")
@@ -52,24 +45,14 @@ const (
 
 type mainlineError string
 
-type natType string
-
-type externalAddr struct {
-	ip  net.IP
-	nat natType
-}
-
 type Peer struct {
-	Key         ed25519.PublicKey
-	Addrs       []string
-	IsPublic    bool
-	IsPunchable bool
+	Key   ed25519.PublicKey
+	Addrs []string
 }
 
 type peerRecord struct {
 	Key   []byte   `bencode:"k"`
 	Addrs []string `bencode:"a"`
-	NAT   natType  `bencode:"n"`
 	Time  int64    `bencode:"t"`
 	Sig   []byte   `bencode:"s,omitempty"`
 }
@@ -95,8 +78,8 @@ type mailboxSlot struct {
 	seq       *int64
 }
 
-func newPeerRecord(key ed25519.PublicKey, addrs []string, nat natType, now time.Time) peerRecord {
-	return peerRecord{Key: key, NAT: nat, Time: now.UnixMilli(), Addrs: addrs[:min(len(addrs), maxRecordAddrs)]}
+func newPeerRecord(key ed25519.PublicKey, addrs []string, now time.Time) peerRecord {
+	return peerRecord{Key: key, Time: now.UnixMilli(), Addrs: addrs[:min(len(addrs), maxRecordAddrs)]}
 }
 
 func (e mainlineError) Error() string {
@@ -124,15 +107,6 @@ func (r peerRecord) verify(now time.Time) error {
 	return nil
 }
 
-func (r peerRecord) peer(own natType) Peer {
-	return Peer{
-		Key:         ed25519.PublicKey(r.Key),
-		Addrs:       r.Addrs,
-		IsPublic:    r.NAT == natPublic,
-		IsPunchable: own.isPunchableWith(r.NAT),
-	}
-}
-
-func (n natType) isPunchableWith(remote natType) bool {
-	return n != natSymmetric || remote != natSymmetric
+func (r peerRecord) peer() Peer {
+	return Peer{Key: ed25519.PublicKey(r.Key), Addrs: r.Addrs}
 }

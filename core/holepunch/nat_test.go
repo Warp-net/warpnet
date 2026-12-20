@@ -6,9 +6,11 @@ package holepunch
 import (
 	"context"
 	"net"
+	"net/netip"
 	"testing"
 	"time"
 
+	"github.com/Warp-net/libp2p-nat-predict"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	btdht "github.com/anacrolix/dht/v2"
 	alog "github.com/anacrolix/log"
@@ -51,25 +53,41 @@ func TestProberStartsFromGlobalBootstrap(t *testing.T) {
 	require.ElementsMatch(t, btdht.DefaultGlobalBootstrapHostPorts, targets)
 }
 
-func TestForecastSkipsNATWithoutSymmetricMapping(t *testing.T) {
-	f := newPortForecast(context.Background(), 4001, newMainlineNodes(t, 8))
-	t.Cleanup(f.svc.Close)
-	f.predict(context.Background())
-	require.Empty(t, f.current(), "a port-preserving mapping needs no forecast")
-	require.Equal(t, 8, f.best(time.Now()).Observations, "the probes reached the model")
+func TestNATAdvertisesListenPortOfPreservingMapping(t *testing.T) {
+	n := newNATState(context.Background(), 4001, newMainlineNodes(t, 8))
+	t.Cleanup(n.close)
+	_, ok := n.probe(context.Background())
+	require.True(t, ok)
+	listen, err := warpnet.NewMultiaddr("/ip4/127.0.0.1/tcp/4001")
+	require.NoError(t, err)
+	require.Equal(t, []warpnet.WarpAddress{listen}, n.addrs(), "loopback keeps the port: the listen port is reachable at the external IP")
+}
+
+func TestForecastSkipsUnpredictableNAT(t *testing.T) {
+	n := newNATState(context.Background(), 4001, newMainlineNodes(t, 8))
+	t.Cleanup(n.close)
+	n.predict(context.Background())
+	require.False(t, n.hasForecast(), "a port-preserving mapping needs no forecast")
+	require.Equal(t, 8, n.best(time.Now()).Observations, "the probes reached the model")
 }
 
 func TestForecastExpiresWithThePunch(t *testing.T) {
-	f := &portForecast{}
 	a, err := warpnet.NewMultiaddr("/ip4/11.0.1.1/tcp/20001")
 	require.NoError(t, err)
-	f.addrs, f.at = []warpnet.WarpAddress{a}, time.Now()
-	require.Len(t, f.current(), 1)
-	f.at = time.Now().Add(-punchWindow - time.Second)
-	require.Empty(t, f.current())
+	n := &natState{forecast: []warpnet.WarpAddress{a}, forecastAt: time.Now()}
+	require.Equal(t, []warpnet.WarpAddress{a}, n.addrs())
+	require.True(t, n.hasForecast())
+	n.forecastAt = time.Now().Add(-punchWindow - time.Second)
+	require.Empty(t, n.addrs())
+	require.False(t, n.hasForecast())
 }
 
-func TestAddrsFactoryAddsTheForecast(t *testing.T) {
+func TestSymmetricNATAdvertisesNoListenPort(t *testing.T) {
+	n := &natState{class: natpredict.ClassSequential, extIP: netip.MustParseAddr("11.0.1.1"), listenPort: 4001}
+	require.Empty(t, n.addrs(), "a symmetric NAT does not map the listen port to every peer")
+}
+
+func TestAddrsFactoryAddsTheNAT(t *testing.T) {
 	own, err := warpnet.NewMultiaddr("/ip4/10.0.0.2/tcp/4001")
 	require.NoError(t, err)
 	require.Equal(t, []warpnet.WarpAddress{own}, NewHolePuncher(context.Background()).AddrsFactory([]warpnet.WarpAddress{own}))
@@ -77,22 +95,22 @@ func TestAddrsFactoryAddsTheForecast(t *testing.T) {
 	predicted, err := warpnet.NewMultiaddr("/ip4/11.0.1.1/tcp/20001")
 	require.NoError(t, err)
 	h := NewHolePuncher(context.Background())
-	h.forecast = &portForecast{addrs: []warpnet.WarpAddress{predicted}, at: time.Now()}
+	h.nat = &natState{forecast: []warpnet.WarpAddress{predicted}, forecastAt: time.Now()}
 	require.Equal(t, []warpnet.WarpAddress{own, predicted}, h.AddrsFactory([]warpnet.WarpAddress{own}))
 }
 
 func TestPunchWaitsForProbesInFlight(t *testing.T) {
-	f := newPortForecast(context.Background(), 4001, newMainlineNodes(t, 8))
-	t.Cleanup(f.svc.Close)
-	f.probing.Lock() // a series in flight
+	n := newNATState(context.Background(), 4001, newMainlineNodes(t, 8))
+	t.Cleanup(n.close)
+	n.probing.Lock() // a series in flight
 	done := make(chan struct{})
-	go func() { f.predict(context.Background()); close(done) }()
+	go func() { n.predict(context.Background()); close(done) }()
 	select {
 	case <-done:
 		t.Fatal("a forecast returned while a series was probing")
 	case <-time.After(200 * time.Millisecond):
 	}
-	f.probing.Unlock()
+	n.probing.Unlock()
 	select {
 	case <-done:
 	case <-time.After(10 * time.Second):

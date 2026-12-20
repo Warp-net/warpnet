@@ -152,15 +152,12 @@ func runNode(ctx context.Context) error {
 	psk := sha256.Sum256([]byte(network))
 
 	mainlineNodes := strings.Split(os.Getenv("NATLAB_DHT"), ",")
-	var (
-		punchOpts []holepunch.Option
-		routing   holepunch.PeerFinder
-	)
+	var routing holepunch.PeerFinder
+	punchOpts := []holepunch.Option{holepunch.NAT(port, mainlineNodes...)}
 	if os.Getenv("NATLAB_PREDICT") == "1" {
-		findPeer := func(ctx context.Context, id warpnet.WarpPeerID) (warpnet.WarpAddrInfo, error) {
+		punchOpts = append(punchOpts, holepunch.PortForecast(func(ctx context.Context, id warpnet.WarpPeerID) (warpnet.WarpAddrInfo, error) {
 			return routing(ctx, id)
-		}
-		punchOpts = append(punchOpts, holepunch.PortForecast(port, findPeer, mainlineNodes...))
+		}))
 	}
 	puncher := holepunch.NewHolePuncher(ctx, punchOpts...)
 	table := warpdht.NewDHTable(ctx,

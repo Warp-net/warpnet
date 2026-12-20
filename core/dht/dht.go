@@ -27,7 +27,6 @@ package dht
 import (
 	"context"
 	"crypto/ed25519"
-	"net"
 	"time"
 
 	"github.com/Warp-net/warpnet/core/dht/external"
@@ -132,8 +131,8 @@ func (d *distributedHashTable) StartRouting(n warpnet.P2PNode) (warpnet.WarpPeer
 		external.Network(d.cfg.network),
 		external.Bootstrap(d.cfg.externalBootstrap...),
 		external.Nodes(nodes),
-		external.Addrs(func(externalIP net.IP) []string {
-			return warpnet.CollectPublicAddrs(n, externalIP)
+		external.Addrs(func() []string {
+			return warpnet.CollectPublicAddrs(n)
 		}),
 	)
 	go d.runExternal()
@@ -169,15 +168,8 @@ func (d *distributedHashTable) FindPeer(ctx context.Context, id warpnet.WarpPeer
 	if extErr != nil {
 		return info, err
 	}
-	if p.IsPublic {
-		log.Debugf("dht: external: found public peer %s at %v", id, found.Addrs)
-		return found, nil
-	}
-	if !p.IsPunchable {
-		log.Debugf("dht: external: found peer %s behind an unpunchable NAT", id)
-		return info, err
-	}
-	log.Debugf("dht: external: found peer %s behind NAT, knocking", id)
+	// the puncher dials the peer; the knock makes the peer dial back
+	log.Debugf("dht: external: found peer %s at %v, knocking", id, found.Addrs)
 	go d.knock(found)
 	return info, err
 }
@@ -275,9 +267,6 @@ func (d *distributedHashTable) notifyKnock(p warpnet.WarpAddrInfo) {
 func (d *distributedHashTable) convertPeers(peers []external.Peer) []warpnet.WarpAddrInfo {
 	infos := make([]warpnet.WarpAddrInfo, 0, len(peers))
 	for _, p := range peers {
-		if !p.IsPunchable {
-			continue
-		}
 		info, err := warpnet.AddrInfoFromPublicKey(p.Key, p.Addrs)
 		if err != nil || info.ID == d.host.ID() {
 			continue

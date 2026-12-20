@@ -198,12 +198,12 @@ func NewMemberNode(
 
 	listenPort, _ := strconv.Atoi(networkSettings.Port)
 	var routing holepunch.PeerFinder
-	holePuncher := holepunch.NewHolePuncher(ctx, holepunch.PortForecast(
-		listenPort,
-		func(ctx context.Context, id warpnet.WarpPeerID) (warpnet.WarpAddrInfo, error) {
+	holePuncher := holepunch.NewHolePuncher(ctx,
+		holepunch.NAT(listenPort),
+		holepunch.PortForecast(func(ctx context.Context, id warpnet.WarpPeerID) (warpnet.WarpAddrInfo, error) {
 			return routing(ctx, id)
-		},
-	))
+		}),
+	)
 
 	warpNetwork := config.Config().Node.Network
 

@@ -5,7 +5,6 @@ package external
 
 import (
 	"context"
-	"net"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -34,7 +33,7 @@ func TestMainlineRecordBoardAndKnock(t *testing.T) {
 
 	privA, pubA := newPeerKey(t)
 	privB, pubB := newPeerKey(t)
-	addrsB := func(net.IP) []string { return []string{"/ip4/11.0.0.12/tcp/4001"} }
+	addrsB := func() []string { return []string{"/ip4/11.0.0.12/tcp/4001"} }
 	a := NewMainline(ctx, privA, Network("natlab"), Bootstrap(bootstrap...))
 	b := NewMainline(ctx, privB, Network("natlab"), Bootstrap(bootstrap...), Addrs(addrsB))
 	require.NoError(t, a.Start())
@@ -51,7 +50,7 @@ func TestMainlineRecordBoardAndKnock(t *testing.T) {
 
 	found, err := a.FindPeer(ctx, pubB)
 	require.NoError(t, err)
-	require.Equal(t, Peer{Key: pubB, Addrs: addrsB(nil), IsPublic: true, IsPunchable: true}, found)
+	require.Equal(t, Peer{Key: pubB, Addrs: addrsB()}, found)
 
 	require.NoError(t, a.Knock(ctx, pubB))
 	require.ErrorIs(t, a.Knock(ctx, pubB), errKnockedRecently)

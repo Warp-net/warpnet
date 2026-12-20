@@ -60,7 +60,7 @@ type holePuncher struct {
 	closeOnce sync.Once
 	mx        sync.Mutex
 	punching  map[warpnet.WarpPeerID]struct{}
-	forecast  *portForecast
+	nat       *natState
 	findPeer  PeerFinder
 }
 
@@ -89,22 +89,28 @@ func NewHolePuncher(ctx context.Context, opts ...Option) *holePuncher {
 	return h
 }
 
-// PortForecast lets a node behind a symmetric NAT forecast the port of its next
-// mapping before it punches, probing Mainline nodes from bootstrap on. The host
-// advertises the forecast while the punch runs, and findPeer knocks on the
-// peer with it.
-func PortForecast(listenPort int, findPeer PeerFinder, bootstrap ...string) Option {
+// NAT probes Mainline nodes, from bootstrap on, for the external address of the
+// listen port, which the host then advertises.
+func NAT(listenPort int, bootstrap ...string) Option {
 	return func(h *holePuncher) {
-		h.forecast = newPortForecast(h.ctx, listenPort, bootstrap)
+		h.nat = newNATState(h.ctx, listenPort, bootstrap)
+	}
+}
+
+// PortForecast lets a node behind a predictable symmetric NAT forecast the port
+// of its next mapping before it punches; needs NAT. The host advertises the
+// forecast while the punch runs, and findPeer knocks on the peer with it.
+func PortForecast(findPeer PeerFinder) Option {
+	return func(h *holePuncher) {
 		h.findPeer = findPeer
 	}
 }
 
 func (h *holePuncher) Run(n NodeConnector) {
 	h.host = n.Node()
-	if h.forecast != nil {
-		if err := h.forecast.svc.Run(n.Node()); err != nil {
-			log.Warnf("holepunch: forecast: %v", err)
+	if h.nat != nil {
+		if err := h.nat.run(h.ctx, n.Node()); err != nil {
+			log.Warnf("holepunch: NAT: %v", err)
 		}
 	}
 	log.Infoln("holepunch: puncher started")
@@ -128,8 +134,8 @@ func (h *holePuncher) HolePunchHandler(pi warpnet.WarpAddrInfo) {
 		return
 	}
 	// the forecast is made before the punch, so the punch takes the forecast port
-	if h.forecast != nil && !h.isPunching(pi.ID) {
-		h.forecast.predict(h.ctx)
+	if h.nat != nil && h.findPeer != nil && !h.isPunching(pi.ID) {
+		h.nat.predict(h.ctx)
 	}
 	select {
 	case h.punchChan <- pi:
@@ -138,13 +144,14 @@ func (h *holePuncher) HolePunchHandler(pi warpnet.WarpAddrInfo) {
 	}
 }
 
-// AddrsFactory adds the port forecast of the running punch to the addresses of
-// the host.
+// AddrsFactory adds what the puncher learned of the NAT to the addresses of the
+// host: the external address of the listen port, or the forecast of the punch
+// running now.
 func (h *holePuncher) AddrsFactory(addrs []warpnet.WarpAddress) []warpnet.WarpAddress {
-	if h == nil || h.forecast == nil {
+	if h == nil || h.nat == nil {
 		return addrs
 	}
-	return append(addrs, h.forecast.current()...)
+	return append(addrs, h.nat.addrs()...)
 }
 
 func (h *holePuncher) Close() {
@@ -152,8 +159,8 @@ func (h *holePuncher) Close() {
 		return
 	}
 	h.closeOnce.Do(func() {
-		if h.forecast != nil {
-			h.forecast.svc.Close()
+		if h.nat != nil {
+			h.nat.close()
 		}
 		close(h.stopChan)
 		log.Infoln("holepunch: puncher closed")
@@ -218,7 +225,7 @@ func (h *holePuncher) dial(id warpnet.WarpPeerID) error {
 			return nil
 		}
 		attemptStart := time.Now()
-		if attempt == 0 && h.forecast != nil && h.findPeer != nil && len(h.forecast.current()) > 0 {
+		if attempt == 0 && h.findPeer != nil && h.nat != nil && h.nat.hasForecast() {
 			time.AfterFunc(knockBackDelay, func() { h.knockBack(id) })
 		}
 		dialCtx := network.WithDialPeerTimeout(network.WithForceDirectDial(ctx, punchReason), punchInterval)
