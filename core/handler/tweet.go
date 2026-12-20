@@ -557,30 +557,8 @@ func StreamGetTweetHandler(
 			return tweet.Teaser(), nil
 		}
 
-		var getTweetResp []byte
-		otherUser, err := userRepo.Get(ev.UserId)
-		if err == nil {
-			getTweetResp, err = streamer.GenericStream(
-				otherUser.NodeId,
-				event.PUBLIC_GET_TWEET,
-				ev,
-			)
-		}
-		if err != nil && !errors.Is(err, database.ErrUserNotFound) && !errors.Is(err, warpnet.ErrNodeIsOffline) {
-			return nil, err
-		}
-
-		var (
-			tweet         domain.Tweet
-			possibleError event.ResponseError
-		)
-		if _ = json.Unmarshal(getTweetResp, &possibleError); possibleError.Message != "" {
-			log.Errorf("unmarshal other get tweet error response: %s", possibleError.Message)
-		} else if err == nil && json.Unmarshal(getTweetResp, &tweet) == nil {
-			return tweet, nil
-		}
-
-		tweet, err = localTweet(repo, *ev)
+		authorId := ev.UserId
+		tweet, err := localTweet(repo, *ev)
 		if errors.Is(err, database.ErrTweetNotFound) {
 			// Only the owner's retweet may be stored here. A wrong author id
 			// can also lead to the owner's sponsored tweet, hence the teaser.
@@ -588,7 +566,22 @@ func StreamGetTweetHandler(
 			tweet, err = localTweet(repo, *ev)
 			tweet = tweet.Teaser()
 		}
-		return tweet, err
+		if errors.Is(err, database.ErrTweetNotFound) {
+			ev.UserId = authorId
+			tweet, fetchErr := fetchTweet(userRepo, streamer, *ev)
+			if errors.Is(fetchErr, warpnet.ErrNodeIsOffline) {
+				return nil, err
+			}
+			return tweet, fetchErr
+		}
+		if err != nil {
+			return nil, err
+		}
+
+		if tweet.UserId != owner.UserId {
+			go refreshTweet(repo, userRepo, streamer, *ev, tweet.UserId)
+		}
+		return tweet, nil
 	}
 }
 
@@ -666,6 +659,57 @@ func localTweet(repo TweetsStorer, ev event.GetTweetEvent) (domain.Tweet, error)
 		}
 	}
 	return repo.Get(ev.UserId, ev.TweetId)
+}
+
+// fetchTweet asks the author's node for the tweet.
+func fetchTweet(userRepo TweetUserFetcher, streamer TweetStreamer, ev event.GetTweetEvent) (domain.Tweet, error) {
+	var tweet domain.Tweet
+	author, err := userRepo.Get(ev.UserId)
+	if err != nil {
+		return tweet, err
+	}
+	resp, err := streamer.GenericStream(author.NodeId, event.PUBLIC_GET_TWEET, ev)
+	if err != nil {
+		return tweet, err
+	}
+	var possibleError event.ResponseError
+	if _ = json.Unmarshal(resp, &possibleError); possibleError.Message != "" {
+		return tweet, possibleError
+	}
+	err = json.Unmarshal(resp, &tweet)
+	return tweet, err
+}
+
+// refreshTweet takes over the author's later edit of a tweet stored here.
+// Only the stored author is asked: the one a request names may be wrong.
+func refreshTweet(
+	repo TweetsStorer, userRepo TweetUserFetcher, streamer TweetStreamer, ev event.GetTweetEvent, authorId string,
+) {
+	request := ev
+	request.UserId = authorId
+	fresh, err := fetchTweet(userRepo, streamer, request)
+	if err != nil {
+		log.Debugf("get tweet: refresh %s: %v", ev.TweetId, err)
+		return
+	}
+	stored, err := localTweet(repo, ev)
+	if err != nil || fresh.UpdatedAt == nil {
+		return
+	}
+	if stored.UpdatedAt != nil && !fresh.UpdatedAt.After(*stored.UpdatedAt) {
+		return
+	}
+
+	stored.Text = fresh.Text
+	stored.UpdatedAt = fresh.UpdatedAt
+	if stored.IsReply() {
+		_, err = repo.AddReply(stored, false)
+	} else {
+		_, err = repo.Create(ev.UserId, stored)
+	}
+	if err != nil {
+		log.Errorf("get tweet: storing refreshed %s: %v", ev.TweetId, err)
+	}
 }
 
 func StreamGetTweetsHandler(

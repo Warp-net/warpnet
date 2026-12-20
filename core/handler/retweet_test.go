@@ -17,6 +17,7 @@ import (
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
+	"github.com/stretchr/testify/require"
 )
 
 type stubRetweetUserRepo struct {
@@ -1238,5 +1239,118 @@ func TestSponsoredTweetAskedForUnderAnotherAuthorStaysATeaser(t *testing.T) {
 	}
 	if tweet := resp.(domain.Tweet); len(tweet.ImageKeys) != 0 {
 		t.Fatalf("the paid media leaked: %+v", tweet)
+	}
+}
+
+func TestStoredTweetIsServedFirstAndRefreshedFromItsAuthor(t *testing.T) {
+	const owner, author = "alice", "bob"
+	created := time.Now().Add(-time.Hour).UTC()
+	edited := created.Add(time.Minute)
+	by, parent := owner, "root-1"
+
+	tests := []struct {
+		name  string
+		store func(t *testing.T, f ownRetweetFixture)
+		ev    event.GetTweetEvent
+		fresh domain.Tweet
+		want  string
+		asked string
+	}{
+		{
+			name: "an edited tweet",
+			store: func(t *testing.T, f ownRetweetFixture) {
+				_, err := f.tweetRepo.Create(author, domain.Tweet{Id: "t1", UserId: author, Text: "old", CreatedAt: created})
+				require.NoError(t, err)
+			},
+			ev:    event.GetTweetEvent{UserId: author, TweetId: "t1"},
+			fresh: domain.Tweet{Id: "t1", UserId: author, Text: "new", CreatedAt: created, UpdatedAt: &edited},
+			want:  "new", asked: author,
+		},
+		{
+			name: "an unedited tweet is not written again",
+			store: func(t *testing.T, f ownRetweetFixture) {
+				_, err := f.tweetRepo.Create(author, domain.Tweet{Id: "t1", UserId: author, Text: "old", CreatedAt: created})
+				require.NoError(t, err)
+			},
+			ev:    event.GetTweetEvent{UserId: author, TweetId: "t1"},
+			fresh: domain.Tweet{Id: "t1", UserId: author, Text: "other", CreatedAt: created},
+			want:  "old", asked: author,
+		},
+		{
+			name: "the owner's retweet",
+			store: func(t *testing.T, f ownRetweetFixture) {
+				_, err := f.tweetRepo.NewRetweet(domain.Tweet{Id: "t1", UserId: author, Text: "old", RetweetedBy: &by, CreatedAt: created}, true)
+				require.NoError(t, err)
+			},
+			ev:    event.GetTweetEvent{UserId: author, TweetId: "t1"},
+			fresh: domain.Tweet{Id: "t1", UserId: author, Text: "new", CreatedAt: created.Add(-time.Hour), UpdatedAt: &edited},
+			want:  "new", asked: author,
+		},
+		{
+			name: "a reply",
+			store: func(t *testing.T, f ownRetweetFixture) {
+				_, err := f.tweetRepo.AddReply(domain.Tweet{Id: "t1", UserId: author, Text: "old", ParentId: &parent, RootId: parent, CreatedAt: created}, false)
+				require.NoError(t, err)
+			},
+			ev:    event.GetTweetEvent{UserId: author, TweetId: "t1", ParentId: parent},
+			fresh: domain.Tweet{Id: "t1", UserId: author, Text: "new", ParentId: &parent, RootId: parent, CreatedAt: created, UpdatedAt: &edited},
+			want:  "new", asked: author,
+		},
+		{
+			name: "the author a request names is not the one asked",
+			store: func(t *testing.T, f ownRetweetFixture) {
+				_, err := f.tweetRepo.AddReply(domain.Tweet{Id: "t1", UserId: author, Text: "old", ParentId: &parent, RootId: parent, CreatedAt: created}, false)
+				require.NoError(t, err)
+			},
+			ev:    event.GetTweetEvent{UserId: "mallory", TweetId: "t1", ParentId: parent},
+			fresh: domain.Tweet{Id: "t1", UserId: author, Text: "new", ParentId: &parent, RootId: parent, CreatedAt: created, UpdatedAt: &edited},
+			want:  "new", asked: author,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newOwnRetweetFixture(t)
+			tt.store(t, f)
+			answer, asked := make(chan struct{}), make(chan string, 1)
+			get := StreamGetTweetHandler(f.tweetRepo, stubAuth{owner: domain.Owner{UserId: owner}}, stubTweetUserRepo{
+				getFn: func(id string) (domain.User, error) { return domain.User{Id: id, NodeId: id}, nil },
+			}, stubStreamer{genericStreamFn: func(nodeId string, _ stream.WarpRoute, _ any) ([]byte, error) {
+				<-answer
+				asked <- nodeId
+				return marshal(t, tt.fresh), nil
+			}})
+
+			resp, err := get(marshal(t, tt.ev), nil)
+			require.NoError(t, err)
+			before := resp.(domain.Tweet)
+			require.Equal(t, "old", before.Text)
+
+			close(answer)
+			require.Equal(t, tt.asked, <-asked)
+			partitionId := before.UserId
+			if before.IsReply() {
+				partitionId = parent
+			} else if before.RetweetedBy != nil {
+				partitionId = owner
+			}
+			if tt.want == "old" {
+				time.Sleep(100 * time.Millisecond)
+			}
+			require.Eventually(t, func() bool {
+				after, err := f.tweetRepo.Get(partitionId, "t1")
+				return err == nil && after.Text == tt.want
+			}, 3*time.Second, 10*time.Millisecond)
+
+			after, err := f.tweetRepo.Get(partitionId, "t1")
+			require.NoError(t, err)
+			require.Equal(t, before.RetweetedBy, after.RetweetedBy)
+			require.Equal(t, before.ParentId, after.ParentId)
+			require.True(t, before.CreatedAt.Equal(after.CreatedAt))
+			if tt.want == "new" {
+				require.True(t, edited.Equal(*after.UpdatedAt))
+			} else {
+				require.Nil(t, after.UpdatedAt)
+			}
+		})
 	}
 }

@@ -487,12 +487,15 @@ func TestStreamGetTweetHandlerFallsBackToLocal(t *testing.T) {
 		return domain.User{Id: id, NodeId: "other-node"}, nil
 	}}
 	ev := event.GetTweetEvent{UserId: other, TweetId: "t1"}
+	emptyRepo := stubTweetRepo{getFn: func(string, string) (domain.Tweet, error) {
+		return domain.Tweet{}, database.ErrTweetNotFound
+	}}
 
 	t.Run("user lookup failure", func(t *testing.T) {
 		repo := stubTweetUserRepo{getFn: func(string) (domain.User, error) {
 			return domain.User{}, errors.New("down")
 		}}
-		_, err := StreamGetTweetHandler(stubTweetRepo{}, auth, repo, stubStreamer{})(marshal(t, ev), nil)
+		_, err := StreamGetTweetHandler(emptyRepo, auth, repo, stubStreamer{})(marshal(t, ev), nil)
 		require.Error(t, err)
 	})
 
@@ -500,8 +503,16 @@ func TestStreamGetTweetHandlerFallsBackToLocal(t *testing.T) {
 		streamer := stubStreamer{genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
 			return nil, errors.New("boom")
 		}}
-		_, err := StreamGetTweetHandler(stubTweetRepo{}, auth, otherNodeRepo, streamer)(marshal(t, ev), nil)
+		_, err := StreamGetTweetHandler(emptyRepo, auth, otherNodeRepo, streamer)(marshal(t, ev), nil)
 		require.Error(t, err)
+	})
+
+	t.Run("offline author of a tweet not stored here", func(t *testing.T) {
+		streamer := stubStreamer{genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
+			return nil, warpnet.ErrNodeIsOffline
+		}}
+		_, err := StreamGetTweetHandler(emptyRepo, auth, otherNodeRepo, streamer)(marshal(t, ev), nil)
+		require.ErrorIs(t, err, database.ErrTweetNotFound)
 	})
 
 	t.Run("garbage response falls back to the local copy", func(t *testing.T) {

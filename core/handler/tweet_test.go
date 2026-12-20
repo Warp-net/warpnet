@@ -602,6 +602,9 @@ func TestStreamNewTweetHandler_TweetThenReply(t *testing.T) {
 
 func TestStreamGetTweetHandler(t *testing.T) {
 	owner := "owner-1"
+	notStored := func(string, string) (domain.Tweet, error) {
+		return domain.Tweet{}, database.ErrTweetNotFound
+	}
 	tweetId := "tweet-1"
 
 	t.Run("invalid payload", func(t *testing.T) {
@@ -689,7 +692,7 @@ func TestStreamGetTweetHandler(t *testing.T) {
 
 	t.Run("other user tweet - remote success", func(t *testing.T) {
 		remoteTweet, _ := json.Marshal(domain.Tweet{Id: tweetId, UserId: "other-1", Text: "remote tweet"})
-		h := StreamGetTweetHandler(stubTweetRepo{}, stubAuth{owner: domain.Owner{UserId: owner}}, stubTweetUserRepo{}, stubStreamer{genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
+		h := StreamGetTweetHandler(stubTweetRepo{getFn: notStored}, stubAuth{owner: domain.Owner{UserId: owner}}, stubTweetUserRepo{}, stubStreamer{genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
 			return remoteTweet, nil
 		}})
 		resp, err := h(marshal(t, event.GetTweetEvent{UserId: "other-1", TweetId: tweetId}), nil)
@@ -703,7 +706,7 @@ func TestStreamGetTweetHandler(t *testing.T) {
 
 	t.Run("other user tweet - stream error", func(t *testing.T) {
 		streamErr := errors.New("stream broken")
-		h := StreamGetTweetHandler(stubTweetRepo{}, stubAuth{owner: domain.Owner{UserId: owner}}, stubTweetUserRepo{}, stubStreamer{genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
+		h := StreamGetTweetHandler(stubTweetRepo{getFn: notStored}, stubAuth{owner: domain.Owner{UserId: owner}}, stubTweetUserRepo{}, stubStreamer{genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
 			return nil, streamErr
 		}})
 		_, err := h(marshal(t, event.GetTweetEvent{UserId: "other-1", TweetId: tweetId}), nil)
