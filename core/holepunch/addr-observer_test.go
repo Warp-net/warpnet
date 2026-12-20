@@ -5,12 +5,10 @@ package holepunch
 
 import (
 	"context"
+	"github.com/stretchr/testify/require"
 	"net"
 	"net/netip"
 	"testing"
-
-	"github.com/Warp-net/warpnet/core/dht"
-	"github.com/stretchr/testify/require"
 )
 
 // loopbackObserve sees every query come from the socket it was sent from.
@@ -19,8 +17,7 @@ func loopbackObserve(conn *net.UDPConn, _ *net.UDPAddr) (netip.AddrPort, []strin
 }
 
 func TestProbesOfASeriesShareOneSocket(t *testing.T) {
-	o := newAddrObserver("11.0.0.1:6881")
-	o.observe = loopbackObserve
+	o := newAddrObserver(loopbackObserve, "11.0.0.1:6881")
 	t.Cleanup(o.Close)
 	local, observed, err := o.ObserveAddr(context.Background(), "11.0.0.1:6881")
 	require.NoError(t, err)
@@ -35,13 +32,13 @@ func TestProbesOfASeriesShareOneSocket(t *testing.T) {
 	require.NotEqual(t, local, local3, "a new series takes a new socket")
 }
 
-func TestAddrObserverStartsFromGlobalBootstrap(t *testing.T) {
-	require.ElementsMatch(t, dht.MainlineBootstrapNodes(), newAddrObserver().ObserveTargets(64))
+func TestAddrObserverStartsFromTheBootstrapNodes(t *testing.T) {
+	bootstrap := []string{"11.0.0.1:6881", "11.0.0.2:6882"}
+	require.ElementsMatch(t, bootstrap, newAddrObserver(loopbackObserve, bootstrap...).ObserveTargets(64))
 }
 
 func TestAddrObserverAddsTheNodesAReplyNames(t *testing.T) {
-	o := newAddrObserver("11.0.0.1:6881")
-	o.observe = loopbackObserve
+	o := newAddrObserver(loopbackObserve, "11.0.0.1:6881")
 	t.Cleanup(o.Close)
 	for range 2 {
 		_, _, err := o.ObserveAddr(context.Background(), "11.0.0.1:6881")

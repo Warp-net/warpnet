@@ -196,7 +196,7 @@ func NewMemberNode(
 	}
 
 	holePuncher := holepunch.NewHolePuncher(ctx,
-		holepunch.ProbeNAT(networkSettings.Port),
+		holepunch.ProbeNAT(networkSettings.Port, dht.ObserveAddr, dht.MainlineBootstrapNodes()...),
 		holepunch.PredictPorts(),
 	)
 

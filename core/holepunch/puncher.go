@@ -94,17 +94,17 @@ func NewHolePuncher(ctx context.Context, opts ...Option) *holePuncher {
 	return h
 }
 
-// ProbeNAT learns the NAT by asking Mainline nodes, the bootstrap ones and those
-// they name, which address they see; the global bootstrap nodes if none. The
-// host advertises the external address of the listen port.
-func ProbeNAT(listenPort string, bootstrap ...string) Option {
+// ProbeNAT learns the NAT by asking nodes over observe, the bootstrap ones and
+// those they name, which address they see. The host advertises the external
+// address of the listen port.
+func ProbeNAT(listenPort string, observe ObserveFunc, bootstrap ...string) Option {
 	return func(h *holePuncher) {
 		port, err := strconv.Atoi(listenPort)
 		if err != nil {
 			log.Warnf("holepunch: NAT: listen port %q: %v", listenPort, err)
 		}
 		h.listenPort, h.probeNAT = port, true
-		h.observer = newAddrObserver(bootstrap...)
+		h.observer = newAddrObserver(observe, bootstrap...)
 	}
 }
 

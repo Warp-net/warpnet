@@ -33,8 +33,6 @@ import (
 	"slices"
 	"sync"
 	"time"
-
-	"github.com/Warp-net/warpnet/core/dht"
 )
 
 const (
@@ -52,22 +50,22 @@ const (
 // answer with a mapping the last series left. The nodes a reply names become
 // targets too.
 type addrObserver struct {
-	mx    sync.Mutex
-	nodes []string
-	// observe asks one node over the socket, dht.ObserveAddr
-	observe func(conn *net.UDPConn, target *net.UDPAddr) (netip.AddrPort, []string, error)
+	mx      sync.Mutex
+	nodes   []string
+	observe ObserveFunc
 
 	sockMx    sync.Mutex // one probe at a time on the socket
 	sock      *net.UDPConn
 	lastProbe time.Time
 }
 
-// newAddrObserver starts from the bootstrap nodes, the global ones if none.
-func newAddrObserver(bootstrap ...string) *addrObserver {
-	if len(bootstrap) == 0 {
-		bootstrap = dht.MainlineBootstrapNodes()
-	}
-	return &addrObserver{nodes: slices.Clone(bootstrap), observe: dht.ObserveAddr}
+// ObserveFunc asks the node target, over conn, which address the query comes
+// from; it returns that address and the nodes the reply names.
+type ObserveFunc func(conn *net.UDPConn, target *net.UDPAddr) (observed netip.AddrPort, nodes []string, err error)
+
+// newAddrObserver asks over observe, starting from the bootstrap nodes.
+func newAddrObserver(observe ObserveFunc, bootstrap ...string) *addrObserver {
+	return &addrObserver{nodes: slices.Clone(bootstrap), observe: observe}
 }
 
 // ObserveTargets is up to n known nodes in random order.
