@@ -88,6 +88,18 @@ func (repo *TimelineRepo) AddTweetToTimeline(userId string, tweet domain.Tweet) 
 	}
 	defer txn.Rollback()
 
+	// A tweet added again, such as a retweet, has a new time and so a new
+	// sortable key: without deleting the old row the feed shows the tweet twice.
+	oldSortableKey, err := txn.Get(fixedKey)
+	if err != nil && !local_store.IsNotFoundError(err) {
+		return fmt.Errorf("getting old timeline sortable key: %w", err)
+	}
+	if err == nil {
+		if err := txn.Delete(local_store.DatabaseKey(oldSortableKey)); err != nil {
+			return fmt.Errorf("deleting old timeline data: %w", err)
+		}
+	}
+
 	if err := txn.Set(fixedKey, sortableKey.Bytes()); err != nil {
 		return fmt.Errorf("adding timeline sortable key: %w", err)
 	}

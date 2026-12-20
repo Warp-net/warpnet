@@ -1240,6 +1240,11 @@ export default {
         text: this.tweet.text,
         parentId: this.tweet.parent_id || undefined,
       }
+      // Bought media stays with the buyer.
+      if (!this.tweet.price) {
+        retweetObject.imageKeys = this.tweet.image_keys;
+        retweetObject.videoKey = this.tweet.video_key;
+      }
       const alreadyRetweeted = this.retweeted
       try {
         if (!alreadyRetweeted) {

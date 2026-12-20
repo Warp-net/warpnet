@@ -312,9 +312,9 @@ func TestRepliesRefreshBackground(t *testing.T) {
 			t.Fatal("must not reach the network")
 			return nil, nil
 		}}
-		repliesRefreshBackground(stubTweetRepo{}, remoteAuthor, noStream, event.GetAllTweetsEvent{}, "p", nil)
-		repliesRefreshBackground(stubTweetRepo{}, unknown, noStream, ev, "p", nil)
-		repliesRefreshBackground(stubTweetRepo{}, local, noStream, ev, "p", nil)
+		refreshRepliesBackground(stubTweetRepo{}, remoteAuthor, noStream, event.GetAllTweetsEvent{}, "p", nil)
+		refreshRepliesBackground(stubTweetRepo{}, unknown, noStream, ev, "p", nil)
+		refreshRepliesBackground(stubTweetRepo{}, local, noStream, ev, "p", nil)
 	})
 
 	for name, streamer := range map[string]stubStreamer{
@@ -324,7 +324,7 @@ func TestRepliesRefreshBackground(t *testing.T) {
 	} {
 		t.Run(name+" leaves the cache as is", func(t *testing.T) {
 			var added, deleted []string
-			repliesRefreshBackground(recording(&added, &deleted), remoteAuthor, streamer, ev, "p", cached)
+			refreshRepliesBackground(recording(&added, &deleted), remoteAuthor, streamer, ev, "p", cached)
 			require.Empty(t, added)
 			require.Empty(t, deleted)
 		})
@@ -333,7 +333,7 @@ func TestRepliesRefreshBackground(t *testing.T) {
 	t.Run("whole thread is cached and drops the replies it no longer serves", func(t *testing.T) {
 		var added, deleted []string
 		resp := event.TweetsResponse{Cursor: "end", Tweets: []domain.Tweet{{Id: "kept"}, {Id: "banned"}}}
-		repliesRefreshBackground(recording(&added, &deleted), remoteAuthor, answering(resp), ev, "p", cached)
+		refreshRepliesBackground(recording(&added, &deleted), remoteAuthor, answering(resp), ev, "p", cached)
 		require.Equal(t, []string{"kept"}, added)
 		require.Equal(t, []string{"gone"}, deleted)
 	})
@@ -342,8 +342,8 @@ func TestRepliesRefreshBackground(t *testing.T) {
 		var added, deleted []string
 		cursor := "k"
 		pageEv := event.GetAllTweetsEvent{RootUserId: "u", Cursor: &cursor}
-		repliesRefreshBackground(recording(&added, &deleted), remoteAuthor, answering(event.TweetsResponse{Cursor: "end"}), pageEv, "p", cached)
-		repliesRefreshBackground(recording(&added, &deleted), remoteAuthor, answering(event.TweetsResponse{Cursor: "next"}), ev, "p", cached)
+		refreshRepliesBackground(recording(&added, &deleted), remoteAuthor, answering(event.TweetsResponse{Cursor: "end"}), pageEv, "p", cached)
+		refreshRepliesBackground(recording(&added, &deleted), remoteAuthor, answering(event.TweetsResponse{Cursor: "next"}), ev, "p", cached)
 		require.Empty(t, deleted)
 	})
 }
@@ -357,21 +357,21 @@ func TestTweetsRefreshBackground(t *testing.T) {
 		repo := stubTweetUserRepo{getFn: func(string) (domain.User, error) {
 			return domain.User{}, database.ErrUserNotFound
 		}}
-		tweetsRefreshBackground(stubTweetRepo{}, repo, ev, stubStreamer{nodeInfo: selfInfo}, &stubImageHashes{})
+		refreshTweetsBackground(stubTweetRepo{}, repo, ev, stubStreamer{nodeInfo: selfInfo}, &stubImageHashes{})
 	})
 
 	t.Run("lookup failure is skipped", func(t *testing.T) {
 		repo := stubTweetUserRepo{getFn: func(string) (domain.User, error) {
 			return domain.User{}, errors.New("down")
 		}}
-		tweetsRefreshBackground(stubTweetRepo{}, repo, ev, stubStreamer{nodeInfo: selfInfo}, &stubImageHashes{})
+		refreshTweetsBackground(stubTweetRepo{}, repo, ev, stubStreamer{nodeInfo: selfInfo}, &stubImageHashes{})
 	})
 
 	t.Run("own node is skipped", func(t *testing.T) {
 		repo := stubTweetUserRepo{getFn: func(id string) (domain.User, error) {
 			return domain.User{Id: id, NodeId: nodeId.String()}, nil
 		}}
-		tweetsRefreshBackground(stubTweetRepo{}, repo, ev, stubStreamer{nodeInfo: selfInfo}, &stubImageHashes{})
+		refreshTweetsBackground(stubTweetRepo{}, repo, ev, stubStreamer{nodeInfo: selfInfo}, &stubImageHashes{})
 	})
 
 	otherNodeRepo := stubTweetUserRepo{getFn: func(id string) (domain.User, error) {
@@ -382,21 +382,21 @@ func TestTweetsRefreshBackground(t *testing.T) {
 		streamer := stubStreamer{nodeInfo: selfInfo, genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
 			return nil, errors.New("offline")
 		}}
-		tweetsRefreshBackground(stubTweetRepo{}, otherNodeRepo, ev, streamer, &stubImageHashes{})
+		refreshTweetsBackground(stubTweetRepo{}, otherNodeRepo, ev, streamer, &stubImageHashes{})
 	})
 
 	t.Run("error response is skipped", func(t *testing.T) {
 		streamer := stubStreamer{nodeInfo: selfInfo, genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
 			return json.Marshal(event.ResponseError{Message: "boom"})
 		}}
-		tweetsRefreshBackground(stubTweetRepo{}, otherNodeRepo, ev, streamer, &stubImageHashes{})
+		refreshTweetsBackground(stubTweetRepo{}, otherNodeRepo, ev, streamer, &stubImageHashes{})
 	})
 
 	t.Run("garbage response is skipped", func(t *testing.T) {
 		streamer := stubStreamer{nodeInfo: selfInfo, genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
 			return []byte("{"), nil
 		}}
-		tweetsRefreshBackground(stubTweetRepo{}, otherNodeRepo, ev, streamer, &stubImageHashes{})
+		refreshTweetsBackground(stubTweetRepo{}, otherNodeRepo, ev, streamer, &stubImageHashes{})
 	})
 
 	t.Run("caches fetched tweets and skips blocklisted ones", func(t *testing.T) {
@@ -414,7 +414,7 @@ func TestTweetsRefreshBackground(t *testing.T) {
 				{Id: "blocked", UserId: "other-user"},
 			}})
 		}}
-		tweetsRefreshBackground(repo, otherNodeRepo, ev, streamer, &stubImageHashes{})
+		refreshTweetsBackground(repo, otherNodeRepo, ev, streamer, &stubImageHashes{})
 		require.Equal(t, []string{"ok"}, cached)
 	})
 
@@ -431,7 +431,7 @@ func TestTweetsRefreshBackground(t *testing.T) {
 				{Id: "retweeted", UserId: "owner-1", RetweetedBy: &by},
 			}})
 		}}
-		tweetsRefreshBackground(repo, otherNodeRepo, ev, streamer, &stubImageHashes{})
+		refreshTweetsBackground(repo, otherNodeRepo, ev, streamer, &stubImageHashes{})
 		require.Equal(t, []string{"other-user", "other-user"}, namespaces)
 	})
 
@@ -445,7 +445,7 @@ func TestTweetsRefreshBackground(t *testing.T) {
 			}})
 		}}
 		hashes := &stubImageHashes{}
-		tweetsRefreshBackground(stubTweetRepo{}, otherNodeRepo, ev, streamer, hashes)
+		refreshTweetsBackground(stubTweetRepo{}, otherNodeRepo, ev, streamer, hashes)
 		require.Equal(t, []domain.TweetImageHashes{
 			{UserId: "other-user", TweetId: "sponsored", Hashes: []string{"d854389628e79c33"}},
 		}, hashes.saved)
@@ -487,12 +487,15 @@ func TestStreamGetTweetHandlerFallsBackToLocal(t *testing.T) {
 		return domain.User{Id: id, NodeId: "other-node"}, nil
 	}}
 	ev := event.GetTweetEvent{UserId: other, TweetId: "t1"}
+	emptyRepo := stubTweetRepo{getFn: func(string, string) (domain.Tweet, error) {
+		return domain.Tweet{}, database.ErrTweetNotFound
+	}}
 
 	t.Run("user lookup failure", func(t *testing.T) {
 		repo := stubTweetUserRepo{getFn: func(string) (domain.User, error) {
 			return domain.User{}, errors.New("down")
 		}}
-		_, err := StreamGetTweetHandler(stubTweetRepo{}, auth, repo, stubStreamer{})(marshal(t, ev), nil)
+		_, err := StreamGetTweetHandler(emptyRepo, auth, repo, stubStreamer{})(marshal(t, ev), nil)
 		require.Error(t, err)
 	})
 
@@ -500,8 +503,16 @@ func TestStreamGetTweetHandlerFallsBackToLocal(t *testing.T) {
 		streamer := stubStreamer{genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
 			return nil, errors.New("boom")
 		}}
-		_, err := StreamGetTweetHandler(stubTweetRepo{}, auth, otherNodeRepo, streamer)(marshal(t, ev), nil)
+		_, err := StreamGetTweetHandler(emptyRepo, auth, otherNodeRepo, streamer)(marshal(t, ev), nil)
 		require.Error(t, err)
+	})
+
+	t.Run("offline author of a tweet not stored here", func(t *testing.T) {
+		streamer := stubStreamer{genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
+			return nil, warpnet.ErrNodeIsOffline
+		}}
+		_, err := StreamGetTweetHandler(emptyRepo, auth, otherNodeRepo, streamer)(marshal(t, ev), nil)
+		require.ErrorIs(t, err, database.ErrTweetNotFound)
 	})
 
 	t.Run("garbage response falls back to the local copy", func(t *testing.T) {

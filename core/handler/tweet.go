@@ -557,37 +557,30 @@ func StreamGetTweetHandler(
 			return tweet.Teaser(), nil
 		}
 
-		otherUser, err := userRepo.Get(ev.UserId)
-		if errors.Is(err, database.ErrUserNotFound) {
-			return localTweet(repo, *ev)
+		authorId := ev.UserId
+		tweet, err := localTweet(repo, *ev)
+		if errors.Is(err, database.ErrTweetNotFound) {
+			// Only the owner's retweet may be stored here. A wrong author id
+			// can also lead to the owner's sponsored tweet, hence the teaser.
+			ev.UserId = owner.UserId
+			tweet, err = localTweet(repo, *ev)
+			tweet = tweet.Teaser()
+		}
+		if errors.Is(err, database.ErrTweetNotFound) {
+			ev.UserId = authorId
+			tweet, fetchErr := fetchTweet(userRepo, streamer, *ev)
+			if errors.Is(fetchErr, warpnet.ErrNodeIsOffline) {
+				return nil, err
+			}
+			return tweet, fetchErr
 		}
 		if err != nil {
 			return nil, err
 		}
 
-		getTweetResp, err := streamer.GenericStream(
-			otherUser.NodeId,
-			event.PUBLIC_GET_TWEET,
-			ev,
-		)
-		if errors.Is(err, warpnet.ErrNodeIsOffline) {
-			return localTweet(repo, *ev)
+		if tweet.UserId != owner.UserId {
+			go refreshTweetBackground(repo, userRepo, streamer, *ev, tweet.UserId)
 		}
-		if err != nil {
-			return nil, err
-		}
-
-		var possibleError event.ResponseError
-		if _ = json.Unmarshal(getTweetResp, &possibleError); possibleError.Message != "" {
-			log.Errorf("unmarshal other get tweet error response: %s", possibleError.Message)
-			return localTweet(repo, *ev)
-		}
-
-		var tweet domain.Tweet
-		if err = json.Unmarshal(getTweetResp, &tweet); err != nil {
-			return localTweet(repo, *ev)
-		}
-
 		return tweet, nil
 	}
 }
@@ -668,6 +661,57 @@ func localTweet(repo TweetsStorer, ev event.GetTweetEvent) (domain.Tweet, error)
 	return repo.Get(ev.UserId, ev.TweetId)
 }
 
+// fetchTweet asks the author's node for the tweet.
+func fetchTweet(userRepo TweetUserFetcher, streamer TweetStreamer, ev event.GetTweetEvent) (domain.Tweet, error) {
+	var tweet domain.Tweet
+	author, err := userRepo.Get(ev.UserId)
+	if err != nil {
+		return tweet, err
+	}
+	resp, err := streamer.GenericStream(author.NodeId, event.PUBLIC_GET_TWEET, ev)
+	if err != nil {
+		return tweet, err
+	}
+	var possibleError event.ResponseError
+	if _ = json.Unmarshal(resp, &possibleError); possibleError.Message != "" {
+		return tweet, possibleError
+	}
+	err = json.Unmarshal(resp, &tweet)
+	return tweet, err
+}
+
+// refreshTweetBackground takes over the author's later edit of a tweet stored here.
+// Only the stored author is asked: the one a request names may be wrong.
+func refreshTweetBackground(
+	repo TweetsStorer, userRepo TweetUserFetcher, streamer TweetStreamer, ev event.GetTweetEvent, authorId string,
+) {
+	request := ev
+	request.UserId = authorId
+	fresh, err := fetchTweet(userRepo, streamer, request)
+	if err != nil {
+		log.Debugf("get tweet: refresh %s: %v", ev.TweetId, err)
+		return
+	}
+	stored, err := localTweet(repo, ev)
+	if err != nil || fresh.UpdatedAt == nil {
+		return
+	}
+	if stored.UpdatedAt != nil && !fresh.UpdatedAt.After(*stored.UpdatedAt) {
+		return
+	}
+
+	stored.Text = fresh.Text
+	stored.UpdatedAt = fresh.UpdatedAt
+	if stored.IsReply() {
+		_, err = repo.AddReply(stored, false)
+	} else {
+		_, err = repo.Create(ev.UserId, stored)
+	}
+	if err != nil {
+		log.Errorf("get tweet: storing refreshed %s: %v", ev.TweetId, err)
+	}
+}
+
 func StreamGetTweetsHandler(
 	repo TweetsStorer,
 	userRepo TweetUserFetcher,
@@ -702,9 +746,9 @@ func StreamGetTweetsHandler(
 		}
 
 		if len(tweets) != 0 {
-			go tweetsRefreshBackground(repo, userRepo, *ev, streamer, copyRepo)
+			go refreshTweetsBackground(repo, userRepo, *ev, streamer, copyRepo)
 		} else {
-			tweetsRefreshBackground(repo, userRepo, *ev, streamer, copyRepo)
+			refreshTweetsBackground(repo, userRepo, *ev, streamer, copyRepo)
 
 			tweets, cursor, _ = repo.List(
 				ev.UserId, ev.Limit, ev.Cursor,
@@ -725,7 +769,7 @@ func StreamGetTweetsHandler(
 	}
 }
 
-func tweetsRefreshBackground(
+func refreshTweetsBackground(
 	repo TweetsStorer,
 	userRepo TweetUserFetcher,
 	ev event.GetAllTweetsEvent,
@@ -815,9 +859,9 @@ func getThreadReplies(
 	cachedNum, _ := repo.TweetsCount(parentId)
 	networkNum, _ := repo.RepliesCount(parentId)
 	if len(replies) != 0 && cachedNum >= networkNum {
-		go repliesRefreshBackground(repo, userRepo, streamer, ev, parentId, replies)
+		go refreshRepliesBackground(repo, userRepo, streamer, ev, parentId, replies)
 	} else {
-		repliesRefreshBackground(repo, userRepo, streamer, ev, parentId, replies)
+		refreshRepliesBackground(repo, userRepo, streamer, ev, parentId, replies)
 		replies, cursor, _ = repo.GetReplies(parentId, ev.Limit, ev.Cursor)
 	}
 	return event.TweetsResponse{
@@ -827,7 +871,7 @@ func getThreadReplies(
 	}, nil
 }
 
-func repliesRefreshBackground(
+func refreshRepliesBackground(
 	repo TweetsStorer,
 	userRepo TweetUserFetcher,
 	streamer TweetStreamer,
