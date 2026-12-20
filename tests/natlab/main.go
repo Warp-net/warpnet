@@ -27,7 +27,6 @@ import (
 	"time"
 
 	warpdht "github.com/Warp-net/warpnet/core/dht"
-	"github.com/Warp-net/warpnet/core/dht/external"
 	"github.com/Warp-net/warpnet/core/holepunch"
 	"github.com/Warp-net/warpnet/core/node"
 	"github.com/Warp-net/warpnet/core/ratelimit"
@@ -153,7 +152,7 @@ func runNode(ctx context.Context) error {
 	psk := sha256.Sum256([]byte(network))
 
 	mainlineNodes := strings.Split(os.Getenv("NATLAB_DHT"), ",")
-	punchOpts := []holepunch.Option{holepunch.ProbeNAT(strconv.Itoa(port), external.NewAddrObserver(mainlineNodes...))}
+	punchOpts := []holepunch.Option{holepunch.ProbeNAT(strconv.Itoa(port), warpdht.NewAddrObserver(mainlineNodes...))}
 	if os.Getenv("NATLAB_PREDICT") == "1" {
 		punchOpts = append(punchOpts, holepunch.PredictPorts())
 	}

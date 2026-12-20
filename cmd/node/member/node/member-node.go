@@ -37,7 +37,6 @@ import (
 	ratingdb "github.com/Warp-net/warpnet/core/crdt/rating"
 	"github.com/Warp-net/warpnet/core/crdt/stats"
 	"github.com/Warp-net/warpnet/core/dht"
-	"github.com/Warp-net/warpnet/core/dht/external"
 	"github.com/Warp-net/warpnet/core/discovery"
 	"github.com/Warp-net/warpnet/core/handler"
 	"github.com/Warp-net/warpnet/core/holepunch"
@@ -197,7 +196,7 @@ func NewMemberNode(
 	}
 
 	holePuncher := holepunch.NewHolePuncher(ctx,
-		holepunch.ProbeNAT(networkSettings.Port, external.NewAddrObserver()),
+		holepunch.ProbeNAT(networkSettings.Port, dht.NewAddrObserver()),
 		holepunch.PredictPorts(),
 	)
 
