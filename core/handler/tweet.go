@@ -557,21 +557,9 @@ func StreamGetTweetHandler(
 			return tweet.Teaser(), nil
 		}
 
-		// The owner's retweet may be the only copy stored here. The lookup can
-		// also hit the owner's own sponsored tweet, so it answers with a teaser.
-		storedTweet := func() (any, error) {
-			tweet, err := localTweet(repo, *ev)
-			if errors.Is(err, database.ErrTweetNotFound) {
-				ev.UserId = owner.UserId
-				tweet, err = localTweet(repo, *ev)
-				return tweet.Teaser(), err
-			}
-			return tweet, err
-		}
-
 		otherUser, err := userRepo.Get(ev.UserId)
 		if errors.Is(err, database.ErrUserNotFound) {
-			return storedTweet()
+			return storedTweet(repo, owner.UserId, *ev)
 		}
 		if err != nil {
 			return nil, err
@@ -583,7 +571,7 @@ func StreamGetTweetHandler(
 			ev,
 		)
 		if errors.Is(err, warpnet.ErrNodeIsOffline) {
-			return storedTweet()
+			return storedTweet(repo, owner.UserId, *ev)
 		}
 		if err != nil {
 			return nil, err
@@ -592,12 +580,12 @@ func StreamGetTweetHandler(
 		var possibleError event.ResponseError
 		if _ = json.Unmarshal(getTweetResp, &possibleError); possibleError.Message != "" {
 			log.Errorf("unmarshal other get tweet error response: %s", possibleError.Message)
-			return storedTweet()
+			return storedTweet(repo, owner.UserId, *ev)
 		}
 
 		var tweet domain.Tweet
 		if err = json.Unmarshal(getTweetResp, &tweet); err != nil {
-			return storedTweet()
+			return storedTweet(repo, owner.UserId, *ev)
 		}
 
 		return tweet, nil
@@ -678,6 +666,19 @@ func localTweet(repo TweetsStorer, ev event.GetTweetEvent) (domain.Tweet, error)
 		}
 	}
 	return repo.Get(ev.UserId, ev.TweetId)
+}
+
+// storedTweet resolves another author's tweet from local storage, where the
+// owner's retweet may be the only copy. A wrong author id can lead to the
+// owner's own sponsored tweet, hence the teaser.
+func storedTweet(repo TweetsStorer, ownerId string, ev event.GetTweetEvent) (domain.Tweet, error) {
+	tweet, err := localTweet(repo, ev)
+	if !errors.Is(err, database.ErrTweetNotFound) {
+		return tweet, err
+	}
+	ev.UserId = ownerId
+	tweet, err = localTweet(repo, ev)
+	return tweet.Teaser(), err
 }
 
 func StreamGetTweetsHandler(
