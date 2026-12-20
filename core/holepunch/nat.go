@@ -45,6 +45,9 @@ const (
 	probeSeries    = 5 * time.Second
 	probeGap       = 3 * time.Second
 	natRecheck     = 10 * time.Minute
+	// natRetry probes again soon while the class is unknown: a busy DHT left
+	// too few answers
+	natRetry = time.Minute
 )
 
 // natState learns the NAT from Mainline probes (github.com/Warp-net/libp2p-nat-predict):
@@ -74,24 +77,32 @@ func newNATState(ctx context.Context, listenPort int, observer AddrObserver) *na
 }
 
 // run feeds the TCP mappings identify reports to the model and probes the NAT
-// every natRecheck.
+// every natRecheck, every natRetry while the class is unknown.
 func (n *natState) run(ctx context.Context, h dcutr.Host) error {
 	if err := n.svc.Run(h); err != nil {
 		return err
 	}
 	go func() {
-		ticker := time.NewTicker(natRecheck)
-		defer ticker.Stop()
 		for {
 			n.probe(ctx)
 			select {
 			case <-ctx.Done():
 				return
-			case <-ticker.C:
+			case <-time.After(n.recheck()):
 			}
 		}
 	}()
 	return nil
+}
+
+// recheck is the time to the next probe: natRetry while the class is unknown.
+func (n *natState) recheck() time.Duration {
+	n.mx.Lock()
+	defer n.mx.Unlock()
+	if n.class == "" || n.class == natpredict.ClassUnknown {
+		return natRetry
+	}
+	return natRecheck
 }
 
 func (n *natState) close() {
@@ -103,7 +114,7 @@ func (n *natState) close() {
 // not probed again before natRecheck.
 func (n *natState) predict(ctx context.Context) bool {
 	n.mx.Lock()
-	known := n.class != "" && !n.class.Predictable() && time.Since(n.probed) < natRecheck
+	known := n.class != "" && n.class != natpredict.ClassUnknown && !n.class.Predictable() && time.Since(n.probed) < natRecheck
 	n.mx.Unlock()
 	if known {
 		return false
@@ -167,7 +178,8 @@ func (n *natState) best(at time.Time) natpredict.Prognosis {
 }
 
 // addrs is the prognosis of the punch running now, or else the external
-// address of the listen port. Behind a symmetric NAT the port of the latter is
+// address of the listen port once a probe saw the external IP, whatever the
+// class. Behind a symmetric NAT the port of the latter is
 // wrong, but a peer that dials it opens its own NAT towards our IP, which is
 // all a cone NAT needs to let our SYN in; the prognosis does the same and
 // keeps every address it carries within the dials libp2p runs at once.
@@ -177,7 +189,7 @@ func (n *natState) addrs() []warpnet.WarpAddress {
 	if len(n.prognosis) > 0 && time.Since(n.prognosisAt) <= punchWindow {
 		return slices.Clone(n.prognosis)
 	}
-	if n.class == "" || n.class == natpredict.ClassUnknown || !n.extIP.Is4() {
+	if !n.extIP.Is4() {
 		return nil
 	}
 	a, err := warpnet.NewMultiaddr(fmt.Sprintf("/ip4/%s/tcp/%d", n.extIP, n.listenPort))
