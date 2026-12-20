@@ -579,7 +579,7 @@ func StreamGetTweetHandler(
 		}
 
 		if tweet.UserId != owner.UserId {
-			go refreshTweet(repo, userRepo, streamer, *ev, tweet.UserId)
+			go refreshTweetBackground(repo, userRepo, streamer, *ev, tweet.UserId)
 		}
 		return tweet, nil
 	}
@@ -680,9 +680,9 @@ func fetchTweet(userRepo TweetUserFetcher, streamer TweetStreamer, ev event.GetT
 	return tweet, err
 }
 
-// refreshTweet takes over the author's later edit of a tweet stored here.
+// refreshTweetBackground takes over the author's later edit of a tweet stored here.
 // Only the stored author is asked: the one a request names may be wrong.
-func refreshTweet(
+func refreshTweetBackground(
 	repo TweetsStorer, userRepo TweetUserFetcher, streamer TweetStreamer, ev event.GetTweetEvent, authorId string,
 ) {
 	request := ev
@@ -746,9 +746,9 @@ func StreamGetTweetsHandler(
 		}
 
 		if len(tweets) != 0 {
-			go tweetsRefreshBackground(repo, userRepo, *ev, streamer, copyRepo)
+			go refreshTweetsBackground(repo, userRepo, *ev, streamer, copyRepo)
 		} else {
-			tweetsRefreshBackground(repo, userRepo, *ev, streamer, copyRepo)
+			refreshTweetsBackground(repo, userRepo, *ev, streamer, copyRepo)
 
 			tweets, cursor, _ = repo.List(
 				ev.UserId, ev.Limit, ev.Cursor,
@@ -769,7 +769,7 @@ func StreamGetTweetsHandler(
 	}
 }
 
-func tweetsRefreshBackground(
+func refreshTweetsBackground(
 	repo TweetsStorer,
 	userRepo TweetUserFetcher,
 	ev event.GetAllTweetsEvent,
