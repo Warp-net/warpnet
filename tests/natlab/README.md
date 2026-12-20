@@ -16,6 +16,7 @@ in the `docker` group is enough.
 DHT_COUNT=32 KAD_WARMUP=540 ./tests/natlab/run.sh kad 60   # the DHT facade over punched links
 ./tests/natlab/run.sh predict 20                 # symmetric NATs with and without the port prognosis
 NOISE="0 20 100" DHT_DELAY_MS=100 ./tests/natlab/run.sh predict 15 sequential:restricted
+./tests/natlab/run.sh relay 10                   # libp2p DCUtR over a public relay, Mainline off
 ./tests/natlab/run.sh shell                      # topology only, interactive
 ```
 
@@ -99,36 +100,62 @@ port instead. The DHT knows nothing of NATs: it
 carries the addresses the host advertises, and two symmetric NATs are tried
 too; the lab has not measured that pair.
 
+**relay**: libp2p hole punching (DCUtR) alone, with the Mainline client off.
+B reserves a slot on the public relay R, A connects to B over the circuit
+once its DCUtR protocol is up, and the attempt counts when DCUtR upgrades
+the connection to a direct one. Both talk to R and to a second public node
+P first, so identify confirms their external addresses. Results:
+`relay.csv`, `relay.txt`, `traces/*.log`.
+
 ### Results, December 2026
 
-Lab Mainline without delay, `sequential` and `symmetric` against the
-port-restricted `restricted` NAT and the full `cone`:
+Every method of the library against the port-restricted `restricted` NAT,
+prognosis on, 10 attempts each way, lab Mainline without delay:
 
-| A → B | prognosis | noise/s | punched | mapped port in the prognosis |
-|---|---|---|---|---|
-| sequential → restricted | off | 0 | 0/10 (0%) | |
-| restricted → sequential | off | 0 | 0/10 (0%) | |
-| sequential → restricted | on | 0, 5, 20 | 20/20, 18/20, 20/20 (97%) | 60/60, every one first |
-| restricted → sequential | on | 0, 5, 20 | 20/20, 19/20, 20/20 (98%) | 60/60, every one first |
-| sequential ↔ cone | off | 0 | 20/20 | |
-| sequential ↔ cone | on | 0 | 20/20 | |
-| symmetric ↔ restricted | off | 0 | 0/10 (0%) | |
-| symmetric ↔ restricted | on | 0 | 0/10 (0%) | class `random`, nothing sent |
+| NAT | method | noise 0/s | noise 20/s |
+|---|---|---|---|
+| `sequential` | counter, poisson | 20/20 | 19/20 |
+| `parity` | linear | 20/20 | 20/20 |
+| `jump` | jump | 19/20 | 20/20 |
+| `block` | port block | 1/10 | |
+| `symmetric` | random | 0/10 | |
+| any of them, prognosis off | | 0/30 | |
+| `sequential`, `symmetric` ↔ `cone` | | 40/40 | |
 
-Lab Mainline with `DHT_DELAY_MS=100`, 15 attempts each way:
+With `DHT_DELAY_MS=100`:
 
-| noise/s | sequential → restricted | restricted → sequential | punched | in the top 8 | first |
-|---|---|---|---|---|---|
-| 0 | 15/15 | 15/15 | 100% | 30/30 | 30 |
-| 20 | 15/15 | 15/15 | 100% | 30/30 | 11 |
-| 100 | 13/15 | 14/15 | 90% | 29/30 | 5 |
-| 300 (≈200 measured) | 11/15 | 8/15 | 63% | 20/30 | 3 |
+| noise/s | `sequential` | `parity` | `jump` |
+|---|---|---|---|
+| 20 | 19/20 | 19/20 | 14/20 |
+| 100 | 15/20 | 14/20 | 5/20 |
+| 300 (≈200 measured) | 10/20 | 9/20 | 9/20 |
 
-The cone NAT accepts any source, so the prognosis changes nothing there. A
-random allocator is classified as such and gets no candidates. A punch
-fails when the mapped port is outside the prognosis, and now and then with
-the port in it: the punched connection closes and the next dial takes a new
-mapping. The attempt then waits out the 2 minute target timeout.
+Under noise the library takes the `jump` NAT for a port block: foreign flows
+take places of the jump pattern. A `block` or `symmetric` NAT needs a spray
+of many ports, which the puncher does not send. Run side by side on one
+machine, the code before the NAT moved to the puncher and this one punch
+alike: 34/40 and 35/40 at noise 20 and 100, 19/30 and 17/30 at noise 300.
+
+`develop` and this branch side by side:
+
+| scenario | develop | this branch |
+|---|---|---|
+| pairs cone-cone, cone-restricted, cone-symmetric | 30/30 | 30/30 |
+| pairs restricted-restricted | 8/10 | 10/10 |
+| pairs restricted-symmetric, symmetric-symmetric | 0/20 | 0/20 |
+| relay (DCUtR) restricted ↔ restricted, cone ↔ restricted | 30/30 | 30/30 |
+| relay (DCUtR) sequential, symmetric ↔ restricted | 0/30 | 0/30 |
+| mesh 20, `SETTLE=420`: direct edges, one component, no circuit | 364, 354 | 356, 364 |
+| kad 60: avg peers found of 59 | 44.4, 50.4, 49.5 | 45.9, 45.0, 47.0, 48.3 |
+| kad 60: runs with every node in one component | 2 of 3 | 0 of 4 |
+
+In every kad run of this branch one early node stays alone: the lab
+Mainline is saturated (thousands of send buffer errors on both branches)
+and that node gets no board read or knock through in time.
+
+A punch fails when the mapped port is outside the prognosis, and now and
+then with the port in it: the punched connection closes and the next dial
+takes a new mapping. The attempt then waits out the 2 minute target timeout.
 
 ## Public Mainline cost
 
