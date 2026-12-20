@@ -38,7 +38,7 @@ const errNoTargets warpnet.WarpError = "holepunch: the address observer knows no
 // AddrObserver tells which address a remote node sees a request come from. Every
 // ObserveAddr sends from a socket of its own, so every call is a new mapping.
 type AddrObserver interface {
-	Targets(n int) []string
+	ObserveTargets(n int) []string
 	ObserveAddr(ctx context.Context, target string) (local, observed netip.AddrPort, err error)
 }
 
@@ -48,7 +48,7 @@ type prober struct {
 }
 
 func (p prober) ProbeTargets(_ context.Context, n int) ([]string, error) {
-	targets := p.observer.Targets(n)
+	targets := p.observer.ObserveTargets(n)
 	if len(targets) == 0 {
 		return nil, errNoTargets
 	}

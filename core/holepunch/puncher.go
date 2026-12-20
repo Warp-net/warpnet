@@ -30,6 +30,7 @@ import (
 	"fmt"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Warp-net/warpnet/core/warpnet"
@@ -39,6 +40,7 @@ import (
 
 type NodeConnector interface {
 	Node() warpnet.P2PNode
+	AddrObserver() AddrObserver
 }
 
 type puncherHost interface {
@@ -57,7 +59,9 @@ type holePuncher struct {
 	closeOnce    sync.Once
 	mx           sync.Mutex
 	punching     map[warpnet.WarpPeerID]struct{}
-	nat          *natState
+	nat          atomic.Pointer[natState]
+	listenPort   int
+	probeNAT     bool
 	predictPorts bool
 }
 
@@ -90,15 +94,15 @@ func NewHolePuncher(ctx context.Context, opts ...Option) *holePuncher {
 	return h
 }
 
-// ProbeNAT learns the NAT through the observer; the host advertises the
-// external address of the listen port.
-func ProbeNAT(listenPort string, observer AddrObserver) Option {
+// ProbeNAT learns the NAT through the address observer of the node; the host
+// advertises the external address of the listen port.
+func ProbeNAT(listenPort string) Option {
 	return func(h *holePuncher) {
 		port, err := strconv.Atoi(listenPort)
 		if err != nil {
 			log.Warnf("holepunch: NAT: listen port %q: %v", listenPort, err)
 		}
-		h.nat = newNATState(h.ctx, port, observer)
+		h.listenPort, h.probeNAT = port, true
 	}
 }
 
@@ -113,8 +117,10 @@ func PredictPorts() Option {
 
 func (h *holePuncher) Run(n NodeConnector) {
 	h.host = n.Node()
-	if h.nat != nil {
-		if err := h.nat.run(h.ctx, n.Node()); err != nil {
+	if observer := n.AddrObserver(); h.probeNAT && observer != nil {
+		nat := newNATState(h.ctx, h.listenPort, observer)
+		h.nat.Store(nat)
+		if err := nat.run(h.ctx, n.Node()); err != nil {
 			log.Warnf("holepunch: NAT: %v", err)
 		}
 	}
@@ -139,7 +145,8 @@ func (h *holePuncher) HolePunchHandler(pi warpnet.WarpAddrInfo) {
 		return
 	}
 	// the prognosis is made before the punch, so the punch takes the predicted port
-	predicted := h.predictPorts && h.nat != nil && !h.isPunching(pi.ID) && h.nat.predict(h.ctx)
+	nat := h.nat.Load()
+	predicted := h.predictPorts && nat != nil && !h.isPunching(pi.ID) && nat.predict(h.ctx)
 	req := punchRequest{info: pi, dialing: make(chan struct{})}
 	select {
 	case h.punchChan <- req:
@@ -162,10 +169,14 @@ func (h *holePuncher) HolePunchHandler(pi warpnet.WarpAddrInfo) {
 // host: the external address of the listen port, or the prognosis of the punch
 // running now.
 func (h *holePuncher) AddrsFactory(addrs []warpnet.WarpAddress) []warpnet.WarpAddress {
-	if h == nil || h.nat == nil {
+	if h == nil {
 		return addrs
 	}
-	return append(addrs, h.nat.addrs()...)
+	nat := h.nat.Load()
+	if nat == nil {
+		return addrs
+	}
+	return append(addrs, nat.addrs()...)
 }
 
 func (h *holePuncher) Close() {
@@ -173,8 +184,8 @@ func (h *holePuncher) Close() {
 		return
 	}
 	h.closeOnce.Do(func() {
-		if h.nat != nil {
-			h.nat.close()
+		if nat := h.nat.Load(); nat != nil {
+			nat.close()
 		}
 		close(h.stopChan)
 		log.Infoln("holepunch: puncher closed")

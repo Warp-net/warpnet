@@ -27,6 +27,7 @@ package dht
 import (
 	"context"
 	"crypto/ed25519"
+	"net/netip"
 	"time"
 
 	"github.com/Warp-net/warpnet/core/dht/external"
@@ -72,6 +73,7 @@ type distributedHashTable struct {
 	host     routingHost
 	internal internalDHT
 	external externalDHT
+	observer *external.AddrObserver
 }
 
 const (
@@ -93,9 +95,10 @@ func NewDHTable(ctx context.Context, opts ...Option) *distributedHashTable {
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	return &distributedHashTable{
-		ctx:    ctx,
-		cancel: cancel,
-		cfg:    cfg,
+		ctx:      ctx,
+		cancel:   cancel,
+		cfg:      cfg,
+		observer: external.NewAddrObserver(cfg.externalBootstrap...),
 		internal: internal.NewDHTable(
 			ctx,
 			internal.RoutingStore(cfg.store),
@@ -137,6 +140,17 @@ func (d *distributedHashTable) StartRouting(n warpnet.P2PNode) (warpnet.WarpPeer
 	)
 	go d.runExternal()
 	return d, nil
+}
+
+// ObserveTargets is up to n Mainline nodes to ask which address a request comes from.
+func (d *distributedHashTable) ObserveTargets(n int) []string {
+	return d.observer.Targets(n)
+}
+
+// ObserveAddr asks a Mainline node which address a request comes from, sending
+// it from a socket of its own.
+func (d *distributedHashTable) ObserveAddr(ctx context.Context, target string) (local, observed netip.AddrPort, err error) {
+	return d.observer.ObserveAddr(ctx, target)
 }
 
 func (d *distributedHashTable) BootstrapNodes() []warpnet.WarpAddrInfo {

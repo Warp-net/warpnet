@@ -26,6 +26,7 @@ package node
 
 import (
 	"context"
+	"net/netip"
 	"time"
 
 	"github.com/Warp-net/warpnet/cmd/node/member/pubsub"
@@ -85,6 +86,8 @@ type UserFetcher interface {
 type DistributedHashTableCloser interface {
 	FindProvidersAsync(ctx context.Context, key warpnet.WarpCID, count int) (ch <-chan warpnet.WarpAddrInfo)
 	BootstrapNodes() []warpnet.WarpAddrInfo
+	ObserveTargets(n int) []string
+	ObserveAddr(ctx context.Context, target string) (local, observed netip.AddrPort, err error)
 	Close()
 }
 

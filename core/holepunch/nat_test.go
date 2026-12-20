@@ -21,7 +21,7 @@ type preservingObserver struct {
 	next int
 }
 
-func (r *preservingObserver) Targets(n int) []string {
+func (r *preservingObserver) ObserveTargets(n int) []string {
 	targets := make([]string, n)
 	for i := range targets {
 		targets[i] = fmt.Sprintf("11.0.0.1:%d", 6881+i)
@@ -87,7 +87,7 @@ func TestAddrsFactoryAddsTheNAT(t *testing.T) {
 	predicted, err := warpnet.NewMultiaddr("/ip4/11.0.1.1/tcp/20001")
 	require.NoError(t, err)
 	h := NewHolePuncher(context.Background())
-	h.nat = &natState{prognosis: []warpnet.WarpAddress{predicted}, prognosisAt: time.Now()}
+	h.nat.Store(&natState{prognosis: []warpnet.WarpAddress{predicted}, prognosisAt: time.Now()})
 	require.Equal(t, []warpnet.WarpAddress{own, predicted}, h.AddrsFactory([]warpnet.WarpAddress{own}))
 }
 
