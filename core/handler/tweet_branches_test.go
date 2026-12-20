@@ -312,9 +312,9 @@ func TestRepliesRefreshBackground(t *testing.T) {
 			t.Fatal("must not reach the network")
 			return nil, nil
 		}}
-		repliesRefreshBackground(stubTweetRepo{}, remoteAuthor, noStream, event.GetAllTweetsEvent{}, "p", nil)
-		repliesRefreshBackground(stubTweetRepo{}, unknown, noStream, ev, "p", nil)
-		repliesRefreshBackground(stubTweetRepo{}, local, noStream, ev, "p", nil)
+		refreshRepliesBackground(stubTweetRepo{}, remoteAuthor, noStream, event.GetAllTweetsEvent{}, "p", nil)
+		refreshRepliesBackground(stubTweetRepo{}, unknown, noStream, ev, "p", nil)
+		refreshRepliesBackground(stubTweetRepo{}, local, noStream, ev, "p", nil)
 	})
 
 	for name, streamer := range map[string]stubStreamer{
@@ -324,7 +324,7 @@ func TestRepliesRefreshBackground(t *testing.T) {
 	} {
 		t.Run(name+" leaves the cache as is", func(t *testing.T) {
 			var added, deleted []string
-			repliesRefreshBackground(recording(&added, &deleted), remoteAuthor, streamer, ev, "p", cached)
+			refreshRepliesBackground(recording(&added, &deleted), remoteAuthor, streamer, ev, "p", cached)
 			require.Empty(t, added)
 			require.Empty(t, deleted)
 		})
@@ -333,7 +333,7 @@ func TestRepliesRefreshBackground(t *testing.T) {
 	t.Run("whole thread is cached and drops the replies it no longer serves", func(t *testing.T) {
 		var added, deleted []string
 		resp := event.TweetsResponse{Cursor: "end", Tweets: []domain.Tweet{{Id: "kept"}, {Id: "banned"}}}
-		repliesRefreshBackground(recording(&added, &deleted), remoteAuthor, answering(resp), ev, "p", cached)
+		refreshRepliesBackground(recording(&added, &deleted), remoteAuthor, answering(resp), ev, "p", cached)
 		require.Equal(t, []string{"kept"}, added)
 		require.Equal(t, []string{"gone"}, deleted)
 	})
@@ -342,8 +342,8 @@ func TestRepliesRefreshBackground(t *testing.T) {
 		var added, deleted []string
 		cursor := "k"
 		pageEv := event.GetAllTweetsEvent{RootUserId: "u", Cursor: &cursor}
-		repliesRefreshBackground(recording(&added, &deleted), remoteAuthor, answering(event.TweetsResponse{Cursor: "end"}), pageEv, "p", cached)
-		repliesRefreshBackground(recording(&added, &deleted), remoteAuthor, answering(event.TweetsResponse{Cursor: "next"}), ev, "p", cached)
+		refreshRepliesBackground(recording(&added, &deleted), remoteAuthor, answering(event.TweetsResponse{Cursor: "end"}), pageEv, "p", cached)
+		refreshRepliesBackground(recording(&added, &deleted), remoteAuthor, answering(event.TweetsResponse{Cursor: "next"}), ev, "p", cached)
 		require.Empty(t, deleted)
 	})
 }

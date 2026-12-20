@@ -859,9 +859,9 @@ func getThreadReplies(
 	cachedNum, _ := repo.TweetsCount(parentId)
 	networkNum, _ := repo.RepliesCount(parentId)
 	if len(replies) != 0 && cachedNum >= networkNum {
-		go repliesRefreshBackground(repo, userRepo, streamer, ev, parentId, replies)
+		go refreshRepliesBackground(repo, userRepo, streamer, ev, parentId, replies)
 	} else {
-		repliesRefreshBackground(repo, userRepo, streamer, ev, parentId, replies)
+		refreshRepliesBackground(repo, userRepo, streamer, ev, parentId, replies)
 		replies, cursor, _ = repo.GetReplies(parentId, ev.Limit, ev.Cursor)
 	}
 	return event.TweetsResponse{
@@ -871,7 +871,7 @@ func getThreadReplies(
 	}, nil
 }
 
-func repliesRefreshBackground(
+func refreshRepliesBackground(
 	repo TweetsStorer,
 	userRepo TweetUserFetcher,
 	streamer TweetStreamer,
