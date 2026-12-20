@@ -14,7 +14,7 @@ import (
 // A deterministic CGN computes the external address and port block of a
 // subscriber from its inside address, so the block is known before the
 // first mapping. Within the block ports are still picked at random or in
-// order, so the forecast narrows to the block, not to one port.
+// order, so the prognosis narrows to the block, not to one port.
 
 var ErrOutside = errors.New("portblock: the address is outside the configured range")
 

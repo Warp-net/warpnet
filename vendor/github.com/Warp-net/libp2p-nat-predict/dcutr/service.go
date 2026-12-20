@@ -4,8 +4,8 @@
 // Package dcutr is the natpredict adapter for libp2p hole punching (DCUtR),
 // and the one entry point of the library. A Service takes mappings, from its
 // own probes, from identify or from the caller, weighs every method of
-// package methods against them, and forecasts the next external port; how
-// the methods are weighed stays inside. Its address filter adds the forecast
+// package methods against them, and predicts the next external port; how
+// the methods are weighed stays inside. Its address filter adds the prognosis
 // to every DCUtR CONNECT.
 package dcutr
 
@@ -34,7 +34,7 @@ import (
 )
 
 // DefaultProtocol advertises the feature: peers that speak it get every wave
-// and the spray, and can read our forecast.
+// and the spray, and can read our prognosis.
 const DefaultProtocol protocol.ID = "/natpredict/1.0.0"
 
 const (
@@ -67,11 +67,11 @@ type Config struct {
 	// ProbeGap is the least time between two probe series, ProbeNow
 	// included; 10 s if 0.
 	ProbeGap time.Duration
-	// FetchRate and FetchBurst limit how often one peer reads the forecast
+	// FetchRate and FetchBurst limit how often one peer reads the prognosis
 	// over the protocol: once a second, 3 at once if 0.
 	FetchRate  float64
 	FetchBurst int
-	// CandidateBudget caps the forecast ports all CONNECTs carry in a
+	// CandidateBudget caps the predicted ports all CONNECTs carry in a
 	// minute; 512 if 0. Past it the punch stays on the relay.
 	CandidateBudget int
 }
@@ -102,7 +102,7 @@ const (
 	TCP Transport = "tcp"
 )
 
-// Message is the forecast a peer reads over the protocol.
+// Message is the prognosis a peer reads over the protocol.
 type Message struct {
 	Candidates   []natpredict.Candidate `json:"candidates"`
 	Class        natpredict.Class       `json:"class"`
@@ -111,13 +111,13 @@ type Message struct {
 }
 
 // Service is the library: it takes mappings, weighs the methods against
-// them and forecasts the next port; Run wires it into a libp2p node.
+// them and predicts the next port; Run wires it into a libp2p node.
 type Service interface {
-	// AddrFilter goes into holepunch.WithAddrFilter: it adds the forecast
+	// AddrFilter goes into holepunch.WithAddrFilter: it adds the prognosis
 	// ports to every CONNECT.
 	AddrFilter() holepunch.AddrFilter
 	// Tracer goes into holepunch.WithTracer: it passes every event on to
-	// next and counts punches that failed with a forecast.
+	// next and counts punches that failed with a prognosis.
 	Tracer(next holepunch.EventTracer) holepunch.EventTracer
 	// Run starts the probes, the identify feed and the protocol on h.
 	Run(h Host) error
@@ -126,10 +126,10 @@ type Service interface {
 	Observe(ctx context.Context, tr Transport, o natpredict.Observation) error
 	// ProbeNow runs one probe series right away, as before a punch.
 	ProbeNow(ctx context.Context) (sent, answered int, err error)
-	// Forecast ranks the k most likely external ports of a mapping made at
+	// Prognosis ranks the k most likely external ports of a mapping made at
 	// at from localPort towards a destination the NAT has not seen, with the
 	// allocator class and the probability the list holds the port.
-	Forecast(tr Transport, at time.Time, localPort, k int) natpredict.Forecast
+	Prognosis(tr Transport, at time.Time, localPort, k int) natpredict.Prognosis
 	Metrics() *Metrics
 }
 
@@ -215,12 +215,12 @@ func (s *service) Observe(ctx context.Context, tr Transport, o natpredict.Observ
 	return nil
 }
 
-func (s *service) Forecast(tr Transport, at time.Time, localPort, k int) natpredict.Forecast {
+func (s *service) Prognosis(tr Transport, at time.Time, localPort, k int) natpredict.Prognosis {
 	e, err := s.engine(tr)
 	if err != nil {
-		return natpredict.Forecast{Class: natpredict.ClassUnknown}
+		return natpredict.Prognosis{Class: natpredict.ClassUnknown}
 	}
-	return e.Forecast(at, localPort, k)
+	return e.Prognosis(at, localPort, k)
 }
 
 func (s *service) ProbeNow(ctx context.Context) (int, int, error) {
@@ -332,7 +332,7 @@ func (s *service) readIdentify(sub event.Subscription) {
 
 // observeTCP takes the address a peer saw an outbound connection from the
 // listen port at: the mapping our NAT made for it. A direct connection to a
-// peer we just punched to also scores the forecast we sent.
+// peer we just punched to also scores the prognosis we sent.
 func (s *service) observeTCP(evt event.EvtPeerIdentificationCompleted) {
 	c := evt.Conn
 	if c == nil || evt.ObservedAddr == nil || c.Stat().Limited || isRelay(c.RemoteMultiaddr()) {
@@ -372,7 +372,7 @@ func (s *service) supports(p peer.ID) bool {
 }
 
 func (s *service) message() Message {
-	f := s.tcp.Forecast(time.Now(), s.cfg.ListenPort, messagePorts)
+	f := s.tcp.Prognosis(time.Now(), s.cfg.ListenPort, messagePorts)
 	m := Message{Candidates: f.Candidates, Class: f.Class}
 	if !f.ObservedAt.IsZero() {
 		m.ObservedAtNs = f.ObservedAt.UnixNano()
@@ -395,7 +395,7 @@ func (s *service) handleStream(str network.Stream) {
 	}
 }
 
-// Fetch reads the forecast of a peer that speaks proto.
+// Fetch reads the prognosis of a peer that speaks proto.
 func Fetch(ctx context.Context, h interface {
 	NewStream(context.Context, peer.ID, ...protocol.ID) (network.Stream, error)
 }, p peer.ID, proto protocol.ID) (Message, error) {

@@ -89,18 +89,18 @@ func NewHolePuncher(ctx context.Context, opts ...Option) *holePuncher {
 	return h
 }
 
-// NAT probes Mainline nodes, from bootstrap on, for the external address of the
+// ProbeNAT probes Mainline nodes, from bootstrap on, for the external address of the
 // listen port, which the host then advertises.
-func NAT(listenPort int, bootstrap ...string) Option {
+func ProbeNAT(listenPort int, bootstrap ...string) Option {
 	return func(h *holePuncher) {
 		h.nat = newNATState(h.ctx, listenPort, bootstrap)
 	}
 }
 
-// PortPrognosis lets a node behind a predictable symmetric NAT predict the port
-// of its next mapping before it punches; needs NAT. The host advertises the
+// PredictPorts lets a node behind a predictable symmetric NAT predict the port
+// of its next mapping before it punches; needs ProbeNAT. The host advertises the
 // prognosis while the punch runs, and findPeer knocks on the peer with it.
-func PortPrognosis(findPeer PeerFinder) Option {
+func PredictPorts(findPeer PeerFinder) Option {
 	return func(h *holePuncher) {
 		h.findPeer = findPeer
 	}

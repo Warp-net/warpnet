@@ -106,13 +106,13 @@ func (n *natState) predict(ctx context.Context) {
 	if known {
 		return
 	}
-	fc, ok := n.probe(ctx)
-	if !ok || !fc.Class.Predictable() || !fc.ExtIP.Is4() {
+	prog, ok := n.probe(ctx)
+	if !ok || !prog.Class.Predictable() || !prog.ExtIP.Is4() {
 		return
 	}
 	var prognosis []warpnet.WarpAddress
-	for _, c := range fc.Candidates {
-		if a, err := warpnet.NewMultiaddr(fmt.Sprintf("/ip4/%s/tcp/%d", fc.ExtIP, c.Port)); err == nil {
+	for _, c := range prog.Candidates {
+		if a, err := warpnet.NewMultiaddr(fmt.Sprintf("/ip4/%s/tcp/%d", prog.ExtIP, c.Port)); err == nil {
 			prognosis = append(prognosis, a)
 		}
 	}
@@ -121,7 +121,7 @@ func (n *natState) predict(ctx context.Context) {
 	n.mx.Unlock()
 }
 
-func (n *natState) probe(ctx context.Context) (natpredict.Forecast, bool) {
+func (n *natState) probe(ctx context.Context) (natpredict.Prognosis, bool) {
 	n.probing.Lock()
 	defer n.probing.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, probeSeries)
@@ -129,30 +129,30 @@ func (n *natState) probe(ctx context.Context) (natpredict.Forecast, bool) {
 	start := time.Now()
 	sent, answered, err := n.svc.ProbeNow(ctx)
 	if errors.Is(err, dcutr.ErrRateLimited) || answered == 0 {
-		return natpredict.Forecast{}, false
+		return natpredict.Prognosis{}, false
 	}
-	fc := n.best(time.Now())
+	prog := n.best(time.Now())
 	n.mx.Lock()
-	n.class, n.extIP, n.probed = fc.Class, fc.ExtIP, time.Now()
+	n.class, n.extIP, n.probed = prog.Class, prog.ExtIP, time.Now()
 	n.mx.Unlock()
 
-	ports := make([]int, 0, len(fc.Candidates))
-	for _, c := range fc.Candidates {
+	ports := make([]int, 0, len(prog.Candidates))
+	for _, c := range prog.Candidates {
 		ports = append(ports, c.Port)
 	}
 	log.Infof(
 		"holepunch: NAT: class %s (%.2f), external IP %s, coverage %.2f, %d mappings, probes %d/%d in %s, ports %v",
-		fc.Class, fc.Confidence, fc.ExtIP, fc.Coverage, fc.Observations, answered, sent,
+		prog.Class, prog.Confidence, prog.ExtIP, prog.Coverage, prog.Observations, answered, sent,
 		time.Since(start).Round(time.Millisecond), ports,
 	)
-	return fc, true
+	return prog, true
 }
 
 // best prefers the TCP model and takes the UDP one when its mappings are
 // fresher: the probes are UDP, and a NAT usually runs one allocator for both.
-func (n *natState) best(at time.Time) natpredict.Forecast {
-	tcp := n.svc.Forecast(dcutr.TCP, at, n.listenPort, prognosisPorts)
-	udp := n.svc.Forecast(dcutr.UDP, at, n.listenPort, prognosisPorts)
+func (n *natState) best(at time.Time) natpredict.Prognosis {
+	tcp := n.svc.Prognosis(dcutr.TCP, at, n.listenPort, prognosisPorts)
+	udp := n.svc.Prognosis(dcutr.UDP, at, n.listenPort, prognosisPorts)
 	if tcp.Observations > 0 && !tcp.ObservedAt.Before(udp.ObservedAt) {
 		return tcp
 	}

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // The limits of the service: how often it probes, how often one peer may
-// read its forecast, and how many forecast ports all CONNECTs carry in a
+// read its prognosis, and how many predicted ports all CONNECTs carry in a
 // minute.
 
 package dcutr
@@ -84,7 +84,7 @@ func (l *limits) allowSeries(now time.Time) bool {
 	return true
 }
 
-// allowFetch lets one peer read the forecast at the fetch rate.
+// allowFetch lets one peer read the prognosis at the fetch rate.
 func (l *limits) allowFetch(p peer.ID, now time.Time) bool {
 	l.fetchMx.Lock()
 	defer l.fetchMx.Unlock()
@@ -115,7 +115,7 @@ func (l *limits) pruneFetch(now time.Time) {
 	}
 }
 
-// allowPorts spends n forecast ports of the budget.
+// allowPorts spends n predicted ports of the budget.
 func (l *limits) allowPorts(n int, now time.Time) bool {
 	if l.ports.AllowN(now, n) {
 		return true

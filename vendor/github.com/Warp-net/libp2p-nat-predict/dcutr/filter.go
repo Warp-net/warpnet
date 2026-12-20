@@ -28,9 +28,9 @@ const (
 	labelSource   = "source"
 )
 
-// forecaster is the part of the predictor the filter reads.
-type forecaster interface {
-	Forecast(t time.Time, localPort int, k int) natpredict.Forecast
+// prognoser is the part of the predictor the filter reads.
+type prognoser interface {
+	Prognosis(t time.Time, localPort int, k int) natpredict.Prognosis
 }
 
 type filterConfig struct {
@@ -55,20 +55,20 @@ type sent struct {
 	at    time.Time
 }
 
-// filter is a holepunch.AddrFilter: it adds the forecast ports of our NAT to
+// filter is a holepunch.AddrFilter: it adds the predicted ports of our NAT to
 // the addresses DCUtR sends in CONNECT. The remote dials every address at
-// once, so a forecast hit opens the mapping our own dial creates.
+// once, so a prognosis hit opens the mapping our own dial creates.
 // Old peers only see more addresses: the DCUtR contract is unchanged.
 type filter struct {
-	cfg filterConfig
-	fc  forecaster
+	cfg       filterConfig
+	prognoser prognoser
 
 	mx       sync.Mutex
 	attempts map[peer.ID]attempt
 	sent     map[peer.ID]sent
 }
 
-func newFilter(fc forecaster, cfg filterConfig) *filter {
+func newFilter(p prognoser, cfg filterConfig) *filter {
 	if cfg.MinCoverage <= 0 {
 		cfg.MinCoverage = 0.2
 	}
@@ -87,13 +87,13 @@ func newFilter(fc forecaster, cfg filterConfig) *filter {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
-	return &filter{cfg: cfg, fc: fc, attempts: map[peer.ID]attempt{}, sent: map[peer.ID]sent{}}
+	return &filter{cfg: cfg, prognoser: p, attempts: map[peer.ID]attempt{}, sent: map[peer.ID]sent{}}
 }
 
 func (f *filter) FilterLocal(remote peer.ID, addrs []ma.Multiaddr) []ma.Multiaddr {
 	now := f.cfg.Now()
-	fc := f.fc.Forecast(now, f.cfg.Port(), f.cfg.Planner.Max())
-	cands, reason := f.choose(remote, fc, now)
+	prog := f.prognoser.Prognosis(now, f.cfg.Port(), f.cfg.Planner.Max())
+	cands, reason := f.choose(remote, prog, now)
 	if reason != "" {
 		f.cfg.Metrics.inc(MetricRelayFallback, labelReason, reason)
 	}
@@ -108,7 +108,7 @@ func (f *filter) FilterLocal(remote peer.ID, addrs []ma.Multiaddr) []ma.Multiadd
 	out := slices.Clone(addrs)
 	ports := make([]int, 0, len(cands))
 	for _, c := range cands {
-		a, err := ma.NewMultiaddr(fmt.Sprintf("/ip4/%s/tcp/%d", fc.ExtIP, c.Port))
+		a, err := ma.NewMultiaddr(fmt.Sprintf("/ip4/%s/tcp/%d", prog.ExtIP, c.Port))
 		if err != nil || slices.ContainsFunc(out, a.Equal) {
 			continue
 		}
@@ -128,24 +128,24 @@ func (f *filter) FilterRemote(_ peer.ID, addrs []ma.Multiaddr) []ma.Multiaddr {
 }
 
 // choose returns the ports to advertise, or why none are worth it. A NAT that
-// is not symmetric needs no forecast: the observed address works as is.
-func (f *filter) choose(remote peer.ID, fc natpredict.Forecast, now time.Time) ([]natpredict.Candidate, string) {
+// is not symmetric needs no prognosis: the observed address works as is.
+func (f *filter) choose(remote peer.ID, prog natpredict.Prognosis, now time.Time) ([]natpredict.Candidate, string) {
 	switch {
-	case fc.Observations == 0 || !fc.ExtIP.Is4():
+	case prog.Observations == 0 || !prog.ExtIP.Is4():
 		return nil, ReasonNoData
-	case !fc.Class.Symmetric():
+	case !prog.Class.Symmetric():
 		return nil, ""
-	case now.Sub(fc.ObservedAt) > f.cfg.MaxAge:
+	case now.Sub(prog.ObservedAt) > f.cfg.MaxAge:
 		return nil, ReasonStale
 	}
 	supports := f.cfg.Supports(remote)
-	if !fc.Class.Predictable() {
+	if !prog.Class.Predictable() {
 		if f.cfg.Planner.SprayBudget > 0 && supports {
-			return fc.Candidates[:min(f.cfg.Planner.SprayBudget, len(fc.Candidates))], ""
+			return prog.Candidates[:min(f.cfg.Planner.SprayBudget, len(prog.Candidates))], ""
 		}
 		return nil, ReasonUnpredictable
 	}
-	wave := f.cfg.Planner.Plan(fc.Candidates, remote.String(), now).Wave(f.nextAttempt(remote, now))
+	wave := f.cfg.Planner.Plan(prog.Candidates, remote.String(), now).Wave(f.nextAttempt(remote, now))
 	if !supports {
 		wave.Candidates = wave.Candidates[:min(f.cfg.LegacyWave, len(wave.Candidates))]
 	}
@@ -174,7 +174,7 @@ func (f *filter) nextAttempt(remote peer.ID, now time.Time) int {
 	return n
 }
 
-// confirm scores the forecast once a direct connection to remote shows the
+// confirm scores the prognosis once a direct connection to remote shows the
 // port our NAT really allocated.
 func (f *filter) confirm(remote peer.ID, port int) {
 	f.mx.Lock()
@@ -187,7 +187,7 @@ func (f *filter) confirm(remote peer.ID, port int) {
 	f.cfg.Metrics.hit(slices.Index(s.ports, port)+1, labelSource, "punch")
 }
 
-// failed counts a punch that advertised a forecast and still failed.
+// failed counts a punch that advertised a prognosis and still failed.
 func (f *filter) failed(remote peer.ID) {
 	f.mx.Lock()
 	s, ok := f.sent[remote]

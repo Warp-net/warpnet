@@ -14,7 +14,7 @@ const maxDestinations = 256
 
 // perDestination keeps a separate counter for every destination host. A host
 // it has not seen gives no information, so it classifies such a NAT but
-// cannot forecast a mapping towards a new peer.
+// cannot predict a mapping towards a new peer.
 type perDestination struct {
 	rng   natpredict.PortRange
 	hosts map[string]*perDestHost

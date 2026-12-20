@@ -126,7 +126,7 @@ func (p *mainlineProber) Probe(ctx context.Context, dst string) (natpredict.Obse
 			continue
 		}
 		if reply.R != nil {
-			p.learn(reply.R.Nodes)
+			p.addTargets(reply.R.Nodes)
 		}
 		ext, ok := netip.AddrFromSlice(reply.IP.IP)
 		if !ok || reply.IP.Port == 0 {
@@ -142,7 +142,7 @@ func (p *mainlineProber) Probe(ctx context.Context, dst string) (natpredict.Obse
 	}
 }
 
-func (p *mainlineProber) learn(nodes krpc.CompactIPv4NodeInfo) {
+func (p *mainlineProber) addTargets(nodes krpc.CompactIPv4NodeInfo) {
 	p.mx.Lock()
 	defer p.mx.Unlock()
 	for _, n := range nodes {

@@ -58,7 +58,7 @@ func (s Schedule) Wave(attempt int) Wave {
 	return s.Waves[min(max(attempt, 0), len(s.Waves)-1)]
 }
 
-// Planner turns a forecast into waves.
+// Planner turns a prognosis into waves.
 type Planner interface {
 	Plan(cands []natpredict.Candidate, peer string, now time.Time) Schedule
 }

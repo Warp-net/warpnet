@@ -1,22 +1,22 @@
 # natpredict
 
-Forecast the external port a symmetric NAT allocates next, so a hole punch
+Predict the external port a symmetric NAT allocates next, so a hole punch
 can aim at it instead of falling back to a relay.
 
 One adapter is the entry point: `dcutr.New` returns a `Service` that takes
-mappings, weighs every method against them and forecasts the next port.
+mappings, weighs every method against them and predicts the next port.
 How the methods are weighed stays inside it.
 
 ```
 natpredict/                types and interfaces: Observation, Candidate, Class,
-│                          Forecast, PortRange; Method, Sampler, Socket, Opener
+│                          Prognosis, PortRange; Method, Sampler, Socket, Opener
 ├── methods/               the prediction methods: one file each; constructors
 │                          return natpredict.Method, procedures are functions
 ├── dcutr/                dcutr.New → dcutr.Service: the library's adapter —
-│                          probes, observations, forecast, libp2p hole punching
+│                          probes, observations, prognosis, libp2p hole punching
 ├── tests/                 every test, the NAT allocator simulator, the fakes
 └── examples/
-    ├── reflector/         the adapter without libp2p: own prober, ProbeNow, Forecast
+    ├── reflector/         the adapter without libp2p: own prober, ProbeNow, Prognosis
     └── libp2p/            the adapter in a go-libp2p host
 ```
 
@@ -24,7 +24,7 @@ natpredict/                types and interfaces: Observation, Candidate, Class,
 svc := dcutr.New(ctx, dcutr.Config{ListenPort: 4001}, prober) // prober may be nil
 svc.Observe(ctx, dcutr.TCP, natpredict.Observation{...})        // a mapping you saw
 svc.ProbeNow(ctx)                                               // or let it probe
-f := svc.Forecast(dcutr.TCP, time.Now(), 4001, 8)               // f.Class, f.Candidates, f.Coverage
+f := svc.Prognosis(dcutr.TCP, time.Now(), 4001, 8)               // f.Class, f.Candidates, f.Coverage
 svc.Run(host)                                                   // and in libp2p: identify, DCUtR
 ```
 
@@ -74,7 +74,7 @@ go get github.com/Warp-net/libp2p-nat-predict
   breaks that rule; `methods.LowTTLProber` reports `ErrReverted` otherwise.
 * Keller et al. found the random-NAT heuristic no better than random ports
   against cone peers, and only a little better against progressing peers.
-* DCUtR in libp2p does not spray; `dcutr` adds the forecast to its CONNECT.
+* DCUtR in libp2p does not spray; `dcutr` adds the prognosis to its CONNECT.
 
 Not available in full text, so built from abstracts and secondary sources:
 Yao 2014, Wei 2008, Tobe 2010, Klinec 2014. Their files say so.
@@ -97,10 +97,10 @@ the UDP class becomes the TCP prior.
 `Prober` every `ProbeInterval` (UDP, active) and takes the addresses identify
 reports for outbound TCP connections from the listen port (passive).
 `Service.AddrFilter`
-is a `holepunch.AddrFilter` that appends the forecast ports to every
+is a `holepunch.AddrFilter` that appends the predicted ports to every
 CONNECT, widening with every DCUtR retry: top-4, top-8, then the spray
 budget. Old peers only see more addresses; peers that speak the protocol
-(`/natpredict/1.0.0` by default) get every wave and can read the forecast.
+(`/natpredict/1.0.0` by default) get every wave and can read the prognosis.
 See `examples/libp2p`.
 
 ## Rate limits
@@ -110,8 +110,8 @@ See `examples/libp2p`.
 | probe series, `ProbeNow` included | one per `Config.ProbeGap` | 10 s | `ErrRateLimited` |
 | a series | 8 answers, 24 targets, 200 ms apart, every `ProbeInterval` | | |
 | the DHT socket (Warpnet's Mainline) | anacrolix send limiter | 250 packets/s, burst 25 | waits |
-| reads of the forecast over the protocol, per peer | `FetchRate`, `FetchBurst` | 1/s, burst 3 | stream reset |
-| forecast ports in all CONNECTs | `CandidateBudget` a minute | 512 | relay, reason `rate_limited` |
+| reads of the prognosis over the protocol, per peer | `FetchRate`, `FetchBurst` | 1/s, burst 3 | stream reset |
+| predicted ports in all CONNECTs | `CandidateBudget` a minute | 512 | relay, reason `rate_limited` |
 | ports of one attempt | waves of 4, 8, `SprayBudget`; 4 for old peers | spray 0 | |
 | attempts and dials | DCUtR: 3 per relayed connection; libp2p: 8 dials per peer at once | | |
 
@@ -122,7 +122,7 @@ sessions shows only as `natpredict_relay_fallback_total{reason="punch_failed"}`.
 ## Examples
 
 `examples/reflector` uses the adapter without libp2p: its own `Prober` (UDP
-reflectors that answer with the address they saw), `ProbeNow`, `Forecast`,
+reflectors that answer with the address they saw), `ProbeNow`, `Prognosis`,
 and `methods.NewPoisson` alone on the same answers for comparison. Without
 flags it starts reflectors on loopback; to see a real NAT, run `-serve :3478`
 on a host you control and probe it with `-targets host:3478,host:3479,...`
@@ -138,7 +138,7 @@ the NAT is not symmetric: the address peers observe works as it is
 ```
 
 `examples/libp2p` runs the adapter in a go-libp2p host and prints its TCP
-forecast every minute and on exit; `-connect` dials peers so identify has
+prognosis every minute and on exit; `-connect` dials peers so identify has
 public mappings to report.
 
 ## Simulation
@@ -173,12 +173,12 @@ last probe (top-8):
 | 30 s | 7.5% | 0% | 10.5% | 7.5% |
 
 The adapter's value is the class: it knows when a list is worth sending
-(`Forecast.Coverage`) and when to stay on the relay.
+(`Prognosis.Coverage`) and when to stay on the relay.
 
 ## Limits
 
 * A random allocator is not predictable; the bound is the birthday paradox.
-* `per_destination` is classified but not forecast for a host never seen.
+* `per_destination` is classified but not predicted for a host never seen.
 * Mobile networks allocate randomly more often than home routers.
 * TCP and UDP have separate port pools; a NAT usually, not always, runs the
   same allocator for both.

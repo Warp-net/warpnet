@@ -91,7 +91,7 @@ func (m *birthday) Density(natpredict.Observation) float64 {
 	return uniform(m.rng)
 }
 
-// Candidates is a spray seeded by the query, so a forecast is reproducible.
+// Candidates is a spray seeded by the query, so a prognosis is reproducible.
 func (m *birthday) Candidates(q natpredict.Observation, k int) []natpredict.Candidate {
 	r := rand.New(rand.NewPCG(uint64(q.Time.UnixNano()), uint64(q.LocalPort))) //nolint:gosec // a reproducible spray, not a secret
 	ports := Spray(k, m.rng, nil, r)

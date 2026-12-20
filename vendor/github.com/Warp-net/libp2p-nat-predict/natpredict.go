@@ -1,7 +1,7 @@
 // Copyright 2026 Vadim Filin
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Package natpredict forecasts the external port a symmetric NAT allocates
+// Package natpredict predicts the external port a symmetric NAT allocates
 // next. Every prediction method from the literature lives in its own package
 // and implements Method; package mixture weighs them against each other.
 package natpredict
@@ -21,7 +21,7 @@ type Observation struct {
 	ExtPort   int
 }
 
-// Candidate is a forecast external port and its probability.
+// Candidate is a predicted external port and its probability.
 type Candidate struct {
 	Port  int     `json:"port"`
 	Score float64 `json:"score"`
@@ -42,7 +42,7 @@ const (
 )
 
 // Predictable reports whether a mapping towards a new destination can be
-// forecast better than by chance.
+// predicted better than by chance.
 func (c Class) Predictable() bool {
 	return c == ClassSequential || c == ClassParity || c == ClassBlock
 }
@@ -125,8 +125,8 @@ func (r PortRange) Signed(from, to int) int {
 	return d
 }
 
-// Forecast is a ranked list of next ports with the class it was made under.
-type Forecast struct {
+// Prognosis is a ranked list of next ports with the class it was made under.
+type Prognosis struct {
 	Class        Class
 	Confidence   float64 // posterior weight of Class
 	Candidates   []Candidate

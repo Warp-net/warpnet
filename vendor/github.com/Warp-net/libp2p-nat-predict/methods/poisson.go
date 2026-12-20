@@ -28,7 +28,7 @@ const (
 // poisson is the Bayesian form of the poisson model: λ has a Gamma posterior
 // updated online from the gaps between mappings, with forgetting, so the
 // count of foreign allocations in Δt is negative binomial rather than
-// poisson with a point estimate. That keeps a stale forecast honest.
+// poisson with a point estimate. That keeps a stale prognosis honest.
 type poisson struct {
 	rng   natpredict.PortRange
 	step  int

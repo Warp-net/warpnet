@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // The engine: the methods weighed against each other, the class decision,
-// the reset, and the ranked forecast of the next external port.
+// the reset, and the ranked prognosis of the next external port.
 
 package dcutr
 
@@ -20,7 +20,7 @@ var (
 	ErrPortOutOfRange = errors.New("natpredict: external port out of range")
 )
 
-// evaluation scores an observation against the forecast made just before it.
+// evaluation scores an observation against the prognosis made just before it.
 type evaluation struct {
 	Rank  int // 1-based rank of the observed port, 0 if beyond EvalDepth
 	Prob  float64
@@ -139,7 +139,7 @@ func (p *engine) Observe(_ context.Context, o natpredict.Observation) error {
 	return nil
 }
 
-// surprise scores o against the current forecast and runs the CUSUM of its
+// surprise scores o against the current prognosis and runs the CUSUM of its
 // log-likelihood ratio to the uniform allocator. A run of misses the model was
 // sure about means the NAT restarted or moved: everything is reset.
 func (p *engine) surprise(o natpredict.Observation) {
@@ -184,10 +184,10 @@ func (p *engine) remember(o natpredict.Observation) {
 	p.recent[o.Dest] = mapping{port: o.ExtPort, at: o.Time}
 }
 
-func (p *engine) Forecast(t time.Time, localPort int, k int) natpredict.Forecast {
+func (p *engine) Prognosis(t time.Time, localPort int, k int) natpredict.Prognosis {
 	p.mx.Lock()
 	defer p.mx.Unlock()
-	f := natpredict.Forecast{
+	f := natpredict.Prognosis{
 		Class:        p.class,
 		Confidence:   p.mix.classWeights()[p.class],
 		ExtIP:        p.last.ExtIP,
