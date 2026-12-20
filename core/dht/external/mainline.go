@@ -249,6 +249,9 @@ func (m *mainline) Knock(ctx context.Context, key ed25519.PublicKey) error {
 	defer cancel()
 	defer context.AfterFunc(m.ctx, cancel)()
 
+	// the knocked peer dials the addresses the knock carries
+	addrs := m.waitAddrs(ctx)
+
 	select {
 	case m.lookups <- struct{}{}:
 	case <-ctx.Done():
@@ -256,7 +259,7 @@ func (m *mainline) Knock(ctx context.Context, key ed25519.PublicKey) error {
 	}
 	defer func() { <-m.lookups }()
 
-	return m.writeKnock(ctx, key)
+	return m.writeKnock(ctx, key, addrs)
 }
 
 func (m *mainline) Knocks(ctx context.Context) []Peer {
@@ -428,7 +431,7 @@ func (m *mainline) publish(ctx context.Context) error {
 }
 
 // waitAddrs gives the host up to addrsWait to learn a public address; a record
-// without one still lets peers find the node and knock.
+// or a knock without one still lets the peer find the node.
 func (m *mainline) waitAddrs(ctx context.Context) []string {
 	deadline := time.Now().Add(addrsWait)
 	for {
@@ -481,13 +484,12 @@ func (m *mainline) boardSalt(hour int64, slot int) []byte {
 	return fmt.Appendf(nil, "warpnet/board/%x/%d/%d", h[:16], hour, slot)
 }
 
-func (m *mainline) writeKnock(ctx context.Context, to ed25519.PublicKey) error {
+func (m *mainline) writeKnock(ctx context.Context, to ed25519.PublicKey, addrs []string) error {
 	m.mx.Lock()
 	server := m.server
 	m.mx.Unlock()
 
 	rec := newPeerRecord(m.pubKey, nil, time.Now())
-	addrs := m.ownAddrs()
 	rec.Addrs = addrs[:min(len(addrs), maxKnockAddrs)]
 	rec = rec.sign(m.privKey)
 	slot := int(sha256.Sum256(m.pubKey)[0]) % knockSlots
