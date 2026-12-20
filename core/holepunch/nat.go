@@ -165,13 +165,15 @@ func (n *natState) best(at time.Time) natpredict.Prognosis {
 	return udp
 }
 
-// addrs is the external address of the listen port, for a NAT that keeps one
-// mapping for every destination, and the prognosis of the punch running now.
+// addrs is the external address of the listen port and the prognosis of the
+// punch running now. Behind a symmetric NAT the port of the first is wrong,
+// but a peer that dials it opens its own NAT towards our IP, which is all a
+// cone NAT needs to let our SYN in.
 func (n *natState) addrs() []warpnet.WarpAddress {
 	n.mx.Lock()
 	defer n.mx.Unlock()
 	var addrs []warpnet.WarpAddress
-	if n.class != "" && n.class != natpredict.ClassUnknown && !n.class.Symmetric() && n.extIP.Is4() {
+	if n.class != "" && n.class != natpredict.ClassUnknown && n.extIP.Is4() {
 		if a, err := warpnet.NewMultiaddr(fmt.Sprintf("/ip4/%s/tcp/%d", n.extIP, n.listenPort)); err == nil {
 			addrs = append(addrs, a)
 		}
