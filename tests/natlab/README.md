@@ -14,7 +14,7 @@ in the `docker` group is enough.
 ./tests/natlab/run.sh mesh 20                    # 20 nodes + a newcomer
 ./tests/natlab/run.sh all                        # pairs (ATTEMPTS=10) and mesh
 DHT_COUNT=32 KAD_WARMUP=540 ./tests/natlab/run.sh kad 60   # the DHT facade over punched links
-./tests/natlab/run.sh predict 20                 # symmetric NATs with and without the port forecast
+./tests/natlab/run.sh predict 20                 # symmetric NATs with and without the port prognosis
 NOISE="0 20 100" DHT_DELAY_MS=100 ./tests/natlab/run.sh predict 15 sequential:restricted
 ./tests/natlab/run.sh shell                      # topology only, interactive
 ```
@@ -76,23 +76,23 @@ lines and what its puncher learned of the NAT as `holepunch: NAT: …` lines.
 `traffic` lines carry the Mainline UDP counters, and `resources.csv` holds
 the peak RSS and CPU ticks of every stopped node.
 
-**predict**: punches across a symmetric NAT, with the port forecast of
+**predict**: punches across a symmetric NAT, with the port prognosis of
 `core/holepunch` (`github.com/Warp-net/libp2p-nat-predict`) on and off.
 Every `A:B` pair runs `ATTEMPTS` times for every value of `PREDICT_MODES`
 (`1 0` by default) and of `NOISE`, the foreign flows a second other hosts
 behind the symmetric NAT open (`0` by default). `DHT_DELAY_MS` holds every
 reply of the lab Mainline for that long ± 50%: the round trip to a real
-node, which is the window foreign flows have to take the forecast ports.
+node, which is the window foreign flows have to take the predicted ports.
 The kernel of the lab has no netem, so the delay is in the DHT. Results:
-`predict.csv` (with the rank of the mapped port in the forecast and the
+`predict.csv` (with the rank of the mapped port in the prognosis and the
 port itself, read from conntrack), `predict.txt`, `traces/*.log`.
 
 Before a punch the puncher of a node behind a symmetric NAT pings 8 Mainline
 nodes, each from a fresh UDP socket, reads the address each saw (BEP 42) and
-forecasts the port of its next mapping. While the punch runs the host
-advertises the forecast, so the knock the DHT writes carries it; the punch
-starts first and takes the forecast port. A puncher answering a knock knocks
-back through the routing, so the knocking peer dials its forecast too. For a
+predicts the port of its next mapping. While the punch runs the host
+advertises the prognosis, so the knock the DHT writes carries it; the punch
+starts first and takes the predicted port. A puncher answering a knock knocks
+back through the routing, so the knocking peer dials its prognosis too. For a
 NAT that keeps one mapping for every destination the puncher advertises the
 external address of the listen port instead. The DHT knows nothing of NATs: it
 carries the addresses the host advertises, and two symmetric NATs are tried
@@ -103,7 +103,7 @@ too; the lab has not measured that pair.
 Lab Mainline without delay, `sequential` and `symmetric` against the
 port-restricted `restricted` NAT and the full `cone`:
 
-| A → B | forecast | noise/s | punched | mapped port in the forecast |
+| A → B | prognosis | noise/s | punched | mapped port in the prognosis |
 |---|---|---|---|---|
 | sequential → restricted | off | 0 | 0/10 (0%) | |
 | restricted → sequential | off | 0 | 0/10 (0%) | |
@@ -123,9 +123,9 @@ Lab Mainline with `DHT_DELAY_MS=100`, 15 attempts each way:
 | 100 | 13/15 | 14/15 | 90% | 29/30 | 5 |
 | 300 (≈200 measured) | 11/15 | 8/15 | 63% | 20/30 | 3 |
 
-The cone NAT accepts any source, so the forecast changes nothing there. A
+The cone NAT accepts any source, so the prognosis changes nothing there. A
 random allocator is classified as such and gets no candidates. A punch
-fails when the mapped port is outside the forecast, and now and then with
+fails when the mapped port is outside the prognosis, and now and then with
 the port in it: the punched connection closes and the next dial takes a new
 mapping. The attempt then waits out the 2 minute target timeout.
 

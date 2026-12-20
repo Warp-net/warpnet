@@ -200,7 +200,7 @@ func NewMemberNode(
 	var routing holepunch.PeerFinder
 	holePuncher := holepunch.NewHolePuncher(ctx,
 		holepunch.NAT(listenPort),
-		holepunch.PortForecast(func(ctx context.Context, id warpnet.WarpPeerID) (warpnet.WarpAddrInfo, error) {
+		holepunch.PortPrognosis(func(ctx context.Context, id warpnet.WarpPeerID) (warpnet.WarpAddrInfo, error) {
 			return routing(ctx, id)
 		}),
 	)

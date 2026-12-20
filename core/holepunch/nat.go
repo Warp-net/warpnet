@@ -40,15 +40,15 @@ import (
 )
 
 const (
-	forecastPorts = 8
-	probeSeries   = 5 * time.Second
-	probeGap      = 3 * time.Second
-	natRecheck    = 10 * time.Minute
+	prognosisPorts = 8
+	probeSeries    = 5 * time.Second
+	probeGap       = 3 * time.Second
+	natRecheck     = 10 * time.Minute
 )
 
 // natState learns the NAT from Mainline probes (github.com/Warp-net/libp2p-nat-predict):
 // the external IP, the port allocator and, for a predictable symmetric one, the
-// forecast of the next mapping. The host advertises what it learned.
+// prognosis of the next mapping. The host advertises what it learned.
 type natState struct {
 	svc        dcutr.Service
 	listenPort int
@@ -56,12 +56,12 @@ type natState struct {
 	// port in the middle of the series
 	probing sync.Mutex
 
-	mx         sync.Mutex
-	class      natpredict.Class
-	extIP      netip.Addr
-	probed     time.Time
-	forecast   []warpnet.WarpAddress
-	forecastAt time.Time
+	mx          sync.Mutex
+	class       natpredict.Class
+	extIP       netip.Addr
+	probed      time.Time
+	prognosis   []warpnet.WarpAddress
+	prognosisAt time.Time
 }
 
 func newNATState(ctx context.Context, listenPort int, bootstrap []string) *natState {
@@ -97,7 +97,7 @@ func (n *natState) close() {
 	n.svc.Close()
 }
 
-// predict keeps the forecast of the next mapping for the punch about to start.
+// predict keeps the prognosis of the next mapping for the punch about to start.
 // A NAT a recent probe found unpredictable is not probed again before natRecheck.
 func (n *natState) predict(ctx context.Context) {
 	n.mx.Lock()
@@ -110,14 +110,14 @@ func (n *natState) predict(ctx context.Context) {
 	if !ok || !fc.Class.Predictable() || !fc.ExtIP.Is4() {
 		return
 	}
-	var forecast []warpnet.WarpAddress
+	var prognosis []warpnet.WarpAddress
 	for _, c := range fc.Candidates {
 		if a, err := warpnet.NewMultiaddr(fmt.Sprintf("/ip4/%s/tcp/%d", fc.ExtIP, c.Port)); err == nil {
-			forecast = append(forecast, a)
+			prognosis = append(prognosis, a)
 		}
 	}
 	n.mx.Lock()
-	n.forecast, n.forecastAt = forecast, time.Now()
+	n.prognosis, n.prognosisAt = prognosis, time.Now()
 	n.mx.Unlock()
 }
 
@@ -151,8 +151,8 @@ func (n *natState) probe(ctx context.Context) (natpredict.Forecast, bool) {
 // best prefers the TCP model and takes the UDP one when its mappings are
 // fresher: the probes are UDP, and a NAT usually runs one allocator for both.
 func (n *natState) best(at time.Time) natpredict.Forecast {
-	tcp := n.svc.Forecast(dcutr.TCP, at, n.listenPort, forecastPorts)
-	udp := n.svc.Forecast(dcutr.UDP, at, n.listenPort, forecastPorts)
+	tcp := n.svc.Forecast(dcutr.TCP, at, n.listenPort, prognosisPorts)
+	udp := n.svc.Forecast(dcutr.UDP, at, n.listenPort, prognosisPorts)
 	if tcp.Observations > 0 && !tcp.ObservedAt.Before(udp.ObservedAt) {
 		return tcp
 	}
@@ -160,7 +160,7 @@ func (n *natState) best(at time.Time) natpredict.Forecast {
 }
 
 // addrs is the external address of the listen port, for a NAT that keeps one
-// mapping for every destination, and the forecast of the punch running now.
+// mapping for every destination, and the prognosis of the punch running now.
 func (n *natState) addrs() []warpnet.WarpAddress {
 	n.mx.Lock()
 	defer n.mx.Unlock()
@@ -170,14 +170,14 @@ func (n *natState) addrs() []warpnet.WarpAddress {
 			addrs = append(addrs, a)
 		}
 	}
-	if time.Since(n.forecastAt) <= punchWindow {
-		addrs = append(addrs, n.forecast...)
+	if time.Since(n.prognosisAt) <= punchWindow {
+		addrs = append(addrs, n.prognosis...)
 	}
 	return addrs
 }
 
-func (n *natState) hasForecast() bool {
+func (n *natState) hasPrognosis() bool {
 	n.mx.Lock()
 	defer n.mx.Unlock()
-	return len(n.forecast) > 0 && time.Since(n.forecastAt) <= punchWindow
+	return len(n.prognosis) > 0 && time.Since(n.prognosisAt) <= punchWindow
 }

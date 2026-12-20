@@ -24,7 +24,7 @@
 #   topology.sh pairs [ATTEMPTS] [TYPES...]   punch success matrix -> pairs.csv
 #   topology.sh mesh [NODES]                  discovery + connected graph check
 #   topology.sh predict [ATTEMPTS] [A:B...]   punches with symmetric NATs, with and
-#                                             without the port forecast -> predict.csv
+#                                             without the port prognosis -> predict.csv
 #   topology.sh all
 
 set -euo pipefail
@@ -284,16 +284,16 @@ tcp_port() {
     awk '{ n = 0; for (i = 1; i <= NF; i++) if ($i ~ /^dport=/ && ++n == 2) { sub("dport=", "", $i); print $i; exit } }'
 }
 
-# forecast_ports LOG: the ports of the last forecast the node made
-forecast_ports() {
+# prognosis_ports LOG: the ports of the last prognosis the node made
+prognosis_ports() {
   grep 'holepunch: NAT: class' "$1" 2>/dev/null | tail -n1 | sed -E 's/.*ports \[([0-9 ]*)\].*/\1/'
 }
 
-# forecast_rank IDX LOG: "rank,port": the 1-based rank of the mapped port in
-# the forecast (0 if missing, - if the node made none) and the port itself
-forecast_rank() {
+# prognosis_rank IDX LOG: "rank,port": the 1-based rank of the mapped port in
+# the prognosis (0 if missing, - if the node made none) and the port itself
+prognosis_rank() {
   local ports actual k=0 p
-  ports=$(forecast_ports "$2")
+  ports=$(prognosis_ports "$2")
   actual=$(tcp_port "$1")
   [ -z "$ports" ] && { echo "-,${actual:--}"; return; }
   for p in $ports; do
@@ -309,7 +309,7 @@ run_predict() {
   local attempts=$1; shift
   local pairs=("$@") modes=(${PREDICT_MODES:-1 0}) noises=(${NOISE:-0})
   say "predict: ${pairs[*]}, modes ${modes[*]}, noise ${noises[*]}/s, DHT delay ${DHT_DELAY_MS:-0}ms, $attempts attempts each"
-  echo "a_type,b_type,predict,noise,attempt,result,total_ms,forecast_rank,mapped_port" >"$OUT/predict.csv"
+  echo "a_type,b_type,predict,noise,attempt,result,total_ms,prognosis_rank,mapped_port" >"$OUT/predict.csv"
   echo "name,vm_hwm_kib,cpu_ticks" >"$OUT/resources.csv"
   local idx=1 pair
   declare -A slot=()
@@ -346,8 +346,8 @@ run_predict() {
             sleep 0.5
           done
           local rank=-,-
-          if symmetric_type "$ta"; then rank=$(forecast_rank "$ia" "$LOG_DIR/A-$ta.log")
-          elif symmetric_type "$tb"; then rank=$(forecast_rank "$ib" "$LOG_DIR/B-$tb.log"); fi
+          if symmetric_type "$ta"; then rank=$(prognosis_rank "$ia" "$LOG_DIR/A-$ta.log")
+          elif symmetric_type "$tb"; then rank=$(prognosis_rank "$ib" "$LOG_DIR/B-$tb.log"); fi
           echo "$ta,$tb,$mode,$noise,$k,$res,$rank" | tee -a "$OUT/predict.csv"
           mkdir -p "$OUT/traces"
           cp "$LOG_DIR/A-$ta.log" "$OUT/traces/$tag-a.log" 2>/dev/null || true
@@ -361,7 +361,7 @@ run_predict() {
   awk -F, 'NR > 1 { key = sprintf("%-22s predict=%s noise=%-3s", $1 "->" $2, $3, $4); n[key]++
       if ($6 == "ok") ok[key]++
       if ($8 != "-") { f[key]++; if ($8 > 0) hit[key]++ } }
-    END { for (k in n) printf "  %s  punched %3d/%-3d %5.1f%%   forecast hit %s\n", k, ok[k], n[k], 100 * ok[k] / n[k],
+    END { for (k in n) printf "  %s  punched %3d/%-3d %5.1f%%   prognosis hit %s\n", k, ok[k], n[k], 100 * ok[k] / n[k],
       (f[k] ? sprintf("%d/%d", hit[k], f[k]) : "-") }' "$OUT/predict.csv" | sort | tee "$OUT/predict.txt"
 }
 

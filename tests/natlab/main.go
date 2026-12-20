@@ -155,7 +155,7 @@ func runNode(ctx context.Context) error {
 	var routing holepunch.PeerFinder
 	punchOpts := []holepunch.Option{holepunch.NAT(port, mainlineNodes...)}
 	if os.Getenv("NATLAB_PREDICT") == "1" {
-		punchOpts = append(punchOpts, holepunch.PortForecast(func(ctx context.Context, id warpnet.WarpPeerID) (warpnet.WarpAddrInfo, error) {
+		punchOpts = append(punchOpts, holepunch.PortPrognosis(func(ctx context.Context, id warpnet.WarpPeerID) (warpnet.WarpAddrInfo, error) {
 			return routing(ctx, id)
 		}))
 	}

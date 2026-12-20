@@ -63,23 +63,23 @@ func TestNATAdvertisesListenPortOfPreservingMapping(t *testing.T) {
 	require.Equal(t, []warpnet.WarpAddress{listen}, n.addrs(), "loopback keeps the port: the listen port is reachable at the external IP")
 }
 
-func TestForecastSkipsUnpredictableNAT(t *testing.T) {
+func TestPrognosisSkipsUnpredictableNAT(t *testing.T) {
 	n := newNATState(context.Background(), 4001, newMainlineNodes(t, 8))
 	t.Cleanup(n.close)
 	n.predict(context.Background())
-	require.False(t, n.hasForecast(), "a port-preserving mapping needs no forecast")
+	require.False(t, n.hasPrognosis(), "a port-preserving mapping needs no prognosis")
 	require.Equal(t, 8, n.best(time.Now()).Observations, "the probes reached the model")
 }
 
-func TestForecastExpiresWithThePunch(t *testing.T) {
+func TestPrognosisExpiresWithThePunch(t *testing.T) {
 	a, err := warpnet.NewMultiaddr("/ip4/11.0.1.1/tcp/20001")
 	require.NoError(t, err)
-	n := &natState{forecast: []warpnet.WarpAddress{a}, forecastAt: time.Now()}
+	n := &natState{prognosis: []warpnet.WarpAddress{a}, prognosisAt: time.Now()}
 	require.Equal(t, []warpnet.WarpAddress{a}, n.addrs())
-	require.True(t, n.hasForecast())
-	n.forecastAt = time.Now().Add(-punchWindow - time.Second)
+	require.True(t, n.hasPrognosis())
+	n.prognosisAt = time.Now().Add(-punchWindow - time.Second)
 	require.Empty(t, n.addrs())
-	require.False(t, n.hasForecast())
+	require.False(t, n.hasPrognosis())
 }
 
 func TestSymmetricNATAdvertisesNoListenPort(t *testing.T) {
@@ -95,7 +95,7 @@ func TestAddrsFactoryAddsTheNAT(t *testing.T) {
 	predicted, err := warpnet.NewMultiaddr("/ip4/11.0.1.1/tcp/20001")
 	require.NoError(t, err)
 	h := NewHolePuncher(context.Background())
-	h.nat = &natState{forecast: []warpnet.WarpAddress{predicted}, forecastAt: time.Now()}
+	h.nat = &natState{prognosis: []warpnet.WarpAddress{predicted}, prognosisAt: time.Now()}
 	require.Equal(t, []warpnet.WarpAddress{own, predicted}, h.AddrsFactory([]warpnet.WarpAddress{own}))
 }
 
@@ -107,13 +107,13 @@ func TestPunchWaitsForProbesInFlight(t *testing.T) {
 	go func() { n.predict(context.Background()); close(done) }()
 	select {
 	case <-done:
-		t.Fatal("a forecast returned while a series was probing")
+		t.Fatal("a prognosis returned while a series was probing")
 	case <-time.After(200 * time.Millisecond):
 	}
 	n.probing.Unlock()
 	select {
 	case <-done:
 	case <-time.After(10 * time.Second):
-		t.Fatal("the forecast never ran after the series")
+		t.Fatal("the prognosis never ran after the series")
 	}
 }
