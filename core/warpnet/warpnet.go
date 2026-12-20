@@ -562,21 +562,8 @@ func IsPublicMultiAddress(maddr WarpAddress) bool {
 	return true
 }
 
-func CollectPublicAddrs(host P2PNode, externalIP gonet.IP) []string {
-	var addrs []WarpAddress
-	if externalIP.To4() != nil {
-		for _, a := range host.Network().ListenAddresses() {
-			port, err := a.ValueForProtocol(P_TCP)
-			if err != nil {
-				continue
-			}
-			if ext, err := NewMultiaddr(fmt.Sprintf("/ip4/%s/tcp/%s", externalIP, port)); err == nil {
-				addrs = append(addrs, ext)
-			}
-		}
-	}
-	addrs = append(addrs, host.Addrs()...)
-
+func CollectPublicAddrs(host P2PNode) []string {
+	addrs := host.Addrs()
 	public := make([]string, 0, len(addrs))
 	for _, a := range addrs {
 		if !IsPublicMultiAddress(a) || IsRelayMultiaddress(a) {

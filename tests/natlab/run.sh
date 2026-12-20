@@ -34,7 +34,7 @@ tty_args=()
 [ "${1:-}" = shell ] && tty_args=(-it)
 status=0
 docker run --rm "${tty_args[@]}" --privileged --network none \
-  --memory="${LAB_MEMORY:-6g}" -e SETTLE="${SETTLE:-240}" -e KAD_WARMUP="${KAD_WARMUP:-420}" -e DHT_COUNT="${DHT_COUNT:-8}" \
+  --memory="${LAB_MEMORY:-6g}" -e SETTLE="${SETTLE:-240}" -e KAD_WARMUP="${KAD_WARMUP:-420}" -e DHT_COUNT="${DHT_COUNT:-8}" -e NOISE="${NOISE:-0}" -e DHT_DELAY_MS="${DHT_DELAY_MS:-0}" -e PREDICT_MODES="${PREDICT_MODES:-1 0}" \
   -v "$bin_dir:/natlab:ro" -v "$out:/out" \
   "$image" "$@" || status=$?
 docker run --rm --network none -v "$out:/out" --entrypoint chown "$image" -R "$(id -u):$(id -g)" /out

@@ -106,6 +106,28 @@ func (s *TimelineRepoTestSuite) TestDeleteTweetFromTimeline() {
 	s.Len(timeline, 0)
 }
 
+func (s *TimelineRepoTestSuite) TestTweetAddedAgainKeepsOneRow() {
+	userID := ulid.Make().String()
+	retweetedBy := userID
+	tweet := domain.Tweet{Id: ulid.Make().String(), UserId: "author", CreatedAt: time.Now().Add(-time.Hour)}
+	s.Require().NoError(s.repo.AddTweetToTimeline(userID, tweet))
+	s.Require().NoError(s.repo.AddTweetToTimeline(userID, tweet))
+
+	tweet.CreatedAt = time.Now()
+	tweet.RetweetedBy = &retweetedBy
+	s.Require().NoError(s.repo.AddTweetToTimeline(userID, tweet))
+
+	timeline, _, err := s.repo.GetTimeline(userID, nil, nil)
+	s.Require().NoError(err)
+	s.Require().Len(timeline, 1)
+	s.NotNil(timeline[0].RetweetedBy)
+
+	s.Require().NoError(s.repo.DeleteTweetFromTimeline(userID, tweet.Id))
+	timeline, _, err = s.repo.GetTimeline(userID, nil, nil)
+	s.Require().NoError(err)
+	s.Empty(timeline)
+}
+
 func (s *TimelineRepoTestSuite) TestExists() {
 	userID := ulid.Make().String()
 	tweet := domain.Tweet{Id: ulid.Make().String(), UserId: userID, Text: "present", CreatedAt: time.Now()}

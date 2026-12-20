@@ -28,12 +28,12 @@ resulting from the use or misuse of this software.
 package database
 
 import (
+	"fmt"
 	"github.com/Warp-net/warpnet/core/bridge"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/oklog/ulid/v2"
 	"maps"
 	"math"
-	"strconv"
 	"strings"
 	"time"
 
@@ -134,7 +134,8 @@ func (repo *UserRepo) CreateWithTTL(user domain.User, ttl time.Duration) (domain
 		user.Network = DefaultWarpnetUserNetwork
 	}
 
-	rttRange := local_store.RangePrefix(strconv.FormatInt(user.RoundTripTime, 10))
+	// Zero-padded so the range sorts numerically.
+	rttRange := local_store.RangePrefix(fmt.Sprintf("%019d", user.RoundTripTime))
 
 	fixedKey := local_store.NewPrefixBuilder(UsersRepoName).
 		AddSubPrefix(userSubNamespace).
@@ -161,7 +162,9 @@ func (repo *UserRepo) CreateWithTTL(user domain.User, ttl time.Duration) (domain
 	}
 	defer txn.Rollback()
 
-	if user.NodeId != "" {
+	// A short-lived record never claims its node: the node index would expire
+	// with it and lose the node's lasting owner.
+	if user.NodeId != "" && ttl == math.MaxInt64 {
 		nodeUserKey := local_store.NewPrefixBuilder(UsersRepoName).
 			AddSubPrefix(nodeSubNamespace).
 			AddRootID(user.NodeId).
@@ -340,7 +343,7 @@ func (repo *UserRepo) Update(userId string, newUser domain.User) (domain.User, e
 		movedKey := local_store.NewPrefixBuilder(UsersRepoName).
 			AddSubPrefix(userSubNamespace).
 			AddRootID(root).
-			AddRange(local_store.RangePrefix(strconv.FormatInt(rtt, 10))).
+			AddRange(local_store.RangePrefix(fmt.Sprintf("%019d", rtt))).
 			AddParentId(userId).
 			Build()
 		if err = txn.Delete(local_store.DatabaseKey(sortableKeyBytes)); err != nil {

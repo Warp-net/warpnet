@@ -195,7 +195,10 @@ func NewMemberNode(
 		return nil, err
 	}
 
-	holePuncher := holepunch.NewHolePuncher(ctx)
+	holePuncher := holepunch.NewHolePuncher(ctx,
+		holepunch.ProbeNAT(networkSettings.Port, dht.ObserveAddr, dht.MainlineBootstrapNodes()...),
+		holepunch.PredictPorts(),
+	)
 
 	warpNetwork := config.Config().Node.Network
 
@@ -220,6 +223,7 @@ func NewMemberNode(
 		warpnet.NewRoutingOption(dHashTable.StartRouting),
 		node.NewAutoRelayOption(bootstrapNodes, ownNodeId),
 		node.NewBlocklistOption(nodeRepo),
+		warpnet.NewAddrsFactoryOption(holePuncher.AddrsFactory),
 	}
 
 	opts = append(opts, warpnet.CommonOptions...)
@@ -667,7 +671,7 @@ func (m *MemberNode) tweetHandlers(
 		},
 		{
 			event.PUBLIC_POST_UNRETWEET,
-			handler.StreamUnretweetHandler(r.tweetRepo, userRepo, r.timelineRepo, m),
+			handler.StreamUnretweetHandler(r.tweetRepo, userRepo, r.timelineRepo, m, m.followRepo),
 		},
 	}
 }

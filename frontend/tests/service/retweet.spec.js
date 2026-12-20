@@ -98,6 +98,14 @@ describe('retweetTweet', () => {
     });
   });
 
+  it('sends the media of the retweeted tweet', async () => {
+    await warpnetService.retweetTweet({
+      tweetId: 't1', userId: 'author1', username: 'author', text: 'hi', imageKeys: ['img-1'], videoKey: 'vid-1',
+    });
+
+    expect(Call.mock.calls[0][0].body).toMatchObject({ image_keys: ['img-1'], video_key: 'vid-1' });
+  });
+
   it('retweets the original when sent from the RT: card', async () => {
     await warpnetService.retweetTweet({ tweetId: 'RT:t1', userId: owner.user_id, username: 'Owner', text: 'mine' });
 

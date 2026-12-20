@@ -77,27 +77,13 @@ func newPeerKey(t *testing.T) (ed25519.PrivateKey, ed25519.PublicKey) {
 	return priv, pub
 }
 
-func TestNATPunchability(t *testing.T) {
-	require.True(t, natPreserved.isPunchableWith(natRemapped))
-	require.True(t, natUnknown.isPunchableWith(natPreserved))
-	require.True(t, natSymmetric.isPunchableWith(natPublic))
-	require.True(t, natPublic.isPunchableWith(natSymmetric))
-	require.False(t, natSymmetric.isPunchableWith(natSymmetric))
-	require.True(t, natSymmetric.isPunchableWith(natPreserved))
-	require.True(t, natRemapped.isPunchableWith(natSymmetric))
-}
-
 func TestRecordSignVerify(t *testing.T) {
 	priv, pub := newPeerKey(t)
 	addr := "/ip4/11.0.0.11/tcp/4001"
-	rec := newPeerRecord(pub, []string{addr}, natPreserved, time.Now()).sign(priv)
+	rec := newPeerRecord(pub, []string{addr}, time.Now()).sign(priv)
 
 	require.NoError(t, rec.verify(time.Now()))
-	require.Equal(t, Peer{Key: pub, Addrs: []string{addr}, IsPunchable: true}, rec.peer(natRemapped))
-	require.True(t, rec.peer(natSymmetric).IsPunchable)
-	symmetric := rec
-	symmetric.NAT = natSymmetric
-	require.False(t, symmetric.peer(natSymmetric).IsPunchable)
+	require.Equal(t, Peer{Key: pub, Addrs: []string{addr}}, rec.peer())
 
 	tampered := rec
 	tampered.Addrs = []string{"/ip4/6.6.6.6/tcp/4001"}
@@ -118,7 +104,7 @@ func TestRecordFitsBEP44Limits(t *testing.T) {
 	for range maxRecordAddrs + 3 {
 		addrs = append(addrs, "/ip6/2a03:b0c0:3:f0:0:3:2477:f000/tcp/65535")
 	}
-	rec := newPeerRecord(pub, addrs, natSymmetric, time.Now()).sign(priv)
+	rec := newPeerRecord(pub, addrs, time.Now()).sign(priv)
 	require.Len(t, rec.Addrs, maxRecordAddrs)
 	require.LessOrEqual(t, len(bencode.MustMarshal(rec)), 1000)
 
@@ -147,7 +133,7 @@ func TestPutTraverseGetFrom(t *testing.T) {
 	salt := []byte("warpnet/testnet/addr")
 	ctx := context.Background()
 
-	rec := newPeerRecord(key, nil, natPreserved, time.Now()).sign(priv)
+	rec := newPeerRecord(key, nil, time.Now()).sign(priv)
 	require.NoError(t, put(ctx, writer, priv, salt, rec, time.Hour))
 
 	var found traversalResult
@@ -166,35 +152,17 @@ func TestPutTraverseGetFrom(t *testing.T) {
 	_, ok = getFrom(ctx, reader, found.closest, pub, salt, &direct.seq)
 	require.False(t, ok, "nodes answer without a value when nothing is newer than seq")
 
-	rec.NAT = natSymmetric
+	rec.Addrs = []string{"/ip4/11.0.0.12/tcp/4002"}
 	rec = rec.sign(priv)
 	require.NoError(t, put(ctx, writer, priv, salt, rec, time.Hour))
 	newer, ok := getFrom(ctx, reader, found.closest, pub, salt, &direct.seq)
 	require.True(t, ok)
 	require.Greater(t, newer.seq, direct.seq)
 	require.Len(t, newer.records, 1, "a record replaces the older one of the same peer")
-	require.Equal(t, natSymmetric, newer.records[0].NAT)
+	require.Equal(t, rec.Addrs, newer.records[0].Addrs)
 
 	_, ok = getFrom(ctx, reader, found.closest, pub, []byte("warpnet/testnet/other"), nil)
 	require.False(t, ok)
-}
-
-func TestDetectExternalAddrOnLoopback(t *testing.T) {
-	bootstrap := newLocalDHT(t, 4)
-	client := newClient(t, bootstrap)
-
-	ext, err := detectExternalAddr(context.Background(), client, client.Addr().(*net.UDPAddr).Port)
-	require.NoError(t, err)
-	require.Equal(t, "127.0.0.1", ext.ip.String())
-	require.Equal(t, natPublic, ext.nat)
-}
-
-func TestDetectExternalAddrNeedsVotes(t *testing.T) {
-	bootstrap := newLocalDHT(t, 1)
-	client := newClient(t, bootstrap)
-	ext, err := detectExternalAddr(context.Background(), client, 1)
-	require.ErrorIs(t, err, errNotEnoughVotes)
-	require.Equal(t, natUnknown, ext.nat)
 }
 
 func TestPutMergesRecordsOfDifferentPeers(t *testing.T) {
@@ -208,7 +176,7 @@ func TestPutMergesRecordsOfDifferentPeers(t *testing.T) {
 	keys := make([]ed25519.PublicKey, 0, 3)
 	for range 3 {
 		priv, key := newPeerKey(t)
-		rec := newPeerRecord(key, nil, natPreserved, time.Now())
+		rec := newPeerRecord(key, nil, time.Now())
 		require.NoError(t, put(ctx, writer, shared, salt, rec.sign(priv), time.Minute))
 		keys = append(keys, key)
 	}
@@ -228,14 +196,14 @@ func TestMergeRecordsDropsExpiredAndKeepsSize(t *testing.T) {
 	prev := &storedRecord{seq: now.UnixMilli() + 10}
 	for i := range 10 {
 		priv, key := newPeerKey(t)
-		rec := newPeerRecord(key, nil, natPreserved, now.Add(-time.Duration(i)*time.Second))
+		rec := newPeerRecord(key, nil, now.Add(-time.Duration(i)*time.Second))
 		prev.records = append(prev.records, rec.sign(priv))
 	}
 	stale, staleKey := newPeerKey(t)
-	prev.records = append(prev.records, newPeerRecord(staleKey, nil, natPreserved, now.Add(-time.Hour)).sign(stale))
+	prev.records = append(prev.records, newPeerRecord(staleKey, nil, now.Add(-time.Hour)).sign(stale))
 
 	priv, key := newPeerKey(t)
-	rec := newPeerRecord(key, nil, natPreserved, now).sign(priv)
+	rec := newPeerRecord(key, nil, now).sign(priv)
 	merged, err := mergeRecords(prev, rec, time.Minute)
 	require.NoError(t, err)
 	require.Greater(t, merged.seq, prev.seq)
@@ -248,4 +216,35 @@ func TestMergeRecordsDropsExpiredAndKeepsSize(t *testing.T) {
 	for i := 1; i < len(merged.records)-1; i++ {
 		require.GreaterOrEqual(t, merged.records[i].Time, merged.records[i+1].Time)
 	}
+}
+
+func TestAddrsChangedComparesTheHostWithTheRecord(t *testing.T) {
+	addrs := []string{"/ip4/11.0.1.1/tcp/4001", "/ip4/11.0.1.1/tcp/20001"}
+	m := &mainline{cfg: config{addrs: func() []string { return addrs }}}
+	require.False(t, m.AddrsChanged(), "a node that does not run knocks no one back")
+
+	m.isRunning.Store(true)
+	m.published = []string{"/ip4/11.0.1.1/tcp/20001", "/ip4/11.0.1.1/tcp/4001"}
+	require.False(t, m.AddrsChanged(), "the order of the addresses does not matter")
+
+	addrs = addrs[:1]
+	require.True(t, m.AddrsChanged(), "the prognosis left the host")
+}
+
+func TestObserveAddrIsTheAddressTheNodeSaw(t *testing.T) {
+	nodes := newLocalDHT(t, 1)
+	conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conn.Close() })
+	require.NoError(t, conn.SetDeadline(time.Now().Add(5*time.Second)))
+	target, err := net.ResolveUDPAddr("udp4", nodes[0])
+	require.NoError(t, err)
+
+	observed, _, err := ObserveAddr(conn, target)
+	require.NoError(t, err)
+	require.Equal(t, conn.LocalAddr().(*net.UDPAddr).AddrPort(), observed, "no NAT on loopback")
+}
+
+func TestBootstrapNodesAreTheGlobalOnes(t *testing.T) {
+	require.ElementsMatch(t, btdht.DefaultGlobalBootstrapHostPorts, BootstrapNodes())
 }

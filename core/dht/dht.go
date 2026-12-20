@@ -28,6 +28,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"net"
+	"net/netip"
 	"time"
 
 	"github.com/Warp-net/warpnet/core/dht/external"
@@ -56,6 +57,7 @@ type externalDHT interface {
 	FindPeer(ctx context.Context, key ed25519.PublicKey) (external.Peer, error)
 	Knock(ctx context.Context, key ed25519.PublicKey) error
 	Knocks(ctx context.Context) []external.Peer
+	AddrsChanged() bool
 	Nodes() []byte
 	Close()
 }
@@ -132,8 +134,8 @@ func (d *distributedHashTable) StartRouting(n warpnet.P2PNode) (warpnet.WarpPeer
 		external.Network(d.cfg.network),
 		external.Bootstrap(d.cfg.externalBootstrap...),
 		external.Nodes(nodes),
-		external.Addrs(func(externalIP net.IP) []string {
-			return warpnet.CollectPublicAddrs(n, externalIP)
+		external.Addrs(func() []string {
+			return warpnet.CollectPublicAddrs(n)
 		}),
 	)
 	go d.runExternal()
@@ -169,17 +171,21 @@ func (d *distributedHashTable) FindPeer(ctx context.Context, id warpnet.WarpPeer
 	if extErr != nil {
 		return info, err
 	}
-	if p.IsPublic {
-		log.Debugf("dht: external: found public peer %s at %v", id, found.Addrs)
-		return found, nil
-	}
-	if !p.IsPunchable {
-		log.Debugf("dht: external: found peer %s behind an unpunchable NAT", id)
-		return info, err
-	}
-	log.Debugf("dht: external: found peer %s behind NAT, knocking", id)
+	// the puncher dials the peer; the knock makes the peer dial back
+	log.Debugf("dht: external: found peer %s at %v, knocking", id, found.Addrs)
 	go d.knock(found)
 	return info, err
+}
+
+// MainlineBootstrapNodes are the global bootstrap nodes of Mainline.
+func MainlineBootstrapNodes() []string {
+	return external.BootstrapNodes()
+}
+
+// ObserveAddr asks a Mainline node from conn which address the query comes
+// from (BEP 42); it returns that address and the IPv4 nodes the reply names.
+func ObserveAddr(conn *net.UDPConn, target *net.UDPAddr) (observed netip.AddrPort, nodes []string, err error) {
+	return external.ObserveAddr(conn, target)
 }
 
 func (d *distributedHashTable) Close() {
@@ -244,7 +250,7 @@ func (d *distributedHashTable) readMailbox() {
 	for {
 		for _, p := range d.convertPeers(d.external.Knocks(d.ctx)) {
 			log.Debugf("dht: external: knock from peer %s at %v", p.ID, p.Addrs)
-			d.notifyKnock(p)
+			go d.answer(p)
 		}
 		select {
 		case <-d.ctx.Done():
@@ -255,12 +261,28 @@ func (d *distributedHashTable) readMailbox() {
 }
 
 func (d *distributedHashTable) knock(p warpnet.WarpAddrInfo) {
+	// subscribers go first: the knock carries the addresses they leave on the host
+	d.notifyKnock(p)
 	if err := d.external.Knock(d.ctx, warpnet.FromIDToPubKey(p.ID)); err != nil {
 		log.Debugf("dht: external: knock %s: %v", p.ID, err)
-	} else {
-		log.Debugf("dht: external: knocked on peer %s", p.ID)
+		return
 	}
+	log.Debugf("dht: external: knocked on peer %s", p.ID)
+}
+
+// answer hands the knocking peer to the subscribers and knocks back when the
+// host advertises more than our record carries, as it does after a subscriber
+// added addresses for this peer.
+func (d *distributedHashTable) answer(p warpnet.WarpAddrInfo) {
 	d.notifyKnock(p)
+	if !d.external.AddrsChanged() {
+		return
+	}
+	if err := d.external.Knock(d.ctx, warpnet.FromIDToPubKey(p.ID)); err != nil {
+		log.Debugf("dht: external: knock back %s: %v", p.ID, err)
+		return
+	}
+	log.Debugf("dht: external: knocked back on peer %s", p.ID)
 }
 
 func (d *distributedHashTable) notifyKnock(p warpnet.WarpAddrInfo) {
@@ -274,9 +296,6 @@ func (d *distributedHashTable) notifyKnock(p warpnet.WarpAddrInfo) {
 func (d *distributedHashTable) convertPeers(peers []external.Peer) []warpnet.WarpAddrInfo {
 	infos := make([]warpnet.WarpAddrInfo, 0, len(peers))
 	for _, p := range peers {
-		if !p.IsPunchable {
-			continue
-		}
 		info, err := warpnet.AddrInfoFromPublicKey(p.Key, p.Addrs)
 		if err != nil || info.ID == d.host.ID() {
 			continue

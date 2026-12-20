@@ -30,6 +30,11 @@ github.com/Warp-net/keepalive
 # github.com/Warp-net/libp2p-camouflage-transport v0.0.5
 ## explicit; go 1.26.0
 github.com/Warp-net/libp2p-camouflage-transport
+# github.com/Warp-net/libp2p-nat-predict v0.0.0-20261220200846-a62ac1e609f3
+## explicit; go 1.26.3
+github.com/Warp-net/libp2p-nat-predict
+github.com/Warp-net/libp2p-nat-predict/dcutr
+github.com/Warp-net/libp2p-nat-predict/methods
 # github.com/Warp-net/meshrelay v0.0.0-20261210202607-bff4157d7c0a
 ## explicit; go 1.26.3
 github.com/Warp-net/meshrelay

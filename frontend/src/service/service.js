@@ -2570,7 +2570,7 @@ export const warpnetService = {
         localStorage.removeItem(cacheKey)
     },
 
-    async retweetTweet({tweetId, userId, username, text, comment, parentId}) {
+    async retweetTweet({tweetId, userId, username, text, comment, parentId, imageKeys, videoKey}) {
         const owner = this.getOwnerProfile()
         tweetId = sourceTweetId(tweetId)
 
@@ -2604,6 +2604,8 @@ export const warpnetService = {
                 username: username,
                 text: text,
                 parent_id: parentId,
+                image_keys: imageKeys,
+                video_key: videoKey,
                 retweeted_by: owner.user_id,
                 created_at: new Date().toISOString(),
                 root_id: "",

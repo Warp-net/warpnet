@@ -31,6 +31,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"net"
+	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -62,6 +63,7 @@ const (
 	knockSlots             = 4
 	mailboxRefreshInterval = 10 * time.Minute
 	mailboxPollNodes       = 3
+	addrsWait              = 30 * time.Second
 
 	errNotRunning      = mainlineError("not running")
 	errKnockedRecently = mainlineError("peer was knocked recently")
@@ -98,16 +100,18 @@ type mainline struct {
 	boardKey  ed25519.PrivateKey
 	isRunning atomic.Bool
 
-	mx       sync.Mutex
-	server   mainlineServer
-	conn     countingPacketConn
-	external externalAddr
-	mailbox  [knockSlots]mailboxSlot
-	knocked  *expirable.LRU[string, struct{}]
-	seen     *expirable.LRU[string, struct{}]
-	notFound *expirable.LRU[string, struct{}]
-	flights  singleflight.Group
-	lookups  chan struct{}
+	mx      sync.Mutex
+	server  mainlineServer
+	conn    countingPacketConn
+	mailbox [knockSlots]mailboxSlot
+	// published is what the record of the node carries, before the cut to
+	// maxRecordAddrs
+	published []string
+	knocked   *expirable.LRU[string, struct{}]
+	seen      *expirable.LRU[string, struct{}]
+	notFound  *expirable.LRU[string, struct{}]
+	flights   singleflight.Group
+	lookups   chan struct{}
 }
 
 func NewMainline(ctx context.Context, privKey ed25519.PrivateKey, opts ...Option) *mainline {
@@ -123,7 +127,6 @@ func NewMainline(ctx context.Context, privKey ed25519.PrivateKey, opts ...Option
 		privKey:  privKey,
 		pubKey:   privKey.Public().(ed25519.PublicKey),
 		boardKey: ed25519.NewKeyFromSeed(seed[:]),
-		external: externalAddr{nat: natUnknown},
 		knocked:  expirable.NewLRU[string, struct{}](knockedCapacity, nil, knockRetryAfter),
 		seen:     expirable.NewLRU[string, struct{}](knockedCapacity, nil, recordMaxAge),
 		notFound: expirable.NewLRU[string, struct{}](knockedCapacity, nil, notFoundTTL),
@@ -224,7 +227,7 @@ func (m *mainline) FindPeer(ctx context.Context, key ed25519.PublicKey) (Peer, e
 		if !bytes.Equal(rec.Key, key) {
 			return Peer{}, errWrongRecordPeer
 		}
-		return rec.peer(m.externalNAT()), nil
+		return rec.peer(), nil
 	})
 
 	select {
@@ -250,14 +253,8 @@ func (m *mainline) Knock(ctx context.Context, key ed25519.PublicKey) error {
 	defer cancel()
 	defer context.AfterFunc(m.ctx, cancel)()
 
-	deadline := time.Now().Add(lookupTimeout)
-	for m.externalNAT() == natUnknown && time.Now().Before(deadline) {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(time.Second):
-		}
-	}
+	// the knocked peer dials the addresses the knock carries
+	addrs := m.waitAddrs(ctx)
 
 	select {
 	case m.lookups <- struct{}{}:
@@ -266,7 +263,7 @@ func (m *mainline) Knock(ctx context.Context, key ed25519.PublicKey) error {
 	}
 	defer func() { <-m.lookups }()
 
-	return m.writeKnock(ctx, key)
+	return m.writeKnock(ctx, key, addrs)
 }
 
 func (m *mainline) Knocks(ctx context.Context) []Peer {
@@ -287,7 +284,7 @@ func (m *mainline) Knocks(ctx context.Context) []Peer {
 			continue
 		}
 		m.seen.Add(seenKey, struct{}{})
-		peers = append(peers, knock.peer(m.externalNAT()))
+		peers = append(peers, knock.peer())
 	}
 	return peers
 }
@@ -330,7 +327,7 @@ func (m *mainline) FindPeers(ctx context.Context) []Peer {
 						continue
 					}
 					mx.Lock()
-					peers[string(rec.Key)] = rec.peer(m.externalNAT())
+					peers[string(rec.Key)] = rec.peer()
 					mx.Unlock()
 				}
 			})
@@ -421,22 +418,13 @@ func (m *mainline) publish(ctx context.Context) error {
 			time.Since(start).Round(time.Millisecond), server.NumNodes())
 	}
 
-	start := time.Now()
-	ext, err := detectExternalAddr(ctx, server, m.conn.LocalAddr().(*net.UDPAddr).Port)
+	addrs := m.waitAddrs(ctx)
+	rec := newPeerRecord(m.pubKey, addrs, time.Now()).sign(m.privKey)
 	m.mx.Lock()
-	prev := m.external
-	m.external = ext
+	m.published = addrs
 	m.mx.Unlock()
-	if err != nil {
-		return err
-	}
-	if ext.nat != prev.nat || !ext.ip.Equal(prev.ip) {
-		log.Infof("mainline: NAT %s, external IP %s, detected in %s", ext.nat, ext.ip, time.Since(start).Round(time.Millisecond))
-	}
 
-	rec := newPeerRecord(m.pubKey, m.ownAddrs(ext), ext.nat, time.Now()).sign(m.privKey)
-
-	start = time.Now()
+	start := time.Now()
 	if err := put(ctx, server, m.privKey, m.addrSalt(), rec, recordMaxAge); err != nil {
 		return err
 	}
@@ -450,26 +438,46 @@ func (m *mainline) publish(ctx context.Context) error {
 	return nil
 }
 
-func (m *mainline) ownAddrs(ext externalAddr) []string {
+// waitAddrs gives the host up to addrsWait to learn a public address; a record
+// or a knock without one still lets the peer find the node.
+func (m *mainline) waitAddrs(ctx context.Context) []string {
+	deadline := time.Now().Add(addrsWait)
+	for {
+		addrs := m.ownAddrs()
+		if len(addrs) > 0 || time.Now().After(deadline) {
+			return addrs
+		}
+		select {
+		case <-ctx.Done():
+			return addrs
+		case <-time.After(time.Second):
+		}
+	}
+}
+
+// AddrsChanged reports whether the host advertises other addresses than the
+// record of the node carries: then a knock tells the peer more than the record.
+func (m *mainline) AddrsChanged() bool {
+	if m == nil || !m.isRunning.Load() {
+		return false
+	}
+	own := slices.Sorted(slices.Values(m.ownAddrs()))
+	m.mx.Lock()
+	published := slices.Sorted(slices.Values(m.published))
+	m.mx.Unlock()
+	return !slices.Equal(own, published)
+}
+
+func (m *mainline) ownAddrs() []string {
 	if m.cfg.addrs == nil {
 		return []string{}
 	}
-	var ip net.IP
-	if ext.nat != natUnknown {
-		ip = ext.ip
-	}
-	return m.cfg.addrs(ip)
+	return m.cfg.addrs()
 }
 
 func (m *mainline) addrSalt() []byte {
 	h := sha256.Sum256([]byte(m.cfg.network))
 	return fmt.Appendf(nil, "warpnet/addr/%x", h[:16])
-}
-
-func (m *mainline) externalNAT() natType {
-	m.mx.Lock()
-	defer m.mx.Unlock()
-	return m.external.nat
 }
 
 func (m *mainline) writeTrafficLog() {
@@ -497,12 +505,14 @@ func (m *mainline) boardSalt(hour int64, slot int) []byte {
 	return fmt.Appendf(nil, "warpnet/board/%x/%d/%d", h[:16], hour, slot)
 }
 
-func (m *mainline) writeKnock(ctx context.Context, to ed25519.PublicKey) error {
+func (m *mainline) writeKnock(ctx context.Context, to ed25519.PublicKey, addrs []string) error {
 	m.mx.Lock()
-	server, ext := m.server, m.external
+	server := m.server
 	m.mx.Unlock()
 
-	rec := newPeerRecord(m.pubKey, m.ownAddrs(ext), ext.nat, time.Now()).sign(m.privKey)
+	rec := newPeerRecord(m.pubKey, nil, time.Now())
+	rec.Addrs = addrs[:min(len(addrs), maxKnockAddrs)]
+	rec = rec.sign(m.privKey)
 	slot := int(sha256.Sum256(m.pubKey)[0]) % knockSlots
 	return put(ctx, server, m.boardKey, m.knockSalt(to, slot), rec, knockTTL)
 }

@@ -74,7 +74,11 @@ copy-gguf:
 	scp Llama-Guard-3-1B-Q4_K_M.gguf root@207.154.221.44:/root/.warpdata/Llama-Guard-3-1B-Q4_K_M.gguf
 
 tag:
-	VER="0.8.155" && git fetch origin && git tag -a "v$VER" -m "Release version $VER" origin/main && git push origin "v$VER" && git push codeberg "v$VER"
+	git fetch origin
+	git tag -a "v0.8.159" -m "Release version 0.8.159" origin/main
+	git push origin "v0.8.159"
+	git push codeberg v0.8.159
+
 
 warpdroid-version:
 	@code=$$(awk -F. '{print ($$1*1000000 + $$2*10000 + $$3) * 10}' version); \

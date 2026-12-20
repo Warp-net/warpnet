@@ -86,6 +86,10 @@ func NewListenAddrStringsOption(s ...string) WarpOption {
 	return libp2p.ListenAddrStrings(s...)
 }
 
+func NewAddrsFactoryOption(factory func([]WarpAddress) []WarpAddress) WarpOption {
+	return libp2p.AddrsFactory(factory)
+}
+
 func NewRoutingOption(cfg libp2pConfig.RoutingC) WarpOption {
 	return libp2p.Routing(cfg)
 }
