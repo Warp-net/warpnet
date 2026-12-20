@@ -104,11 +104,6 @@ func TestPublicMainlineCost(t *testing.T) {
 	report = append(report, before.delta(after, "bootstrap", 1)+fmt.Sprintf(" table=%d", s.NumNodes()))
 	go s.TableMaintainer()
 
-	before = takeSample(conn)
-	ext, err := detectExternalAddr(ctx, s, pc.LocalAddr().(*net.UDPAddr).Port)
-	after = takeSample(conn)
-	report = append(report, before.delta(after, "nat_detect", 1)+fmt.Sprintf(" nat=%s err=%v", ext.nat, err))
-
 	hour := time.Now().Unix() / 3600
 	const traversals = 32
 	before = takeSample(conn)

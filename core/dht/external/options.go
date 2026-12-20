@@ -24,13 +24,11 @@ resulting from the use or misuse of this software.
 
 package external
 
-import "net"
-
 type config struct {
 	network   string
 	bootstrap []string
 	nodes     []byte
-	addrs     func(externalIP net.IP) []string
+	addrs     func() []string
 }
 
 type Option func(*config)
@@ -53,7 +51,7 @@ func Nodes(nodes []byte) Option {
 	}
 }
 
-func Addrs(addrs func(externalIP net.IP) []string) Option {
+func Addrs(addrs func() []string) Option {
 	return func(c *config) {
 		c.addrs = addrs
 	}
