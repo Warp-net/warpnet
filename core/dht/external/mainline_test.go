@@ -217,3 +217,16 @@ func TestMergeRecordsDropsExpiredAndKeepsSize(t *testing.T) {
 		require.GreaterOrEqual(t, merged.records[i].Time, merged.records[i+1].Time)
 	}
 }
+
+func TestAddrsChangedComparesTheHostWithTheRecord(t *testing.T) {
+	addrs := []string{"/ip4/11.0.1.1/tcp/4001", "/ip4/11.0.1.1/tcp/20001"}
+	m := &mainline{cfg: config{addrs: func() []string { return addrs }}}
+	require.False(t, m.AddrsChanged(), "a node that does not run knocks no one back")
+
+	m.isRunning.Store(true)
+	m.published = []string{"/ip4/11.0.1.1/tcp/20001", "/ip4/11.0.1.1/tcp/4001"}
+	require.False(t, m.AddrsChanged(), "the order of the addresses does not matter")
+
+	addrs = addrs[:1]
+	require.True(t, m.AddrsChanged(), "the prognosis left the host")
+}

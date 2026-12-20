@@ -40,12 +40,14 @@ type fakeExternal struct {
 	err     error
 	lookups int
 	knocked []ed25519.PublicKey
+	changed bool
 }
 
 func (f *fakeExternal) Start() error                              { return nil }
 func (f *fakeExternal) FindPeers(context.Context) []external.Peer { return nil }
 func (f *fakeExternal) Knocks(context.Context) []external.Peer    { return nil }
 func (f *fakeExternal) Nodes() []byte                             { return nil }
+func (f *fakeExternal) AddrsChanged() bool                        { return f.changed }
 func (f *fakeExternal) Close()                                    {}
 func (f *fakeExternal) FindPeer(context.Context, ed25519.PublicKey) (external.Peer, error) {
 	f.mx.Lock()
@@ -136,6 +138,22 @@ func TestKnockHandsThePeerOverBeforeWriting(t *testing.T) {
 		t.Fatal("the knocked peer never reached the callbacks")
 	}
 	require.Eventually(t, func() bool { return ex.knocks() == 1 }, 5*time.Second, 10*time.Millisecond)
+}
+
+func TestKnockIsAnsweredOnlyWhenTheAddressesChanged(t *testing.T) {
+	_, id := newPeer(t)
+	ex := &fakeExternal{}
+	handed := 0
+	d := newTestTable(t, &fakeInternal{}, ex, func(warpnet.WarpAddrInfo) { handed++ })
+
+	d.answer(warpnet.WarpAddrInfo{ID: id})
+	require.Equal(t, 1, handed, "a knock hands the peer to the callbacks")
+	require.Zero(t, ex.knocks(), "the record already carries the addresses")
+
+	ex.changed = true
+	d.answer(warpnet.WarpAddrInfo{ID: id})
+	require.Equal(t, 2, handed)
+	require.Equal(t, 1, ex.knocks(), "the knock back carries the new addresses")
 }
 
 func TestFindPeerReturnsKadErrorWhenMainlineMisses(t *testing.T) {

@@ -74,9 +74,33 @@ func TestPrognosisExpiresWithThePunch(t *testing.T) {
 	require.Empty(t, n.addrs())
 }
 
-func TestSymmetricNATAdvertisesNoListenPort(t *testing.T) {
-	n := &natState{class: natpredict.ClassSequential, extIP: netip.MustParseAddr("11.0.1.1"), listenPort: 4001}
-	require.Empty(t, n.addrs(), "a symmetric NAT does not map the listen port to every peer")
+func TestNATAdvertisesTheListenPortOnceTheIPIsKnown(t *testing.T) {
+	listen, err := warpnet.NewMultiaddr("/ip4/11.0.1.1/tcp/4001")
+	require.NoError(t, err)
+	ip := netip.MustParseAddr("11.0.1.1")
+	require.Empty(t, (&natState{listenPort: 4001}).addrs(), "no probe saw the IP yet")
+	for _, class := range []natpredict.Class{natpredict.ClassUnknown, natpredict.ClassPreserving, natpredict.ClassSequential} {
+		n := &natState{class: class, extIP: ip, listenPort: 4001}
+		require.Equal(t, []warpnet.WarpAddress{listen}, n.addrs(), "class %s: a peer that dials it opens its own NAT to us", class)
+	}
+}
+
+func TestPrognosisTakesThePlaceOfTheListenPort(t *testing.T) {
+	predicted, err := warpnet.NewMultiaddr("/ip4/11.0.1.1/tcp/20001")
+	require.NoError(t, err)
+	n := &natState{
+		class: natpredict.ClassSequential, extIP: netip.MustParseAddr("11.0.1.1"), listenPort: 4001,
+		prognosis: []warpnet.WarpAddress{predicted}, prognosisAt: time.Now(),
+	}
+	require.Equal(t, []warpnet.WarpAddress{predicted}, n.addrs(), "every address within the dials libp2p runs at once")
+	n.prognosisAt = time.Now().Add(-punchWindow - time.Second)
+	require.NotContains(t, n.addrs(), predicted, "the prognosis expires with the punch")
+}
+
+func TestUnknownNATIsProbedAgainSoon(t *testing.T) {
+	require.Equal(t, natRetry, (&natState{}).recheck())
+	require.Equal(t, natRetry, (&natState{class: natpredict.ClassUnknown}).recheck())
+	require.Equal(t, natRecheck, (&natState{class: natpredict.ClassSequential}).recheck())
 }
 
 func TestAddrsFactoryAddsTheNAT(t *testing.T) {
