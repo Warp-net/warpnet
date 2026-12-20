@@ -23,6 +23,7 @@
 #
 #   topology.sh pairs [ATTEMPTS] [TYPES...]   punch success matrix -> pairs.csv
 #   topology.sh mesh [NODES]                  discovery + connected graph check
+#   topology.sh relay [ATTEMPTS] [A:B...]     libp2p DCUtR over a public relay, Mainline off
 #   topology.sh predict [ATTEMPTS] [A:B...]   punches with symmetric NATs, with and
 #                                             without the port prognosis -> predict.csv
 #   topology.sh all
@@ -200,7 +201,8 @@ start_node() {
   local i=$1 name=$2 seed=$3 target=${4:-}
   rm -f "${RUN_DIR:?}/${name:?}".{peers,result}
   ip netns exec "host-$i" env NATLAB_ROLE=node NATLAB_NAME="$name" NATLAB_SEED="$seed" \
-    NATLAB_PREDICT="${PREDICT:-0}" \
+    NATLAB_PREDICT="${PREDICT:-0}" NATLAB_MAINLINE="${MAINLINE:-1}" NATLAB_PEERS="${PEERS:-}" \
+    NATLAB_RELAY="${RELAY:-}" NATLAB_TARGET_RELAY="${TARGET_RELAY:-}" \
     NATLAB_PORT=$PORT NATLAB_DHT="$DHT_LIST" NATLAB_RUN_DIR="$RUN_DIR" NATLAB_TARGET="$target" \
     NATLAB_LOOKUP_AT="${LOOKUP_AT:-0}" NATLAB_NETWORK="${NETWORK:-natlab}" \
     "$NATLAB_BIN" >"$LOG_DIR/$name.log" 2>&1 &
@@ -365,6 +367,73 @@ run_predict() {
       (f[k] ? sprintf("%d/%d", hit[k], f[k]) : "-") }' "$OUT/predict.csv" | sort | tee "$OUT/predict.txt"
 }
 
+# ------------------------------------------------------------------ relay
+
+wait_event() {
+  local name=$1 event=$2 timeout=${3:-30}
+  for _ in $(seq $((timeout * 2))); do
+    grep -q "NATLAB event=$event" "$LOG_DIR/$name.log" 2>/dev/null && return 0
+    sleep 0.5
+  done
+  return 1
+}
+
+# run_relay: B reserves a slot on the public relay R, A connects to B over the
+# circuit and waits for DCUtR to upgrade it to a direct connection. Both talk
+# to R and to the public P, so identify confirms their external addresses.
+run_relay() {
+  local attempts=$1; shift
+  local pairs=("$@")
+  say "relay: ${pairs[*]}, $attempts attempts each, DCUtR over a public relay, Mainline off"
+  echo "a_type,b_type,attempt,result,total_ms" >"$OUT/relay.csv"
+  echo "name,vm_hwm_kib,cpu_ticks" >"$OUT/resources.csv"
+  local ir=200 ip=201 idx=1 pair k
+  add_host "$ir" public
+  add_host "$ip" public
+  declare -A slot=()
+  for pair in "${pairs[@]}"; do
+    slot[$pair]=$idx
+    add_host "$idx" "${pair%%:*}"
+    add_host $((idx + 1)) "${pair##*:}"
+    idx=$((idx + 2))
+  done
+  for pair in "${pairs[@]}"; do
+    local ta=${pair%%:*} tb=${pair##*:} ia=${slot[$pair]} ib=$((${slot[$pair]} + 1))
+    for ((k = 1; k <= attempts; k++)); do
+      reset_nat "$ia"; reset_nat "$ib"
+      local tag="relay-$ta-$tb-$k" MAINLINE=0
+      local NETWORK=$tag raddr paddr
+      raddr="/ip4/11.0.2.$ir/tcp/$PORT/p2p/$(node_id "$tag-r")"
+      paddr="/ip4/11.0.2.$ip/tcp/$PORT/p2p/$(node_id "$tag-p")"
+      start_node "$ir" R "$tag-r"
+      start_node "$ip" P "$tag-p"
+      wait_event R node_up && wait_event P node_up
+      PEERS="$raddr,$paddr" RELAY=$raddr start_node "$ib" "B-$tb" "$tag-b"
+      if ! wait_event "B-$tb" reserved 30; then
+        echo "$ta,$tb,$k,b_not_reserved,0" | tee -a "$OUT/relay.csv"
+        stop_node "B-$tb"; stop_node R; stop_node P; continue
+      fi
+      PEERS="$raddr,$paddr" TARGET_RELAY=$raddr start_node "$ia" "A-$ta" "$tag-a" "$(node_id "$tag-b")"
+      local res="timeout,0"
+      for _ in $(seq 300); do
+        if [ -s "$RUN_DIR/A-$ta.result" ]; then
+          res=$(sed -E 's/^result=(ok|failed).* total_ms=([0-9]+).*/\1,\2/' "$RUN_DIR/A-$ta.result")
+          break
+        fi
+        sleep 0.5
+      done
+      echo "$ta,$tb,$k,$res" | tee -a "$OUT/relay.csv"
+      mkdir -p "$OUT/traces"
+      cp "$LOG_DIR/A-$ta.log" "$OUT/traces/$tag-a.log" 2>/dev/null || true
+      cp "$LOG_DIR/B-$tb.log" "$OUT/traces/$tag-b.log" 2>/dev/null || true
+      stop_node "A-$ta"; stop_node "B-$tb"; stop_node R; stop_node P
+    done
+  done
+  say "relay results"
+  awk -F, 'NR > 1 { key = $1 "->" $2; n[key]++; if ($4 == "ok") ok[key]++ }
+    END { for (k in n) printf "  %-24s punched %3d/%-3d %5.1f%%\n", k, ok[k], n[k], 100 * ok[k] / n[k] }' "$OUT/relay.csv" | sort | tee "$OUT/relay.txt"
+}
+
 # ------------------------------------------------------------------- mesh
 
 run_mesh() {
@@ -474,6 +543,13 @@ case "$scenario" in
     pairs=("$@")
     [ ${#pairs[@]} -eq 0 ] && pairs=(sequential:restricted restricted:sequential sequential:cone cone:sequential symmetric:restricted restricted:symmetric)
     run_predict "$attempts" "${pairs[@]}"
+    ;;
+  relay)
+    attempts=${1:-${ATTEMPTS:-10}}
+    shift || true
+    pairs=("$@")
+    [ ${#pairs[@]} -eq 0 ] && pairs=(restricted:restricted cone:restricted restricted:cone sequential:restricted restricted:sequential symmetric:restricted)
+    run_relay "$attempts" "${pairs[@]}"
     ;;
   mesh) run_mesh "${1:-20}" ;;
   kad) run_kad "${1:-60}" ;;

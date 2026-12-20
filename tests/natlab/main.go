@@ -20,6 +20,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -37,6 +38,10 @@ import (
 	"github.com/ipfs/go-cid"
 	"github.com/ipfs/go-datastore"
 	dssync "github.com/ipfs/go-datastore/sync"
+	lpnetwork "github.com/libp2p/go-libp2p/core/network"
+	"github.com/libp2p/go-libp2p/core/peer"
+	"github.com/libp2p/go-libp2p/core/protocol"
+	"github.com/libp2p/go-libp2p/p2p/protocol/circuitv2/client"
 	"github.com/multiformats/go-multihash"
 	log "github.com/sirupsen/logrus"
 	"golang.org/x/time/rate"
@@ -45,6 +50,8 @@ import (
 const (
 	defaultNetwork = "natlab"
 	targetTimeout  = 2 * time.Minute
+	peerTimeout    = 10 * time.Second
+	dcutrProtocol  = "/libp2p/dcutr"
 	lookupTimeout  = time.Minute
 )
 
@@ -168,12 +175,16 @@ func runNode(ctx context.Context) error {
 		punchOpts = append(punchOpts, holepunch.PredictPorts())
 	}
 	puncher := holepunch.NewHolePuncher(ctx, punchOpts...)
-	table := warpdht.NewDHTable(ctx,
+	dhtOpts := []warpdht.Option{
 		warpdht.RoutingStore(dssync.MutexWrap(datastore.NewMapDatastore())),
 		warpdht.Network(network),
 		warpdht.ExternalBootstrap(mainlineNodes...),
-		warpdht.KnockCallbacks(puncher.HolePunchHandler),
-	)
+	}
+	// without knock callbacks the DHT runs no Mainline client: DCUtR alone punches
+	if os.Getenv("NATLAB_MAINLINE") != "0" {
+		dhtOpts = append(dhtOpts, warpdht.KnockCallbacks(puncher.HolePunchHandler))
+	}
+	table := warpdht.NewDHTable(ctx, dhtOpts...)
 	opts := append([]warpnet.WarpOption{
 		warpnet.WarpIdentity(priv),
 		warpnet.NewWarpPrivateNetworkOption(warpnet.PSK(psk[:])),
@@ -191,6 +202,10 @@ func runNode(ctx context.Context) error {
 	defer puncher.Close()
 	host := wn.Node()
 	fmt.Printf("NATLAB event=node_up name=%s id=%s\n", name, id)
+	connectPeers(ctx, host, os.Getenv("NATLAB_PEERS"))
+	if relay := os.Getenv("NATLAB_RELAY"); relay != "" {
+		go reserve(ctx, host, relay)
+	}
 
 	if target := os.Getenv("NATLAB_TARGET"); target != "" {
 		go func() {
@@ -198,8 +213,17 @@ func runNode(ctx context.Context) error {
 			start := time.Now()
 			connectCtx, cancel := context.WithTimeout(ctx, targetTimeout)
 			defer cancel()
+			info := warpnet.WarpAddrInfo{ID: targetID}
+			// through the relay the connection is limited until DCUtR upgrades it
+			if relay := os.Getenv("NATLAB_TARGET_RELAY"); relay != "" {
+				waitProtocol(connectCtx, host, dcutrProtocol)
+				if circuit, err := warpnet.NewMultiaddr(relay + "/p2p-circuit"); err == nil {
+					info.Addrs = []warpnet.WarpAddress{circuit}
+				}
+				connectCtx = lpnetwork.WithAllowLimitedConn(connectCtx, "natlab")
+			}
 			connectErr := make(chan error, 1)
-			go func() { connectErr <- host.Connect(connectCtx, warpnet.WarpAddrInfo{ID: targetID}) }()
+			go func() { connectErr <- host.Connect(connectCtx, info) }()
 			for !isConnected(host, targetID) && connectCtx.Err() == nil {
 				time.Sleep(100 * time.Millisecond)
 			}
@@ -286,6 +310,63 @@ func runNoise(ctx context.Context) error {
 		}
 		_, _ = c.Write([]byte{0})
 		_ = c.Close()
+	}
+}
+
+// connectPeers dials the public peers of NATLAB_PEERS, so that identify
+// reports the external address of the node to more than one observer.
+func connectPeers(ctx context.Context, host warpnet.P2PNode, peers string) {
+	for addr := range strings.SplitSeq(peers, ",") {
+		if addr == "" {
+			continue
+		}
+		info, err := peer.AddrInfoFromString(addr)
+		if err != nil {
+			fmt.Printf("NATLAB event=peer_error addr=%s err=%v\n", addr, err)
+			continue
+		}
+		connectCtx, cancel := context.WithTimeout(ctx, peerTimeout)
+		if err := host.Connect(connectCtx, *info); err != nil {
+			fmt.Printf("NATLAB event=peer_error addr=%s err=%v\n", addr, err)
+		}
+		cancel()
+	}
+}
+
+// waitProtocol waits until the host serves proto: libp2p starts DCUtR only once
+// the host knows a public address, and a peer that punches before gets no answer.
+func waitProtocol(ctx context.Context, host warpnet.P2PNode, proto string) {
+	for ctx.Err() == nil {
+		if slices.Contains(host.Mux().Protocols(), protocol.ID(proto)) {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+// reserve keeps a slot on the relay, so peers reach the node over a circuit.
+func reserve(ctx context.Context, host warpnet.P2PNode, relay string) {
+	info, err := peer.AddrInfoFromString(relay)
+	if err != nil {
+		fmt.Printf("NATLAB event=reserve_error err=%v\n", err)
+		return
+	}
+	announced := false
+	for {
+		next := time.Second
+		rsvp, err := client.Reserve(ctx, host, *info)
+		if err == nil {
+			if !announced {
+				fmt.Printf("NATLAB event=reserved relay=%s\n", info.ID)
+				announced = true
+			}
+			next = max(time.Until(rsvp.Expiration)/2, time.Second)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(next):
+		}
 	}
 }
 

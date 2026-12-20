@@ -130,10 +130,14 @@ func (n *natState) probe(ctx context.Context) (natpredict.Prognosis, bool) {
 	defer cancel()
 	start := time.Now()
 	sent, answered, err := n.svc.ProbeNow(ctx)
-	if errors.Is(err, dcutr.ErrRateLimited) || answered == 0 {
+	// a series ran less than probeGap ago: its mappings are as fresh as a new one
+	if answered == 0 && !errors.Is(err, dcutr.ErrRateLimited) {
 		return natpredict.Prognosis{}, false
 	}
 	prog := n.best(time.Now())
+	if prog.Observations == 0 {
+		return natpredict.Prognosis{}, false
+	}
 	n.mx.Lock()
 	n.class, n.extIP, n.probed = prog.Class, prog.ExtIP, time.Now()
 	n.mx.Unlock()

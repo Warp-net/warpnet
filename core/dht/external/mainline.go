@@ -62,13 +62,13 @@ const (
 	knockSlots             = 4
 	mailboxRefreshInterval = 10 * time.Minute
 	mailboxPollNodes       = 3
+	addrsWait              = 30 * time.Second
 
 	errNotRunning      = mainlineError("not running")
 	errKnockedRecently = mainlineError("peer was knocked recently")
 	errWrongRecordPeer = mainlineError("record belongs to another peer")
 	errEmptyTable      = mainlineError("no DHT nodes answered the bootstrap")
 	errValueNotFound   = mainlineError("value not found")
-	errNoPublicAddrs   = mainlineError("the node has no public addresses yet")
 )
 
 type mainlineServer interface {
@@ -411,11 +411,7 @@ func (m *mainline) publish(ctx context.Context) error {
 			time.Since(start).Round(time.Millisecond), server.NumNodes())
 	}
 
-	addrs := m.ownAddrs()
-	if len(addrs) == 0 {
-		return errNoPublicAddrs
-	}
-	rec := newPeerRecord(m.pubKey, addrs, time.Now()).sign(m.privKey)
+	rec := newPeerRecord(m.pubKey, m.waitAddrs(ctx), time.Now()).sign(m.privKey)
 
 	start := time.Now()
 	if err := put(ctx, server, m.privKey, m.addrSalt(), rec, recordMaxAge); err != nil {
@@ -429,6 +425,23 @@ func (m *mainline) publish(ctx context.Context) error {
 	}
 	log.Debugf("mainline: wrote own record to the board in %s", time.Since(start).Round(time.Millisecond))
 	return nil
+}
+
+// waitAddrs gives the host up to addrsWait to learn a public address; a record
+// without one still lets peers find the node and knock.
+func (m *mainline) waitAddrs(ctx context.Context) []string {
+	deadline := time.Now().Add(addrsWait)
+	for {
+		addrs := m.ownAddrs()
+		if len(addrs) > 0 || time.Now().After(deadline) {
+			return addrs
+		}
+		select {
+		case <-ctx.Done():
+			return addrs
+		case <-time.After(time.Second):
+		}
+	}
 }
 
 func (m *mainline) ownAddrs() []string {
