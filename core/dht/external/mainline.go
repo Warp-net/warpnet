@@ -31,6 +31,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"net"
+	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -99,15 +100,18 @@ type mainline struct {
 	boardKey  ed25519.PrivateKey
 	isRunning atomic.Bool
 
-	mx       sync.Mutex
-	server   mainlineServer
-	conn     countingPacketConn
-	mailbox  [knockSlots]mailboxSlot
-	knocked  *expirable.LRU[string, struct{}]
-	seen     *expirable.LRU[string, struct{}]
-	notFound *expirable.LRU[string, struct{}]
-	flights  singleflight.Group
-	lookups  chan struct{}
+	mx      sync.Mutex
+	server  mainlineServer
+	conn    countingPacketConn
+	mailbox [knockSlots]mailboxSlot
+	// published is what the record of the node carries, before the cut to
+	// maxRecordAddrs
+	published []string
+	knocked   *expirable.LRU[string, struct{}]
+	seen      *expirable.LRU[string, struct{}]
+	notFound  *expirable.LRU[string, struct{}]
+	flights   singleflight.Group
+	lookups   chan struct{}
 }
 
 func NewMainline(ctx context.Context, privKey ed25519.PrivateKey, opts ...Option) *mainline {
@@ -414,7 +418,11 @@ func (m *mainline) publish(ctx context.Context) error {
 			time.Since(start).Round(time.Millisecond), server.NumNodes())
 	}
 
-	rec := newPeerRecord(m.pubKey, m.waitAddrs(ctx), time.Now()).sign(m.privKey)
+	addrs := m.waitAddrs(ctx)
+	rec := newPeerRecord(m.pubKey, addrs, time.Now()).sign(m.privKey)
+	m.mx.Lock()
+	m.published = addrs
+	m.mx.Unlock()
 
 	start := time.Now()
 	if err := put(ctx, server, m.privKey, m.addrSalt(), rec, recordMaxAge); err != nil {
@@ -445,6 +453,19 @@ func (m *mainline) waitAddrs(ctx context.Context) []string {
 		case <-time.After(time.Second):
 		}
 	}
+}
+
+// AddrsChanged reports whether the host advertises other addresses than the
+// record of the node carries: then a knock tells the peer more than the record.
+func (m *mainline) AddrsChanged() bool {
+	if m == nil || !m.isRunning.Load() {
+		return false
+	}
+	own := slices.Sorted(slices.Values(m.ownAddrs()))
+	m.mx.Lock()
+	published := slices.Sorted(slices.Values(m.published))
+	m.mx.Unlock()
+	return !slices.Equal(own, published)
 }
 
 func (m *mainline) ownAddrs() []string {

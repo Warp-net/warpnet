@@ -477,6 +477,8 @@ run_mesh() {
   say "letting the mesh settle for ${SETTLE:-240}s"
   sleep "${SETTLE:-240}"
   NATLAB_ROLE=graph NATLAB_RUN_DIR="$RUN_DIR" NATLAB_EXPECT=$((count + 1)) "$NATLAB_BIN" | tee "$OUT/graph.txt" || true
+  # the nodes rewrite their peers while they stop: keep the files the graph read
+  mkdir -p "$OUT/peers" && cp "$RUN_DIR"/*.peers "$OUT/peers/"
   echo "log lines mentioning p2p-circuit: $(cat "$LOG_DIR"/m*.log "$LOG_DIR/newcomer.log" | grep -c p2p-circuit || true)" | tee -a "$OUT/graph.txt"
   for name in "${!PIDS[@]}"; do stop_node "$name"; done
 }
