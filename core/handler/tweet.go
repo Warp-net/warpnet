@@ -557,38 +557,38 @@ func StreamGetTweetHandler(
 			return tweet.Teaser(), nil
 		}
 
+		var getTweetResp []byte
 		otherUser, err := userRepo.Get(ev.UserId)
-		if errors.Is(err, database.ErrUserNotFound) {
-			return storedTweet(repo, owner.UserId, *ev)
+		if err == nil {
+			getTweetResp, err = streamer.GenericStream(
+				otherUser.NodeId,
+				event.PUBLIC_GET_TWEET,
+				ev,
+			)
 		}
-		if err != nil {
+		if err != nil && !errors.Is(err, database.ErrUserNotFound) && !errors.Is(err, warpnet.ErrNodeIsOffline) {
 			return nil, err
 		}
 
-		getTweetResp, err := streamer.GenericStream(
-			otherUser.NodeId,
-			event.PUBLIC_GET_TWEET,
-			ev,
+		var (
+			tweet         domain.Tweet
+			possibleError event.ResponseError
 		)
-		if errors.Is(err, warpnet.ErrNodeIsOffline) {
-			return storedTweet(repo, owner.UserId, *ev)
-		}
-		if err != nil {
-			return nil, err
-		}
-
-		var possibleError event.ResponseError
 		if _ = json.Unmarshal(getTweetResp, &possibleError); possibleError.Message != "" {
 			log.Errorf("unmarshal other get tweet error response: %s", possibleError.Message)
-			return storedTweet(repo, owner.UserId, *ev)
+		} else if err == nil && json.Unmarshal(getTweetResp, &tweet) == nil {
+			return tweet, nil
 		}
 
-		var tweet domain.Tweet
-		if err = json.Unmarshal(getTweetResp, &tweet); err != nil {
-			return storedTweet(repo, owner.UserId, *ev)
+		tweet, err = localTweet(repo, *ev)
+		if errors.Is(err, database.ErrTweetNotFound) {
+			// Only the owner's retweet may be stored here. A wrong author id
+			// can also lead to the owner's sponsored tweet, hence the teaser.
+			ev.UserId = owner.UserId
+			tweet, err = localTweet(repo, *ev)
+			tweet = tweet.Teaser()
 		}
-
-		return tweet, nil
+		return tweet, err
 	}
 }
 
@@ -666,19 +666,6 @@ func localTweet(repo TweetsStorer, ev event.GetTweetEvent) (domain.Tweet, error)
 		}
 	}
 	return repo.Get(ev.UserId, ev.TweetId)
-}
-
-// storedTweet resolves another author's tweet from local storage, where the
-// owner's retweet may be the only copy. A wrong author id can lead to the
-// owner's own sponsored tweet, hence the teaser.
-func storedTweet(repo TweetsStorer, ownerId string, ev event.GetTweetEvent) (domain.Tweet, error) {
-	tweet, err := localTweet(repo, ev)
-	if !errors.Is(err, database.ErrTweetNotFound) {
-		return tweet, err
-	}
-	ev.UserId = ownerId
-	tweet, err = localTweet(repo, ev)
-	return tweet.Teaser(), err
 }
 
 func StreamGetTweetsHandler(
