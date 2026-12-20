@@ -11,22 +11,22 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestReflectReturnsTheAddressTheNodeSaw(t *testing.T) {
+func TestObservedAddrIsTheAddressTheNodeSaw(t *testing.T) {
 	nodes := newLocalDHT(t, 1)
-	local, observed, err := NewReflector(nodes...).Reflect(context.Background(), nodes[0])
+	local, observed, err := NewAddrObserver(nodes...).ObservedAddr(context.Background(), nodes[0])
 	require.NoError(t, err)
 	require.Equal(t, "127.0.0.1", observed.Addr().String())
 	require.Equal(t, local.Port(), observed.Port(), "no NAT on loopback")
 }
 
-func TestReflectorStartsFromGlobalBootstrap(t *testing.T) {
-	require.ElementsMatch(t, btdht.DefaultGlobalBootstrapHostPorts, NewReflector().Targets(64))
+func TestAddrObserverStartsFromGlobalBootstrap(t *testing.T) {
+	require.ElementsMatch(t, btdht.DefaultGlobalBootstrapHostPorts, NewAddrObserver().Targets(64))
 }
 
-func TestReflectorAddsTheNodesAReplyNames(t *testing.T) {
+func TestAddrObserverAddsTheNodesAReplyNames(t *testing.T) {
 	nodes := newLocalDHT(t, 4)
-	r := NewReflector(nodes[0])
-	_, _, err := r.Reflect(context.Background(), nodes[0])
+	r := NewAddrObserver(nodes[0])
+	_, _, err := r.ObservedAddr(context.Background(), nodes[0])
 	require.NoError(t, err)
 	require.Greater(t, len(r.Targets(64)), 1)
 }

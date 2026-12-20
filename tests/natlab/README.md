@@ -88,7 +88,7 @@ The kernel of the lab has no netem, so the delay is in the DHT. Results:
 port itself, read from conntrack), `predict.txt`, `traces/*.log`.
 
 Before a punch the puncher of a node behind a symmetric NAT asks 8 Mainline
-nodes, through a reflector that sends each request from a fresh UDP socket,
+nodes, through an address observer that sends each request from a fresh UDP socket,
 which address they see (BEP 42) and predicts the port of its next mapping.
 While the punch runs the host advertises the prognosis, so the knock the DHT
 writes next carries it; the DHT answers a knock with a knock, so the knocking

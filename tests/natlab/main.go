@@ -153,7 +153,7 @@ func runNode(ctx context.Context) error {
 	psk := sha256.Sum256([]byte(network))
 
 	mainlineNodes := strings.Split(os.Getenv("NATLAB_DHT"), ",")
-	punchOpts := []holepunch.Option{holepunch.ProbeNAT(strconv.Itoa(port), external.NewReflector(mainlineNodes...))}
+	punchOpts := []holepunch.Option{holepunch.ProbeNAT(strconv.Itoa(port), external.NewAddrObserver(mainlineNodes...))}
 	if os.Getenv("NATLAB_PREDICT") == "1" {
 		punchOpts = append(punchOpts, holepunch.PredictPorts())
 	}

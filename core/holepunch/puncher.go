@@ -90,15 +90,15 @@ func NewHolePuncher(ctx context.Context, opts ...Option) *holePuncher {
 	return h
 }
 
-// ProbeNAT learns the NAT through the reflector; the host advertises the
+// ProbeNAT learns the NAT through the observer; the host advertises the
 // external address of the listen port.
-func ProbeNAT(listenPort string, reflector Reflector) Option {
+func ProbeNAT(listenPort string, observer AddrObserver) Option {
 	return func(h *holePuncher) {
 		port, err := strconv.Atoi(listenPort)
 		if err != nil {
 			log.Warnf("holepunch: NAT: listen port %q: %v", listenPort, err)
 		}
-		h.nat = newNATState(h.ctx, port, reflector)
+		h.nat = newNATState(h.ctx, port, observer)
 	}
 }
 

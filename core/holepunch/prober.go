@@ -33,22 +33,22 @@ import (
 	"github.com/Warp-net/warpnet/core/warpnet"
 )
 
-const errNoTargets warpnet.WarpError = "holepunch: the reflector knows no targets"
+const errNoTargets warpnet.WarpError = "holepunch: the address observer knows no targets"
 
-// Reflector tells which address a remote node sees a request come from. Every
-// Reflect sends from a socket of its own, so every call is a new mapping.
-type Reflector interface {
+// AddrObserver tells which address a remote node sees a request come from. Every
+// ObservedAddr sends from a socket of its own, so every call is a new mapping.
+type AddrObserver interface {
 	Targets(n int) []string
-	Reflect(ctx context.Context, target string) (local, observed netip.AddrPort, err error)
+	ObservedAddr(ctx context.Context, target string) (local, observed netip.AddrPort, err error)
 }
 
-// prober samples the NAT through a Reflector for the prognosis model.
+// prober samples the NAT through a AddrObserver for the prognosis model.
 type prober struct {
-	reflector Reflector
+	observer AddrObserver
 }
 
 func (p prober) ProbeTargets(_ context.Context, n int) ([]string, error) {
-	targets := p.reflector.Targets(n)
+	targets := p.observer.Targets(n)
 	if len(targets) == 0 {
 		return nil, errNoTargets
 	}
@@ -57,7 +57,7 @@ func (p prober) ProbeTargets(_ context.Context, n int) ([]string, error) {
 
 func (p prober) Probe(ctx context.Context, target string) (natpredict.Observation, error) {
 	sent := time.Now()
-	local, observed, err := p.reflector.Reflect(ctx, target)
+	local, observed, err := p.observer.ObservedAddr(ctx, target)
 	if err != nil {
 		return natpredict.Observation{}, err
 	}

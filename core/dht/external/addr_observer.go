@@ -40,32 +40,32 @@ import (
 )
 
 const (
-	reflectTimeout = 2 * time.Second
-	maxReplySize   = 1500
-	maxReflectors  = 64
-	transactionLen = 2
+	observeTimeout   = 2 * time.Second
+	maxReplySize     = 1500
+	maxAddrObservers = 64
+	transactionLen   = 2
 
 	errNoReplyAddr = mainlineError("the reply carries no address")
 )
 
-// Reflector asks Mainline nodes which address a request comes from (BEP 42).
-// Every Reflect sends from a socket of its own; the nodes a reply names become
+// AddrObserver asks Mainline nodes which address a request comes from (BEP 42).
+// Every ObservedAddr sends from a socket of its own; the nodes a reply names become
 // targets too.
-type Reflector struct {
+type AddrObserver struct {
 	mx    sync.Mutex
 	nodes []string
 }
 
-// NewReflector starts from the bootstrap nodes, the global ones if none.
-func NewReflector(bootstrap ...string) *Reflector {
+// NewAddrObserver starts from the bootstrap nodes, the global ones if none.
+func NewAddrObserver(bootstrap ...string) *AddrObserver {
 	if len(bootstrap) == 0 {
 		bootstrap = btdht.DefaultGlobalBootstrapHostPorts
 	}
-	return &Reflector{nodes: slices.Clone(bootstrap)}
+	return &AddrObserver{nodes: slices.Clone(bootstrap)}
 }
 
 // Targets is up to n known nodes in random order.
-func (r *Reflector) Targets(n int) []string {
+func (r *AddrObserver) Targets(n int) []string {
 	r.mx.Lock()
 	targets := slices.Clone(r.nodes)
 	r.mx.Unlock()
@@ -73,8 +73,8 @@ func (r *Reflector) Targets(n int) []string {
 	return targets[:min(n, len(targets))]
 }
 
-// Reflect returns the local address it sent from and the address target saw.
-func (r *Reflector) Reflect(ctx context.Context, target string) (local, observed netip.AddrPort, err error) {
+// ObservedAddr returns the local address it sent from and the address target saw.
+func (r *AddrObserver) ObservedAddr(ctx context.Context, target string) (local, observed netip.AddrPort, err error) {
 	raddr, err := net.ResolveUDPAddr("udp4", target)
 	if err != nil {
 		return local, observed, err
@@ -86,7 +86,7 @@ func (r *Reflector) Reflect(ctx context.Context, target string) (local, observed
 	defer func() { _ = conn.Close() }()
 	local = conn.LocalAddr().(*net.UDPAddr).AddrPort()
 
-	deadline := time.Now().Add(reflectTimeout)
+	deadline := time.Now().Add(observeTimeout)
 	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
 		deadline = d
 	}
@@ -131,11 +131,11 @@ func (r *Reflector) Reflect(ctx context.Context, target string) (local, observed
 	}
 }
 
-func (r *Reflector) addTargets(nodes krpc.CompactIPv4NodeInfo) {
+func (r *AddrObserver) addTargets(nodes krpc.CompactIPv4NodeInfo) {
 	r.mx.Lock()
 	defer r.mx.Unlock()
 	for _, n := range nodes {
-		if len(r.nodes) >= maxReflectors {
+		if len(r.nodes) >= maxAddrObservers {
 			return
 		}
 		addr := n.Addr.String()

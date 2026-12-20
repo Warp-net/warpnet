@@ -15,13 +15,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// preservingReflector answers like a node behind no NAT: the observed address is
+// preservingObserver answers like a node behind no NAT: the observed address is
 // the local one, every call from a new local port.
-type preservingReflector struct {
+type preservingObserver struct {
 	next int
 }
 
-func (r *preservingReflector) Targets(n int) []string {
+func (r *preservingObserver) Targets(n int) []string {
 	targets := make([]string, n)
 	for i := range targets {
 		targets[i] = fmt.Sprintf("11.0.0.1:%d", 6881+i)
@@ -29,14 +29,14 @@ func (r *preservingReflector) Targets(n int) []string {
 	return targets
 }
 
-func (r *preservingReflector) Reflect(context.Context, string) (netip.AddrPort, netip.AddrPort, error) {
+func (r *preservingObserver) ObservedAddr(context.Context, string) (netip.AddrPort, netip.AddrPort, error) {
 	r.next++
 	local := netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), uint16(40000+r.next)) //#nosec G115 -- a test port
 	return local, local, nil
 }
 
-func TestProberTurnsReflectionsIntoObservations(t *testing.T) {
-	o, err := prober{reflector: &preservingReflector{}}.Probe(context.Background(), "11.0.0.1:6881")
+func TestProberTurnsObservedAddrsIntoObservations(t *testing.T) {
+	o, err := prober{observer: &preservingObserver{}}.Probe(context.Background(), "11.0.0.1:6881")
 	require.NoError(t, err)
 	require.Equal(t, "127.0.0.1", o.ExtIP.String())
 	require.Equal(t, o.LocalPort, o.ExtPort)
@@ -44,12 +44,12 @@ func TestProberTurnsReflectionsIntoObservations(t *testing.T) {
 }
 
 func TestProberNeedsTargets(t *testing.T) {
-	_, err := prober{reflector: &preservingReflector{}}.ProbeTargets(context.Background(), 0)
+	_, err := prober{observer: &preservingObserver{}}.ProbeTargets(context.Background(), 0)
 	require.ErrorIs(t, err, errNoTargets)
 }
 
 func TestNATAdvertisesListenPortOfPreservingMapping(t *testing.T) {
-	n := newNATState(context.Background(), 4001, &preservingReflector{})
+	n := newNATState(context.Background(), 4001, &preservingObserver{})
 	t.Cleanup(n.close)
 	_, ok := n.probe(context.Background())
 	require.True(t, ok)
@@ -59,7 +59,7 @@ func TestNATAdvertisesListenPortOfPreservingMapping(t *testing.T) {
 }
 
 func TestPrognosisSkipsUnpredictableNAT(t *testing.T) {
-	n := newNATState(context.Background(), 4001, &preservingReflector{})
+	n := newNATState(context.Background(), 4001, &preservingObserver{})
 	t.Cleanup(n.close)
 	require.False(t, n.predict(context.Background()), "a port-preserving mapping needs no prognosis")
 	require.Equal(t, 8, n.best(time.Now()).Observations, "the probes reached the model")
@@ -92,7 +92,7 @@ func TestAddrsFactoryAddsTheNAT(t *testing.T) {
 }
 
 func TestPunchWaitsForProbesInFlight(t *testing.T) {
-	n := newNATState(context.Background(), 4001, &preservingReflector{})
+	n := newNATState(context.Background(), 4001, &preservingObserver{})
 	t.Cleanup(n.close)
 	n.probing.Lock() // a series in flight
 	done := make(chan struct{})

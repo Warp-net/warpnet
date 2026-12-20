@@ -64,10 +64,10 @@ type natState struct {
 	prognosisAt time.Time
 }
 
-func newNATState(ctx context.Context, listenPort int, reflector Reflector) *natState {
+func newNATState(ctx context.Context, listenPort int, observer AddrObserver) *natState {
 	cfg := dcutr.Config{ListenPort: listenPort, Logger: slog.New(slog.DiscardHandler), ProbeGap: probeGap}
 	return &natState{
-		svc:        dcutr.New(ctx, cfg, prober{reflector: reflector}),
+		svc:        dcutr.New(ctx, cfg, prober{observer: observer}),
 		listenPort: listenPort,
 	}
 }
