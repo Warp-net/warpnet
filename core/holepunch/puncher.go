@@ -53,7 +53,7 @@ type Option func(*holePuncher)
 type holePuncher struct {
 	ctx          context.Context
 	host         puncherHost
-	punchChan    chan punchRequest
+	punchChan    chan *punchRequest
 	stopChan     chan struct{}
 	closeOnce    sync.Once
 	mx           sync.Mutex
@@ -65,10 +65,22 @@ type holePuncher struct {
 	predictPorts bool
 }
 
-// punchRequest closes dialing once the punch is about to send its first SYN.
+// punchRequest is a peer to punch and the signal the punch gives once its
+// first SYN goes out.
 type punchRequest struct {
-	info    warpnet.WarpAddrInfo
-	dialing chan struct{}
+	info          warpnet.WarpAddrInfo
+	dialingSignal chan struct{}
+	once          sync.Once
+}
+
+func newPunchRequest(info warpnet.WarpAddrInfo) *punchRequest {
+	return &punchRequest{info: info, dialingSignal: make(chan struct{})}
+}
+
+// startDialing tells the handler waiting on the request that the first SYN
+// goes out now.
+func (r *punchRequest) startDialing() {
+	r.once.Do(func() { close(r.dialingSignal) })
 }
 
 const (
@@ -84,7 +96,7 @@ const (
 func NewHolePuncher(ctx context.Context, opts ...Option) *holePuncher {
 	h := &holePuncher{
 		ctx:       ctx,
-		punchChan: make(chan punchRequest, punchChanSize),
+		punchChan: make(chan *punchRequest, punchChanSize),
 		stopChan:  make(chan struct{}),
 		punching:  map[warpnet.WarpPeerID]struct{}{},
 	}
@@ -149,7 +161,7 @@ func (h *holePuncher) HolePunchHandler(pi warpnet.WarpAddrInfo) {
 	// the prognosis is made before the punch, so the punch takes the predicted port
 	nat := h.nat.Load()
 	predicted := h.predictPorts && nat != nil && !h.isPunching(pi.ID) && nat.predict(h.ctx)
-	req := punchRequest{info: pi, dialing: make(chan struct{})}
+	req := newPunchRequest(pi)
 	select {
 	case h.punchChan <- req:
 	default:
@@ -161,7 +173,7 @@ func (h *holePuncher) HolePunchHandler(pi warpnet.WarpAddrInfo) {
 	}
 	// what the caller sends next, such as a knock, must not take ports before our SYN
 	select {
-	case <-req.dialing:
+	case <-req.dialingSignal:
 	case <-time.After(dialingWait):
 	case <-h.ctx.Done():
 	}
@@ -213,9 +225,8 @@ func (h *holePuncher) isStopped() bool {
 	}
 }
 
-func (h *holePuncher) punch(req punchRequest) {
-	dialing := sync.OnceFunc(func() { close(req.dialing) })
-	defer dialing()
+func (h *holePuncher) punch(req *punchRequest) {
+	defer req.startDialing()
 	info := req.info
 	var addrs []warpnet.WarpAddress
 	for _, a := range info.Addrs {
@@ -242,7 +253,7 @@ func (h *holePuncher) punch(req punchRequest) {
 		h.mx.Unlock()
 	}()
 
-	dialing()
+	req.startDialing()
 	if err := h.dial(info.ID); err != nil {
 		log.Debugf("holepunch: punch to peer %s failed: %v", info.ID, err)
 		return
