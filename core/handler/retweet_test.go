@@ -331,7 +331,7 @@ func TestStreamUnretweetHandler(t *testing.T) {
 	}
 
 	t.Run("invalid payload", func(t *testing.T) {
-		h := StreamUnretweetHandler(stubReTweetRepo{}, stubRetweetUserRepo{}, stubTimelineRepo{}, stubStreamer{})
+		h := StreamUnretweetHandler(stubReTweetRepo{}, stubRetweetUserRepo{}, stubTimelineRepo{}, stubStreamer{}, stubFollowChecker{})
 		_, err := h([]byte("{"), nil)
 		if err == nil {
 			t.Fatal("expected error")
@@ -339,7 +339,7 @@ func TestStreamUnretweetHandler(t *testing.T) {
 	})
 
 	t.Run("empty retweeter id", func(t *testing.T) {
-		h := StreamUnretweetHandler(stubReTweetRepo{}, stubRetweetUserRepo{}, stubTimelineRepo{}, stubStreamer{})
+		h := StreamUnretweetHandler(stubReTweetRepo{}, stubRetweetUserRepo{}, stubTimelineRepo{}, stubStreamer{}, stubFollowChecker{})
 		_, err := h(marshal(t, event.UnretweetEvent{TweetId: tweetId}), nil)
 		if err == nil || err.Error() != "empty retweeter id" {
 			t.Fatalf("unexpected err: %v", err)
@@ -347,7 +347,7 @@ func TestStreamUnretweetHandler(t *testing.T) {
 	})
 
 	t.Run("empty tweet id", func(t *testing.T) {
-		h := StreamUnretweetHandler(stubReTweetRepo{}, stubRetweetUserRepo{}, stubTimelineRepo{}, stubStreamer{})
+		h := StreamUnretweetHandler(stubReTweetRepo{}, stubRetweetUserRepo{}, stubTimelineRepo{}, stubStreamer{}, stubFollowChecker{})
 		_, err := h(marshal(t, event.UnretweetEvent{RetweeterId: owner}), nil)
 		if err == nil || err.Error() != "empty tweet id" {
 			t.Fatalf("unexpected err: %v", err)
@@ -358,7 +358,7 @@ func TestStreamUnretweetHandler(t *testing.T) {
 		repoErr := errors.New("not found")
 		h := StreamUnretweetHandler(stubReTweetRepo{getFn: func(userID, tweetID string) (domain.Tweet, error) {
 			return domain.Tweet{}, repoErr
-		}}, actorUsers(nil), stubTimelineRepo{}, stubStreamer{})
+		}}, actorUsers(nil), stubTimelineRepo{}, stubStreamer{}, stubFollowChecker{})
 		_, err := h(marshal(t, event.UnretweetEvent{TweetId: tweetId, RetweeterId: owner}), actorConn)
 		if !errors.Is(err, repoErr) {
 			t.Fatalf("expected repo error: %v", err)
@@ -369,7 +369,7 @@ func TestStreamUnretweetHandler(t *testing.T) {
 		repoErr := errors.New("db failed")
 		h := StreamUnretweetHandler(stubReTweetRepo{
 			unRetweetFn: func(retweetedByUserID, tweetId string) error { return repoErr },
-		}, actorUsers(nil), stubTimelineRepo{}, stubStreamer{})
+		}, actorUsers(nil), stubTimelineRepo{}, stubStreamer{}, stubFollowChecker{})
 		_, err := h(marshal(t, event.UnretweetEvent{TweetId: tweetId, RetweeterId: owner}), actorConn)
 		if !errors.Is(err, repoErr) {
 			t.Fatalf("expected unretweet error: %v", err)
@@ -379,7 +379,7 @@ func TestStreamUnretweetHandler(t *testing.T) {
 	t.Run("own tweet unretweet", func(t *testing.T) {
 		h := StreamUnretweetHandler(stubReTweetRepo{getFn: func(userID, tweetID string) (domain.Tweet, error) {
 			return domain.Tweet{Id: tweetID, UserId: owner}, nil
-		}}, actorUsers(nil), stubTimelineRepo{}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}})
+		}}, actorUsers(nil), stubTimelineRepo{}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}}, stubFollowChecker{})
 		resp, err := h(marshal(t, event.UnretweetEvent{TweetId: tweetId, RetweeterId: owner}), actorConn)
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)
@@ -394,7 +394,7 @@ func TestStreamUnretweetHandler(t *testing.T) {
 			return domain.Tweet{Id: tweetID, UserId: tweetOwner}, nil
 		}}, actorUsers(func(userId string) (domain.User, error) {
 			return domain.User{}, database.ErrUserNotFound
-		}), stubTimelineRepo{}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}})
+		}), stubTimelineRepo{}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}}, stubFollowChecker{})
 		resp, err := h(marshal(t, event.UnretweetEvent{TweetId: tweetId, RetweeterId: owner}), actorConn)
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)
@@ -412,7 +412,7 @@ func TestStreamUnretweetHandler(t *testing.T) {
 			genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
 				return nil, warpnet.ErrNodeIsOffline
 			},
-		})
+		}, stubFollowChecker{})
 		resp, err := h(marshal(t, event.UnretweetEvent{TweetId: tweetId, RetweeterId: owner}), actorConn)
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)
@@ -431,7 +431,7 @@ func TestStreamUnretweetHandler(t *testing.T) {
 			genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
 				return nil, streamErr
 			},
-		})
+		}, stubFollowChecker{})
 		_, err := h(marshal(t, event.UnretweetEvent{TweetId: tweetId, RetweeterId: owner}), actorConn)
 		if err != nil {
 			t.Fatalf("a failed forward must not fail the local change: %v", err)
@@ -473,7 +473,7 @@ func TestStreamUnretweetHandler(t *testing.T) {
 					forwardCh <- struct{}{}
 					return nil, nil
 				},
-			})
+			}, stubFollowChecker{})
 
 			resp, err := h(marshal(t, event.UnretweetEvent{TweetId: tc.eventTweetId, RetweeterId: owner}), actorConn)
 			if err != nil {
@@ -510,7 +510,7 @@ func TestStreamUnretweetHandler(t *testing.T) {
 		}}, actorUsers(nil), stubTimelineRepo{deleteFn: func(userID, tweetID string) error {
 			t.Fatalf("unexpected timeline delete %s/%s", userID, tweetID)
 			return nil
-		}}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: tweetOwner}, genericStreamFn: failOnStream(t)})
+		}}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: tweetOwner}, genericStreamFn: failOnStream(t)}, stubFollowChecker{})
 		resp, err := h(marshal(t, event.UnretweetEvent{TweetId: tweetId, RetweeterId: owner}), actorConn)
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)
@@ -525,7 +525,7 @@ func TestStreamUnretweetHandler(t *testing.T) {
 			return domain.Tweet{Id: tweetID, UserId: owner}, nil
 		}}, actorUsers(nil), stubTimelineRepo{deleteFn: func(userID, tweetID string) error {
 			return errors.New("timeline down")
-		}}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}})
+		}}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}}, stubFollowChecker{})
 		resp, err := h(marshal(t, event.UnretweetEvent{TweetId: tweetId, RetweeterId: owner}), actorConn)
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)
@@ -542,7 +542,7 @@ func TestStreamUnretweetHandler(t *testing.T) {
 		}, actorUsers(nil), stubTimelineRepo{deleteFn: func(userID, tweetID string) error {
 			t.Fatalf("unexpected timeline delete %s/%s", userID, tweetID)
 			return nil
-		}}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}})
+		}}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}}, stubFollowChecker{})
 		_, err := h(marshal(t, event.UnretweetEvent{TweetId: tweetId, RetweeterId: owner}), actorConn)
 		if !errors.Is(err, repoErr) {
 			t.Fatalf("expected unretweet error: %v", err)
@@ -593,7 +593,7 @@ func TestUnretweetRemovesRetweetFromTimeline(t *testing.T) {
 	rt := retweeter
 	source := domain.Tweet{Id: "tweet-1", UserId: "alice", Text: "original", RetweetedBy: &rt, CreatedAt: time.Now()}
 	retweet := StreamNewReTweetHandler(users, tweetRepo, timelineRepo, stubModerationNotifier{}, streamer)
-	unretweet := StreamUnretweetHandler(tweetRepo, users, timelineRepo, streamer)
+	unretweet := StreamUnretweetHandler(tweetRepo, users, timelineRepo, streamer, stubFollowChecker{})
 
 	for round := 1; round <= 2; round++ {
 		if _, err := retweet(marshal(t, event.NewRetweetEvent(source)), conn); err != nil {
@@ -653,7 +653,7 @@ func TestUnretweetOfOwnTweetKeepsTheOriginal(t *testing.T) {
 			t.Fatalf("expected the original and the retweet in timeline, got %v", ids)
 		}
 
-		unretweet := StreamUnretweetHandler(tweetRepo, users, timelineRepo, streamer)
+		unretweet := StreamUnretweetHandler(tweetRepo, users, timelineRepo, streamer, stubFollowChecker{})
 		if _, err := unretweet(marshal(t, event.UnretweetEvent{TweetId: unretweetId, RetweeterId: owner}), conn); err != nil {
 			t.Fatalf("unretweet %q: %v", unretweetId, err)
 		}
@@ -687,7 +687,12 @@ func TestUnretweetKeepsFollowedAuthorsTweetInTimeline(t *testing.T) {
 	}}
 	streamer := stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: retweeter}}
 
-	followed := domain.Tweet{Id: "tweet-1", UserId: "alice", Text: "original", CreatedAt: time.Now().Add(-time.Hour)}
+	followed, err := tweetRepo.Create("alice", domain.Tweet{
+		Id: "tweet-1", UserId: "alice", Text: "original", CreatedAt: time.Now().Add(-time.Hour),
+	})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
 	if err := timelineRepo.AddTweetToTimeline(retweeter, followed); err != nil {
 		t.Fatalf("timeline: %v", err)
 	}
@@ -701,7 +706,15 @@ func TestUnretweetKeepsFollowedAuthorsTweetInTimeline(t *testing.T) {
 		t.Fatalf("retweet: %v", err)
 	}
 
-	unretweet := StreamUnretweetHandler(tweetRepo, users, timelineRepo, streamer)
+	feed, _, err := timelineRepo.GetTimeline(retweeter, nil, nil)
+	if err != nil {
+		t.Fatalf("timeline: %v", err)
+	}
+	if len(feed) != 1 || feed[0].RetweetedBy == nil {
+		t.Fatalf("expected only the retweet in timeline, got %+v", feed)
+	}
+
+	unretweet := StreamUnretweetHandler(tweetRepo, users, timelineRepo, streamer, stubFollowChecker{following: true})
 	if _, err := unretweet(marshal(t, event.UnretweetEvent{TweetId: source.Id, RetweeterId: retweeter}), conn); err != nil {
 		t.Fatalf("unretweet: %v", err)
 	}
@@ -712,6 +725,17 @@ func TestUnretweetKeepsFollowedAuthorsTweetInTimeline(t *testing.T) {
 	}
 	if len(tweets) != 1 || tweets[0].Id != followed.Id || tweets[0].RetweetedBy != nil {
 		t.Fatalf("expected only alice's own tweet in timeline, got %+v", tweets)
+	}
+
+	if _, err := retweet(marshal(t, event.NewRetweetEvent(source)), conn); err != nil {
+		t.Fatalf("retweet: %v", err)
+	}
+	unretweet = StreamUnretweetHandler(tweetRepo, users, timelineRepo, streamer, stubFollowChecker{})
+	if _, err := unretweet(marshal(t, event.UnretweetEvent{TweetId: source.Id, RetweeterId: retweeter}), conn); err != nil {
+		t.Fatalf("unretweet: %v", err)
+	}
+	if tweets, _, _ = timelineRepo.GetTimeline(retweeter, nil, nil); len(tweets) != 0 {
+		t.Fatalf("a tweet of an author the owner does not follow came back: %+v", tweets)
 	}
 }
 
@@ -944,7 +968,7 @@ func TestRepeatRetweetKeepsOneFeedEntry(t *testing.T) {
 func TestRetweetAgainAfterUnretweetReturnsToTheFeed(t *testing.T) {
 	f := newOwnRetweetFixture(t)
 	retweet := StreamNewReTweetHandler(f.users, f.tweetRepo, f.timeline, stubModerationNotifier{}, f.streamer)
-	unretweet := StreamUnretweetHandler(f.tweetRepo, f.users, f.timeline, f.streamer)
+	unretweet := StreamUnretweetHandler(f.tweetRepo, f.users, f.timeline, f.streamer, stubFollowChecker{})
 
 	for _, step := range []warpnet.WarpHandlerFunc{retweet, nil, retweet} {
 		var err error

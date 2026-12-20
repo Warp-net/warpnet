@@ -667,7 +667,7 @@ func (m *MemberNode) tweetHandlers(
 		},
 		{
 			event.PUBLIC_POST_UNRETWEET,
-			handler.StreamUnretweetHandler(r.tweetRepo, userRepo, r.timelineRepo, m),
+			handler.StreamUnretweetHandler(r.tweetRepo, userRepo, r.timelineRepo, m, m.followRepo),
 		},
 	}
 }

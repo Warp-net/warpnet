@@ -88,6 +88,15 @@ func (repo *TimelineRepo) AddTweetToTimeline(userId string, tweet domain.Tweet) 
 	}
 	defer txn.Rollback()
 
+	previousKeyBytes, err := txn.Get(fixedKey)
+	if err != nil && !local_store.IsNotFoundError(err) {
+		return fmt.Errorf("getting previous timeline key: %w", err)
+	}
+	if err == nil {
+		if err := txn.Delete(local_store.DatabaseKey(previousKeyBytes)); err != nil {
+			return fmt.Errorf("deleting previous timeline data: %w", err)
+		}
+	}
 	if err := txn.Set(fixedKey, sortableKey.Bytes()); err != nil {
 		return fmt.Errorf("adding timeline sortable key: %w", err)
 	}

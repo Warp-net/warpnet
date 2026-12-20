@@ -69,6 +69,10 @@ type RetweetTimelineUpdater interface {
 	DeleteTweetFromTimeline(userID, tweetID string) error
 }
 
+type RetweetFollowChecker interface {
+	IsFollowing(ownerId, authorId string) bool
+}
+
 type RetweetNotifier interface {
 	Add(not domain.Notification) error
 }
@@ -228,6 +232,7 @@ func StreamUnretweetHandler(
 	userRepo RetweetedUserFetcher,
 	timelineRepo RetweetTimelineUpdater,
 	streamer RetweetStreamer,
+	followRepo RetweetFollowChecker,
 ) warpnet.WarpHandlerFunc {
 	pool := warpnet.NewObjectPool[event.UnretweetEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
@@ -273,6 +278,17 @@ func StreamUnretweetHandler(
 			}
 			if err = timelineRepo.DeleteTweetFromTimeline(ownerId, retweetId); err != nil {
 				log.Infof("fail deleting retweet from timeline: %v", err)
+			}
+		}
+
+		// The retweet took the place of the followee's own tweet.
+		if retweetedBy == ownerId && followRepo.IsFollowing(ownerId, tweet.UserId) {
+			source, err := tweetRepo.Get(tweet.UserId, tweetId)
+			if err == nil {
+				err = timelineRepo.AddTweetToTimeline(ownerId, source)
+			}
+			if err != nil {
+				log.Infof("fail returning tweet to timeline: %v", err)
 			}
 		}
 
