@@ -89,8 +89,8 @@ The kernel of the lab has no netem, so the delay is in the DHT. Results:
 port itself, read from conntrack), `predict.txt`, `traces/*.log`.
 
 Before a punch the puncher of a node behind a symmetric NAT asks 8 Mainline
-nodes, through an address observer that sends each request from a fresh UDP socket,
-which address they see (BEP 42) and predicts the port of its next mapping.
+nodes which address they see (BEP 42), all probes of a series from one UDP
+socket and every series from a new one, and predicts the port of its next mapping.
 While the punch runs the host advertises the prognosis, so the knock the DHT
 writes next carries it; the DHT answers a knock with a knock, so the knocking
 peer dials the prognosis too. The punch sends its first SYN before the knock
@@ -130,8 +130,19 @@ With `DHT_DELAY_MS=100`:
 | 100 | 15/20 | 14/20 | 5/20 |
 | 300 (≈200 measured) | 10/20 | 9/20 | 9/20 |
 
-Under noise the library takes the `jump` NAT for a port block: foreign flows
-take places of the jump pattern. A `block` or `symmetric` NAT needs a spray
+Under noise the library took the `jump` NAT for a port block: foreign flows
+take places of the jump pattern. The library now models a jump function as a
+lattice of ports, foreign flows as skipped places on it, and keeps the
+lattice from one probe series to the next. At noise 100 with
+`DHT_DELAY_MS=100`:
+
+| NAT | before | now |
+|---|---|---|
+| `jump` | 5/20 | 17/20 |
+| `sequential` | 15/20 | 16/20 |
+| `parity` | 14/20 | 17/20 |
+
+A `block` or `symmetric` NAT needs a spray
 of many ports, which the puncher does not send. Run side by side on one
 machine, the code before the NAT moved to the puncher and this one punch
 alike: 34/40 and 35/40 at noise 20 and 100, 19/30 and 17/30 at noise 300.

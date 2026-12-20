@@ -47,7 +47,7 @@ go get github.com/Warp-net/libp2p-nat-predict
 |---|---|---|---|
 | `preservation.go` | qualification and a random local port per peer for a port-preserving NAT | RFC 6081 §5.4; Takeda 2003 §6.4 | `NewPreservation`, `QualifyPreservation`, `RandomPort`, `ProbePreservation` |
 | `linear.go` | Δp from four requests (two addresses × two ports), candidates last + Δp, + 2Δp, … | Takeda 2003 §7.2, §8.4 | `NewLinear`, `MeasureLinear` |
-| `jump.go` | linear and N-order jump function, differences repeat with period N, 2N ports to fit | Yao, Hwang, Yeh 2014 | `NewJump` |
+| `jump.go` | linear and N-order jump function as a lattice (period P = M·N, N lines), foreign allocations as skipped lattice ports, posterior over every lattice the ports lie on | Yao, Hwang, Yeh 2014 | `NewJump` |
 | `counter.go` | counter plus foreign traffic, Cᵢ = Cᵢ₋₁ + 1 + Xᵢ, Xᵢ ~ Poisson(λT); expected offset; baby-step giant-step | Klinec, Matyáš 2014 | `NewCounter`, `NewPerDestination`, `ExpectedOffset`, `BabyStepGiantStep` |
 | `poisson.go` | network traffic model; EVM (eq. 3), PSM (eq. 4) | Huang, Wang, Fu, Zhang, He, Liu 2019 | `NewPoisson` (Bayesian), `PoissonRate`, `EVM`, `PSM` |
 | `devm.go` | traffic rate (Algorithm 1), DEVM/DPSM for progressing NATs, monitored port + 1/2 for random NATs, their schedule | Keller, Hoßfeld, von Mammen 2022 | `TrafficRate`, `DEVM`, `DPSM`, `RandomTarget`, `SmallestTarget`, `Keller*` |
@@ -64,8 +64,10 @@ go get github.com/Warp-net/libp2p-nat-predict
 * Takeda measures Δp from four requests a local port (eight in all), not two
   or three, and has no port preservation probe; that one is RFC 6081 §5.4.
 * Yao, Hwang and Yeh have no λ: their model is the linear and N-order jump
-  function. The counter with foreign traffic and an expected value is
-  Klinec and Matyáš (SIN 2014), restated by Kumar (2025).
+  function, and its differences repeat only on a quiet NAT. `jump.go` adds
+  the foreign allocations of the poisson model as skipped ports of the
+  lattice the jump function draws. The counter with foreign traffic and an
+  expected value is Klinec and Matyáš (SIN 2014), restated by Kumar (2025).
 * "He & Liu" is Huang et al. (ICCIA 2019). PSM's sampler (Table 1) and eq. 4
   are printed with errors; `poisson_huang.go` documents what it implements.
 * Low TTL opens holes, it does not measure ports. A NAT has to revert the
@@ -147,7 +149,7 @@ public mappings to report.
 go test -v -run 'TestMatrix|TestStaleness' ./tests/
 ```
 
-Six policies × foreign traffic 0/5/20 a second × probe interval 0.2/0.5 s ×
+Seven policies × foreign traffic 0/5/20 a second × probe interval 0.2/0.5 s ×
 four servers or one, 200 trials each, 8 probes, the punch 100 ms after the
 last one. Every method runs on its own next to the adapter, which weighs them all. Interval 0.2 s,
 four servers, top-8:
@@ -155,12 +157,37 @@ four servers, top-8:
 | policy | noise/s | adapter top-1 | adapter top-8 | class | preserving | linear | jump | counter | poisson+1 | poisson+2 | block/256 |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | preserving | 5 | 100% | 100% | 100% | 100% | 0% | 0% | 0% | 0% | 0% | 0% |
-| sequential | 5 | 63.5% | 100% | 100% | 0% | 55.0% | 3.0% | 100% | 100% | 29.5% | 99.5% |
-| sequential | 20 | 20.0% | 99.0% | 96.5% | 0% | 20.5% | 0% | 100% | 100% | 47.5% | 99.0% |
-| parity | 20 | 39.0% | 100% | 100% | 0% | 35.0% | 0.5% | 97.5% | 97.5% | 100% | 96.5% |
+| sequential | 5 | 63.5% | 100% | 100% | 0% | 55.0% | 100% | 100% | 100% | 29.5% | 99.5% |
+| sequential | 20 | 20.5% | 99.5% | 98.5% | 0% | 20.5% | 99.5% | 100% | 100% | 47.5% | 99.0% |
+| parity | 20 | 38.0% | 100% | 100% | 0% | 35.0% | 100% | 97.5% | 97.5% | 100% | 96.5% |
+| jump | 5 | 38.5% | 98.0% | 98.5% | 0% | 38.5% | 98.0% | 99.0% | 99.0% | 29.5% | 97.0% |
+| jump | 20 | 15.0% | 78.0% | 96.5% | 0% | 11.5% | 78.5% | 64.5% | 71.0% | 47.5% | 72.5% |
 | per_destination | 5 | 0% | 0% | 100% | 0% | 0% | 0% | 0% | 0% | 0% | 0% |
 | block (256) | 5 | 0.5% | 4.5% | 100% | 0% | 0% | 0% | 2.0% | 4.0% | 3.0% | 4.0% |
 | random | 5 | 0% | 0% | 100% | 0% | 0% | 0% | 0% | 0% | 0% | 0% |
+
+The jump function of the simulation hands out three ports in a row and skips
+four, x[n] = 7·⌊n/3⌋ + n mod 3. With foreign traffic its differences never
+repeat, and the lattice model is what finds it. The adapter before and after
+it, the same trials for both, interval 0.2 s, four servers; two series are
+ten minutes apart:
+
+| policy | noise/s | series | trials | top-1 before | top-1 after | top-8 before | top-8 after |
+|---|---|---|---|---|---|---|---|
+| jump | 5 | 1 | 3000 | 17.7% | 38.7% | 98.4% | 98.4% |
+| jump | 20 | 1 | 3000 | 10.6% | 20.3% | 67.5% | 78.0% |
+| jump | 20 | 2 | 1000 | 11.0% | 27.0% | 66.4% | 99.2% |
+| jump | 100 | 1 | 3000 | 3.9% | 11.5% | 39.0% | 59.2% |
+| parity | 100 | 1 | 3000 | 13.7% | 17.3% | 72.7% | 91.6% |
+| sequential | 5 | 1 | 10000 | 61.1% | 61.1% | 100% | 100% |
+| sequential | 20 | 1 | 10000 | 24.8% | 25.5% | 99.4% | 99.7% |
+| sequential | 100 | 1 | 10000 | 11.8% | 12.1% | 78.3% | 78.1% |
+| parity | 20 | 1 | 10000 | 36.1% | 35.9% | 100% | 100% |
+| block (256) | 20 | 1 | 3000 | 0.3% | 0.3% | 3.2% | 3.2% |
+
+On a linear NAT a line is a jump function that has not jumped yet, so the
+lattice model leaves those to linear, counter and poisson: the changes there
+are within the noise of the trials (sign test, |z| < 1.5).
 
 Sequential NAT, 5 foreign allocations a second, the punch later after the
 last probe (top-8):
@@ -169,8 +196,8 @@ last probe (top-8):
 |---|---|---|---|---|
 | 0.1 s | 100% | 13.0% | 100% | 100% |
 | 1 s | 90.0% | 31.0% | 88.0% | 91.0% |
-| 5 s | 30.5% | 18.0% | 41.0% | 30.5% |
-| 30 s | 7.5% | 0% | 10.5% | 7.5% |
+| 5 s | 31.0% | 18.0% | 41.0% | 30.5% |
+| 30 s | 2.5% | 0% | 10.0% | 2.5% |
 
 The adapter's value is the class: it knows when a list is worth sending
 (`Prognosis.Coverage`) and when to stay on the relay.

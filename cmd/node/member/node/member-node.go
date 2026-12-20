@@ -1198,13 +1198,6 @@ func (m *MemberNode) SetStreamHandlers(hs ...warpnet.WarpStreamHandler) {
 	m.node.SetStreamHandlers(hs...)
 }
 
-func (m *MemberNode) AddrObserver() holepunch.AddrObserver {
-	if m == nil || m.dHashTable == nil {
-		return nil
-	}
-	return m.dHashTable
-}
-
 func (m *MemberNode) Node() warpnet.P2PNode {
 	if m == nil || m.node == nil {
 		return nil

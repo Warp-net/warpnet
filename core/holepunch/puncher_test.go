@@ -18,10 +18,6 @@ func (n loopbackNode) Node() warpnet.P2PNode {
 	return n.host
 }
 
-func (loopbackNode) AddrObserver() AddrObserver {
-	return nil
-}
-
 func newLoopbackHost(t *testing.T) warpnet.P2PNode {
 	t.Helper()
 	h, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))

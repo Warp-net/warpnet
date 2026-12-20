@@ -12,7 +12,7 @@ require (
 	github.com/Warp-net/jurisdiction v0.0.0-20261208143708-94d22af7bbb7
 	github.com/Warp-net/keepalive v0.0.0-20261108115934-582f57fecb24
 	github.com/Warp-net/libp2p-camouflage-transport v0.0.5
-	github.com/Warp-net/libp2p-nat-predict v0.0.0-20261220002231-0f789db8c64d
+	github.com/Warp-net/libp2p-nat-predict v0.0.0-20261220161850-bf83e0c4712c
 	github.com/Warp-net/payment-engine-lib v0.0.10
 	github.com/anacrolix/dht/v2 v2.24.0
 	github.com/anacrolix/log v0.15.2

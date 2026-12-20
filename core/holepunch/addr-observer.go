@@ -22,11 +22,12 @@ Use at your own risk. The maintainers shall not be liable for any damages or dat
 resulting from the use or misuse of this software.
 */
 
-package external
+package holepunch
 
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	mrand "math/rand/v2"
 	"net"
 	"net/netip"
@@ -34,6 +35,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Warp-net/warpnet/core/warpnet"
 	btdht "github.com/anacrolix/dht/v2"
 	"github.com/anacrolix/dht/v2/krpc"
 	"github.com/anacrolix/torrent/bencode"
@@ -44,28 +46,38 @@ const (
 	maxReplySize     = 1500
 	maxAddrObservers = 64
 	transactionLen   = 2
+	// seriesIdle ends a probe series: the next probe takes a new socket
+	seriesIdle = 10 * time.Second
 
-	errNoReplyAddr = mainlineError("the reply carries no address")
+	errNoReplyAddr warpnet.WarpError = "holepunch: the reply carries no address"
 )
 
-// AddrObserver asks Mainline nodes which address a request comes from (BEP 42).
-// Every ObserveAddr sends from a socket of its own; the nodes a reply names become
+// addrObserver asks Mainline nodes which address a request comes from (BEP 42).
+// The probes of a series go out of one socket, as the RFC 5780 mapping test and
+// a STUN symmetric NAT test do: a NAT that maps by endpoint shows one address
+// to every node, a symmetric one a new address to every node. A series after
+// a pause of seriesIdle takes a new socket, so a node probed again does not
+// answer with a mapping the last series left. The nodes a reply names become
 // targets too.
-type AddrObserver struct {
+type addrObserver struct {
 	mx    sync.Mutex
 	nodes []string
+
+	sockMx    sync.Mutex // one probe at a time on the socket
+	sock      *net.UDPConn
+	lastProbe time.Time
 }
 
-// NewAddrObserver starts from the bootstrap nodes, the global ones if none.
-func NewAddrObserver(bootstrap ...string) *AddrObserver {
+// newAddrObserver starts from the bootstrap nodes, the global ones if none.
+func newAddrObserver(bootstrap ...string) *addrObserver {
 	if len(bootstrap) == 0 {
 		bootstrap = btdht.DefaultGlobalBootstrapHostPorts
 	}
-	return &AddrObserver{nodes: slices.Clone(bootstrap)}
+	return &addrObserver{nodes: slices.Clone(bootstrap)}
 }
 
-// Targets is up to n known nodes in random order.
-func (r *AddrObserver) Targets(n int) []string {
+// ObserveTargets is up to n known nodes in random order.
+func (r *addrObserver) ObserveTargets(n int) []string {
 	r.mx.Lock()
 	targets := slices.Clone(r.nodes)
 	r.mx.Unlock()
@@ -74,16 +86,22 @@ func (r *AddrObserver) Targets(n int) []string {
 }
 
 // ObserveAddr returns the local address it sent from and the address target saw.
-func (r *AddrObserver) ObserveAddr(ctx context.Context, target string) (local, observed netip.AddrPort, err error) {
+func (r *addrObserver) ObserveAddr(ctx context.Context, target string) (local, observed netip.AddrPort, err error) {
 	raddr, err := net.ResolveUDPAddr("udp4", target)
 	if err != nil {
 		return local, observed, err
 	}
-	conn, err := net.ListenUDP("udp4", nil)
+	r.sockMx.Lock()
+	defer r.sockMx.Unlock()
+	conn, err := r.socket()
 	if err != nil {
 		return local, observed, err
 	}
-	defer func() { _ = conn.Close() }()
+	defer func() {
+		if broken(err) {
+			r.closeSocket()
+		}
+	}()
 	local = conn.LocalAddr().(*net.UDPAddr).AddrPort()
 
 	deadline := time.Now().Add(observeTimeout)
@@ -131,7 +149,47 @@ func (r *AddrObserver) ObserveAddr(ctx context.Context, target string) (local, o
 	}
 }
 
-func (r *AddrObserver) addTargets(nodes krpc.CompactIPv4NodeInfo) {
+// socket is the socket the probes of this series send from, opened on the
+// first probe of a series. The caller holds sockMx.
+func (r *addrObserver) socket() (*net.UDPConn, error) {
+	if r.sock != nil && time.Since(r.lastProbe) > seriesIdle {
+		r.closeSocket()
+	}
+	r.lastProbe = time.Now()
+	if r.sock != nil {
+		return r.sock, nil
+	}
+	conn, err := net.ListenUDP("udp4", nil)
+	if err != nil {
+		return nil, err
+	}
+	r.sock = conn
+	return conn, nil
+}
+
+// closeSocket drops a broken socket; the next probe opens a new one. The
+// caller holds sockMx.
+func (r *addrObserver) closeSocket() {
+	if r.sock != nil {
+		_ = r.sock.Close()
+		r.sock = nil
+	}
+}
+
+// Close closes the socket.
+func (r *addrObserver) Close() {
+	r.sockMx.Lock()
+	defer r.sockMx.Unlock()
+	r.closeSocket()
+}
+
+// broken reports whether err is a socket failure other than a timeout.
+func broken(err error) bool {
+	var oe *net.OpError
+	return errors.As(err, &oe) && !oe.Timeout()
+}
+
+func (r *addrObserver) addTargets(nodes krpc.CompactIPv4NodeInfo) {
 	r.mx.Lock()
 	defer r.mx.Unlock()
 	for _, n := range nodes {

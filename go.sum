@@ -38,6 +38,8 @@ github.com/Warp-net/libp2p-nat-predict v0.0.0-20261219171357-7316e51329e3 h1:mOO
 github.com/Warp-net/libp2p-nat-predict v0.0.0-20261219171357-7316e51329e3/go.mod h1:DIuwhXtWbt1pAvoqVopmiXOsV4UdtUYpmMkDKUBHHwE=
 github.com/Warp-net/libp2p-nat-predict v0.0.0-20261220002231-0f789db8c64d h1:Ryp6RsPeQWDgnSwkWCeXpF9lZSVaxyK111xt+8tUNKk=
 github.com/Warp-net/libp2p-nat-predict v0.0.0-20261220002231-0f789db8c64d/go.mod h1:DIuwhXtWbt1pAvoqVopmiXOsV4UdtUYpmMkDKUBHHwE=
+github.com/Warp-net/libp2p-nat-predict v0.0.0-20261220161850-bf83e0c4712c h1:Yd+4MdJU9m6nUaTRbt2wr0gP2uqQHhDO154bWpC6JyI=
+github.com/Warp-net/libp2p-nat-predict v0.0.0-20261220161850-bf83e0c4712c/go.mod h1:DIuwhXtWbt1pAvoqVopmiXOsV4UdtUYpmMkDKUBHHwE=
 github.com/Warp-net/meshrelay v0.0.0-20261210202607-bff4157d7c0a h1:kCse7NjO0jOKjzg9eTO+bxLFqMcdzoSO1h4LWJbec/A=
 github.com/Warp-net/meshrelay v0.0.0-20261210202607-bff4157d7c0a/go.mod h1:yQqR2N6RV0gbVZIS9QjATHD7y/VtMSe++iUd3gc7Umc=
 github.com/Warp-net/payment-engine-lib v0.0.10 h1:P+0ioU24NGqse6yBv4cnqY4t2kHD24h25grTK4CKqNM=

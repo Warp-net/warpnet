@@ -36,7 +36,8 @@ import (
 const errNoTargets warpnet.WarpError = "holepunch: the address observer knows no targets"
 
 // AddrObserver tells which address a remote node sees a request come from. Every
-// ObserveAddr sends from a socket of its own, so every call is a new mapping.
+// ObserveAddr sends from one socket, so a call to a new node is a new mapping
+// only on a NAT that maps by destination.
 type AddrObserver interface {
 	ObserveTargets(n int) []string
 	ObserveAddr(ctx context.Context, target string) (local, observed netip.AddrPort, err error)

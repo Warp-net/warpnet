@@ -40,7 +40,6 @@ import (
 
 type NodeConnector interface {
 	Node() warpnet.P2PNode
-	AddrObserver() AddrObserver
 }
 
 type puncherHost interface {
@@ -60,6 +59,7 @@ type holePuncher struct {
 	mx           sync.Mutex
 	punching     map[warpnet.WarpPeerID]struct{}
 	nat          atomic.Pointer[natState]
+	observer     *addrObserver
 	listenPort   int
 	probeNAT     bool
 	predictPorts bool
@@ -94,15 +94,17 @@ func NewHolePuncher(ctx context.Context, opts ...Option) *holePuncher {
 	return h
 }
 
-// ProbeNAT learns the NAT through the address observer of the node; the host
-// advertises the external address of the listen port.
-func ProbeNAT(listenPort string) Option {
+// ProbeNAT learns the NAT by asking Mainline nodes, the bootstrap ones and those
+// they name, which address they see; the global bootstrap nodes if none. The
+// host advertises the external address of the listen port.
+func ProbeNAT(listenPort string, bootstrap ...string) Option {
 	return func(h *holePuncher) {
 		port, err := strconv.Atoi(listenPort)
 		if err != nil {
 			log.Warnf("holepunch: NAT: listen port %q: %v", listenPort, err)
 		}
 		h.listenPort, h.probeNAT = port, true
+		h.observer = newAddrObserver(bootstrap...)
 	}
 }
 
@@ -117,8 +119,8 @@ func PredictPorts() Option {
 
 func (h *holePuncher) Run(n NodeConnector) {
 	h.host = n.Node()
-	if observer := n.AddrObserver(); h.probeNAT && observer != nil {
-		nat := newNATState(h.ctx, h.listenPort, observer)
+	if h.probeNAT {
+		nat := newNATState(h.ctx, h.listenPort, h.observer)
 		h.nat.Store(nat)
 		if err := nat.run(h.ctx, n.Node()); err != nil {
 			log.Warnf("holepunch: NAT: %v", err)
@@ -186,6 +188,9 @@ func (h *holePuncher) Close() {
 	h.closeOnce.Do(func() {
 		if nat := h.nat.Load(); nat != nil {
 			nat.close()
+		}
+		if h.observer != nil {
+			h.observer.Close()
 		}
 		close(h.stopChan)
 		log.Infoln("holepunch: puncher closed")

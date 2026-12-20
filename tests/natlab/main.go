@@ -55,17 +55,6 @@ const (
 	lookupTimeout  = time.Minute
 )
 
-// labNode hands the puncher the node and the DHT that observes its address.
-type labNode struct {
-	*node.WarpNode
-
-	observer holepunch.AddrObserver
-}
-
-func (n labNode) AddrObserver() holepunch.AddrObserver {
-	return n.observer
-}
-
 type noRatings struct{}
 
 func (noRatings) ConnTag(warpnet.WarpPeerID) int { return 0 }
@@ -170,7 +159,7 @@ func runNode(ctx context.Context) error {
 	psk := sha256.Sum256([]byte(network))
 
 	mainlineNodes := strings.Split(os.Getenv("NATLAB_DHT"), ",")
-	punchOpts := []holepunch.Option{holepunch.ProbeNAT(strconv.Itoa(port))}
+	punchOpts := []holepunch.Option{holepunch.ProbeNAT(strconv.Itoa(port), mainlineNodes...)}
 	if os.Getenv("NATLAB_PREDICT") == "1" {
 		punchOpts = append(punchOpts, holepunch.PredictPorts())
 	}
@@ -198,7 +187,7 @@ func runNode(ctx context.Context) error {
 	}
 	defer wn.StopNode()
 	defer table.Close()
-	puncher.Run(labNode{WarpNode: wn, observer: table})
+	puncher.Run(wn)
 	defer puncher.Close()
 	host := wn.Node()
 	fmt.Printf("NATLAB event=node_up name=%s id=%s\n", name, id)
