@@ -236,7 +236,8 @@ func (d *distributedHashTable) readMailbox() {
 	for {
 		for _, p := range d.convertPeers(d.external.Knocks(d.ctx)) {
 			log.Debugf("dht: external: knock from peer %s at %v", p.ID, p.Addrs)
-			d.notifyKnock(p)
+			// a knock is answered with ours: the peer gets our addresses as they are now
+			go d.knock(p)
 		}
 		select {
 		case <-d.ctx.Done():

@@ -38,6 +38,7 @@ import (
 	ratingdb "github.com/Warp-net/warpnet/core/crdt/rating"
 	"github.com/Warp-net/warpnet/core/crdt/stats"
 	"github.com/Warp-net/warpnet/core/dht"
+	"github.com/Warp-net/warpnet/core/dht/external"
 	"github.com/Warp-net/warpnet/core/discovery"
 	"github.com/Warp-net/warpnet/core/handler"
 	"github.com/Warp-net/warpnet/core/holepunch"
@@ -197,12 +198,9 @@ func NewMemberNode(
 	}
 
 	listenPort, _ := strconv.Atoi(networkSettings.Port)
-	var routing holepunch.PeerFinder
 	holePuncher := holepunch.NewHolePuncher(ctx,
-		holepunch.ProbeNAT(listenPort),
-		holepunch.PredictPorts(func(ctx context.Context, id warpnet.WarpPeerID) (warpnet.WarpAddrInfo, error) {
-			return routing(ctx, id)
-		}),
+		holepunch.ProbeNAT(listenPort, external.NewReflector()),
+		holepunch.PredictPorts(),
 	)
 
 	warpNetwork := config.Config().Node.Network
@@ -216,7 +214,6 @@ func NewMemberNode(
 		dht.BootstrapNodes(bootstrapNodes...),
 		dht.Network(warpNetwork),
 	)
-	routing = dHashTable.FindPeer
 
 	opts := []warpnet.WarpOption{ //nolint:prealloc
 		warpnet.WarpIdentity(privKey),

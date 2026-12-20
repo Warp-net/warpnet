@@ -64,10 +64,10 @@ type natState struct {
 	prognosisAt time.Time
 }
 
-func newNATState(ctx context.Context, listenPort int, bootstrap []string) *natState {
+func newNATState(ctx context.Context, listenPort int, reflector Reflector) *natState {
 	cfg := dcutr.Config{ListenPort: listenPort, Logger: slog.New(slog.DiscardHandler), ProbeGap: probeGap}
 	return &natState{
-		svc:        dcutr.New(ctx, cfg, newMainlineProber(bootstrap)),
+		svc:        dcutr.New(ctx, cfg, prober{reflector: reflector}),
 		listenPort: listenPort,
 	}
 }
@@ -97,18 +97,19 @@ func (n *natState) close() {
 	n.svc.Close()
 }
 
-// predict keeps the prognosis of the next mapping for the punch about to start.
-// A NAT a recent probe found unpredictable is not probed again before natRecheck.
-func (n *natState) predict(ctx context.Context) {
+// predict keeps the prognosis of the next mapping for the punch about to start
+// and reports whether it made one. A NAT a recent probe found unpredictable is
+// not probed again before natRecheck.
+func (n *natState) predict(ctx context.Context) bool {
 	n.mx.Lock()
 	known := n.class != "" && !n.class.Predictable() && time.Since(n.probed) < natRecheck
 	n.mx.Unlock()
 	if known {
-		return
+		return false
 	}
 	prog, ok := n.probe(ctx)
 	if !ok || !prog.Class.Predictable() || !prog.ExtIP.Is4() {
-		return
+		return false
 	}
 	var prognosis []warpnet.WarpAddress
 	for _, c := range prog.Candidates {
@@ -119,6 +120,7 @@ func (n *natState) predict(ctx context.Context) {
 	n.mx.Lock()
 	n.prognosis, n.prognosisAt = prognosis, time.Now()
 	n.mx.Unlock()
+	return len(prognosis) > 0
 }
 
 func (n *natState) probe(ctx context.Context) (natpredict.Prognosis, bool) {
@@ -174,10 +176,4 @@ func (n *natState) addrs() []warpnet.WarpAddress {
 		addrs = append(addrs, n.prognosis...)
 	}
 	return addrs
-}
-
-func (n *natState) hasPrognosis() bool {
-	n.mx.Lock()
-	defer n.mx.Unlock()
-	return len(n.prognosis) > 0 && time.Since(n.prognosisAt) <= punchWindow
 }

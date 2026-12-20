@@ -41,7 +41,7 @@ func TestHolePuncherSkipsSelf(t *testing.T) {
 	puncher := NewHolePuncher(context.Background())
 	puncher.host = a
 
-	puncher.punch(warpnet.WarpAddrInfo{ID: a.ID(), Addrs: a.Addrs()})
+	puncher.punch(punchRequest{info: warpnet.WarpAddrInfo{ID: a.ID(), Addrs: a.Addrs()}, dialing: make(chan struct{})})
 	require.Empty(t, a.Network().Peers())
 }
 

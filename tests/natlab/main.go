@@ -27,6 +27,7 @@ import (
 	"time"
 
 	warpdht "github.com/Warp-net/warpnet/core/dht"
+	"github.com/Warp-net/warpnet/core/dht/external"
 	"github.com/Warp-net/warpnet/core/holepunch"
 	"github.com/Warp-net/warpnet/core/node"
 	"github.com/Warp-net/warpnet/core/ratelimit"
@@ -152,12 +153,9 @@ func runNode(ctx context.Context) error {
 	psk := sha256.Sum256([]byte(network))
 
 	mainlineNodes := strings.Split(os.Getenv("NATLAB_DHT"), ",")
-	var routing holepunch.PeerFinder
-	punchOpts := []holepunch.Option{holepunch.ProbeNAT(port, mainlineNodes...)}
+	punchOpts := []holepunch.Option{holepunch.ProbeNAT(port, external.NewReflector(mainlineNodes...))}
 	if os.Getenv("NATLAB_PREDICT") == "1" {
-		punchOpts = append(punchOpts, holepunch.PredictPorts(func(ctx context.Context, id warpnet.WarpPeerID) (warpnet.WarpAddrInfo, error) {
-			return routing(ctx, id)
-		}))
+		punchOpts = append(punchOpts, holepunch.PredictPorts())
 	}
 	puncher := holepunch.NewHolePuncher(ctx, punchOpts...)
 	table := warpdht.NewDHTable(ctx,
@@ -166,7 +164,6 @@ func runNode(ctx context.Context) error {
 		warpdht.ExternalBootstrap(mainlineNodes...),
 		warpdht.KnockCallbacks(puncher.HolePunchHandler),
 	)
-	routing = table.FindPeer
 	opts := append([]warpnet.WarpOption{
 		warpnet.WarpIdentity(priv),
 		warpnet.NewWarpPrivateNetworkOption(warpnet.PSK(psk[:])),

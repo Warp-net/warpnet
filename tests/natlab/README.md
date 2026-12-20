@@ -52,8 +52,8 @@ RST would abort the other side's SYN before the simultaneous open completes.
 address record. Node A starts knowing only B's peer ID and connects to it:
 the routed host asks the DHT facade for B and gets the addresses from B's
 Mainline record. The DHT of A finds B on the Mainline board, knocks on B's
-mailbox and hands B to the hole puncher (`core/holepunch`); B reads the knock
-and hands A to its own puncher, and both sides dial at once.
+mailbox and hands B to the hole puncher (`core/holepunch`); B reads the knock,
+hands A to its own puncher and knocks back, and both sides dial at once.
 Each attempt uses fresh identities, flushed conntrack tables and its own
 network name, so the board carries no peers of earlier attempts. Results:
 `pairs.csv`, `pairs.txt`, `traces/*.log`.
@@ -87,14 +87,15 @@ The kernel of the lab has no netem, so the delay is in the DHT. Results:
 `predict.csv` (with the rank of the mapped port in the prognosis and the
 port itself, read from conntrack), `predict.txt`, `traces/*.log`.
 
-Before a punch the puncher of a node behind a symmetric NAT pings 8 Mainline
-nodes, each from a fresh UDP socket, reads the address each saw (BEP 42) and
-predicts the port of its next mapping. While the punch runs the host
-advertises the prognosis, so the knock the DHT writes carries it; the punch
-starts first and takes the predicted port. A puncher answering a knock knocks
-back through the routing, so the knocking peer dials its prognosis too. For a
-NAT that keeps one mapping for every destination the puncher advertises the
-external address of the listen port instead. The DHT knows nothing of NATs: it
+Before a punch the puncher of a node behind a symmetric NAT asks 8 Mainline
+nodes, through a reflector that sends each request from a fresh UDP socket,
+which address they see (BEP 42) and predicts the port of its next mapping.
+While the punch runs the host advertises the prognosis, so the knock the DHT
+writes next carries it; the DHT answers a knock with a knock, so the knocking
+peer dials the prognosis too. The punch sends its first SYN before the knock
+is written and takes the predicted port. For a NAT that keeps one mapping for
+every destination the puncher advertises the external address of the listen
+port instead. The DHT knows nothing of NATs: it
 carries the addresses the host advertises, and two symmetric NATs are tried
 too; the lab has not measured that pair.
 

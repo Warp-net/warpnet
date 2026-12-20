@@ -5,56 +5,51 @@ package holepunch
 
 import (
 	"context"
-	"net"
+	"fmt"
 	"net/netip"
 	"testing"
 	"time"
 
 	"github.com/Warp-net/libp2p-nat-predict"
 	"github.com/Warp-net/warpnet/core/warpnet"
-	btdht "github.com/anacrolix/dht/v2"
-	alog "github.com/anacrolix/log"
 	"github.com/stretchr/testify/require"
-	"golang.org/x/time/rate"
 )
 
-func newMainlineNodes(t *testing.T, n int) []string {
-	t.Helper()
-	addrs := make([]string, 0, n)
-	for range n {
-		conn, err := (&net.ListenConfig{}).ListenPacket(context.Background(), "udp4", "127.0.0.1:0")
-		require.NoError(t, err)
-		cfg := btdht.NewDefaultServerConfig()
-		cfg.Conn = conn
-		cfg.NoSecurity = true
-		cfg.Logger = alog.Default.WithFilterLevel(alog.Error)
-		cfg.StartingNodes = func() ([]btdht.Addr, error) { return nil, nil }
-		cfg.SendLimiter = rate.NewLimiter(rate.Inf, 0)
-		s, err := btdht.NewServer(cfg)
-		require.NoError(t, err)
-		t.Cleanup(s.Close)
-		addrs = append(addrs, conn.LocalAddr().String())
-	}
-	return addrs
+// preservingReflector answers like a node behind no NAT: the observed address is
+// the local one, every call from a new local port.
+type preservingReflector struct {
+	next int
 }
 
-func TestProbeReadsTheAddressTheNodeSaw(t *testing.T) {
-	nodes := newMainlineNodes(t, 1)
-	o, err := newMainlineProber(nodes).Probe(context.Background(), nodes[0])
+func (r *preservingReflector) Targets(n int) []string {
+	targets := make([]string, n)
+	for i := range targets {
+		targets[i] = fmt.Sprintf("11.0.0.1:%d", 6881+i)
+	}
+	return targets
+}
+
+func (r *preservingReflector) Reflect(context.Context, string) (netip.AddrPort, netip.AddrPort, error) {
+	r.next++
+	local := netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), uint16(40000+r.next)) //#nosec G115 -- a test port
+	return local, local, nil
+}
+
+func TestProberTurnsReflectionsIntoObservations(t *testing.T) {
+	o, err := prober{reflector: &preservingReflector{}}.Probe(context.Background(), "11.0.0.1:6881")
 	require.NoError(t, err)
 	require.Equal(t, "127.0.0.1", o.ExtIP.String())
-	require.Equal(t, o.LocalPort, o.ExtPort, "no NAT on loopback")
-	require.Equal(t, nodes[0], o.Dest)
+	require.Equal(t, o.LocalPort, o.ExtPort)
+	require.Equal(t, "11.0.0.1:6881", o.Dest)
 }
 
-func TestProberStartsFromGlobalBootstrap(t *testing.T) {
-	targets, err := newMainlineProber(nil).ProbeTargets(context.Background(), 64)
-	require.NoError(t, err)
-	require.ElementsMatch(t, btdht.DefaultGlobalBootstrapHostPorts, targets)
+func TestProberNeedsTargets(t *testing.T) {
+	_, err := prober{reflector: &preservingReflector{}}.ProbeTargets(context.Background(), 0)
+	require.ErrorIs(t, err, errNoTargets)
 }
 
 func TestNATAdvertisesListenPortOfPreservingMapping(t *testing.T) {
-	n := newNATState(context.Background(), 4001, newMainlineNodes(t, 8))
+	n := newNATState(context.Background(), 4001, &preservingReflector{})
 	t.Cleanup(n.close)
 	_, ok := n.probe(context.Background())
 	require.True(t, ok)
@@ -64,10 +59,9 @@ func TestNATAdvertisesListenPortOfPreservingMapping(t *testing.T) {
 }
 
 func TestPrognosisSkipsUnpredictableNAT(t *testing.T) {
-	n := newNATState(context.Background(), 4001, newMainlineNodes(t, 8))
+	n := newNATState(context.Background(), 4001, &preservingReflector{})
 	t.Cleanup(n.close)
-	n.predict(context.Background())
-	require.False(t, n.hasPrognosis(), "a port-preserving mapping needs no prognosis")
+	require.False(t, n.predict(context.Background()), "a port-preserving mapping needs no prognosis")
 	require.Equal(t, 8, n.best(time.Now()).Observations, "the probes reached the model")
 }
 
@@ -76,10 +70,8 @@ func TestPrognosisExpiresWithThePunch(t *testing.T) {
 	require.NoError(t, err)
 	n := &natState{prognosis: []warpnet.WarpAddress{a}, prognosisAt: time.Now()}
 	require.Equal(t, []warpnet.WarpAddress{a}, n.addrs())
-	require.True(t, n.hasPrognosis())
 	n.prognosisAt = time.Now().Add(-punchWindow - time.Second)
 	require.Empty(t, n.addrs())
-	require.False(t, n.hasPrognosis())
 }
 
 func TestSymmetricNATAdvertisesNoListenPort(t *testing.T) {
@@ -100,7 +92,7 @@ func TestAddrsFactoryAddsTheNAT(t *testing.T) {
 }
 
 func TestPunchWaitsForProbesInFlight(t *testing.T) {
-	n := newNATState(context.Background(), 4001, newMainlineNodes(t, 8))
+	n := newNATState(context.Background(), 4001, &preservingReflector{})
 	t.Cleanup(n.close)
 	n.probing.Lock() // a series in flight
 	done := make(chan struct{})
