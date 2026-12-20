@@ -27,6 +27,8 @@ package dht
 import (
 	"context"
 	"crypto/ed25519"
+	"net"
+	"net/netip"
 	"time"
 
 	"github.com/Warp-net/warpnet/core/dht/external"
@@ -173,6 +175,17 @@ func (d *distributedHashTable) FindPeer(ctx context.Context, id warpnet.WarpPeer
 	log.Debugf("dht: external: found peer %s at %v, knocking", id, found.Addrs)
 	go d.knock(found)
 	return info, err
+}
+
+// MainlineBootstrapNodes are the global bootstrap nodes of Mainline.
+func MainlineBootstrapNodes() []string {
+	return external.BootstrapNodes()
+}
+
+// ObserveAddr asks a Mainline node from conn which address the query comes
+// from (BEP 42); it returns that address and the IPv4 nodes the reply names.
+func ObserveAddr(conn *net.UDPConn, target *net.UDPAddr) (observed netip.AddrPort, nodes []string, err error) {
+	return external.ObserveAddr(conn, target)
 }
 
 func (d *distributedHashTable) Close() {

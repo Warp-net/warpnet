@@ -26,7 +26,6 @@ package holepunch
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
 	mrand "math/rand/v2"
 	"net"
@@ -36,18 +35,13 @@ import (
 	"time"
 
 	"github.com/Warp-net/warpnet/core/dht"
-	"github.com/Warp-net/warpnet/core/warpnet"
 )
 
 const (
 	observeTimeout   = 2 * time.Second
-	maxReplySize     = 1500
 	maxAddrObservers = 64
-	transactionLen   = 2
 	// seriesIdle ends a probe series: the next probe takes a new socket
 	seriesIdle = 10 * time.Second
-
-	errNoReplyAddr warpnet.WarpError = "holepunch: the reply carries no address"
 )
 
 // addrObserver asks Mainline nodes which address a request comes from (BEP 42).
@@ -60,6 +54,8 @@ const (
 type addrObserver struct {
 	mx    sync.Mutex
 	nodes []string
+	// observe asks one node over the socket, dht.ObserveAddr
+	observe func(conn *net.UDPConn, target *net.UDPAddr) (netip.AddrPort, []string, error)
 
 	sockMx    sync.Mutex // one probe at a time on the socket
 	sock      *net.UDPConn
@@ -71,7 +67,7 @@ func newAddrObserver(bootstrap ...string) *addrObserver {
 	if len(bootstrap) == 0 {
 		bootstrap = dht.MainlineBootstrapNodes()
 	}
-	return &addrObserver{nodes: slices.Clone(bootstrap)}
+	return &addrObserver{nodes: slices.Clone(bootstrap), observe: dht.ObserveAddr}
 }
 
 // ObserveTargets is up to n known nodes in random order.
@@ -108,43 +104,9 @@ func (r *addrObserver) ObserveAddr(ctx context.Context, target string) (local, o
 	}
 	_ = conn.SetDeadline(deadline)
 
-	var id, find dht.MainlineID
-	_, _ = rand.Read(id[:])
-	_, _ = rand.Read(find[:])
-	txn := make([]byte, transactionLen)
-	_, _ = rand.Read(txn)
-	query, err := dht.MarshalMainline(dht.MainlineMsg{
-		T: string(txn), Y: dht.MainlineQuery, Q: "find_node", A: &dht.MainlineMsgArgs{ID: id, Target: find},
-	})
-	if err != nil {
-		return local, observed, err
-	}
-	if _, err := conn.WriteToUDP(query, raddr); err != nil {
-		return local, observed, err
-	}
-
-	buf := make([]byte, maxReplySize)
-	for {
-		n, from, err := conn.ReadFromUDP(buf)
-		if err != nil {
-			return local, observed, err
-		}
-		if !from.IP.Equal(raddr.IP) || from.Port != raddr.Port {
-			continue
-		}
-		var reply dht.MainlineMsg
-		if dht.UnmarshalMainline(buf[:n], &reply) != nil || reply.T != string(txn) {
-			continue
-		}
-		if reply.R != nil {
-			r.addTargets(reply.R.Nodes)
-		}
-		ip, ok := netip.AddrFromSlice(reply.IP.IP)
-		if !ok || reply.IP.Port == 0 {
-			return local, observed, errNoReplyAddr
-		}
-		return local, netip.AddrPortFrom(ip.Unmap(), uint16(reply.IP.Port)), nil //#nosec G115 -- a UDP port
-	}
+	observed, nodes, err := r.observe(conn, raddr)
+	r.addTargets(nodes)
+	return local, observed, err
 }
 
 // socket is the socket the probes of this series send from, opened on the
@@ -187,15 +149,14 @@ func broken(err error) bool {
 	return errors.As(err, &oe) && !oe.Timeout()
 }
 
-func (r *addrObserver) addTargets(nodes dht.MainlineNodes) {
+func (r *addrObserver) addTargets(nodes []string) {
 	r.mx.Lock()
 	defer r.mx.Unlock()
-	for _, n := range nodes {
+	for _, addr := range nodes {
 		if len(r.nodes) >= maxAddrObservers {
 			return
 		}
-		addr := n.Addr.String()
-		if n.Addr.Port != 0 && n.Addr.IP.To4() != nil && !slices.Contains(r.nodes, addr) {
+		if !slices.Contains(r.nodes, addr) {
 			r.nodes = append(r.nodes, addr)
 		}
 	}

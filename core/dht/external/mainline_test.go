@@ -230,3 +230,21 @@ func TestAddrsChangedComparesTheHostWithTheRecord(t *testing.T) {
 	addrs = addrs[:1]
 	require.True(t, m.AddrsChanged(), "the prognosis left the host")
 }
+
+func TestObserveAddrIsTheAddressTheNodeSaw(t *testing.T) {
+	nodes := newLocalDHT(t, 1)
+	conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conn.Close() })
+	require.NoError(t, conn.SetDeadline(time.Now().Add(5*time.Second)))
+	target, err := net.ResolveUDPAddr("udp4", nodes[0])
+	require.NoError(t, err)
+
+	observed, _, err := ObserveAddr(conn, target)
+	require.NoError(t, err)
+	require.Equal(t, conn.LocalAddr().(*net.UDPAddr).AddrPort(), observed, "no NAT on loopback")
+}
+
+func TestBootstrapNodesAreTheGlobalOnes(t *testing.T) {
+	require.ElementsMatch(t, btdht.DefaultGlobalBootstrapHostPorts, BootstrapNodes())
+}
