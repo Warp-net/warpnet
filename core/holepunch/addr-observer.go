@@ -35,10 +35,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Warp-net/warpnet/core/dht"
 	"github.com/Warp-net/warpnet/core/warpnet"
-	btdht "github.com/anacrolix/dht/v2"
-	"github.com/anacrolix/dht/v2/krpc"
-	"github.com/anacrolix/torrent/bencode"
 )
 
 const (
@@ -71,7 +69,7 @@ type addrObserver struct {
 // newAddrObserver starts from the bootstrap nodes, the global ones if none.
 func newAddrObserver(bootstrap ...string) *addrObserver {
 	if len(bootstrap) == 0 {
-		bootstrap = btdht.DefaultGlobalBootstrapHostPorts
+		bootstrap = dht.MainlineBootstrapNodes()
 	}
 	return &addrObserver{nodes: slices.Clone(bootstrap)}
 }
@@ -110,13 +108,13 @@ func (r *addrObserver) ObserveAddr(ctx context.Context, target string) (local, o
 	}
 	_ = conn.SetDeadline(deadline)
 
-	var id, find krpc.ID
+	var id, find dht.MainlineID
 	_, _ = rand.Read(id[:])
 	_, _ = rand.Read(find[:])
 	txn := make([]byte, transactionLen)
 	_, _ = rand.Read(txn)
-	query, err := bencode.Marshal(krpc.Msg{
-		T: string(txn), Y: krpc.YQuery, Q: "find_node", A: &krpc.MsgArgs{ID: id, Target: find},
+	query, err := dht.MarshalMainline(dht.MainlineMsg{
+		T: string(txn), Y: dht.MainlineQuery, Q: "find_node", A: &dht.MainlineMsgArgs{ID: id, Target: find},
 	})
 	if err != nil {
 		return local, observed, err
@@ -134,8 +132,8 @@ func (r *addrObserver) ObserveAddr(ctx context.Context, target string) (local, o
 		if !from.IP.Equal(raddr.IP) || from.Port != raddr.Port {
 			continue
 		}
-		var reply krpc.Msg
-		if bencode.Unmarshal(buf[:n], &reply) != nil || reply.T != string(txn) {
+		var reply dht.MainlineMsg
+		if dht.UnmarshalMainline(buf[:n], &reply) != nil || reply.T != string(txn) {
 			continue
 		}
 		if reply.R != nil {
@@ -189,7 +187,7 @@ func broken(err error) bool {
 	return errors.As(err, &oe) && !oe.Timeout()
 }
 
-func (r *addrObserver) addTargets(nodes krpc.CompactIPv4NodeInfo) {
+func (r *addrObserver) addTargets(nodes dht.MainlineNodes) {
 	r.mx.Lock()
 	defer r.mx.Unlock()
 	for _, n := range nodes {
