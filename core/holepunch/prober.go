@@ -36,10 +36,10 @@ import (
 const errNoTargets warpnet.WarpError = "holepunch: the address observer knows no targets"
 
 // AddrObserver tells which address a remote node sees a request come from. Every
-// ObservedAddr sends from a socket of its own, so every call is a new mapping.
+// ObserveAddr sends from a socket of its own, so every call is a new mapping.
 type AddrObserver interface {
 	Targets(n int) []string
-	ObservedAddr(ctx context.Context, target string) (local, observed netip.AddrPort, err error)
+	ObserveAddr(ctx context.Context, target string) (local, observed netip.AddrPort, err error)
 }
 
 // prober samples the NAT through a AddrObserver for the prognosis model.
@@ -57,7 +57,7 @@ func (p prober) ProbeTargets(_ context.Context, n int) ([]string, error) {
 
 func (p prober) Probe(ctx context.Context, target string) (natpredict.Observation, error) {
 	sent := time.Now()
-	local, observed, err := p.observer.ObservedAddr(ctx, target)
+	local, observed, err := p.observer.ObserveAddr(ctx, target)
 	if err != nil {
 		return natpredict.Observation{}, err
 	}

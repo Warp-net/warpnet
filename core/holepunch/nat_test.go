@@ -29,7 +29,7 @@ func (r *preservingObserver) Targets(n int) []string {
 	return targets
 }
 
-func (r *preservingObserver) ObservedAddr(context.Context, string) (netip.AddrPort, netip.AddrPort, error) {
+func (r *preservingObserver) ObserveAddr(context.Context, string) (netip.AddrPort, netip.AddrPort, error) {
 	r.next++
 	local := netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), uint16(40000+r.next)) //#nosec G115 -- a test port
 	return local, local, nil

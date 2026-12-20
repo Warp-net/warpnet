@@ -49,7 +49,7 @@ const (
 )
 
 // AddrObserver asks Mainline nodes which address a request comes from (BEP 42).
-// Every ObservedAddr sends from a socket of its own; the nodes a reply names become
+// Every ObserveAddr sends from a socket of its own; the nodes a reply names become
 // targets too.
 type AddrObserver struct {
 	mx    sync.Mutex
@@ -73,8 +73,8 @@ func (r *AddrObserver) Targets(n int) []string {
 	return targets[:min(n, len(targets))]
 }
 
-// ObservedAddr returns the local address it sent from and the address target saw.
-func (r *AddrObserver) ObservedAddr(ctx context.Context, target string) (local, observed netip.AddrPort, err error) {
+// ObserveAddr returns the local address it sent from and the address target saw.
+func (r *AddrObserver) ObserveAddr(ctx context.Context, target string) (local, observed netip.AddrPort, err error) {
 	raddr, err := net.ResolveUDPAddr("udp4", target)
 	if err != nil {
 		return local, observed, err
