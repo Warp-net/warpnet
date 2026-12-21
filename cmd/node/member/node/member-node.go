@@ -520,7 +520,7 @@ func (m *MemberNode) setupHandlers(
 		orderRepo:        database.NewOrderRepo(db),
 		outboxRepo:       outboxRepo,
 	}
-	m.timeline = timeline.NewTimeline(m.ownerId, r.timelineRepo, r.tweetRepo, followRepo, userRepo, m, m.pubsubService)
+	m.timeline = timeline.NewTimeline(m.ownerId, r.timelineRepo, r.tweetRepo, followRepo, r.mutesRepo, userRepo, m, m.pubsubService)
 
 	hs := make([]warpnet.WarpStreamHandler, 0, 80)
 	hs = append(hs, m.adminHandlers(authRepo, db, r)...)
@@ -599,7 +599,7 @@ func (m *MemberNode) tweetHandlers(
 	return []warpnet.WarpStreamHandler{
 		{
 			event.PRIVATE_GET_TIMELINE,
-			handler.StreamTimelineHandler(r.timelineRepo),
+			handler.StreamTimelineHandler(r.timelineRepo, r.mutesRepo),
 		},
 		{
 			event.PRIVATE_GET_DELIVERY,

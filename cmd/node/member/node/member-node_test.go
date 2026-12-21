@@ -178,7 +178,7 @@ func TestHandlerListsAreComplete(t *testing.T) {
 		subsRepo:         database.NewSubscriptionsRepo(db),
 		filterRepo:       database.NewFilterRepo(db),
 	}
-	m.timeline = timeline.NewTimeline(m.ownerId, r.timelineRepo, r.tweetRepo, m.followRepo, m.userRepo, m, m.pubsubService)
+	m.timeline = timeline.NewTimeline(m.ownerId, r.timelineRepo, r.tweetRepo, m.followRepo, r.mutesRepo, m.userRepo, m, m.pubsubService)
 	_ = statsDB
 
 	followRepo := database.NewFollowRepo(db)

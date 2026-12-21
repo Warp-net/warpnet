@@ -332,6 +332,7 @@ type MediaProvider interface {
 }
 
 type MutesProvider interface {
+	IsMuted(muterId, muteeId string) (bool, error)
 	List(muterId string, limit *uint64, cursor *string) ([]string, string, error)
 	Mute(muterId string, muteeId string) error
 	Unmute(muterId string, muteeId string) error
