@@ -158,7 +158,7 @@ resulting from the use or misuse of this software.
                 <i class="fas fa-trash text-sm text-red-500" aria-hidden="true"></i>
               </button>
               <div class="max-w-[70%] break-words text-white py-2 px-4 rounded-tl-3xl rounded-bl-3xl rounded-tr-xl" :class="message.pending ? 'bg-blue opacity-70' : 'bg-blue'">
-                <p v-if="message.text">{{ message.text }}</p>
+                <p v-if="message.text" class="whitespace-pre-line">{{ message.text }}</p>
                 <ChatVideo
                     v-if="message.video_key"
                     :videoKey="message.video_key"
@@ -200,7 +200,7 @@ resulting from the use or misuse of this software.
                   @click="gotoProfile(active.other_user_id)"
               />
               <div class="max-w-[70%] break-words bg-lighter text-black py-2 px-4 rounded-tr-3xl rounded-tl-xl rounded-br-3xl">
-                <p v-if="message.text">{{ message.text }}</p>
+                <p v-if="message.text" class="whitespace-pre-line">{{ message.text }}</p>
                 <ChatVideo
                     v-if="message.video_key"
                     :videoKey="message.video_key"
@@ -253,7 +253,7 @@ resulting from the use or misuse of this software.
           <p v-if="videoUploading" class="text-xs text-dark mt-1">{{ $t('Uploading video…') }}</p>
           <p v-if="isVideoUndecodable" class="text-xs text-red-600 mt-1">{{ $t('This browser can\'t play this video, so the recipient may not either. Try an H.264 MP4.') }}</p>
         </div>
-        <div class="flex items-center">
+        <div class="flex items-end">
           <button
               @click="openFileInput()"
               type="button"
@@ -296,15 +296,16 @@ resulting from the use or misuse of this software.
                 @close="showEmojiPicker = false"
             />
           </div>
-          <input
+          <textarea
               ref="messageInput"
               v-model="text"
-              type="search"
-              class="flex-1 px-4 py-2 rounded-full bg-lighter focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue text-sm"
+              v-autogrow
+              rows="1"
+              class="flex-1 max-h-[40vh] px-4 py-2 rounded-3xl bg-lighter focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue text-sm"
               :placeholder="$t('Start a new message')"
-              @keyup.enter="sendMessage"
+              @keydown.enter.exact.prevent="sendMessage"
               @paste="onMessagePaste"
-          />
+          ></textarea>
           <button
               @click="sendMessage"
               :disabled="sendDisabled"
@@ -422,6 +423,8 @@ export default {
     text(value) {
       const clamped = clampRunes(value, messageCharLimit);
       if (clamped !== value) this.text = clamped;
+      // The box is about to grow over the latest messages; keep them in view.
+      if (this.isNearBottom()) this.scrollToEnd();
     },
   },
   computed: {

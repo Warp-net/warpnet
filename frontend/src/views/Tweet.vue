@@ -34,9 +34,10 @@
           <textarea
             ref="replyBox"
             v-model="replyText"
+            v-autogrow
             rows="2"
             :placeholder="$t('Tweet your reply')"
-            class="w-full rounded border border-lighter bg-white p-2 focus:outline-none focus:ring-2 focus:ring-blue text-sm"
+            class="w-full max-h-[60vh] rounded border border-lighter bg-white p-2 focus:outline-none focus:ring-2 focus:ring-blue text-sm"
           ></textarea>
           <div class="flex items-center justify-between">
             <div class="relative" data-emoji-anchor>
