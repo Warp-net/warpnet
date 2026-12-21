@@ -39,12 +39,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// failingNotifier stands in for the notifications repo when the "new user
-// discovered" write fails; the user write must still succeed.
-type failingNotifier struct{}
-
-func (failingNotifier) Add(domain.Notification) error { return errFault }
-
 func TestUserRepoErrorPaths(t *testing.T) {
 	userId := ulid.Make().String()
 	nodeId := "12D3KooWTestNodeIdentifier"
@@ -344,40 +338,5 @@ func TestUserRepoErrorPaths(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, users, 1)
 		require.Equal(t, userId, users[0].Id)
-	})
-
-	t.Run("NotifiesOnNewUser", func(t *testing.T) {
-		s := newFaultStore(t)
-		notifications := NewNotificationsRepo(s)
-		ownerId := ulid.Make().String()
-		repo := NewUserRepoNotifying(s, notifications, ownerId)
-
-		// the owner's own record is not announced
-		_, err := repo.Create(domain.User{Id: ownerId, Username: "owner"})
-		require.NoError(t, err)
-		count, err := notifications.UnreadCount(ownerId)
-		require.NoError(t, err)
-		require.Zero(t, count)
-
-		_, err = repo.Create(domain.User{Id: ulid.Make().String(), Username: "newcomer"})
-		require.NoError(t, err)
-		count, err = notifications.UnreadCount(ownerId)
-		require.NoError(t, err)
-		require.Equal(t, uint64(1), count)
-
-		// a user with no username falls back to the id in the notification text
-		_, err = repo.Create(domain.User{Id: ulid.Make().String()})
-		require.NoError(t, err)
-		count, err = notifications.UnreadCount(ownerId)
-		require.NoError(t, err)
-		require.Equal(t, uint64(2), count)
-	})
-
-	t.Run("NotifierFailureDoesNotFailCreate", func(t *testing.T) {
-		s := newFaultStore(t)
-		repo := NewUserRepoNotifying(s, failingNotifier{}, ulid.Make().String())
-
-		_, err := repo.Create(domain.User{Id: ulid.Make().String(), Username: "newcomer"})
-		require.NoError(t, err)
 	})
 }

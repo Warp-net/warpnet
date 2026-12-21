@@ -78,6 +78,10 @@ type UserStorer interface {
 	GetByNodeID(nodeID string) (user domain.User, err error)
 }
 
+type Notifier interface {
+	Add(n domain.Notification) error
+}
+
 type discoverySource string
 
 const (
@@ -99,6 +103,7 @@ type discoveryService struct {
 	node     DiscoveryInfoStorer
 	userRepo UserStorer
 	nodeRepo NodeStorer
+	notifier Notifier
 
 	ownId   warpnet.WarpPeerID
 	limiter IPLimiter
@@ -125,6 +130,7 @@ func NewDiscoveryService(
 	ctx context.Context,
 	userRepo UserStorer,
 	nodeRepo NodeStorer,
+	notifier Notifier,
 	limiter IPLimiter,
 ) *discoveryService {
 	lru := expirable.NewLRU[warpnet.WarpPeerID, warpnet.WarpPeerID](10, nil, time.Hour*24)
@@ -132,6 +138,7 @@ func NewDiscoveryService(
 		ctx:             ctx,
 		userRepo:        userRepo,
 		nodeRepo:        nodeRepo,
+		notifier:        notifier,
 		limiter:         limiter,
 		discoveryChan:   make(chan discoveredPeer, 128), //nolint:mnd
 		discoveryTicker: time.NewTicker(stallTimeout),
@@ -390,6 +397,22 @@ func (s *discoveryService) handleAsMember(peer discoveredPeer) {
 		peer.Source,
 	)
 	log.Infoln()
+
+	if bridge.IsBridged(newUser.Network) {
+		return
+	}
+	name := newUser.Username
+	if name == "" {
+		name = newUser.Id
+	}
+	if err := s.notifier.Add(domain.Notification{
+		Type:        domain.NotificationNewUserType,
+		Text:        name + " joined Warpnet",
+		RecepientId: s.node.NodeInfo().OwnerId,
+		ActorId:     newUser.Id,
+	}); err != nil {
+		log.Warnf("discovery: notify new user %s: %v", newUser.Id, err)
+	}
 }
 
 func (s *discoveryService) handleAsRelay(peer discoveredPeer) {

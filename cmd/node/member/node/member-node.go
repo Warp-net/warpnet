@@ -170,17 +170,16 @@ func NewMemberNode(
 		meshtasticSettings.Channel = config.Config().Node.MeshRelay.Channel
 	}
 
-	// Seed the mastodon gateway user with a plain repo so it doesn't notify.
-	bridge.SeedEntryUser(database.NewUserRepo(db))
+	userRepo := database.NewUserRepo(db)
+	bridge.SeedEntryUser(userRepo)
 
 	notifier := notifications.New(
 		notifications.NewStoreChannel(database.NewNotificationsRepo(db)),
 		notifications.NewEmailChannel(database.NewSettingsRepo(db), notifications.NewSMTPMailer()),
 	)
-	userRepo := database.NewUserRepoNotifying(db, notifier, owner.UserId)
 
 	ratings := rating.NewPeersRatings()
-	discService := discovery.NewDiscoveryService(ctx, userRepo, nodeRepo, ratelimit.NewIPLimiter(rateLimits))
+	discService := discovery.NewDiscoveryService(ctx, userRepo, nodeRepo, notifier, ratelimit.NewIPLimiter(rateLimits))
 	mdnsService := mdns.NewMulticastDNS(ctx, discService.DiscoveryHandlerMDNS)
 	meshRelay := meshrelay.NewMeshRelay(
 		ctx, discService.DiscoveryHandlerMeshtastic,
