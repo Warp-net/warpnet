@@ -21,9 +21,10 @@
         <textarea
           ref="composer"
           v-model="text"
+          v-autogrow
           rows="4"
           :placeholder="$t('Edit your tweet')"
-          class="w-full rounded border border-lighter bg-white p-2 focus:outline-none focus:ring-2 focus:ring-blue"
+          class="w-full max-h-[40vh] rounded border border-lighter bg-white p-2 focus:outline-none focus:ring-2 focus:ring-blue"
         ></textarea>
         <div class="flex items-center justify-between">
           <div class="relative" data-emoji-anchor>

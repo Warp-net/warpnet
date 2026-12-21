@@ -183,6 +183,23 @@ describe('Messages.vue', () => {
     expect(screen.getByAltText('Image preview')).toBeInTheDocument();
   });
 
+  it('sends on Enter and leaves Shift+Enter to break the line', async () => {
+    warpnetService.getChats.mockResolvedValue([
+      { id: 'chat-1', owner_id: ALICE, other_user_id: BOB, last_message: '' },
+    ]);
+    renderMessages({ chatId: 'chat-1' });
+    const box = await screen.findByPlaceholderText('Start a new message');
+    await fireEvent.update(box, 'first\nsecond');
+
+    await fireEvent.keyDown(box, { key: 'Enter', shiftKey: true });
+    expect(warpnetService.sendDirectMessage).not.toHaveBeenCalled();
+
+    await fireEvent.keyDown(box, { key: 'Enter' });
+    await waitFor(() => expect(warpnetService.sendDirectMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ text: 'first\nsecond' }),
+    ));
+  });
+
   describe('video attachments', () => {
     const { createObjectURL, revokeObjectURL } = URL;
     beforeAll(() => {

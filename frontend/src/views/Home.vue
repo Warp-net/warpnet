@@ -63,8 +63,9 @@ resulting from the use or misuse of this software.
             id="compose-tweet"
             ref="composeTweet"
             v-model="tweet.text"
+            v-autogrow
             :placeholder="$t('What\'s happening?')"
-            class="w-full focus:outline-none mt-3 pb-3"
+            class="w-full max-h-[60vh] focus:outline-none mt-3 pb-3"
             @paste="onComposePaste"
           ></textarea>
           <div

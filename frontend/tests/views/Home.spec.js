@@ -476,6 +476,22 @@ describe('Home composer file drop', () => {
   });
 });
 
+describe('Home composer height', () => {
+  it('follows the text as it grows and shrinks', async () => {
+    renderHome();
+    const field = await screen.findByLabelText('Compose a tweet');
+    let contentHeight = 240;
+    Object.defineProperty(field, 'scrollHeight', { get: () => contentHeight });
+
+    await fireEvent.update(field, 'line\n'.repeat(10));
+    await waitFor(() => expect(field.style.height).toBe('240px'));
+
+    contentHeight = 60;
+    await fireEvent.update(field, '');
+    await waitFor(() => expect(field.style.height).toBe('60px'));
+  });
+});
+
 describe('Home sponsored composer', () => {
   it('asks to turn the wallet on before a tweet can be sponsored', async () => {
     const owner = { user_id: 'owner1', username: 'Owner', network: 'testnet', wallet: false };
