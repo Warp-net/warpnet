@@ -45,15 +45,8 @@ type OutboxRepoSuite struct {
 }
 
 func (s *OutboxRepoSuite) SetupTest() {
-	db, err := local_store.New("", local_store.DefaultOptions().WithInMemory(true))
-	s.Require().NoError(err)
-	s.Require().NoError(NewAuthRepo(db, "test").Authenticate("test", "test"))
-	s.db = db
-	s.repo = NewOutboxRepo(db)
-}
-
-func (s *OutboxRepoSuite) TearDownTest() {
-	s.db.Close()
+	s.db = newTestDB(s.T())
+	s.repo = NewOutboxRepo(s.db)
 }
 
 func (s *OutboxRepoSuite) TestEnqueueAndListFIFO() {

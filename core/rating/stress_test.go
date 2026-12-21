@@ -30,6 +30,7 @@ package rating
 import (
 	"math/rand/v2"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -224,9 +225,10 @@ func TestPeersRatingsUnderParallelUse(t *testing.T) {
 					r.Rate(id, tiers[rng.IntN(len(tiers))])
 					continue
 				}
-				tier := r.Tier(id)
-				require.Contains(t, tiers, tier)
-				require.Equal(t, tier.RateMultiplier() > 0, r.RateMultiplier(id) > 0)
+				if tier := r.Tier(id); !slices.Contains(tiers, tier) || r.RateMultiplier(id) <= 0 {
+					t.Errorf("tier %v, multiplier %v", tier, r.RateMultiplier(id))
+					return
+				}
 			}
 		})
 	}

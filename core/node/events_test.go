@@ -37,11 +37,13 @@ func reportAbout(
 	t.Helper()
 
 	client, server := stream.NewLoopbackStream(watcher, watched, testProto)
-	go n.unwrap(handler)(server)
 
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
+		n.unwrap(handler)(server)
+	}()
+	go func() {
 		_ = client.SetDeadline(time.Now().Add(20 * time.Second))
 		_, _ = client.Write(request)
 		_ = client.CloseWrite()
@@ -58,7 +60,7 @@ func reportAbout(
 		select {
 		case ev := <-n.Event():
 			out = append(out, ev)
-		case <-time.After(time.Second):
+		default: // unwrap has returned, so whatever it emitted is queued
 			return out
 		}
 	}

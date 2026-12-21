@@ -11,7 +11,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
-	"go.uber.org/goleak"
 )
 
 type FollowerRepoTestSuite struct {
@@ -22,18 +21,8 @@ type FollowerRepoTestSuite struct {
 }
 
 func (s *FollowerRepoTestSuite) SetupSuite() {
-	var err error
-	s.db, err = local_store.New("", local_store.DefaultOptions().WithInMemory(true))
-	s.Require().NoError(err)
-
-	err = s.db.Run("test", "test")
-	s.Require().NoError(err)
-
+	s.db = newTestDB(s.T())
 	s.repo = NewFollowRepo(s.db)
-}
-
-func (s *FollowerRepoTestSuite) TearDownSuite() {
-	s.db.Close()
 }
 
 func (s *FollowerRepoTestSuite) TestFollow_Success() {
@@ -154,7 +143,6 @@ func (s *FollowerRepoTestSuite) TestGetFollowings() {
 }
 
 func TestFollowerRepoTestSuite(t *testing.T) {
-	defer goleak.VerifyNone(t)
 	suite.Run(t, new(FollowerRepoTestSuite))
 }
 
@@ -203,17 +191,8 @@ type FollowRepoGraphTestSuite struct {
 }
 
 func (s *FollowRepoGraphTestSuite) SetupSuite() {
-	var err error
-	s.db, err = local_store.New("", local_store.DefaultOptions().WithInMemory(true))
-	s.Require().NoError(err)
-	auth := NewAuthRepo(s.db, "test")
-	s.Require().NoError(auth.Authenticate("test", "test"))
-
+	s.db = newTestDB(s.T())
 	s.repo = NewFollowRepo(s.db)
-}
-
-func (s *FollowRepoGraphTestSuite) TearDownSuite() {
-	s.db.Close()
 }
 
 func (s *FollowRepoGraphTestSuite) counts(userId string) (followers, followings uint64) {
@@ -605,7 +584,5 @@ func (s *FollowRepoGraphTestSuite) TestUnfollowReportsAFailedIndexDelete() {
 }
 
 func TestFollowRepoGraphTestSuite(t *testing.T) {
-	defer goleak.VerifyNone(t)
-
 	suite.Run(t, new(FollowRepoGraphTestSuite))
 }

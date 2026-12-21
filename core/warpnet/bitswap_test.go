@@ -67,26 +67,25 @@ func TestBitswapPrefixKeepsTwoStacksOnOneHostServing(t *testing.T) {
 				ID: server.ID(), Addrs: server.Addrs(),
 			}))
 
-			fetch := func(opts []bsnet.NetOpt, want blocks.Block) error {
+			fetch := func(opts []bsnet.NetOpt, want blocks.Block, timeout time.Duration) error {
 				bstore := blockstore.NewBlockstore(dssync.MutexWrap(ds.NewMapDatastore()))
 				ex := NewBitswapExchange(ctx, NewBitswapNetwork(client, opts...), nil, bstore)
 				defer func() { _ = ex.Close() }()
 				ex.PeerConnected(server.ID()) // the connection predates this exchange
 
-				fetchCtx, done := context.WithTimeout(ctx, 5*time.Second)
+				fetchCtx, done := context.WithTimeout(ctx, timeout)
 				defer done()
 				_, err := ex.GetBlock(fetchCtx, want.Cid())
 				return err
 			}
 
 			// the rating stack starts last, so it answers either way
-			require.NoError(t, fetch(tc.rating, ratingBlock), "rating block")
+			require.NoError(t, fetch(tc.rating, ratingBlock, 5*time.Second), "rating block")
 
-			err = fetch(tc.stats, statsBlock)
 			if tc.statsSeen {
-				require.NoError(t, err, "stats block")
+				require.NoError(t, fetch(tc.stats, statsBlock, 5*time.Second), "stats block")
 			} else {
-				require.ErrorIs(t, err, context.DeadlineExceeded, "stats block")
+				require.ErrorIs(t, fetch(tc.stats, statsBlock, time.Second), context.DeadlineExceeded, "stats block")
 			}
 		})
 	}

@@ -7,7 +7,6 @@ import (
 
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
-	"github.com/Warp-net/warpnet/database/local-store"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 )
@@ -20,17 +19,7 @@ import (
 
 func newNotificationsRepo(t *testing.T) *database.NotificationsRepo {
 	t.Helper()
-	db, err := local_store.New("", local_store.DefaultOptions().WithInMemory(true))
-	if err != nil {
-		t.Fatalf("local-store: %v", err)
-	}
-	t.Cleanup(func() { db.Close() })
-
-	authRepo := database.NewAuthRepo(db, "test")
-	if err := authRepo.Authenticate("test", "test"); err != nil {
-		t.Fatalf("auth: %v", err)
-	}
-	return database.NewNotificationsRepo(db)
+	return database.NewNotificationsRepo(newTestDB(t))
 }
 
 func listNotificationsFor(t *testing.T, repo *database.NotificationsRepo, recipient string) event.GetNotificationsResponse {

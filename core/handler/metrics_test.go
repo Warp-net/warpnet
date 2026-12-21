@@ -50,6 +50,7 @@ func (s stubStatsNode) Network() warpnet.WarpNetwork     { return s.net }
 
 func TestStreamGetStatsHandler(t *testing.T) {
 	t.Run("connected with peers", func(t *testing.T) {
+		t.Parallel()
 		pid, _ := peer.Decode("QmYyQSo1c1Ym7orWxLYvCrM2EmxFTANf8wXmmE7DWjhx5N")
 		node := stubStatsNode{
 			info: warpnet.NodeInfo{
@@ -86,6 +87,7 @@ func TestStreamGetStatsHandler(t *testing.T) {
 	})
 
 	t.Run("disconnected with no peers", func(t *testing.T) {
+		t.Parallel()
 		node := stubStatsNode{
 			info:      warpnet.NodeInfo{OwnerId: "owner-1"},
 			peerStore: stubStatsPeerstore{},

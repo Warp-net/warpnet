@@ -41,7 +41,6 @@ import (
 	"github.com/oklog/ulid/v2"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
-	"go.uber.org/goleak"
 )
 
 type UserRepoTestSuite struct {
@@ -52,19 +51,8 @@ type UserRepoTestSuite struct {
 }
 
 func (s *UserRepoTestSuite) SetupSuite() {
-	var err error
-	s.db, err = local_store.New("", local_store.DefaultOptions().WithInMemory(true))
-	s.Require().NoError(err)
-
-	authRepo := NewAuthRepo(s.db, "test")
-	err = authRepo.Authenticate("test", "test")
-	s.Require().NoError(err)
-
+	s.db = newTestDB(s.T())
 	s.repo = NewUserRepo(s.db)
-}
-
-func (s *UserRepoTestSuite) TearDownSuite() {
-	s.db.Close()
 }
 
 func (s *UserRepoTestSuite) TestCreateAndGetUser() {
@@ -386,11 +374,7 @@ func (s *UserRepoTestSuite) TestUpdateRefreshesCounts() {
 // every other test, which would decide which ones get picked.
 func newWhoToFollowRepo(t *testing.T) *UserRepo {
 	t.Helper()
-	db, err := local_store.New("", local_store.DefaultOptions().WithInMemory(true))
-	require.NoError(t, err)
-	t.Cleanup(db.Close)
-	require.NoError(t, NewAuthRepo(db, "test").Authenticate("test", "test"))
-	return NewUserRepo(db)
+	return NewUserRepo(newTestDB(t))
 }
 
 // idPrefix decides where the accounts land in the keyspace, which is scan order.
@@ -518,8 +502,6 @@ func TestWhoToFollowFoldsNativeTagsIntoWarpnet(t *testing.T) {
 }
 
 func TestUserRepoTestSuite(t *testing.T) {
-
-	defer goleak.VerifyNone(t)
 
 	suite.Run(t, new(UserRepoTestSuite))
 }

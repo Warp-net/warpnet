@@ -39,6 +39,7 @@ import (
 	"github.com/Warp-net/warpnet/json"
 	"github.com/Warp-net/warpnet/security"
 	"github.com/libp2p/go-libp2p"
+	ma "github.com/multiformats/go-multiaddr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"io"
@@ -311,14 +312,17 @@ func TestStream_ReachesAnotherNode(t *testing.T) {
 	assert.Contains(t, string(resp), `"from":"server"`)
 }
 
-func TestStream_UnknownPeerIsOffline(t *testing.T) {
+func TestStream_UnreachablePeerIsOffline(t *testing.T) {
 	n := newTestNode(t)
 
 	stranger := warpnet.FromStringToPeerID("12D3KooWSjbYrsVoXzJcEtmgJLMVCbPXMzJmNN1JkEZB9LJ2rnmU")
 	require.NotEmpty(t, string(stranger))
 
+	// nothing listens on the discard port
+	n.Node().Peerstore().AddAddr(stranger, ma.StringCast("/ip4/127.0.0.1/tcp/9"), time.Hour)
+
 	_, err := n.Stream(stranger, echoRoute, []byte(`{}`))
-	assert.Error(t, err, "a peer we have never heard of cannot be streamed to")
+	assert.ErrorIs(t, err, warpnet.ErrNodeIsOffline)
 }
 
 func TestConnect_IsIdempotentAndIgnoresEmptyPeer(t *testing.T) {

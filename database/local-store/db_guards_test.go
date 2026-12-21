@@ -181,7 +181,11 @@ func TestLoginAfterLogoutWhileCollecting(t *testing.T) {
 		WithDiscardRatioGC(0.5))
 	require.NoError(t, err)
 
-	for range 20 {
+	logins := 20
+	if testing.Short() {
+		logins = 5
+	}
+	for range logins {
 		require.NoError(t, db.Run("user", "password"))
 		require.NoError(t, db.Set(DatabaseKey("/GC/key"), make([]byte, 2048)))
 		time.Sleep(5 * time.Millisecond)

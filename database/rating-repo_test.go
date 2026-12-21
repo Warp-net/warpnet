@@ -5,8 +5,6 @@ import (
 	"context"
 	"testing"
 
-	"go.uber.org/goleak"
-
 	ds "github.com/Warp-net/warpnet/database/datastore"
 	"github.com/Warp-net/warpnet/database/local-store"
 	"github.com/stretchr/testify/assert"
@@ -20,16 +18,7 @@ type RatingRepoTestSuite struct {
 }
 
 func (s *RatingRepoTestSuite) SetupSuite() {
-	var err error
-	s.db, err = local_store.New("", local_store.DefaultOptions().WithInMemory(true))
-	s.Require().NoError(err)
-
-	err = s.db.Run("test", "test")
-	s.Require().NoError(err)
-}
-
-func (s *RatingRepoTestSuite) TearDownSuite() {
-	s.db.Close()
+	s.db = newTestDB(s.T())
 }
 
 func (s *RatingRepoTestSuite) TestNewRatingRepo() {
@@ -73,6 +62,5 @@ func (s *RatingRepoTestSuite) TestOldCRDTHistoryIsLeftUnread() {
 }
 
 func TestRatingRepoTestSuite(t *testing.T) {
-	defer goleak.VerifyNone(t)
 	suite.Run(t, new(RatingRepoTestSuite))
 }

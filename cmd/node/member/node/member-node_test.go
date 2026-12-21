@@ -53,6 +53,7 @@ import (
 	"github.com/Warp-net/warpnet/security"
 	"github.com/google/uuid"
 	"github.com/libp2p/go-libp2p"
+	ma "github.com/multiformats/go-multiaddr"
 	"github.com/stretchr/testify/require"
 )
 
@@ -385,10 +386,17 @@ func TestStartBringsUpTheNode(t *testing.T) {
 		m.SetMinNodePriority(otherID)
 		m.SetNodePriority(otherID, warpnet.WarpReachability(0))
 	})
+}
 
-	// a stream to an unknown peer fails rather than hanging
+func TestGenericStreamToAnUnreachablePeerIsOffline(t *testing.T) {
+	m, _ := newOwnedMemberNode(t, "owner-1")
+	serveStreams(t, m)
+
+	_, otherID := testKeyAndID(t)
+	// nothing listens on the discard port
+	m.Peerstore().AddAddr(otherID, ma.StringCast("/ip4/127.0.0.1/tcp/9"), time.Hour)
 	_, err := m.GenericStream(otherID.String(), "/public/get/info", nil)
-	require.Error(t, err)
+	require.ErrorIs(t, err, warpnet.ErrNodeIsOffline)
 }
 
 // TestASecondNodeCanBeRaisedAfterAStop walks the desktop logout/login cycle:

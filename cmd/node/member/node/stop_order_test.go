@@ -86,7 +86,11 @@ func callAsOwner(m *MemberNode, route string, body any) error {
 }
 
 func TestClosedStoreRefusesLateCalls(t *testing.T) {
-	for round := range 5 {
+	rounds := 5
+	if testing.Short() {
+		rounds = 2
+	}
+	for round := range rounds {
 		t.Run(fmt.Sprint(round), func(t *testing.T) {
 			db, err := local_store.New(t.TempDir(), local_store.DefaultOptions())
 			require.NoError(t, err)
