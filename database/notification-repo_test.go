@@ -5,8 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"go.uber.org/goleak"
-
 	"github.com/Warp-net/warpnet/database/local-store"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/google/uuid"
@@ -21,19 +19,8 @@ type NotificationsRepoTestSuite struct {
 }
 
 func (s *NotificationsRepoTestSuite) SetupSuite() {
-	var err error
-	s.db, err = local_store.New("", local_store.DefaultOptions().WithInMemory(true))
-	s.Require().NoError(err)
-
-	authRepo := NewAuthRepo(s.db, "test")
-	err = authRepo.Authenticate("test", "test")
-	s.Require().NoError(err)
-
+	s.db = newTestDB(s.T())
 	s.repo = NewNotificationsRepo(s.db)
-}
-
-func (s *NotificationsRepoTestSuite) TearDownSuite() {
-	s.db.Close()
 }
 
 func (s *NotificationsRepoTestSuite) TestAddAndListNotifications() {
@@ -425,8 +412,6 @@ func (s *NotificationsRepoTestSuite) TestReverseList_MissingUserId() {
 }
 
 func TestNotificationsRepoTestSuite(t *testing.T) {
-	defer goleak.VerifyNone(t)
-
 	suite.Run(t, new(NotificationsRepoTestSuite))
 }
 

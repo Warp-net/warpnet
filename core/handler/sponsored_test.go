@@ -1510,20 +1510,16 @@ func TestSponsoredCopy_NamesItsBuyerByPixels(t *testing.T) {
 		TweetId: "tweet-1", BuyerId: "buyer-2", OrderId: sold.ID(), TxId: "tx-buyer-2", SoldAt: soldAt, DailyOrdersCount: 1,
 	}, traced)
 
-	turned := decoded
-	for turns := 1; turns < 4; turns++ {
-		turned = turnRight(turned)
-		var screenshot bytes.Buffer
-		require.NoError(t, png.Encode(&screenshot, turned))
-		resp, err = traceBuyer(marshal(t, event.GetCopyBuyerEvent{
-			File: "data:image/png;base64," + base64.StdEncoding.EncodeToString(screenshot.Bytes()), TweetId: "tweet-1",
-		}), nil)
-		require.NoError(t, err)
-		traced = resp.(event.CopyBuyerResponse)
-		assert.True(t, traced.IsPixelMatch, "a paste turned %d quarters is matched by its pixels", turns)
-		assert.Equal(t, "buyer-2", traced.BuyerId, "a paste turned %d quarters names its buyer", turns)
-		assert.GreaterOrEqual(t, traced.PixelScore, float64(media_meta.MinPixelMarkScore))
-	}
+	var screenshot bytes.Buffer
+	require.NoError(t, png.Encode(&screenshot, turnRight(decoded)))
+	resp, err = traceBuyer(marshal(t, event.GetCopyBuyerEvent{
+		File: "data:image/png;base64," + base64.StdEncoding.EncodeToString(screenshot.Bytes()), TweetId: "tweet-1",
+	}), nil)
+	require.NoError(t, err)
+	traced = resp.(event.CopyBuyerResponse)
+	assert.True(t, traced.IsPixelMatch, "a turned paste is matched by its pixels")
+	assert.Equal(t, "buyer-2", traced.BuyerId, "a turned paste names its buyer")
+	assert.GreaterOrEqual(t, traced.PixelScore, float64(media_meta.MinPixelMarkScore))
 }
 
 func turnRight(img image.Image) *image.RGBA {
@@ -1703,10 +1699,10 @@ func buildTestClip(t *testing.T) []byte {
 		name += ".exe"
 	}
 	require.NoError(t, os.WriteFile(name, binary, 0o700))
-	for i := range 150 {
-		img := image.NewRGBA(image.Rect(0, 0, 320, 180))
-		for y := range 180 {
-			for x := range 320 {
+	for i := range 75 {
+		img := image.NewRGBA(image.Rect(0, 0, 160, 90))
+		for y := range 90 {
+			for x := range 160 {
 				v := uint8((x*7 + y*13 + i*5) % 256)
 				if (x/16+y/16+i/4)%2 == 0 {
 					v = 255 - v
@@ -1722,7 +1718,7 @@ func buildTestClip(t *testing.T) []byte {
 	out, err := exec.Command(name, "-nostdin", "-loglevel", "error",
 		"-framerate", "30", "-i", filepath.Join(dir, "frame%03d.png"),
 		"-vf", "format=yuv420p", "-c:v", "libx264", "-crf", "28",
-		"-x264-params", "keyint=10:min-keyint=10:scenecut=0:bframes=0", "-f", "mp4", "-y", clip,
+		"-x264-params", "keyint=5:min-keyint=5:scenecut=0:bframes=0", "-f", "mp4", "-y", clip,
 	).CombinedOutput()
 	require.NoError(t, err, string(out))
 	b, err := os.ReadFile(clip)

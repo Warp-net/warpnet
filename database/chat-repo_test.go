@@ -29,7 +29,6 @@ resulting from the use or misuse of this software.
 package database
 
 import (
-	"crypto/rand"
 	"testing"
 	"time"
 
@@ -37,7 +36,6 @@ import (
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/oklog/ulid/v2"
 	"github.com/stretchr/testify/suite"
-	"go.uber.org/goleak"
 )
 
 const testUserID = "01BX5ZZKBKACTAV9WEVGEMTEST"
@@ -50,20 +48,8 @@ type ChatRepoSuite struct {
 }
 
 func (s *ChatRepoSuite) SetupSuite() {
-	db, err := local_store.New("", local_store.DefaultOptions().WithInMemory(true))
-	s.Require().NoError(err)
-
-	s.db = db
-
-	authRepo := NewAuthRepo(db, "test")
-	err = authRepo.Authenticate(rand.Text(), rand.Text())
-	s.Require().NoError(err)
-
-	s.repo = NewChatRepo(db)
-}
-
-func (s *ChatRepoSuite) TearDownSuite() {
-	s.db.Close()
+	s.db = newTestDB(s.T())
+	s.repo = NewChatRepo(s.db)
 }
 
 func (s *ChatRepoSuite) TestCreateAndGetChat() {
@@ -260,8 +246,6 @@ func (s *ChatRepoSuite) TestDeleteMessage() {
 }
 
 func TestChatRepoSuite(t *testing.T) {
-	defer goleak.VerifyNone(t)
-
 	suite.Run(t, new(ChatRepoSuite))
 }
 

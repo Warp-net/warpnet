@@ -219,37 +219,6 @@ func TestSearchScale_ReportsNoPeakWhenNoScaleFits(t *testing.T) {
 	assert.Equal(t, tiny, match.footprint, "with nothing to match the suspect stays as it came")
 }
 
-func TestSearchCoarseTurns_RanksEveryTurnByItsPeak(t *testing.T) {
-	original := texturedLuma(320, 240)
-	matches := searchCoarseTurns(original, turnLuma(resizeLuma(original, 192, 144)))
-	require.Len(t, matches, 4)
-	for i := 1; i < len(matches); i++ {
-		assert.GreaterOrEqual(t, matches[i-1].peak, matches[i].peak, "the best peak comes first")
-	}
-	var landscape, portrait int
-	for _, match := range matches {
-		if match.footprint.width > match.footprint.height {
-			landscape++
-		} else {
-			portrait++
-		}
-	}
-	assert.Equal(t, 2, landscape, "two turns stand the suspect like the original")
-	assert.Equal(t, 2, portrait, "two turns lay it on its side")
-}
-
-func TestSearchCoarseTurns_PutsTheTurnBackFirst(t *testing.T) {
-	original := texturedLuma(320, 240)
-	for turns := range 4 {
-		t.Run(fmt.Sprintf("%d quarter turns", turns), func(t *testing.T) {
-			t.Parallel()
-			match := searchCoarseTurns(original, turnLumaTimes(resizeLuma(original, 192, 144), turns))[0]
-			assert.InDelta(t, 0.6, match.scale, 0.03)
-			assert.Greater(t, match.footprint.width, match.footprint.height, "the suspect comes back to the original's shape")
-		})
-	}
-}
-
 func TestAlignSuspect_PlacesATurnedCrop(t *testing.T) {
 	original := texturedLuma(320, 240)
 	crop := image.Rect(48, 32, 240, 176)
@@ -259,7 +228,20 @@ func TestAlignSuspect_PlacesATurnedCrop(t *testing.T) {
 		t.Run(fmt.Sprintf("%d quarter turns", turns), func(t *testing.T) {
 			t.Parallel()
 			turned := turnLumaTimes(shown, turns)
-			aligned, offset := alignSuspect(original, searchCoarseTurns(original, turned)[0])
+			matches := searchCoarseTurns(original, turned)
+			require.Len(t, matches, quarterTurns)
+			var standing int
+			for i, match := range matches {
+				if i > 0 {
+					assert.GreaterOrEqual(t, matches[i-1].peak, match.peak, "the best peak comes first")
+				}
+				if match.footprint.width > match.footprint.height {
+					standing++
+				}
+			}
+			assert.Equal(t, 2, standing, "two turns stand the suspect like the original, two lay it on its side")
+
+			aligned, offset := alignSuspect(original, matches[0])
 			assert.InDelta(t, crop.Dx(), aligned.width, 4)
 			assert.InDelta(t, crop.Dy(), aligned.height, 4)
 			assert.InDelta(t, crop.Min.X, offset.X, 3)

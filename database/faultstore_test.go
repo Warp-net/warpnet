@@ -53,15 +53,7 @@ type faultStore struct {
 
 func newFaultStore(t *testing.T) *faultStore {
 	t.Helper()
-	db, err := local_store.New("", local_store.DefaultOptions().WithInMemory(true))
-	if err != nil {
-		t.Fatalf("open in-memory db: %v", err)
-	}
-	if err := db.Run("test", "test"); err != nil {
-		t.Fatalf("run db: %v", err)
-	}
-	t.Cleanup(db.Close)
-	return &faultStore{db: db, failOn: map[string]int{}, counts: map[string]int{}}
+	return &faultStore{db: newTestDB(t), failOn: map[string]int{}, counts: map[string]int{}}
 }
 
 // failNewTxn makes NewTxn / NewReadTxn return err instead of a transaction.

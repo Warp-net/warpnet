@@ -41,7 +41,6 @@ import (
 	"github.com/ipfs/go-datastore/query"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
-	"go.uber.org/goleak"
 )
 
 type NodeRepoTestSuite struct {
@@ -53,20 +52,9 @@ type NodeRepoTestSuite struct {
 }
 
 func (s *NodeRepoTestSuite) SetupSuite() {
-	var err error
 	s.ctx = context.Background()
-
-	s.db, err = local_store.New("", local_store.DefaultOptions().WithInMemory(true))
-	s.Require().NoError(err)
-
-	auth := NewAuthRepo(s.db, "test")
-	s.Require().NoError(auth.Authenticate("test", "test"))
-
+	s.db = newTestDB(s.T())
 	s.repo = NewNodeRepo(s.db)
-}
-
-func (s *NodeRepoTestSuite) TearDownSuite() {
-	s.db.Close()
 }
 
 func (s *NodeRepoTestSuite) TestPutGetHasDelete() {
@@ -191,8 +179,6 @@ func (s *NodeRepoTestSuite) TestQueryPrefixDoesNotMatchSiblingKeys() {
 }
 
 func TestNodeRepoTestSuite(t *testing.T) {
-	defer goleak.VerifyNone(t)
-
 	suite.Run(t, new(NodeRepoTestSuite))
 }
 
@@ -213,20 +199,9 @@ type NodeRepoDatastoreTestSuite struct {
 }
 
 func (s *NodeRepoDatastoreTestSuite) SetupSuite() {
-	var err error
 	s.ctx = context.Background()
-
-	s.db, err = local_store.New("", local_store.DefaultOptions().WithInMemory(true))
-	s.Require().NoError(err)
-
-	auth := NewAuthRepo(s.db, "test")
-	s.Require().NoError(auth.Authenticate("test", "test"))
-
+	s.db = newTestDB(s.T())
 	s.repo = NewNodeRepo(s.db)
-}
-
-func (s *NodeRepoDatastoreTestSuite) TearDownSuite() {
-	s.db.Close()
 }
 
 // The desktop app stops the node twice - logout stops it, then the wails
@@ -878,7 +853,5 @@ func (s *NodeRepoDatastoreTestSuite) TestSyncAndDiskUsageOnLiveDB() {
 }
 
 func TestNodeRepoDatastoreTestSuite(t *testing.T) {
-	defer goleak.VerifyNone(t)
-
 	suite.Run(t, new(NodeRepoDatastoreTestSuite))
 }

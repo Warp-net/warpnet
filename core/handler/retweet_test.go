@@ -5,7 +5,6 @@ import (
 	"errors"
 	"math/big"
 	"slices"
-	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -551,16 +550,18 @@ func TestStreamUnretweetHandler(t *testing.T) {
 	})
 }
 
-func newRetweetRepos(t *testing.T) (*database.TweetRepo, *database.TimelineRepo) {
+func newTestDB(t *testing.T) *local_store.DB {
 	t.Helper()
 	db, err := local_store.New("", local_store.DefaultOptions().WithInMemory(true))
-	if err != nil {
-		t.Fatalf("local-store: %v", err)
-	}
-	t.Cleanup(func() { db.Close() })
-	if err := database.NewAuthRepo(db, "test").Authenticate("test", "test"); err != nil {
-		t.Fatalf("auth: %v", err)
-	}
+	require.NoError(t, err)
+	require.NoError(t, db.Run("test", "test"))
+	t.Cleanup(db.Close)
+	return db
+}
+
+func newRetweetRepos(t *testing.T) (*database.TweetRepo, *database.TimelineRepo) {
+	t.Helper()
+	db := newTestDB(t)
 	return database.NewTweetRepo(db, nil), database.NewTimelineRepo(db)
 }
 
@@ -838,8 +839,13 @@ type ownRetweetFixture struct {
 
 func newOwnRetweetFixture(t *testing.T) ownRetweetFixture {
 	t.Helper()
+	return newOwnRetweetFixtureOn(t, newTestDB(t))
+}
+
+func newOwnRetweetFixtureOn(t *testing.T, db *local_store.DB) ownRetweetFixture {
+	t.Helper()
 	const owner = "alice"
-	tweetRepo, timeline := newRetweetRepos(t)
+	tweetRepo, timeline := database.NewTweetRepo(db, nil), database.NewTimelineRepo(db)
 	_, conn := authorStream(t)
 	tweet, err := tweetRepo.Create(owner, domain.Tweet{UserId: owner, Text: "original", CreatedAt: time.Now()})
 	if err != nil {
@@ -1053,36 +1059,28 @@ func TestRetweetRacingDeleteLeavesNothing(t *testing.T) {
 }
 
 func TestRetweetAgainstDeleteNeverLeavesARetweetBehind(t *testing.T) {
+	db := newTestDB(t)
 	for round := range 40 {
-		// A subtest per round closes its store: open stores hold hundreds of MiB.
-		t.Run(strconv.Itoa(round), func(t *testing.T) {
-			f := newOwnRetweetFixture(t)
-			h := StreamNewReTweetHandler(f.users, f.tweetRepo, f.timeline, stubModerationNotifier{}, f.streamer)
+		f := newOwnRetweetFixtureOn(t, db)
+		h := StreamNewReTweetHandler(f.users, f.tweetRepo, f.timeline, stubModerationNotifier{}, f.streamer)
 
-			var wg sync.WaitGroup
-			wg.Add(2)
-			go func() {
-				defer wg.Done()
-				_, _ = h(marshal(t, f.retweetEvent()), f.conn) // refused or accepted, both are fine
-			}()
-			go func() {
-				defer wg.Done()
-				for {
-					_, err := f.remove(marshal(t, event.DeleteTweetEvent{UserId: f.owner, TweetId: f.tweet.Id}), nil)
-					if !errors.Is(err, local_store.ErrConflict) {
-						return
-					}
+		var wg sync.WaitGroup
+		wg.Go(func() {
+			_, _ = h(marshal(t, f.retweetEvent()), f.conn) // refused or accepted, both are fine
+		})
+		wg.Go(func() {
+			for {
+				_, err := f.remove(marshal(t, event.DeleteTweetEvent{UserId: f.owner, TweetId: f.tweet.Id}), nil)
+				if !errors.Is(err, local_store.ErrConflict) {
+					return
 				}
-			}()
-			wg.Wait()
-
-			if ids := timelineIds(t, f.timeline, f.owner); len(ids) != 0 {
-				t.Fatalf("expected an empty timeline, got %v", ids)
-			}
-			if _, err := f.tweetRepo.Get(f.owner, domain.RetweetPrefix+f.tweet.Id); !errors.Is(err, database.ErrTweetNotFound) {
-				t.Fatalf("expected the retweet gone, got %v", err)
 			}
 		})
+		wg.Wait()
+
+		require.Empty(t, timelineIds(t, f.timeline, f.owner), "round %d", round)
+		_, err := f.tweetRepo.Get(f.owner, domain.RetweetPrefix+f.tweet.Id)
+		require.ErrorIs(t, err, database.ErrTweetNotFound, "round %d: the retweet must be gone", round)
 	}
 }
 

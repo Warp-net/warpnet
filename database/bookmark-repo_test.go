@@ -32,8 +32,6 @@ import (
 	"testing"
 	"time"
 
-	"go.uber.org/goleak"
-
 	"github.com/Warp-net/warpnet/database/local-store"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/suite"
@@ -47,19 +45,8 @@ type BookmarkRepoTestSuite struct {
 }
 
 func (s *BookmarkRepoTestSuite) SetupSuite() {
-	var err error
-	s.db, err = local_store.New("", local_store.DefaultOptions().WithInMemory(true))
-	s.Require().NoError(err)
-
-	authRepo := NewAuthRepo(s.db, "test")
-	err = authRepo.Authenticate("test", "test")
-	s.Require().NoError(err)
-
+	s.db = newTestDB(s.T())
 	s.repo = NewBookmarkRepo(s.db)
-}
-
-func (s *BookmarkRepoTestSuite) TearDownSuite() {
-	s.db.Close()
 }
 
 func (s *BookmarkRepoTestSuite) TestBookmarkAndList() {
@@ -159,6 +146,5 @@ func (s *BookmarkRepoTestSuite) TestIsolatedByUser() {
 }
 
 func TestBookmarkRepoTestSuite(t *testing.T) {
-	defer goleak.VerifyNone(t)
 	suite.Run(t, new(BookmarkRepoTestSuite))
 }

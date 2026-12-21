@@ -62,6 +62,14 @@ func buildClip(t *testing.T, f *FFmpeg, size image.Point, frames, gop, bframes i
 	return b
 }
 
+var soldClipSize = image.Pt(160, 90)
+
+// buildSoldClip has a keyframe every 8 frames, 7 of them free for a mark.
+func buildSoldClip(t *testing.T, f *FFmpeg, bframes int) []byte {
+	t.Helper()
+	return buildClip(t, f, soldClipSize, 64, 8, bframes)
+}
+
 func buildOverlay(t *testing.T, size image.Point, shift int) []byte {
 	t.Helper()
 	img := image.NewNRGBA(image.Rect(0, 0, size.X, size.Y))
@@ -92,14 +100,13 @@ func TestInsertFrames_TheCopyDecodesWithTheExtraFrames(t *testing.T) {
 	f := newTestFFmpeg(t)
 	for _, bframes := range []int{0, 2} {
 		t.Run(fmt.Sprintf("bframes=%d", bframes), func(t *testing.T) {
-			size := image.Pt(320, 180)
-			original := buildClip(t, f, size, 90, 15, bframes)
+			original := buildSoldClip(t, f, bframes)
 
 			samples, err := PickFrames(original, []byte("seed"), 3)
 			require.NoError(t, err)
 			require.Len(t, samples, 3)
 
-			frames, err := f.EncodeFrames(original, samples, buildOverlay(t, size, 0))
+			frames, err := f.EncodeFrames(original, samples, buildOverlay(t, soldClipSize, 0))
 			require.NoError(t, err)
 			copied, err := InsertFrames(original, frames)
 			require.NoError(t, err)
@@ -120,15 +127,14 @@ func TestInsertFrames_TheCopyDecodesWithTheExtraFrames(t *testing.T) {
 
 func TestScoreFrames_FindsTheBuyer(t *testing.T) {
 	f := newTestFFmpeg(t)
-	size := image.Pt(320, 180)
-	original := buildClip(t, f, size, 120, 15, 0)
+	original := buildSoldClip(t, f, 0)
 
 	sales := make([][]domain.VideoFrame, 0, 3)
 	var sold []byte
 	for i, seed := range []string{"alice", "bob", "carol"} {
 		samples, err := PickFrames(original, []byte(seed), 3)
 		require.NoError(t, err)
-		frames, err := f.EncodeFrames(original, samples, buildOverlay(t, size, i*2))
+		frames, err := f.EncodeFrames(original, samples, buildOverlay(t, soldClipSize, i*2))
 		require.NoError(t, err)
 		sales = append(sales, frames)
 		if seed == "bob" {
@@ -155,15 +161,14 @@ func TestScoreFrames_FindsTheBuyer(t *testing.T) {
 
 func TestScoreFrames_TellsBuyersApartAtTheSamePlaces(t *testing.T) {
 	f := newTestFFmpeg(t)
-	size := image.Pt(320, 180)
-	original := buildClip(t, f, size, 120, 15, 0)
+	original := buildSoldClip(t, f, 0)
 
 	samples, err := PickFrames(original, []byte("shared"), 3)
 	require.NoError(t, err)
 	sales := make([][]domain.VideoFrame, 0, 2)
 	copies := make([][]byte, 0, 2)
 	for _, shift := range []int{0, 3} {
-		frames, err := f.EncodeFrames(original, samples, buildOverlay(t, size, shift))
+		frames, err := f.EncodeFrames(original, samples, buildOverlay(t, soldClipSize, shift))
 		require.NoError(t, err)
 		sold, err := InsertFrames(original, frames)
 		require.NoError(t, err)

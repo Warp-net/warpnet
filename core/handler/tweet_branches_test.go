@@ -12,7 +12,6 @@ import (
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
-	local_store "github.com/Warp-net/warpnet/database/local-store"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -649,10 +648,7 @@ func TestRepeatedDeleteRemovesTimelineLeftover(t *testing.T) {
 
 func TestDeleteTakesBackOnlyTheAuthorsReaction(t *testing.T) {
 	const owner, fan = "owner-1", "fan-1"
-	db, err := local_store.New("", local_store.DefaultOptions().WithInMemory(true))
-	require.NoError(t, err)
-	t.Cleanup(db.Close)
-	require.NoError(t, database.NewAuthRepo(db, "test").Authenticate("test", "test"))
+	db := newTestDB(t)
 
 	tweetRepo, timelineRepo := database.NewTweetRepo(db, nil), database.NewTimelineRepo(db)
 	reactionRepo := database.NewReactionRepo(db, nil)
@@ -676,10 +672,7 @@ func TestDeleteTakesBackOnlyTheAuthorsReaction(t *testing.T) {
 
 func TestDeleteOfATweetWithoutReactionsSucceeds(t *testing.T) {
 	const owner = "owner-1"
-	db, err := local_store.New("", local_store.DefaultOptions().WithInMemory(true))
-	require.NoError(t, err)
-	t.Cleanup(db.Close)
-	require.NoError(t, database.NewAuthRepo(db, "test").Authenticate("test", "test"))
+	db := newTestDB(t)
 
 	tweetRepo := database.NewTweetRepo(db, nil)
 	tweet, err := tweetRepo.Create(owner, domain.Tweet{UserId: owner, Text: "quiet", CreatedAt: time.Now()})

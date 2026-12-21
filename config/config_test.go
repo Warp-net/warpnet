@@ -161,7 +161,8 @@ func childEnv(mode string, extra map[string]string) []string {
 			out = append(out, kv)
 		}
 	}
-	out = append(out, helperEnvVar+"="+mode)
+	// a race build sleeps a second at exit otherwise
+	out = append(out, helperEnvVar+"="+mode, "GORACE=atexit_sleep_ms=0")
 	for k, v := range extra {
 		out = append(out, k+"="+v)
 	}

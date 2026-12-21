@@ -19,16 +19,8 @@ type SettingsRepoTestSuite struct {
 }
 
 func (s *SettingsRepoTestSuite) SetupTest() {
-	var err error
-	s.db, err = local_store.New("", local_store.DefaultOptions().WithInMemory(true))
-	s.Require().NoError(err)
-	authRepo := NewAuthRepo(s.db, "test")
-	s.Require().NoError(authRepo.Authenticate("test", "test"))
+	s.db = newTestDB(s.T())
 	s.repo = NewSettingsRepo(s.db)
-}
-
-func (s *SettingsRepoTestSuite) TearDownTest() {
-	s.db.Close()
 }
 
 func (s *SettingsRepoTestSuite) TestGetDefaultsWhenUnset() {

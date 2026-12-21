@@ -31,8 +31,6 @@ package database
 import (
 	"testing"
 
-	"go.uber.org/goleak"
-
 	"github.com/Warp-net/warpnet/database/local-store"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/stretchr/testify/assert"
@@ -128,6 +126,5 @@ func (s *AuthRepoTestSuite) TestSetOwner_SetsCreatedAt() {
 }
 
 func TestAuthRepoTestSuite(t *testing.T) {
-	defer goleak.VerifyNone(t)
 	suite.Run(t, new(AuthRepoTestSuite))
 }

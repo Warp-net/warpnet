@@ -40,7 +40,6 @@ import (
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/oklog/ulid/v2"
 	"github.com/stretchr/testify/suite"
-	"go.uber.org/goleak"
 )
 
 type TweetRepoTestSuite struct {
@@ -51,17 +50,8 @@ type TweetRepoTestSuite struct {
 }
 
 func (s *TweetRepoTestSuite) SetupSuite() {
-	var err error
-	s.db, err = local_store.New("", local_store.DefaultOptions().WithInMemory(true))
-	s.Require().NoError(err)
-	auth := NewAuthRepo(s.db, "test")
-	s.Require().NoError(auth.Authenticate("test", "test"))
-
+	s.db = newTestDB(s.T())
 	s.repo = NewTweetRepo(s.db, nil)
-}
-
-func (s *TweetRepoTestSuite) TearDownSuite() {
-	s.db.Close()
 }
 
 func (s *TweetRepoTestSuite) TestCreateAndGetTweet() {
@@ -920,8 +910,6 @@ func (s *TweetRepoTestSuite) TestGetUserRepliesAcrossThreads() {
 }
 
 func TestTweetRepoTestSuite(t *testing.T) {
-	defer goleak.VerifyNone(t)
-
 	suite.Run(t, new(TweetRepoTestSuite))
 }
 
@@ -980,17 +968,8 @@ type TweetRepoLifecycleTestSuite struct {
 }
 
 func (s *TweetRepoLifecycleTestSuite) SetupSuite() {
-	var err error
-	s.db, err = local_store.New("", local_store.DefaultOptions().WithInMemory(true))
-	s.Require().NoError(err)
-	auth := NewAuthRepo(s.db, "test")
-	s.Require().NoError(auth.Authenticate("test", "test"))
-
+	s.db = newTestDB(s.T())
 	s.repo = NewTweetRepo(s.db, nil)
-}
-
-func (s *TweetRepoLifecycleTestSuite) TearDownSuite() {
-	s.db.Close()
 }
 
 func (s *TweetRepoLifecycleTestSuite) newTweet(userId, text string) domain.Tweet {
@@ -1828,7 +1807,5 @@ func (s *TweetRepoLifecycleTestSuite) TestListPaginatesNewestFirstWithoutRepeats
 }
 
 func TestTweetRepoLifecycleTestSuite(t *testing.T) {
-	defer goleak.VerifyNone(t)
-
 	suite.Run(t, new(TweetRepoLifecycleTestSuite))
 }

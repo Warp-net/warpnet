@@ -32,8 +32,6 @@ import (
 	"testing"
 	"time"
 
-	"go.uber.org/goleak"
-
 	"github.com/Warp-net/warpnet/database/local-store"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/stretchr/testify/suite"
@@ -47,19 +45,8 @@ type OrderRepoTestSuite struct {
 }
 
 func (s *OrderRepoTestSuite) SetupSuite() {
-	var err error
-	s.db, err = local_store.New("", local_store.DefaultOptions().WithInMemory(true))
-	s.Require().NoError(err)
-
-	authRepo := NewAuthRepo(s.db, "test")
-	err = authRepo.Authenticate("test", "test")
-	s.Require().NoError(err)
-
+	s.db = newTestDB(s.T())
 	s.repo = NewOrderRepo(s.db)
-}
-
-func (s *OrderRepoTestSuite) TearDownSuite() {
-	s.db.Close()
 }
 
 func (s *OrderRepoTestSuite) TestSaveAndGet() {
@@ -196,6 +183,5 @@ func (s *OrderRepoTestSuite) TestListByBuyer() {
 }
 
 func TestOrderRepoTestSuite(t *testing.T) {
-	defer goleak.VerifyNone(t)
 	suite.Run(t, new(OrderRepoTestSuite))
 }

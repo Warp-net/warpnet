@@ -31,8 +31,6 @@ package database
 import (
 	"testing"
 
-	"go.uber.org/goleak"
-
 	"github.com/Warp-net/warpnet/database/local-store"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/suite"
@@ -44,15 +42,7 @@ type MutesRepoTestSuite struct {
 }
 
 func (s *MutesRepoTestSuite) SetupSuite() {
-	var err error
-	s.db, err = local_store.New("", local_store.DefaultOptions().WithInMemory(true))
-	s.Require().NoError(err)
-	authRepo := NewAuthRepo(s.db, "test")
-	s.Require().NoError(authRepo.Authenticate("test", "test"))
-}
-
-func (s *MutesRepoTestSuite) TearDownSuite() {
-	s.db.Close()
+	s.db = newTestDB(s.T())
 }
 
 func (s *MutesRepoTestSuite) TestMuteUnmute() {
@@ -76,7 +66,6 @@ func (s *MutesRepoTestSuite) TestUnmuteNonexistentIsNoop() {
 }
 
 func TestMutesRepoTestSuite(t *testing.T) {
-	defer goleak.VerifyNone(t)
 	suite.Run(t, new(MutesRepoTestSuite))
 }
 

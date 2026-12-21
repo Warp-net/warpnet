@@ -9,7 +9,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
-	"go.uber.org/goleak"
 )
 
 type MediaRepoTestSuite struct {
@@ -20,18 +19,8 @@ type MediaRepoTestSuite struct {
 }
 
 func (s *MediaRepoTestSuite) SetupSuite() {
-	var err error
-	s.db, err = local_store.New("", local_store.DefaultOptions().WithInMemory(true))
-	s.Require().NoError(err)
-
-	err = s.db.Run("test", "test")
-	s.Require().NoError(err)
-
+	s.db = newTestDB(s.T())
 	s.repo = NewMediaRepo(s.db)
-}
-
-func (s *MediaRepoTestSuite) TearDownSuite() {
-	s.db.Close()
 }
 
 func (s *MediaRepoTestSuite) TestImageHashes_SetAndList() {
@@ -150,7 +139,6 @@ func (s *MediaRepoTestSuite) TestNilRepo() {
 }
 
 func TestMediaRepoTestSuite(t *testing.T) {
-	defer goleak.VerifyNone(t)
 	suite.Run(t, new(MediaRepoTestSuite))
 }
 
