@@ -508,11 +508,11 @@ struct WarpnetRouter: Sendable {
       return try await response(relationship(with: id, viewerId: pairing.userId, blocking: false))
 
     case let .mute(id):
-      try await repository.send(ProtocolIds.PRIVATE_POST_SETTINGS_MUTE, MuteEvent(muterId: pairing.userId, muteeId: id))
+      try await repository.send(ProtocolIds.PRIVATE_POST_SETTINGS_MUTE, MuteEvent(muteeId: id))
       return try await response(relationship(with: id, viewerId: pairing.userId, muting: true))
 
     case let .unmute(id):
-      try await repository.send(ProtocolIds.PRIVATE_POST_SETTINGS_UNMUTE, MuteEvent(muterId: pairing.userId, muteeId: id))
+      try await repository.send(ProtocolIds.PRIVATE_POST_SETTINGS_UNMUTE, MuteEvent(muteeId: id))
       return try await response(relationship(with: id, viewerId: pairing.userId, muting: false))
 
     case let .updateCredentials(json):

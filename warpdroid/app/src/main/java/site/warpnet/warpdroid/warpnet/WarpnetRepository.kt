@@ -1251,20 +1251,20 @@ class WarpnetRepository @Inject constructor(
         return page.ids to page.cursor
     }
 
-    suspend fun muteUser(muterId: String, muteeId: String) {
+    suspend fun muteUser(muteeId: String) {
         client.request(
             ProtocolIds.PRIVATE_POST_SETTINGS_MUTE,
             muteEventAdapter.toJson(
-                site.warpnet.transport.dto.MuteEvent(muterId = muterId, muteeId = muteeId),
+                site.warpnet.transport.dto.MuteEvent(muteeId = muteeId),
             ),
         )
     }
 
-    suspend fun unmuteUser(muterId: String, muteeId: String) {
+    suspend fun unmuteUser(muteeId: String) {
         client.request(
             ProtocolIds.PRIVATE_POST_SETTINGS_UNMUTE,
             muteEventAdapter.toJson(
-                site.warpnet.transport.dto.MuteEvent(muterId = muterId, muteeId = muteeId),
+                site.warpnet.transport.dto.MuteEvent(muteeId = muteeId),
             ),
         )
     }

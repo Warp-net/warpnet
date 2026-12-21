@@ -1040,7 +1040,6 @@ type GetBlocksResponse struct {
 
 // MuteEvent defines model for MuteEvent.
 type MuteEvent struct {
-	MuterId domain.ID `json:"muter_id"`
 	MuteeId domain.ID `json:"mutee_id"`
 }
 
@@ -1048,7 +1047,10 @@ type MuteEvent struct {
 type UnmuteEvent = MuteEvent
 
 // GetMutesEvent defines model for GetMutesEvent.
-type GetMutesEvent = GetBlocksEvent
+type GetMutesEvent struct {
+	Cursor *string `json:"cursor,omitempty"`
+	Limit  *uint64 `json:"limit,omitempty"`
+}
 
 // GetMutesResponse defines model for GetMutesResponse.
 type GetMutesResponse = GetBlocksResponse

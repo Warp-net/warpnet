@@ -52,7 +52,7 @@ type TimelineFetcher interface {
 }
 
 type TimelineMutesReader interface {
-	IsMuted(muterId, muteeId string) (bool, error)
+	IsMuted(userId string) (bool, error)
 }
 
 type TimelineUserFetcher interface {
@@ -104,7 +104,7 @@ func StreamTimelineHandler(repo TimelineFetcher, mutes TimelineMutesReader) warp
 				return nil, err
 			}
 			for _, tweet := range page {
-				isMuted, err := isTimelineTweetMuted(mutes, ev.UserId, tweet)
+				isMuted, err := isTimelineTweetMuted(mutes, tweet)
 				if err != nil {
 					return nil, err
 				}
@@ -214,12 +214,12 @@ func ingestTweet(
 	return event.Accepted, nil
 }
 
-func isTimelineTweetMuted(mutes TimelineMutesReader, ownerId string, tweet domain.Tweet) (bool, error) {
-	isMuted, err := mutes.IsMuted(ownerId, tweet.UserId)
+func isTimelineTweetMuted(mutes TimelineMutesReader, tweet domain.Tweet) (bool, error) {
+	isMuted, err := mutes.IsMuted(tweet.UserId)
 	if err != nil || isMuted || tweet.RetweetedBy == nil {
 		return isMuted, err
 	}
-	return mutes.IsMuted(ownerId, *tweet.RetweetedBy)
+	return mutes.IsMuted(*tweet.RetweetedBy)
 }
 
 func validateTimelineTweet(ev event.NewTweetEvent) error {

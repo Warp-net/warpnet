@@ -149,28 +149,28 @@ func TestBlocksRepoErrorPaths(t *testing.T) {
 }
 
 func TestMutesRepoErrorPaths(t *testing.T) {
-	const muter, mutee = "muter-1", "mutee-1"
+	const mutee = "mutee-1"
 	seedMute := func(t *testing.T, s *faultStore) {
-		require.NoError(t, NewMutesRepo(s).Mute(muter, mutee))
+		require.NoError(t, NewMutesRepo(s).Mute(mutee))
 	}
 
 	runFaultCases(t, []faultCase{
 		{
 			name: "Mute",
-			run:  func(s *faultStore) error { return NewMutesRepo(s).Mute(muter, mutee) },
-			ops:  []faultOp{op("Set"), opN("Set", 2), op("Commit")},
+			run:  func(s *faultStore) error { return NewMutesRepo(s).Mute(mutee) },
+			ops:  []faultOp{op("Set"), op("Commit")},
 		},
 		{
 			name: "Unmute",
 			seed: seedMute,
-			run:  func(s *faultStore) error { return NewMutesRepo(s).Unmute(muter, mutee) },
-			ops:  []faultOp{op("Delete"), opN("Delete", 2), op("Commit")},
+			run:  func(s *faultStore) error { return NewMutesRepo(s).Unmute(mutee) },
+			ops:  []faultOp{op("Delete"), op("Commit")},
 		},
 		{
 			name: "IsMuted",
 			seed: seedMute,
 			run: func(s *faultStore) error {
-				_, err := NewMutesRepo(s).IsMuted(muter, mutee)
+				_, err := NewMutesRepo(s).IsMuted(mutee)
 				return err
 			},
 			ops: []faultOp{op("Get"), op("Commit")},
@@ -179,7 +179,7 @@ func TestMutesRepoErrorPaths(t *testing.T) {
 			name: "List",
 			seed: seedMute,
 			run: func(s *faultStore) error {
-				_, _, err := NewMutesRepo(s).List(muter, nil, nil)
+				_, _, err := NewMutesRepo(s).List(nil, nil)
 				return err
 			},
 			ops: []faultOp{op("List"), op("Commit")},
@@ -188,14 +188,10 @@ func TestMutesRepoErrorPaths(t *testing.T) {
 
 	t.Run("EmptyIDs", func(t *testing.T) {
 		repo := NewMutesRepo(newFaultStore(t))
-		require.Error(t, repo.Mute("", mutee))
-		require.Error(t, repo.Mute(muter, ""))
-		require.Error(t, repo.Unmute("", mutee))
-		require.Error(t, repo.Unmute(muter, ""))
-		_, _, err := repo.List("", nil, nil)
-		require.Error(t, err)
+		require.Error(t, repo.Mute(""))
+		require.Error(t, repo.Unmute(""))
 
-		muted, err := repo.IsMuted("", mutee)
+		muted, err := repo.IsMuted("")
 		require.NoError(t, err)
 		require.False(t, muted)
 	})

@@ -323,7 +323,6 @@ data class BlockEvent(
 
 @JsonClass(generateAdapter = true)
 data class MuteEvent(
-    @Json(name = "muter_id") val muterId: String,
     @Json(name = "mutee_id") val muteeId: String,
 )
 

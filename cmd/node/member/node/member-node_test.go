@@ -196,7 +196,7 @@ func TestHandlerListsAreComplete(t *testing.T) {
 		"media":         m.mediaHandlers(userRepo, r),
 		"notification":  m.notificationHandlers(authRepo, r),
 		"settings":      m.settingsHandlers(authRepo, r),
-		"socialFilter":  m.socialFilterHandlers(userRepo, r),
+		"socialFilter":  m.socialFilterHandlers(authRepo, userRepo, r),
 		"bookmarks":     m.bookmarksHandlers(r),
 	}
 

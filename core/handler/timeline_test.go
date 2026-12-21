@@ -28,7 +28,7 @@ type stubTimelineMutes struct {
 	err   error
 }
 
-func (s stubTimelineMutes) IsMuted(_, muteeId string) (bool, error) { return s.muted[muteeId], s.err }
+func (s stubTimelineMutes) IsMuted(muteeId string) (bool, error) { return s.muted[muteeId], s.err }
 
 func TestStreamTimelineHandler(t *testing.T) {
 	owner := "owner-1"

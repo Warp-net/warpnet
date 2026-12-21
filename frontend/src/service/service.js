@@ -1166,7 +1166,6 @@ export const warpnetService = {
         const resp = await this.sendToNode({
             path: PRIVATE_POST_SETTINGS_MUTE,
             body: {
-                muter_id: owner.user_id,
                 mutee_id: targetUserId,
             },
         });
@@ -1181,7 +1180,6 @@ export const warpnetService = {
         const resp = await this.sendToNode({
             path: PRIVATE_POST_SETTINGS_UNMUTE,
             body: {
-                muter_id: owner.user_id,
                 mutee_id: targetUserId,
             },
         });

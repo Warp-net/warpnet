@@ -534,7 +534,7 @@ func (m *MemberNode) setupHandlers(
 	hs = append(hs, m.mediaHandlers(userRepo, r)...)
 	hs = append(hs, m.notificationHandlers(authRepo, r)...)
 	hs = append(hs, m.settingsHandlers(authRepo, r)...)
-	hs = append(hs, m.socialFilterHandlers(userRepo, r)...)
+	hs = append(hs, m.socialFilterHandlers(authRepo, userRepo, r)...)
 	hs = append(hs, m.bookmarksHandlers(r)...)
 	hs = append(hs, m.walletHandlers(authRepo, userRepo, r)...)
 	hs = append(hs, m.sponsoredHandlers(authRepo, userRepo, r)...)
@@ -1145,6 +1145,7 @@ func (m *MemberNode) notificationHandlers(
 
 //nolint:govet
 func (m *MemberNode) socialFilterHandlers(
+	authRepo AuthProvider,
 	userRepo UserProvider,
 	r *memberRepos,
 ) []warpnet.WarpStreamHandler {
@@ -1163,7 +1164,7 @@ func (m *MemberNode) socialFilterHandlers(
 		},
 		{
 			event.PRIVATE_POST_SETTINGS_MUTE,
-			handler.StreamMuteHandler(r.mutesRepo),
+			handler.StreamMuteHandler(r.mutesRepo, authRepo),
 		},
 		{
 			event.PRIVATE_POST_SETTINGS_UNMUTE,

@@ -91,7 +91,7 @@ type fakeMutes struct {
 	err   error
 }
 
-func (f *fakeMutes) IsMuted(_, userId string) (bool, error) { return f.muted[userId], f.err }
+func (f *fakeMutes) IsMuted(userId string) (bool, error) { return f.muted[userId], f.err }
 
 type fakeUsers map[string]domain.User
 

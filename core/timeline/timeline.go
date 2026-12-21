@@ -61,7 +61,7 @@ type FollowsReader interface {
 }
 
 type MutesReader interface {
-	IsMuted(muterId, muteeId string) (bool, error)
+	IsMuted(userId string) (bool, error)
 }
 
 type UsersReader interface {
@@ -221,7 +221,7 @@ func (tl *Timeline) isAllowed(recommenderId string, ref domain.Tweet) bool {
 		return false
 	}
 	for _, userId := range []string{recommenderId, ref.UserId} {
-		isMuted, err := tl.mutes.IsMuted(tl.ownerId, userId)
+		isMuted, err := tl.mutes.IsMuted(userId)
 		if err != nil {
 			log.Warnf("timeline: recommendation: %v", err)
 			return false

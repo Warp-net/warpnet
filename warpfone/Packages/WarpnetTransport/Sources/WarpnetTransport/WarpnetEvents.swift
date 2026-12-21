@@ -271,16 +271,13 @@ public struct BlockEvent: Encodable, Equatable, Sendable {
 }
 
 public struct MuteEvent: Encodable, Equatable, Sendable {
-  public var muterId: String
   public var muteeId: String
 
   enum CodingKeys: String, CodingKey {
-    case muterId = "muter_id"
     case muteeId = "mutee_id"
   }
 
-  public init(muterId: String, muteeId: String) {
-    self.muterId = muterId
+  public init(muteeId: String) {
     self.muteeId = muteeId
   }
 }
