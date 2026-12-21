@@ -262,23 +262,18 @@ resulting from the use or misuse of this software.
         >{{ $t('Show') }}</button>
       </div>
       <div v-if="galleryImages.length === 1" class="mt-2">
-        <img
-            :src="galleryImages[0]"
-            :alt="$t('Tweet image')"
-            class="rounded-lg max-w-full border border-lighter cursor-zoom-in"
-            @click.stop="openImageView(galleryImages[0])"
-        />
+        <TweetImage :src="galleryImages[0]" class="rounded-lg max-w-full border border-lighter" @open="openImageView(galleryImages[0])" @retry="loadImage(0)" />
       </div>
       <div v-else-if="galleryImages.length === 2" class="mt-2 grid grid-cols-2 gap-1 rounded-lg overflow-hidden border border-lighter">
-        <img v-for="(img, i) in galleryImages" :key="i" :src="img" :alt="$t('Tweet image')" class="w-full h-48 object-cover cursor-zoom-in" @click.stop="openImageView(img)" />
+        <TweetImage v-for="(img, i) in galleryImages" :key="i" :src="img" class="w-full h-48 object-cover" @open="openImageView(img)" @retry="loadImage(i)" />
       </div>
       <div v-else-if="galleryImages.length === 3" class="mt-2 grid grid-cols-2 gap-1 rounded-lg overflow-hidden border border-lighter" style="height:300px">
-        <img :src="galleryImages[0]" :alt="$t('Tweet image')" class="row-span-2 w-full h-full object-cover cursor-zoom-in" style="grid-row: span 2" @click.stop="openImageView(galleryImages[0])" />
-        <img :src="galleryImages[1]" :alt="$t('Tweet image')" class="w-full h-full object-cover cursor-zoom-in" @click.stop="openImageView(galleryImages[1])" />
-        <img :src="galleryImages[2]" :alt="$t('Tweet image')" class="w-full h-full object-cover cursor-zoom-in" @click.stop="openImageView(galleryImages[2])" />
+        <TweetImage :src="galleryImages[0]" class="row-span-2 w-full h-full object-cover" style="grid-row: span 2" @open="openImageView(galleryImages[0])" @retry="loadImage(0)" />
+        <TweetImage :src="galleryImages[1]" class="w-full h-full object-cover" @open="openImageView(galleryImages[1])" @retry="loadImage(1)" />
+        <TweetImage :src="galleryImages[2]" class="w-full h-full object-cover" @open="openImageView(galleryImages[2])" @retry="loadImage(2)" />
       </div>
       <div v-else-if="galleryImages.length >= 4" class="mt-2 grid grid-cols-2 gap-1 rounded-lg overflow-hidden border border-lighter">
-        <img v-for="(img, i) in galleryImages.slice(0, 4)" :key="i" :src="img" :alt="$t('Tweet image')" class="w-full h-36 object-cover cursor-zoom-in" @click.stop="openImageView(img)" />
+        <TweetImage v-for="(img, i) in galleryImages.slice(0, 4)" :key="i" :src="img" class="w-full h-36 object-cover" @open="openImageView(img)" @retry="loadImage(i)" />
       </div>
       <YoutubeEmbed v-if="youtubeId" :videoId="youtubeId" />
       <div v-if="hasVideo && !isStrangerMedia" class="mt-2">
@@ -511,6 +506,7 @@ import {acceptsReplies, bridgedInstance, decodeHtmlEntities, isBridgedTweet, twe
 import NetworkIcon from "@/components/NetworkIcon.vue";
 import UserStatusDot from "@/components/UserStatusDot.vue";
 import DeliveryMark from "@/components/DeliveryMark.vue";
+import TweetImage from './TweetImage.vue';
 
 // USDT on TRON and TRX in sun both count in millionths.
 const unitDecimals = 6;
@@ -543,6 +539,7 @@ export default {
     NetworkIcon,
     UserStatusDot,
     DeliveryMark,
+    TweetImage,
     ReactorsOverlay: defineAsyncComponent(() => import('./ReactorsOverlay.vue')),
     RetweetersOverlay: defineAsyncComponent(() => import('./RetweetersOverlay.vue')),
     EditTweetOverlay: defineAsyncComponent(() => import('./EditTweetOverlay.vue')),
@@ -737,9 +734,7 @@ export default {
       return this.hasVideo ? (this.tweetImages[0] || '') : '';
     },
     galleryImages() {
-      // Slots fill in one by one as each blob arrives; empty ones are
-      // placeholders for fetches still in flight.
-      return this.hasVideo ? [] : this.tweetImages.filter(Boolean);
+      return this.hasVideo ? [] : this.tweetImages;
     },
     // Chips are ordered by popularity, with the emoji itself breaking ties
     // so the row doesn't reshuffle between refreshes.
@@ -891,13 +886,18 @@ export default {
       const imageKeys = this.tweet.image_keys || [];
       if (imageKeys.length === 0) return;
       this.tweetImages = imageKeys.map(() => '');
-      imageKeys.forEach((key, i) => {
-        const request = {userId: this.tweet.user_id, key};
-        const image = this.isBought ? warpnetService.getSponsoredImage(request) : warpnetService.getImage(request);
-        image
-            .then((img) => { if (img) this.tweetImages[i] = img; })
-            .catch((err) => console.warn(`failed to load tweet image [${this.tweet.id}]`, err));
-      });
+      imageKeys.forEach((_, i) => this.loadImage(i));
+    },
+    async loadImage(i) {
+      this.tweetImages[i] = '';
+      const request = {userId: this.tweet.user_id, key: this.tweet.image_keys[i]};
+      try {
+        const img = await (this.isBought ? warpnetService.getSponsoredImage(request) : warpnetService.getImage(request));
+        this.tweetImages[i] = img || null;
+      } catch (err) {
+        this.tweetImages[i] = null;
+        console.warn(`failed to load tweet image [${this.tweet.id}]`, err);
+      }
     },
     async refreshInteractionState() {
       const owner = warpnetService.getOwnerProfile();
