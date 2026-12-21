@@ -75,9 +75,9 @@ copy-gguf:
 
 tag:
 	git fetch origin
-	git tag -a "v0.8.159" -m "Release version 0.8.159" origin/main
-	git push origin "v0.8.159"
-	git push codeberg v0.8.159
+	git tag -a "v0.8.160" -m "Release version 0.8.160" origin/main
+	git push origin "v0.8.160"
+	git push codeberg v0.8.160
 
 
 warpdroid-version:
