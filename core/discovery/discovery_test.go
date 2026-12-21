@@ -214,6 +214,16 @@ func (f *fakeUserRepo) counts() (int, int) {
 	return len(f.created), len(f.updated)
 }
 
+type fakeNotifier struct {
+	added []domain.Notification
+	err   error
+}
+
+func (f *fakeNotifier) Add(n domain.Notification) error {
+	f.added = append(f.added, n)
+	return f.err
+}
+
 func newService(t *testing.T) (*discoveryService, *fakeNode, *fakeUserRepo, *fakeNodeRepo) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -223,7 +233,7 @@ func newService(t *testing.T) (*discoveryService, *fakeNode, *fakeUserRepo, *fak
 	users := newFakeUserRepo()
 	nodes := newFakeNodeRepo()
 
-	s := NewDiscoveryService(ctx, users, nodes, ratelimit.NewIPLimiter(ratelimit.Settings{}))
+	s := NewDiscoveryService(ctx, users, nodes, &fakeNotifier{}, ratelimit.NewIPLimiter(ratelimit.Settings{}))
 	t.Cleanup(s.Close)
 
 	s.node = node
@@ -323,7 +333,7 @@ func TestClose_KeepsTheQueueOpenForLateSenders(t *testing.T) {
 	node := newFakeNode()
 	node.info.Type = warpnet.RelayNode
 
-	s := NewDiscoveryService(ctx, newFakeUserRepo(), newFakeNodeRepo(), ratelimit.NewIPLimiter(ratelimit.Settings{}))
+	s := NewDiscoveryService(ctx, newFakeUserRepo(), newFakeNodeRepo(), &fakeNotifier{}, ratelimit.NewIPLimiter(ratelimit.Settings{}))
 	require.NoError(t, s.Run(node))
 
 	s.Close()
@@ -551,13 +561,64 @@ func TestHandleAsMember_UnreadableUserPayloadIsDropped(t *testing.T) {
 	assert.Zero(t, created, "a peer that answers with garbage must not create a user")
 }
 
+func TestHandleAsMember_NotifiesOwnerOfNewUser(t *testing.T) {
+	for name, tt := range map[string]struct {
+		userResp  string
+		createErr error
+		notifyErr error
+		want      []domain.Notification
+	}{
+		"new user": {
+			userResp: `{"id":"remote-owner","username":"remote"}`,
+			want: []domain.Notification{{
+				Type: domain.NotificationNewUserType, Text: "remote joined Warpnet",
+				RecepientId: "self-owner", ActorId: "remote-owner",
+			}},
+		},
+		"no username falls back to the id": {
+			userResp:  `{"id":"remote-owner"}`,
+			notifyErr: errors.New("store is down"),
+			want: []domain.Notification{{
+				Type: domain.NotificationNewUserType, Text: "remote-owner joined Warpnet",
+				RecepientId: "self-owner", ActorId: "remote-owner",
+			}},
+		},
+		"known user": {
+			userResp:  `{"id":"remote-owner","username":"remote"}`,
+			createErr: database.ErrUserAlreadyExists,
+		},
+		"failed create": {
+			userResp:  `{"id":"remote-owner","username":"remote"}`,
+			createErr: errors.New("disk full"),
+		},
+		"bridged user": {
+			userResp: `{"id":"remote-owner","username":"remote","network":"mastodon"}`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, node, users, _ := newService(t)
+			notifier := &fakeNotifier{err: tt.notifyErr}
+			s.notifier = notifier
+			node.infoResp = infoJSON(t, warpnet.NodeInfo{OwnerId: "remote-owner"})
+			node.userResp = []byte(tt.userResp)
+			users.createErr = tt.createErr
+
+			s.handleAsMember(discovered(peerID))
+
+			created, _ := users.counts()
+			require.Equal(t, 1, created)
+			assert.Equal(t, tt.want, notifier.added)
+		})
+	}
+}
+
 func TestHandleAsMember_NilDependenciesAreInert(t *testing.T) {
 	var s *discoveryService
 	assert.NotPanics(t, func() { s.handleAsMember(discovered(peerID)) })
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	bare := NewDiscoveryService(ctx, nil, nil, ratelimit.NewIPLimiter(ratelimit.Settings{}))
+	bare := NewDiscoveryService(ctx, nil, nil, nil, ratelimit.NewIPLimiter(ratelimit.Settings{}))
 	defer bare.Close()
 	assert.NotPanics(t, func() { bare.handleAsMember(discovered(peerID)) })
 }
@@ -670,7 +731,7 @@ func TestRun_RoutesByNodeRoleAndStopsCleanly(t *testing.T) {
 	users := newFakeUserRepo()
 	nodes := newFakeNodeRepo()
 
-	s := NewDiscoveryService(ctx, users, nodes, ratelimit.NewIPLimiter(ratelimit.Settings{}))
+	s := NewDiscoveryService(ctx, users, nodes, &fakeNotifier{}, ratelimit.NewIPLimiter(ratelimit.Settings{}))
 	require.NoError(t, s.Run(node))
 
 	s.DiscoveryHandlerPubSub(warpnet.WarpAddrInfo{ID: warpnet.FromStringToPeerID(peerID)})
