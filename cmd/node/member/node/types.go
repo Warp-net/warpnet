@@ -332,9 +332,10 @@ type MediaProvider interface {
 }
 
 type MutesProvider interface {
-	List(muterId string, limit *uint64, cursor *string) ([]string, string, error)
-	Mute(muterId string, muteeId string) error
-	Unmute(muterId string, muteeId string) error
+	IsMuted(userId string) (bool, error)
+	List(limit *uint64, cursor *string) ([]string, string, error)
+	Mute(userId string) error
+	Unmute(userId string) error
 }
 
 type NotificationProvider interface {

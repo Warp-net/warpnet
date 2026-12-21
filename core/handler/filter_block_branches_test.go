@@ -98,15 +98,15 @@ func TestBlockMuteHandlerBranches(t *testing.T) {
 	})
 
 	t.Run("mute guards", func(t *testing.T) {
-		h := StreamMuteHandler(stubMutesRepo{})
+		h := StreamMuteHandler(stubMutesRepo{}, stubAuth{})
 		_, err := h([]byte("{"), nil)
 		require.Error(t, err)
 
-		_, err = h(marshal(t, event.MuteEvent{MuterId: blocker}), nil)
+		_, err = h(marshal(t, event.MuteEvent{}), nil)
 		require.Error(t, err)
 
-		failing := StreamMuteHandler(stubMutesRepo{muteFn: func(string, string) error { return repoErr }})
-		_, err = failing(marshal(t, event.MuteEvent{MuterId: blocker, MuteeId: blockee}), nil)
+		failing := StreamMuteHandler(stubMutesRepo{muteFn: func(string) error { return repoErr }}, stubAuth{})
+		_, err = failing(marshal(t, event.MuteEvent{MuteeId: blockee}), nil)
 		require.ErrorIs(t, err, repoErr)
 	})
 
@@ -115,11 +115,11 @@ func TestBlockMuteHandlerBranches(t *testing.T) {
 		_, err := h([]byte("{"), nil)
 		require.Error(t, err)
 
-		_, err = h(marshal(t, event.UnmuteEvent{MuterId: blocker}), nil)
+		_, err = h(marshal(t, event.UnmuteEvent{}), nil)
 		require.Error(t, err)
 
-		failing := StreamUnmuteHandler(stubMutesRepo{unmuteFn: func(string, string) error { return repoErr }})
-		_, err = failing(marshal(t, event.UnmuteEvent{MuterId: blocker, MuteeId: blockee}), nil)
+		failing := StreamUnmuteHandler(stubMutesRepo{unmuteFn: func(string) error { return repoErr }})
+		_, err = failing(marshal(t, event.UnmuteEvent{MuteeId: blockee}), nil)
 		require.ErrorIs(t, err, repoErr)
 	})
 

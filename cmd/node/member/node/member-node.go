@@ -520,7 +520,7 @@ func (m *MemberNode) setupHandlers(
 		orderRepo:        database.NewOrderRepo(db),
 		outboxRepo:       outboxRepo,
 	}
-	m.timeline = timeline.NewTimeline(m.ownerId, r.timelineRepo, r.tweetRepo, followRepo, userRepo, m, m.pubsubService)
+	m.timeline = timeline.NewTimeline(m.ownerId, r.timelineRepo, r.tweetRepo, followRepo, r.mutesRepo, userRepo, m, m.pubsubService)
 
 	hs := make([]warpnet.WarpStreamHandler, 0, 80)
 	hs = append(hs, m.adminHandlers(authRepo, db, r)...)
@@ -534,7 +534,7 @@ func (m *MemberNode) setupHandlers(
 	hs = append(hs, m.mediaHandlers(userRepo, r)...)
 	hs = append(hs, m.notificationHandlers(authRepo, r)...)
 	hs = append(hs, m.settingsHandlers(authRepo, r)...)
-	hs = append(hs, m.socialFilterHandlers(userRepo, r)...)
+	hs = append(hs, m.socialFilterHandlers(authRepo, userRepo, r)...)
 	hs = append(hs, m.bookmarksHandlers(r)...)
 	hs = append(hs, m.walletHandlers(authRepo, userRepo, r)...)
 	hs = append(hs, m.sponsoredHandlers(authRepo, userRepo, r)...)
@@ -599,7 +599,7 @@ func (m *MemberNode) tweetHandlers(
 	return []warpnet.WarpStreamHandler{
 		{
 			event.PRIVATE_GET_TIMELINE,
-			handler.StreamTimelineHandler(r.timelineRepo),
+			handler.StreamTimelineHandler(r.timelineRepo, r.mutesRepo),
 		},
 		{
 			event.PRIVATE_GET_DELIVERY,
@@ -1145,6 +1145,7 @@ func (m *MemberNode) notificationHandlers(
 
 //nolint:govet
 func (m *MemberNode) socialFilterHandlers(
+	authRepo AuthProvider,
 	userRepo UserProvider,
 	r *memberRepos,
 ) []warpnet.WarpStreamHandler {
@@ -1163,7 +1164,7 @@ func (m *MemberNode) socialFilterHandlers(
 		},
 		{
 			event.PRIVATE_POST_SETTINGS_MUTE,
-			handler.StreamMuteHandler(r.mutesRepo),
+			handler.StreamMuteHandler(r.mutesRepo, authRepo),
 		},
 		{
 			event.PRIVATE_POST_SETTINGS_UNMUTE,

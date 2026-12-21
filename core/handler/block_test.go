@@ -72,28 +72,28 @@ func (s stubBlocksRepo) List(b string, l *uint64, c *string) ([]string, string, 
 }
 
 type stubMutesRepo struct {
-	muteFn   func(muterId, muteeId string) error
-	unmuteFn func(muterId, muteeId string) error
-	listFn   func(muterId string, limit *uint64, cursor *string) ([]string, string, error)
+	muteFn   func(userId string) error
+	unmuteFn func(userId string) error
+	listFn   func(limit *uint64, cursor *string) ([]string, string, error)
 }
 
-func (s stubMutesRepo) Mute(m, e string) error {
+func (s stubMutesRepo) Mute(id string) error {
 	if s.muteFn != nil {
-		return s.muteFn(m, e)
+		return s.muteFn(id)
 	}
 	return nil
 }
 
-func (s stubMutesRepo) Unmute(m, e string) error {
+func (s stubMutesRepo) Unmute(id string) error {
 	if s.unmuteFn != nil {
-		return s.unmuteFn(m, e)
+		return s.unmuteFn(id)
 	}
 	return nil
 }
 
-func (s stubMutesRepo) List(m string, l *uint64, c *string) ([]string, string, error) {
+func (s stubMutesRepo) List(l *uint64, c *string) ([]string, string, error) {
 	if s.listFn != nil {
-		return s.listFn(m, l, c)
+		return s.listFn(l, c)
 	}
 	return nil, "end", nil
 }
@@ -221,20 +221,20 @@ func TestStreamGetBlocksHandler(t *testing.T) {
 }
 
 func TestStreamMuteHandler(t *testing.T) {
-	t.Run("empty muter", func(t *testing.T) {
-		_, err := StreamMuteHandler(stubMutesRepo{})(marshal(t, event.MuteEvent{MuteeId: "b"}), nil)
+	t.Run("empty mutee", func(t *testing.T) {
+		_, err := StreamMuteHandler(stubMutesRepo{}, stubAuth{owner: domain.Owner{UserId: "a"}})(marshal(t, event.MuteEvent{}), nil)
 		if err == nil {
 			t.Fatal("expected error")
 		}
 	})
 	t.Run("self mute", func(t *testing.T) {
-		_, err := StreamMuteHandler(stubMutesRepo{})(marshal(t, event.MuteEvent{MuterId: "a", MuteeId: "a"}), nil)
+		_, err := StreamMuteHandler(stubMutesRepo{}, stubAuth{owner: domain.Owner{UserId: "a"}})(marshal(t, event.MuteEvent{MuteeId: "a"}), nil)
 		if err == nil {
 			t.Fatal("expected error")
 		}
 	})
 	t.Run("happy path", func(t *testing.T) {
-		resp, err := StreamMuteHandler(stubMutesRepo{})(marshal(t, event.MuteEvent{MuterId: "a", MuteeId: "b"}), nil)
+		resp, err := StreamMuteHandler(stubMutesRepo{}, stubAuth{owner: domain.Owner{UserId: "a"}})(marshal(t, event.MuteEvent{MuteeId: "b"}), nil)
 		if err != nil {
 			t.Fatalf("unexpected: %v", err)
 		}
@@ -245,14 +245,14 @@ func TestStreamMuteHandler(t *testing.T) {
 }
 
 func TestStreamUnmuteHandler(t *testing.T) {
-	t.Run("empty muter", func(t *testing.T) {
-		_, err := StreamUnmuteHandler(stubMutesRepo{})(marshal(t, event.MuteEvent{MuteeId: "b"}), nil)
+	t.Run("empty mutee", func(t *testing.T) {
+		_, err := StreamUnmuteHandler(stubMutesRepo{})(marshal(t, event.MuteEvent{}), nil)
 		if err == nil {
 			t.Fatal("expected error")
 		}
 	})
 	t.Run("happy path", func(t *testing.T) {
-		resp, err := StreamUnmuteHandler(stubMutesRepo{})(marshal(t, event.UnmuteEvent{MuterId: "a", MuteeId: "b"}), nil)
+		resp, err := StreamUnmuteHandler(stubMutesRepo{})(marshal(t, event.UnmuteEvent{MuteeId: "b"}), nil)
 		if err != nil {
 			t.Fatalf("unexpected: %v", err)
 		}
@@ -275,32 +275,26 @@ func TestStreamGetMutesHandler(t *testing.T) {
 		assert.Error(t, err)
 	})
 
-	t.Run("empty user id is rejected", func(t *testing.T) {
-		_, err := StreamGetMutesHandler(stubMutesRepo{})(mustJSON(t, event.GetMutesEvent{}), nil)
-		assert.Error(t, err, "an anonymous request must not enumerate someone's mute list")
-	})
-
 	t.Run("storage failure surfaces", func(t *testing.T) {
-		repo := stubMutesRepo{listFn: func(string, *uint64, *string) ([]string, string, error) {
+		repo := stubMutesRepo{listFn: func(*uint64, *string) ([]string, string, error) {
 			return nil, "", errors.New("db down")
 		}}
-		_, err := StreamGetMutesHandler(repo)(mustJSON(t, event.GetMutesEvent{UserId: "u1"}), nil)
+		_, err := StreamGetMutesHandler(repo)(mustJSON(t, event.GetMutesEvent{}), nil)
 		assert.Error(t, err)
 	})
 
 	t.Run("ids and cursor are passed through", func(t *testing.T) {
-		var gotUser string
 		var gotLimit *uint64
 		var gotCursor *string
-		repo := stubMutesRepo{listFn: func(m string, l *uint64, c *string) ([]string, string, error) {
-			gotUser, gotLimit, gotCursor = m, l, c
+		repo := stubMutesRepo{listFn: func(l *uint64, c *string) ([]string, string, error) {
+			gotLimit, gotCursor = l, c
 			return []string{"muted-a", "muted-b"}, "next-page", nil
 		}}
 
 		limit := uint64(2)
 		cursor := "page-1"
 		out, err := StreamGetMutesHandler(repo)(mustJSON(t, event.GetMutesEvent{
-			UserId: "u1", Limit: &limit, Cursor: &cursor,
+			Limit: &limit, Cursor: &cursor,
 		}), nil)
 		require.NoError(t, err)
 
@@ -308,7 +302,6 @@ func TestStreamGetMutesHandler(t *testing.T) {
 		require.True(t, ok)
 		assert.Equal(t, []domain.ID{"muted-a", "muted-b"}, resp.Ids)
 		assert.Equal(t, "next-page", resp.Cursor)
-		assert.Equal(t, "u1", gotUser)
 		require.NotNil(t, gotLimit)
 		assert.Equal(t, uint64(2), *gotLimit)
 		require.NotNil(t, gotCursor)
@@ -316,10 +309,10 @@ func TestStreamGetMutesHandler(t *testing.T) {
 	})
 
 	t.Run("empty mute list is an empty slice not nil", func(t *testing.T) {
-		repo := stubMutesRepo{listFn: func(string, *uint64, *string) ([]string, string, error) {
+		repo := stubMutesRepo{listFn: func(*uint64, *string) ([]string, string, error) {
 			return nil, "", nil
 		}}
-		out, err := StreamGetMutesHandler(repo)(mustJSON(t, event.GetMutesEvent{UserId: "u1"}), nil)
+		out, err := StreamGetMutesHandler(repo)(mustJSON(t, event.GetMutesEvent{}), nil)
 		require.NoError(t, err)
 
 		resp := out.(event.GetMutesResponse)

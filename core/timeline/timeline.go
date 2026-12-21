@@ -60,6 +60,10 @@ type FollowsReader interface {
 	IsFollowing(ownerId, otherUserId string) bool
 }
 
+type MutesReader interface {
+	IsMuted(userId string) (bool, error)
+}
+
 type UsersReader interface {
 	Get(userId string) (domain.User, error)
 }
@@ -77,6 +81,7 @@ type Timeline struct {
 	repo      Storer
 	tweets    TweetsStorer
 	follows   FollowsReader
+	mutes     MutesReader
 	users     UsersReader
 	streamer  NodeStreamer
 	publisher FollowersPublisher
@@ -88,6 +93,7 @@ func NewTimeline(
 	repo Storer,
 	tweets TweetsStorer,
 	follows FollowsReader,
+	mutes MutesReader,
 	users UsersReader,
 	streamer NodeStreamer,
 	publisher FollowersPublisher,
@@ -97,6 +103,7 @@ func NewTimeline(
 		repo:      repo,
 		tweets:    tweets,
 		follows:   follows,
+		mutes:     mutes,
 		users:     users,
 		streamer:  streamer,
 		publisher: publisher,
@@ -212,6 +219,16 @@ func (tl *Timeline) isAllowed(recommenderId string, ref domain.Tweet) bool {
 	}
 	if tl.tweets.IsBlocklisted(ref.Id) {
 		return false
+	}
+	for _, userId := range []string{recommenderId, ref.UserId} {
+		isMuted, err := tl.mutes.IsMuted(userId)
+		if err != nil {
+			log.Warnf("timeline: recommendation: %v", err)
+			return false
+		}
+		if isMuted {
+			return false
+		}
 	}
 	isPresent, err := tl.repo.Exists(tl.ownerId, ref.Id)
 	if err != nil {

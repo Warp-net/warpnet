@@ -16,7 +16,7 @@ import (
 )
 
 func newTimeline(tweets timeline.TweetsStorer, store stubTimelineRepo, follows stubFollowChecker) *timeline.Timeline {
-	return timeline.NewTimeline("owner-1", store, tweets, follows, nil, nil, nil)
+	return timeline.NewTimeline("owner-1", store, tweets, follows, nil, nil, nil, nil)
 }
 
 func TestStreamTimelineTweetHandler(t *testing.T) {

@@ -836,17 +836,17 @@ class WarpnetApi @Inject constructor(
         notifications: Boolean? = null,
         duration: Int? = null,
     ): NetworkResult<Relationship> {
-        val active = accountManager.activeAccount ?: return stubFailure("muteAccount")
+        if (accountManager.activeAccount == null) return stubFailure("muteAccount")
         return result {
-            warpnet.muteUser(muterId = active.accountId, muteeId = accountId)
+            warpnet.muteUser(muteeId = accountId)
             warpnet.relationshipFor(accountId).copy(muting = true)
         }
     }
 
     suspend fun unmuteAccount(accountId: String): NetworkResult<Relationship> {
-        val active = accountManager.activeAccount ?: return stubFailure("unmuteAccount")
+        if (accountManager.activeAccount == null) return stubFailure("unmuteAccount")
         return result {
-            warpnet.unmuteUser(muterId = active.accountId, muteeId = accountId)
+            warpnet.unmuteUser(muteeId = accountId)
             warpnet.relationshipFor(accountId).copy(muting = false)
         }
     }

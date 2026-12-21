@@ -86,6 +86,13 @@ type fakeFollows map[string]bool
 
 func (f fakeFollows) IsFollowing(_, userId string) bool { return f[userId] }
 
+type fakeMutes struct {
+	muted map[string]bool
+	err   error
+}
+
+func (f *fakeMutes) IsMuted(userId string) (bool, error) { return f.muted[userId], f.err }
+
 type fakeUsers map[string]domain.User
 
 func (f fakeUsers) Get(id string) (domain.User, error) {
@@ -151,6 +158,7 @@ type env struct {
 	store   *fakeStore
 	tweets  *fakeTweets
 	follows fakeFollows
+	mutes   *fakeMutes
 	net     *fakeNetwork
 	pub     *fakePublisher
 }
@@ -161,10 +169,11 @@ func newEnv(t *testing.T) *env {
 		store:   &fakeStore{},
 		tweets:  &fakeTweets{},
 		follows: fakeFollows{friend: true, friend2: true},
+		mutes:   &fakeMutes{muted: map[string]bool{}},
 		net:     &fakeNetwork{tweets: map[string]domain.Tweet{}},
 		pub:     &fakePublisher{},
 	}
-	e.tl = NewTimeline(owner, e.store, e.tweets, e.follows, fakeUsers{stranger: {Id: stranger, NodeId: authorNode}}, e.net, e.pub)
+	e.tl = NewTimeline(owner, e.store, e.tweets, e.follows, e.mutes, fakeUsers{stranger: {Id: stranger, NodeId: authorNode}}, e.net, e.pub)
 	return e
 }
 
@@ -390,6 +399,18 @@ func TestIngestTweet(t *testing.T) {
 		},
 		"of a tweet moderation blocked": func(e *env) (string, domain.Tweet) {
 			_ = e.tweets.Blocklist("t1")
+			return friend, recommendation("t1")
+		},
+		"of an author the owner muted": func(e *env) (string, domain.Tweet) {
+			e.mutes.muted[stranger] = true
+			return friend, recommendation("t1")
+		},
+		"from a followee the owner muted": func(e *env) (string, domain.Tweet) {
+			e.mutes.muted[friend] = true
+			return friend, recommendation("t1")
+		},
+		"while the mute list is unreadable": func(e *env) (string, domain.Tweet) {
+			e.mutes.err = errors.New("db failed")
 			return friend, recommendation("t1")
 		},
 		"of a tweet already in the feed": func(e *env) (string, domain.Tweet) {

@@ -48,9 +48,13 @@ type BlocksStorer interface {
 
 // MutesStorer is the narrow surface mute handlers need from MutesRepo.
 type MutesStorer interface {
-	Mute(muterId, muteeId string) error
-	Unmute(muterId, muteeId string) error
-	List(muterId string, limit *uint64, cursor *string) ([]string, string, error)
+	Mute(userId string) error
+	Unmute(userId string) error
+	List(limit *uint64, cursor *string) ([]string, string, error)
+}
+
+type MuteAuthStorer interface {
+	GetOwner() domain.Owner
 }
 
 // BlockUserFetcher looks up the blockee so the handler can escalate the
@@ -143,7 +147,7 @@ func StreamGetBlocksHandler(repo BlocksStorer) warpnet.WarpHandlerFunc {
 	}
 }
 
-func StreamMuteHandler(repo MutesStorer) warpnet.WarpHandlerFunc {
+func StreamMuteHandler(repo MutesStorer, authRepo MuteAuthStorer) warpnet.WarpHandlerFunc {
 	pool := warpnet.NewObjectPool[event.MuteEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
 		ev := pool.Get()
@@ -151,16 +155,13 @@ func StreamMuteHandler(repo MutesStorer) warpnet.WarpHandlerFunc {
 		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
-		if ev.MuterId == "" {
-			return nil, warpnet.WarpError("mute: empty muter id")
-		}
 		if ev.MuteeId == "" {
 			return nil, warpnet.WarpError("mute: empty mutee id")
 		}
-		if ev.MuterId == ev.MuteeId {
+		if ev.MuteeId == authRepo.GetOwner().UserId {
 			return nil, warpnet.WarpError("mute: cannot mute yourself")
 		}
-		if err := repo.Mute(ev.MuterId, ev.MuteeId); err != nil {
+		if err := repo.Mute(ev.MuteeId); err != nil {
 			return nil, err
 		}
 		return event.Accepted, nil
@@ -175,13 +176,10 @@ func StreamUnmuteHandler(repo MutesStorer) warpnet.WarpHandlerFunc {
 		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
-		if ev.MuterId == "" {
-			return nil, warpnet.WarpError("unmute: empty muter id")
-		}
 		if ev.MuteeId == "" {
 			return nil, warpnet.WarpError("unmute: empty mutee id")
 		}
-		if err := repo.Unmute(ev.MuterId, ev.MuteeId); err != nil {
+		if err := repo.Unmute(ev.MuteeId); err != nil {
 			return nil, err
 		}
 		return event.Accepted, nil
@@ -196,10 +194,7 @@ func StreamGetMutesHandler(repo MutesStorer) warpnet.WarpHandlerFunc {
 		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
-		if ev.UserId == "" {
-			return nil, warpnet.WarpError("mutes: empty user id")
-		}
-		ids, cur, err := repo.List(ev.UserId, ev.Limit, ev.Cursor)
+		ids, cur, err := repo.List(ev.Limit, ev.Cursor)
 		if err != nil {
 			return nil, err
 		}

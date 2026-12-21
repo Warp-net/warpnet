@@ -178,7 +178,7 @@ func TestHandlerListsAreComplete(t *testing.T) {
 		subsRepo:         database.NewSubscriptionsRepo(db),
 		filterRepo:       database.NewFilterRepo(db),
 	}
-	m.timeline = timeline.NewTimeline(m.ownerId, r.timelineRepo, r.tweetRepo, m.followRepo, m.userRepo, m, m.pubsubService)
+	m.timeline = timeline.NewTimeline(m.ownerId, r.timelineRepo, r.tweetRepo, m.followRepo, r.mutesRepo, m.userRepo, m, m.pubsubService)
 	_ = statsDB
 
 	followRepo := database.NewFollowRepo(db)
@@ -196,7 +196,7 @@ func TestHandlerListsAreComplete(t *testing.T) {
 		"media":         m.mediaHandlers(userRepo, r),
 		"notification":  m.notificationHandlers(authRepo, r),
 		"settings":      m.settingsHandlers(authRepo, r),
-		"socialFilter":  m.socialFilterHandlers(userRepo, r),
+		"socialFilter":  m.socialFilterHandlers(authRepo, userRepo, r),
 		"bookmarks":     m.bookmarksHandlers(r),
 	}
 
