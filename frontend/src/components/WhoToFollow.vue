@@ -194,7 +194,7 @@ export default {
       }
     },
     showMore() {
-      this.$router.push({ name: "WhoToFollow" });
+      this.$router.push({ name: "WhoToFollow", query: { network: this.activeTab } });
     },
    },
   async created() {

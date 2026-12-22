@@ -106,7 +106,7 @@ export default {
     return {
       loading: true,
       busy: {},
-      activeTab: 'warpnet',
+      activeTab: this.$route.query.network || 'warpnet',
       profiles: [],
       cursors: {},
     };
