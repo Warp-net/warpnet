@@ -335,6 +335,7 @@ func StreamGetFollowersHandler(
 	streamer FollowNodeStreamer,
 ) warpnet.WarpHandlerFunc {
 	pool := warpnet.NewObjectPool[event.GetFollowersEvent]()
+	authorFollowers := newAuthorReader(streamer, event.PUBLIC_GET_FOLLOWERS)
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
 		ev := pool.Get()
 		defer pool.Release(ev)
@@ -381,7 +382,7 @@ func StreamGetFollowersHandler(
 		}
 
 		// get someone's followers
-		followersData, err := streamer.GenericStream(user.NodeId, event.PUBLIC_GET_FOLLOWERS, buf)
+		followersData, err := authorFollowers.Ask(user.NodeId, buf)
 		if err != nil {
 			if !errors.Is(err, warpnet.ErrNodeIsOffline) {
 				log.Warnf("followers: stream to node %s: %v", user.NodeId, err)
@@ -413,6 +414,7 @@ func StreamGetFollowingsHandler(
 	streamer FollowNodeStreamer,
 ) warpnet.WarpHandlerFunc {
 	pool := warpnet.NewObjectPool[event.GetFollowingsEvent]()
+	authorFollowings := newAuthorReader(streamer, event.PUBLIC_GET_FOLLOWINGS)
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
 		ev := pool.Get()
 		defer pool.Release(ev)
@@ -489,7 +491,7 @@ func StreamGetFollowingsHandler(
 		}
 
 		// get someone's followings
-		followingsData, err := streamer.GenericStream(user.NodeId, event.PUBLIC_GET_FOLLOWINGS, buf)
+		followingsData, err := authorFollowings.Ask(user.NodeId, buf)
 		if err != nil {
 			if !errors.Is(err, warpnet.ErrNodeIsOffline) {
 				log.Warnf("followings: stream to node %s: %v", user.NodeId, err)

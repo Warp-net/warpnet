@@ -143,6 +143,7 @@ func StreamGetPollHandler(
 	streamer PollStreamer,
 ) warpnet.WarpHandlerFunc {
 	pool := warpnet.NewObjectPool[event.GetPollEvent]()
+	authorResults := newAuthorReader(streamer, event.PUBLIC_GET_POLL)
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
 		ev := pool.Get()
 		defer pool.Release(ev)
@@ -165,7 +166,7 @@ func StreamGetPollHandler(
 			return nil, warpnet.WarpError("poll: empty options number")
 		}
 
-		if remote, ok := forwardPollRead(*ev, userRepo, streamer); ok {
+		if remote, ok := forwardPollRead(*ev, buf, userRepo, streamer, authorResults); ok {
 			remote.VotedOption = localVotedOption(repo, tweetId, ev.OwnerId)
 			return remote, nil
 		}
@@ -230,8 +231,10 @@ func propagateVote(
 // handle the read locally.
 func forwardPollRead(
 	ev event.GetPollEvent,
+	buf []byte,
 	userRepo PollUserFetcher,
 	streamer PollStreamer,
+	authorResults *authorReader,
 ) (event.PollResultsResponse, bool) {
 	ownNodeInfo := streamer.NodeInfo()
 	if ev.UserId == ownNodeInfo.OwnerId {
@@ -242,7 +245,7 @@ func forwardPollRead(
 		return event.PollResultsResponse{}, false
 	}
 
-	resp, err := streamer.GenericStream(author.NodeId, event.PUBLIC_GET_POLL, ev)
+	resp, err := authorResults.Ask(author.NodeId, buf)
 	if err != nil {
 		if !errors.Is(err, warpnet.ErrNodeIsOffline) {
 			log.Errorf("poll read: stream to %s: %v", author.NodeId, err)
