@@ -909,25 +909,6 @@ func (s *TweetRepoTestSuite) TestGetUserRepliesAcrossThreads() {
 	s.Equal(older.Id, replies[0].Id)
 }
 
-func (s *TweetRepoTestSuite) TestAuthorAnswers() {
-	s.Require().NoError(s.repo.SetAuthorStats("alice", "tweet-1", []byte("stats")))
-	stats, err := s.repo.GetAuthorStats("alice", "tweet-1")
-	s.Require().NoError(err)
-	s.Equal("stats", string(stats))
-	_, err = s.repo.GetAuthorStats("bob", "tweet-1")
-	s.Require().Error(err)
-
-	next := "/TWEETS/REPLIES/alice/0001/reply"
-	s.Require().NoError(s.repo.SetAuthorReplies("alice", nil, []byte("page 1")))
-	s.Require().NoError(s.repo.SetAuthorReplies("alice", &next, []byte("page 2")))
-	page, err := s.repo.GetAuthorReplies("alice", nil)
-	s.Require().NoError(err)
-	s.Equal("page 1", string(page))
-	page, err = s.repo.GetAuthorReplies("alice", &next)
-	s.Require().NoError(err)
-	s.Equal("page 2", string(page))
-}
-
 func TestTweetRepoTestSuite(t *testing.T) {
 	suite.Run(t, new(TweetRepoTestSuite))
 }

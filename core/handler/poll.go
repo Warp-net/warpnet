@@ -32,6 +32,7 @@ import (
 	"strings"
 
 	"github.com/Warp-net/warpnet/core/authorship"
+	"github.com/Warp-net/warpnet/core/bridge"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
@@ -45,8 +46,6 @@ type PollVotesStorer interface {
 	Vote(tweetId, userId string, option int, isTransitive bool) error
 	Voted(tweetId, userId string) (option int, ok bool, err error)
 	Results(tweetId string, optionsNum int) (votes []uint64, err error)
-	SetAuthorResults(userId, tweetId string, results []byte) error
-	GetAuthorResults(userId, tweetId string) ([]byte, error)
 }
 
 // PollTweetFetcher resolves the tweet carrying the poll definition. The
@@ -134,10 +133,9 @@ func StreamPollVoteHandler(
 	}
 }
 
-// StreamGetPollHandler serves the vote counts for a tweet's poll from the
-// local database and refreshes them from the author's node, which sees every
-// vote. "Did I vote" is always answered from this node, which is where the
-// local user's own vote is recorded.
+// StreamGetPollHandler serves the replicated vote counts of a tweet's poll.
+// With none here the author's node is asked. "Did I vote" is answered from
+// this node, which is where the local user's own vote is recorded.
 func StreamGetPollHandler(
 	repo PollVotesStorer,
 	tweetRepo PollTweetFetcher,
@@ -171,21 +169,12 @@ func StreamGetPollHandler(
 		if err != nil {
 			return nil, err
 		}
-		stored, err := repo.GetAuthorResults(ev.UserId, tweetId)
-		if err == nil || results.TotalVotes != 0 {
-			go refreshPollBackground(repo, userRepo, streamer, *ev, tweetId)
-		} else {
-			refreshPollBackground(repo, userRepo, streamer, *ev, tweetId)
-			stored, err = repo.GetAuthorResults(ev.UserId, tweetId)
-		}
-		var author event.PollResultsResponse
-		if err != nil || json.Unmarshal(stored, &author) != nil || len(author.Votes) != len(results.Votes) {
+		if results.TotalVotes != 0 && !bridge.IsBridgedUserID(ev.UserId) {
 			return results, nil
 		}
-		results.TotalVotes = 0
-		for i := range results.Votes {
-			results.Votes[i] = max(results.Votes[i], author.Votes[i])
-			results.TotalVotes += results.Votes[i]
+		if remote, ok := forwardPollRead(*ev, userRepo, streamer); ok {
+			remote.VotedOption = results.VotedOption
+			return remote, nil
 		}
 		return results, nil
 	}
@@ -319,20 +308,4 @@ func pollResults(repo PollVotesStorer, tweetId, userId string, optionsNum int) (
 		TotalVotes:  total,
 		VotedOption: localVotedOption(repo, tweetId, userId),
 	}, nil
-}
-
-func refreshPollBackground(
-	repo PollVotesStorer, userRepo PollUserFetcher, streamer PollStreamer, ev event.GetPollEvent, tweetId string,
-) {
-	results, ok := forwardPollRead(ev, userRepo, streamer)
-	if !ok {
-		return
-	}
-	bt, err := json.Marshal(results)
-	if err != nil {
-		return
-	}
-	if err := repo.SetAuthorResults(ev.UserId, tweetId, bt); err != nil {
-		log.Errorf("poll read: storing results of %s: %v", tweetId, err)
-	}
 }

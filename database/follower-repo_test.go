@@ -142,31 +142,6 @@ func (s *FollowerRepoTestSuite) TestGetFollowings() {
 	assert.NotEmpty(s.T(), cursor)
 }
 
-func (s *FollowerRepoTestSuite) TestAuthorPages() {
-	next := "/FOLLOW/FOLLOWING/alice/0001/bob"
-	_, err := s.repo.GetAuthorFollowers("alice", nil)
-	s.Require().Error(err)
-
-	s.Require().NoError(s.repo.SetAuthorFollowers("alice", nil, []byte("followers 1")))
-	s.Require().NoError(s.repo.SetAuthorFollowers("alice", &next, []byte("followers 2")))
-	s.Require().NoError(s.repo.SetAuthorFollowings("alice", nil, []byte("followings 1")))
-
-	empty := ""
-	page, err := s.repo.GetAuthorFollowers("alice", &empty)
-	s.Require().NoError(err)
-	s.Equal("followers 1", string(page))
-	page, err = s.repo.GetAuthorFollowers("alice", &next)
-	s.Require().NoError(err)
-	s.Equal("followers 2", string(page))
-	page, err = s.repo.GetAuthorFollowings("alice", nil)
-	s.Require().NoError(err)
-	s.Equal("followings 1", string(page))
-
-	followers, _, err := s.repo.GetFollowers("alice", nil, nil)
-	s.Require().NoError(err)
-	s.Empty(followers, "the author's pages do not become this node's follows")
-}
-
 func TestFollowerRepoTestSuite(t *testing.T) {
 	suite.Run(t, new(FollowerRepoTestSuite))
 }

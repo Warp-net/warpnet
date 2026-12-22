@@ -30,7 +30,6 @@ package database
 import (
 	"encoding/binary"
 	"strconv"
-	"time"
 
 	ds "github.com/Warp-net/warpnet/database/datastore"
 	"github.com/Warp-net/warpnet/database/local-store"
@@ -48,17 +47,12 @@ const (
 	VotesIncrSubNamespace = "INCR"
 	VotesDecrSubNamespace = "DECR"
 	VoterSubNamespace     = "VOTER" // per-voter record of the option they picked
-
-	authorResultsSubNamespace = "AUTHORRESULTS"
-
-	authorResultsTTL = 7 * 24 * time.Hour
 )
 
 var ErrPollAlreadyVoted = local_store.DBError("poll already voted")
 
 type PollStorer interface {
 	Get(key local_store.DatabaseKey) ([]byte, error)
-	SetWithTTL(key local_store.DatabaseKey, value []byte, ttl time.Duration) error
 	NewTxn() (local_store.WarpTransactioner, error)
 }
 
@@ -231,26 +225,4 @@ func (repo *PollRepo) localCounter(key local_store.DatabaseKey) (uint64, error) 
 		return 0, err
 	}
 	return binary.BigEndian.Uint64(bt), nil
-}
-
-func (repo *PollRepo) SetAuthorResults(userId, tweetId string, results []byte) error {
-	if userId == "" || tweetId == "" {
-		return local_store.DBError("author results: empty user or tweet id")
-	}
-	return repo.db.SetWithTTL(authorResultsKey(userId, tweetId), results, authorResultsTTL)
-}
-
-func (repo *PollRepo) GetAuthorResults(userId, tweetId string) ([]byte, error) {
-	if userId == "" || tweetId == "" {
-		return nil, local_store.DBError("author results: empty user or tweet id")
-	}
-	return repo.db.Get(authorResultsKey(userId, tweetId))
-}
-
-func authorResultsKey(userId, tweetId string) local_store.DatabaseKey {
-	return local_store.NewPrefixBuilder(PollRepoName).
-		AddSubPrefix(authorResultsSubNamespace).
-		AddRootID(userId).
-		AddParentId(tweetId).
-		Build()
 }

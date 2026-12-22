@@ -23,8 +23,6 @@ import (
 )
 
 type stubFollowRepo struct {
-	answers *authorAnswers
-
 	followFn        func(from, to string) error
 	unfollowFn      func(from, to string) error
 	getFollowersFn  func(userId string, limit *uint64, cursor *string) ([]string, string, error)
@@ -81,18 +79,6 @@ func (s stubFollowRepo) RemoveFollowRequest(targetUserId, followerId string) err
 	return nil
 }
 
-func (s stubFollowRepo) SetAuthorFollowers(userId string, cursor *string, page []byte) error {
-	return s.answers.set(pageKey(userId, cursor), page)
-}
-func (s stubFollowRepo) GetAuthorFollowers(userId string, cursor *string) ([]byte, error) {
-	return s.answers.get(pageKey(userId, cursor))
-}
-func (s stubFollowRepo) SetAuthorFollowings(userId string, cursor *string, page []byte) error {
-	return s.answers.set(pageKey(userId, cursor), page)
-}
-func (s stubFollowRepo) GetAuthorFollowings(userId string, cursor *string) ([]byte, error) {
-	return s.answers.get(pageKey(userId, cursor))
-}
 func (s stubFollowRepo) ListFollowRequests(targetUserId string, limit *uint64, cursor *string) ([]string, string, error) {
 	if s.listFollowRequestsFn != nil {
 		return s.listFollowRequestsFn(targetUserId, limit, cursor)
@@ -899,7 +885,7 @@ func TestStreamGetFollowersHandler(t *testing.T) {
 			FollowingId: other,
 			Followers:   []string{"remote-f1", "remote-f2"},
 		})
-		h := StreamGetFollowersHandler(stubAuth{owner: domain.Owner{UserId: owner}}, stubFollowUserRepo{}, stubFollowRepo{answers: &authorAnswers{}}, stubFollowStreamer{genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
+		h := StreamGetFollowersHandler(stubAuth{owner: domain.Owner{UserId: owner}}, stubFollowUserRepo{}, stubFollowRepo{}, stubFollowStreamer{genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
 			return remoteResp, nil
 		}})
 		resp, err := h(marshal(t, event.GetFollowersEvent{UserId: other}), nil)
@@ -912,20 +898,14 @@ func TestStreamGetFollowersHandler(t *testing.T) {
 		}
 	})
 
-	t.Run("other user followers - remote error response falls back to local", func(t *testing.T) {
+	t.Run("other user followers - remote error response", func(t *testing.T) {
 		errResp, _ := json.Marshal(event.ResponseError{Code: 500, Message: "remote error"})
-		h := StreamGetFollowersHandler(stubAuth{owner: domain.Owner{UserId: owner}}, stubFollowUserRepo{}, stubFollowRepo{answers: &authorAnswers{}, getFollowersFn: func(userId string, limit *uint64, cursor *string) ([]string, string, error) {
-			return []string{"cached-f1"}, "end", nil
-		}}, stubFollowStreamer{genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
+		h := StreamGetFollowersHandler(stubAuth{owner: domain.Owner{UserId: owner}}, stubFollowUserRepo{}, stubFollowRepo{}, stubFollowStreamer{genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
 			return errResp, nil
 		}})
-		resp, err := h(marshal(t, event.GetFollowersEvent{UserId: other}), nil)
-		if err != nil {
-			t.Fatalf("unexpected err: %v", err)
-		}
-		r := resp.(event.FollowersResponse)
-		if len(r.Followers) != 1 || r.Followers[0] != "cached-f1" {
-			t.Fatalf("expected cached followers fallback: %v", r)
+		_, err := h(marshal(t, event.GetFollowersEvent{UserId: other}), nil)
+		if err == nil {
+			t.Fatal("expected error from remote error response")
 		}
 	})
 }
@@ -1005,7 +985,7 @@ func TestStreamGetFollowingsHandler(t *testing.T) {
 			FollowerId: other,
 			Followings: []string{"remote-f1"},
 		})
-		h := StreamGetFollowingsHandler(stubAuth{owner: domain.Owner{UserId: owner}}, stubFollowUserRepo{}, stubFollowRepo{answers: &authorAnswers{}}, stubFollowStreamer{genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
+		h := StreamGetFollowingsHandler(stubAuth{owner: domain.Owner{UserId: owner}}, stubFollowUserRepo{}, stubFollowRepo{}, stubFollowStreamer{genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
 			return remoteResp, nil
 		}})
 		resp, err := h(marshal(t, event.GetFollowingsEvent{UserId: other}), nil)

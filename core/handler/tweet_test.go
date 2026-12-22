@@ -7,7 +7,6 @@ import (
 	"errors"
 	"math/big"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -23,47 +22,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type authorAnswers struct {
-	mu     sync.Mutex
-	stored map[string][]byte
-}
-
-func (a *authorAnswers) set(key string, answer []byte) error {
-	if a == nil {
-		return nil
-	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.stored == nil {
-		a.stored = map[string][]byte{}
-	}
-	a.stored[key] = answer
-	return nil
-}
-
-func (a *authorAnswers) get(key string) ([]byte, error) {
-	if a == nil {
-		return nil, database.ErrTweetNotFound
-	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	answer, ok := a.stored[key]
-	if !ok {
-		return nil, database.ErrTweetNotFound
-	}
-	return answer, nil
-}
-
-func pageKey(userId string, cursor *string) string {
-	if cursor == nil {
-		return userId
-	}
-	return userId + "/" + *cursor
-}
-
 type stubTweetRepo struct {
-	answers *authorAnswers
-
 	tweetsCountFn   func(userId string) (uint64, error)
 	getViewsCountFn func(tweetId string) (uint64, error)
 	isBlocklistedFn func(tweetId string) bool
@@ -89,12 +48,6 @@ func (s stubTweetRepo) RepliesCount(tweetId string) (uint64, error) {
 	return 0, nil
 }
 
-func (s stubTweetRepo) SetAuthorStats(userId, tweetId string, stats []byte) error {
-	return s.answers.set(userId+"/"+tweetId, stats)
-}
-func (s stubTweetRepo) GetAuthorStats(userId, tweetId string) ([]byte, error) {
-	return s.answers.get(userId + "/" + tweetId)
-}
 func (s stubTweetRepo) TweetsCount(userId string) (uint64, error) {
 	if s.tweetsCountFn != nil {
 		return s.tweetsCountFn(userId)
@@ -1015,7 +968,7 @@ func TestStreamGetTweetStatsHandler(t *testing.T) {
 			ViewsCount:     1000,
 			RepliesCount:   7,
 		})
-		h := StreamGetTweetStatsHandler(stubTweetRepo{answers: &authorAnswers{}}, stubAuth{owner: domain.Owner{UserId: owner}}, stubTweetReactionRepo{}, stubTweetRetweetRepo{}, stubRepliesCounter{}, stubTweetUserRepo{}, stubStreamer{
+		h := StreamGetTweetStatsHandler(stubTweetRepo{}, stubAuth{owner: domain.Owner{UserId: owner}}, stubTweetReactionRepo{}, stubTweetRetweetRepo{}, stubRepliesCounter{}, stubTweetUserRepo{}, stubStreamer{
 			nodeInfo: warpnet.NodeInfo{OwnerId: owner},
 			genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
 				return remoteStats, nil
@@ -1058,7 +1011,33 @@ func TestStreamGetTweetStatsHandler(t *testing.T) {
 		}
 	})
 
-	t.Run("other user tweet stats - stream error falls back to local counts", func(t *testing.T) {
+	t.Run("other user tweet stats - database first", func(t *testing.T) {
+		var asked int
+		h := StreamGetTweetStatsHandler(
+			stubTweetRepo{getViewsCountFn: func(string) (uint64, error) { return 1, nil }},
+			stubAuth{owner: domain.Owner{UserId: owner}},
+			stubTweetReactionRepo{reactionsCountFn: func(string) (uint64, error) { return 5, nil }},
+			stubTweetRetweetRepo{}, stubRepliesCounter{}, stubTweetUserRepo{},
+			stubStreamer{genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
+				asked++
+				return json.Marshal(event.TweetStatsResponse{TweetId: tweetId, ReactionsCount: 42})
+			}},
+		)
+		for userId, want := range map[string]uint64{"other-1": 5, "alice@mastodon.social": 42} {
+			resp, err := h(marshal(t, event.GetTweetStatsEvent{TweetId: tweetId, UserId: userId}), nil)
+			if err != nil {
+				t.Fatalf("unexpected err: %v", err)
+			}
+			if got := resp.(event.TweetStatsResponse).ReactionsCount; got != want {
+				t.Fatalf("%s: expected %d reactions, got %d", userId, want, got)
+			}
+		}
+		if asked != 1 {
+			t.Fatalf("only the bridged tweet goes to the network, asked %d times", asked)
+		}
+	})
+
+	t.Run("other user tweet stats - stream error", func(t *testing.T) {
 		streamErr := errors.New("broken")
 		h := StreamGetTweetStatsHandler(stubTweetRepo{}, stubAuth{owner: domain.Owner{UserId: owner}}, stubTweetReactionRepo{}, stubTweetRetweetRepo{}, stubRepliesCounter{}, stubTweetUserRepo{}, stubStreamer{
 			nodeInfo: warpnet.NodeInfo{OwnerId: owner},
@@ -1066,12 +1045,9 @@ func TestStreamGetTweetStatsHandler(t *testing.T) {
 				return nil, streamErr
 			},
 		})
-		resp, err := h(marshal(t, event.GetTweetStatsEvent{TweetId: tweetId, UserId: "other-1"}), nil)
-		if err != nil {
-			t.Fatalf("unexpected err: %v", err)
-		}
-		if resp.(event.TweetStatsResponse).TweetId != tweetId {
-			t.Fatalf("expected local stats: %+v", resp)
+		_, err := h(marshal(t, event.GetTweetStatsEvent{TweetId: tweetId, UserId: "other-1"}), nil)
+		if !errors.Is(err, streamErr) {
+			t.Fatalf("expected stream error: %v", err)
 		}
 	})
 
@@ -1285,10 +1261,6 @@ func (m *mockTweetsStorer) CreateWithTTL(u string, t domain.Tweet, d time.Durati
 	return t, nil
 }
 
-func (m *mockTweetsStorer) SetAuthorStats(string, string, []byte) error { return nil }
-func (m *mockTweetsStorer) GetAuthorStats(string, string) ([]byte, error) {
-	return nil, database.ErrTweetNotFound
-}
 func (m *mockTweetsStorer) TweetsCount(u string) (uint64, error) {
 	if m.TweetsCountFunc != nil {
 		return m.TweetsCountFunc(u)
@@ -2070,22 +2042,16 @@ func TestTweetLimitCountsUTF8Bytes(t *testing.T) {
 	}
 }
 
-type stubUserReplies struct {
-	answers *authorAnswers
-}
+type userRepliesFunc func(string, *uint64, *string) ([]domain.Tweet, string, error)
 
-func (s stubUserReplies) GetUserReplies(id string, _ *uint64, _ *string) ([]domain.Tweet, string, error) {
-	return []domain.Tweet{{Id: "local-" + id, UserId: id}}, "end", nil
-}
-func (s stubUserReplies) SetAuthorReplies(userId string, cursor *string, page []byte) error {
-	return s.answers.set(pageKey(userId, cursor), page)
-}
-func (s stubUserReplies) GetAuthorReplies(userId string, cursor *string) ([]byte, error) {
-	return s.answers.get(pageKey(userId, cursor))
+func (f userRepliesFunc) GetUserReplies(id string, l *uint64, c *string) ([]domain.Tweet, string, error) {
+	return f(id, l, c)
 }
 
 func TestStreamGetUserRepliesHandler(t *testing.T) {
-	local := stubUserReplies{}
+	local := userRepliesFunc(func(id string, _ *uint64, _ *string) ([]domain.Tweet, string, error) {
+		return []domain.Tweet{{Id: "local-" + id, UserId: id}}, "end", nil
+	})
 	authors := &mockUserFetcher{GetFunc: func(id string) (domain.User, error) {
 		return domain.User{Id: id, NodeId: "node-" + id}, nil
 	}}
@@ -2106,7 +2072,7 @@ func TestStreamGetUserRepliesHandler(t *testing.T) {
 			assert.Equal(t, stream.WarpRoute(event.PUBLIC_GET_REPLIES), path)
 			return json.Marshal(event.TweetsResponse{Cursor: "end", Tweets: []domain.Tweet{{Id: "remote"}}, UserId: "alice"})
 		}}
-		resp, err := StreamGetUserRepliesHandler(stubUserReplies{answers: &authorAnswers{}}, authors, s)(marshal(t, event.GetAllTweetsEvent{UserId: "alice"}), nil)
+		resp, err := StreamGetUserRepliesHandler(local, authors, s)(marshal(t, event.GetAllTweetsEvent{UserId: "alice"}), nil)
 		require.NoError(t, err)
 		assert.Equal(t, "remote", resp.(event.TweetsResponse).Tweets[0].Id)
 	})
