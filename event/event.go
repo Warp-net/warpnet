@@ -355,6 +355,7 @@ type LoginEvent struct {
 	Password       string `json:"password"` //nolint:gosec
 	Username       string `json:"username"`
 	RecoveryPhrase string `json:"recovery_phrase,omitempty"`
+	IsRecoverable  bool   `json:"is_recoverable,omitempty"`
 }
 
 // LoginResponse defines model for LoginResponse.
@@ -363,6 +364,11 @@ type LoginResponse = domain.AuthNodeInfo
 // RecoveryPhraseResponse defines model for RecoveryPhraseResponse.
 type RecoveryPhraseResponse struct {
 	Phrase string `json:"phrase"`
+}
+
+// GetRecoverySettingsResponse defines model for GetRecoverySettingsResponse.
+type GetRecoverySettingsResponse struct {
+	IsEnabled bool `json:"is_enabled"`
 }
 
 // LogoutEvent defines model for LogoutEvent.

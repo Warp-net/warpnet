@@ -167,6 +167,8 @@ func (s *faultStore) SetPassword(username, password string) error {
 	return s.db.SetPassword(username, password)
 }
 func (s *faultStore) SetPhraseKey(storeKey []byte) error { return s.db.SetPhraseKey(storeKey) }
+func (s *faultStore) DeletePhraseKey() error             { return s.db.DeletePhraseKey() }
+func (s *faultStore) IsPhraseKeySet() (bool, error)      { return s.db.IsPhraseKeySet() }
 
 // faultTxn delegates to a real transaction unless the store has scheduled the
 // current call to fail.

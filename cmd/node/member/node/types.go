@@ -193,6 +193,8 @@ type AuthProvider interface {
 	GetOwner() domain.Owner
 	SessionToken() string
 	NewRecoveryPhrase() (phrase string, rootKey ed25519.PublicKey, err error)
+	DeleteRecoveryPhrase() error
+	IsRecoveryPhraseSet() (bool, error)
 }
 
 type OrderProvider interface {

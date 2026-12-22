@@ -82,6 +82,34 @@ func TestRunWithPhraseKeyNeedsAPhrase(t *testing.T) {
 	require.ErrorIs(t, db.RunWithPhraseKey([]byte("0123456789abcdef0123456789abcdef")), ErrNoRecoveryPhrase)
 }
 
+func TestDeletePhraseKeyKeepsTheResetPassword(t *testing.T) {
+	storeKey := []byte("0123456789abcdef0123456789abcdef")
+	db, err := New(t.TempDir(), DefaultOptions())
+	require.NoError(t, err)
+	require.NoError(t, db.Run("user", "old"))
+	isSet, err := db.IsPhraseKeySet()
+	require.NoError(t, err)
+	require.False(t, isSet)
+
+	require.NoError(t, db.SetPhraseKey(storeKey))
+	require.NoError(t, db.SetPassword("user", "new"))
+	isSet, err = db.IsPhraseKeySet()
+	require.NoError(t, err)
+	require.True(t, isSet)
+
+	require.NoError(t, db.DeletePhraseKey())
+	require.NoError(t, db.DeletePhraseKey(), "deleting twice is not an error")
+	isSet, err = db.IsPhraseKeySet()
+	require.NoError(t, err)
+	require.False(t, isSet)
+	db.Close()
+
+	require.ErrorIs(t, db.DeletePhraseKey(), ErrNotRunning)
+	require.ErrorIs(t, db.RunWithPhraseKey(storeKey), ErrNoRecoveryPhrase)
+	require.NoError(t, db.Run("user", "new"), "the reset password still opens the store")
+	db.Close()
+}
+
 func TestKeyWrapTravelsWithTheExport(t *testing.T) {
 	storeKey := []byte("0123456789abcdef0123456789abcdef")
 	src, err := New(t.TempDir(), DefaultOptions())
@@ -123,4 +151,8 @@ func TestKeyWrapIsOnDiskOnly(t *testing.T) {
 	defer db.Close()
 	require.ErrorIs(t, db.SetPhraseKey([]byte("k")), ErrInMemory)
 	require.ErrorIs(t, db.SetPassword("user", "pass"), ErrInMemory)
+	require.ErrorIs(t, db.DeletePhraseKey(), ErrInMemory)
+	isSet, err := db.IsPhraseKeySet()
+	require.NoError(t, err)
+	require.False(t, isSet)
 }

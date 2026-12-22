@@ -179,6 +179,31 @@ func TestRestoreAccessClosesTheStoreWithoutALogin(t *testing.T) {
 	require.True(t, db.IsClosed(), "a half-done restore must not leave the store open")
 }
 
+func TestDeleteRecoveryPhraseTurnsRecoveryOff(t *testing.T) {
+	db, err := local_store.New(t.TempDir(), local_store.DefaultOptions())
+	require.NoError(t, err)
+	repo := NewAuthRepo(db, "testnet")
+	require.NoError(t, repo.Authenticate("alice", "Old1234$"))
+	_, err = repo.SetOwner(domain.Owner{UserId: "user", Login: "alice"})
+	require.NoError(t, err)
+	phrase, _, err := repo.NewRecoveryPhrase()
+	require.NoError(t, err)
+	isSet, err := repo.IsRecoveryPhraseSet()
+	require.NoError(t, err)
+	require.True(t, isSet)
+
+	require.NoError(t, repo.DeleteRecoveryPhrase())
+	isSet, err = repo.IsRecoveryPhraseSet()
+	require.NoError(t, err)
+	require.False(t, isSet)
+	repo.Logout()
+
+	_, err = NewAuthRepo(db, "testnet").RestoreAccess(phrase, "New1234$")
+	require.ErrorIs(t, err, local_store.ErrNoRecoveryPhrase)
+	require.NoError(t, NewAuthRepo(db, "testnet").Authenticate("alice", "Old1234$"))
+	db.Close()
+}
+
 func TestNewRecoveryPhraseOnAnInMemoryStore(t *testing.T) {
 	db, err := local_store.New("", local_store.DefaultOptions().WithInMemory(true))
 	require.NoError(t, err)
@@ -190,4 +215,5 @@ func TestNewRecoveryPhraseOnAnInMemoryStore(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, phrase)
 	require.NotEmpty(t, rootKey)
+	require.NoError(t, repo.DeleteRecoveryPhrase())
 }

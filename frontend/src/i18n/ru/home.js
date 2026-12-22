@@ -111,6 +111,11 @@ export default {
   "Check that you wrote them down": "Проверьте, что всё записано",
   "Word #{n}": "Слово №{n}",
   "I wrote them down": "Слова записаны",
+  "Account recovery": "Восстановление аккаунта",
+  "With a recovery phrase": "С фразой восстановления",
+  "You get 12 words. If you forget your password, they let you set a new one on this device.": "Вы получите 12 слов. Если вы забудете пароль, по ним можно задать новый на этом устройстве.",
+  "Login and password only": "Только логин и пароль",
+  "Most private: only your password opens the account. If you forget it, the account is lost. You can turn recovery on later in Settings.": "Максимальная приватность: аккаунт открывается только паролем. Если вы его забудете, аккаунт будет потерян. Восстановление можно включить позже в настройках.",
 
   // Password rules
   "{min}–{max} characters": "от {min} до {max} символов",

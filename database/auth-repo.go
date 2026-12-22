@@ -60,6 +60,8 @@ type AuthStorer interface {
 	RunWithPhraseKey(storeKey []byte) error
 	SetPassword(username, password string) error
 	SetPhraseKey(storeKey []byte) error
+	DeletePhraseKey() error
+	IsPhraseKeySet() (bool, error)
 	Set(key local_store.DatabaseKey, value []byte) error
 	Get(key local_store.DatabaseKey) ([]byte, error)
 	NewTxn() (local_store.WarpTransactioner, error)
@@ -171,6 +173,23 @@ func (repo *AuthRepo) NewRecoveryPhrase() (phrase string, rootKey ed25519.Public
 		return "", nil, err
 	}
 	return phrase, root.Public().(ed25519.PublicKey), nil
+}
+
+func (repo *AuthRepo) DeleteRecoveryPhrase() error {
+	if repo == nil {
+		return ErrNilAuthRepo
+	}
+	if err := repo.db.DeletePhraseKey(); err != nil && !errors.Is(err, local_store.ErrInMemory) {
+		return err
+	}
+	return nil
+}
+
+func (repo *AuthRepo) IsRecoveryPhraseSet() (bool, error) {
+	if repo == nil {
+		return false, ErrNilAuthRepo
+	}
+	return repo.db.IsPhraseKeySet()
 }
 
 func (repo *AuthRepo) SessionToken() string {

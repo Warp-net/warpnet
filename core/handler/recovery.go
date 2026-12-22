@@ -37,6 +37,18 @@ import (
 
 type RecoveryPhraseStorer interface {
 	NewRecoveryPhrase() (phrase string, rootKey ed25519.PublicKey, err error)
+	DeleteRecoveryPhrase() error
+	IsRecoveryPhraseSet() (bool, error)
+}
+
+func StreamGetRecoverySettingsHandler(authRepo RecoveryPhraseStorer) warpnet.WarpHandlerFunc {
+	return func(_ []byte, _ warpnet.WarpStream) (any, error) {
+		isSet, err := authRepo.IsRecoveryPhraseSet()
+		if err != nil {
+			return nil, err
+		}
+		return event.GetRecoverySettingsResponse{IsEnabled: isSet}, nil
+	}
 }
 
 func StreamNewRecoveryPhraseHandler(authRepo RecoveryPhraseStorer) warpnet.WarpHandlerFunc {
@@ -47,5 +59,15 @@ func StreamNewRecoveryPhraseHandler(authRepo RecoveryPhraseStorer) warpnet.WarpH
 			return nil, err
 		}
 		return event.RecoveryPhraseResponse{Phrase: phrase}, nil
+	}
+}
+
+func StreamDeleteRecoveryPhraseHandler(authRepo RecoveryPhraseStorer) warpnet.WarpHandlerFunc {
+	return func(_ []byte, _ warpnet.WarpStream) (any, error) {
+		if err := authRepo.DeleteRecoveryPhrase(); err != nil {
+			log.Errorf("delete recovery phrase: %v", err)
+			return nil, err
+		}
+		return event.Accepted, nil
 	}
 }

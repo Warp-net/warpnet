@@ -32,4 +32,6 @@ export default {
   "Unable to unpair the device": "Не удалось отключить устройство",
   "Unable to send {id}": "Не удалось отправить запрос {id}",
   "Failed to create a recovery phrase": "Не удалось создать фразу восстановления",
+  "Failed to load the recovery settings": "Не удалось загрузить настройки восстановления",
+  "Failed to turn off recovery": "Не удалось выключить восстановление",
 };

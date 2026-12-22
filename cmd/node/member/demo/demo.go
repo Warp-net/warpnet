@@ -31,9 +31,10 @@ type route func(n Node, from, to warpnet.WarpPeerID, path stream.WarpRoute, msg 
 // routes are the requests Node answers itself or changes; the rest reach the
 // node as they are.
 var routes = map[stream.WarpRoute]route{
-	event.PRIVATE_DELETE_DEVICE:          Node.refuse,
-	event.PRIVATE_POST_UPDATE:            Node.refuse,
-	event.PRIVATE_POST_SETTINGS_RECOVERY: Node.refuse,
+	event.PRIVATE_DELETE_DEVICE:            Node.refuse,
+	event.PRIVATE_POST_UPDATE:              Node.refuse,
+	event.PRIVATE_POST_SETTINGS_RECOVERY:   Node.refuse,
+	event.PRIVATE_DELETE_SETTINGS_RECOVERY: Node.refuse,
 
 	// settings writes are answered with what was sent and never stored
 	event.PRIVATE_POST_SETTINGS_NOTIFICATION: Node.echo,

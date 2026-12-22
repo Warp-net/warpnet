@@ -65,6 +65,8 @@ type AuthPersistencyLayer interface {
 	Authenticate(login, password string) error
 	RestoreAccess(phrase, password string) (login string, err error)
 	NewRecoveryPhrase() (phrase string, rootKey ed25519.PublicKey, err error)
+	DeleteRecoveryPhrase() error
+	IsRecoveryPhraseSet() (bool, error)
 	SessionToken() string
 	GetOwner() domain.Owner
 	SetOwner(domain.Owner) (domain.Owner, error)
@@ -135,13 +137,17 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 		user   domain.User
 		phrase string
 	)
-	if owner.UserId == "" {
+	entropy := ulid.DefaultEntropy()
+	if owner.UserId == "" && message.IsRecoverable {
 		var rootKey ed25519.PublicKey
 		if phrase, rootKey, err = as.authPersistence.NewRecoveryPhrase(); err != nil {
 			return authInfo, fmt.Errorf("create recovery phrase: %w", err)
 		}
+		entropy = bytes.NewReader(security.DeriveUserIdEntropy(rootKey))
+	}
+	if owner.UserId == "" {
 		createdAt := time.Now()
-		id := ulid.MustNew(ulid.Timestamp(createdAt), bytes.NewReader(security.DeriveUserIdEntropy(rootKey))).String()
+		id := ulid.MustNew(ulid.Timestamp(createdAt), entropy).String()
 		log.Infoln("creating new user:", id)
 		owner, err = as.authPersistence.SetOwner(domain.Owner{
 			CreatedAt:       createdAt,

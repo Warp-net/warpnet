@@ -91,6 +91,8 @@ func TestNode_RefusesBlockedRoutes(t *testing.T) {
 	paths := []stream.WarpRoute{
 		event.PRIVATE_DELETE_DEVICE,
 		event.PRIVATE_POST_UPDATE,
+		event.PRIVATE_POST_SETTINGS_RECOVERY,
+		event.PRIVATE_DELETE_SETTINGS_RECOVERY,
 		event.PRIVATE_DELETE_TWEET,
 		event.PRIVATE_DELETE_CHAT,
 		event.PRIVATE_DELETE_MESSAGE,

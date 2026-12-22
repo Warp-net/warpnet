@@ -57,9 +57,10 @@ type fakeAuthRepo struct {
 	setErr   error
 	setOwner []domain.Owner
 
-	token      string
-	privKey    ed25519.PrivateKey
-	logoutSeen int
+	token       string
+	privKey     ed25519.PrivateKey
+	logoutSeen  int
+	phraseCalls int
 }
 
 func newFakeAuthRepo() *fakeAuthRepo {
@@ -81,8 +82,14 @@ func (f *fakeAuthRepo) RestoreAccess(phrase, password string) (string, error) {
 }
 
 func (f *fakeAuthRepo) NewRecoveryPhrase() (string, ed25519.PublicKey, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.phraseCalls++
 	return "recovery phrase", make(ed25519.PublicKey, ed25519.PublicKeySize), nil
 }
+
+func (f *fakeAuthRepo) DeleteRecoveryPhrase() error        { return nil }
+func (f *fakeAuthRepo) IsRecoveryPhraseSet() (bool, error) { return false, nil }
 
 func (f *fakeAuthRepo) SessionToken() string { return f.token }
 
@@ -262,7 +269,7 @@ func TestAuthLogin_FirstLoginHandsOutARecoveryPhrase(t *testing.T) {
 	users := &fakeUserRepo{}
 	as := newService(t, repo, users, &domain.AuthNodeInfo{ID: testNodeID})
 
-	resp, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Claude1234$"}, security.PSK{})
+	resp, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Claude1234$", IsRecoverable: true}, security.PSK{})
 	require.NoError(t, err)
 	assert.Equal(t, "recovery phrase", resp.RecoveryPhrase)
 	assert.Empty(t, resp.Login, "a password login already knows its login")
@@ -273,6 +280,23 @@ func TestAuthLogin_FirstLoginHandsOutARecoveryPhrase(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, security.DeriveUserIdEntropy(make(ed25519.PublicKey, ed25519.PublicKeySize)), id.Entropy(),
 		"the user id is bound to the phrase's root key")
+}
+
+func TestAuthLogin_FirstLoginWithoutRecoveryHasNoPhrase(t *testing.T) {
+	repo := newFakeAuthRepo()
+	users := &fakeUserRepo{}
+	as := newService(t, repo, users, &domain.AuthNodeInfo{ID: testNodeID})
+
+	resp, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Claude1234$"}, security.PSK{})
+	require.NoError(t, err)
+	assert.Empty(t, resp.RecoveryPhrase)
+	assert.Zero(t, repo.phraseCalls, "a password-only account never gets a phrase")
+
+	created, _ := users.snapshot()
+	require.Len(t, created, 1)
+	id, err := ulid.ParseStrict(created[0].Id)
+	require.NoError(t, err)
+	assert.NotEqual(t, security.DeriveUserIdEntropy(make(ed25519.PublicKey, ed25519.PublicKeySize)), id.Entropy())
 }
 
 func TestAuthLogin_RecoveryPhraseRestoresTheLogin(t *testing.T) {

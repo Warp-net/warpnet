@@ -162,6 +162,8 @@ describe('Root.vue', () => {
     // Step 4: final Sign up (two "Sign up" buttons exist now — the landing one
     // and the modal one; the latter appears after the flow reaches step 4).
     await screen.findByText(/Step 4 of 4/i);
+    expect(screen.getByLabelText(/With a recovery phrase/)).toBeChecked();
+    await fireEvent.click(screen.getByLabelText(/Login and password only/));
     const signUpButtons = screen.getAllByRole('button', { name: /^Sign up$/ });
     await fireEvent.click(signUpButtons[signUpButtons.length - 1]);
 
@@ -169,6 +171,7 @@ describe('Root.vue', () => {
       expect(warpnetService.signInUser).toHaveBeenCalledWith({
         username: 'alice',
         password: STRONG_PASSWORD,
+        isRecoverable: false,
       });
       expect(routerPush).toHaveBeenCalledWith({ name: 'Home' });
     });
@@ -443,6 +446,7 @@ describe('Root.vue session resume', () => {
     await fireEvent.click(signUpButtons[signUpButtons.length - 1]);
 
     await screen.findByText('Your recovery phrase');
+    expect(warpnetService.signInUser).toHaveBeenCalledWith(expect.objectContaining({ isRecoverable: true }));
     const confirm = await screen.findByRole('button', { name: 'I wrote them down' });
     expect(confirm).toBeDisabled();
     expect(routerPush).not.toHaveBeenCalled();

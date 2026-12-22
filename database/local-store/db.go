@@ -353,6 +353,32 @@ func (db *DB) SetPhraseKey(storeKey []byte) error {
 	return db.writeKeyWrap(wrap)
 }
 
+func (db *DB) DeletePhraseKey() error {
+	if !db.isRunning.Load() {
+		return ErrNotRunning
+	}
+	if db.badgerOpts.InMemory {
+		return ErrInMemory
+	}
+	wrap, err := db.readKeyWrap()
+	if err != nil {
+		return err
+	}
+	if wrap.Phrase == nil {
+		return nil
+	}
+	wrap.Phrase = nil
+	return db.writeKeyWrap(wrap)
+}
+
+func (db *DB) IsPhraseKeySet() (bool, error) {
+	wrap, err := db.readKeyWrap()
+	if err != nil {
+		return false, err
+	}
+	return wrap.Phrase != nil, nil
+}
+
 func (db *DB) runEventualGC() {
 	if db.badgerOpts.InMemory {
 		return

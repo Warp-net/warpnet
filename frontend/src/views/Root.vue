@@ -345,6 +345,24 @@ resulting from the use or misuse of this software.
               <p class="text-2xl font-bold">{{ $t('Create your account') }}</p>
             </div>
 
+            <fieldset class="mb-6">
+              <legend class="font-bold text-xl mb-2">{{ $t('Account recovery') }}</legend>
+              <label class="flex items-start gap-3 cursor-pointer mb-3">
+                <input class="mt-1" type="radio" :value="true" v-model="isRecoverable" />
+                <span>
+                  <span class="block font-semibold">{{ $t('With a recovery phrase') }}</span>
+                  <span class="block text-sm text-dark">{{ $t('You get 12 words. If you forget your password, they let you set a new one on this device.') }}</span>
+                </span>
+              </label>
+              <label class="flex items-start gap-3 cursor-pointer">
+                <input class="mt-1" type="radio" :value="false" v-model="isRecoverable" />
+                <span>
+                  <span class="block font-semibold">{{ $t('Login and password only') }}</span>
+                  <span class="block text-sm text-dark">{{ $t('Most private: only your password opens the account. If you forget it, the account is lost. You can turn recovery on later in Settings.') }}</span>
+                </span>
+              </label>
+            </fieldset>
+
             <p>
               {{ $t('By signing up, you agree to our') }}
               <a href="https://warpnet.site/legal-doc" target="_blank" rel="noopener" class="text-blue">{{ $t('Terms and Privacy Policy') }}</a>.
@@ -403,6 +421,7 @@ export default {
       localStorageLoss: false,
       signUpError: "",
       recoveryPhrase: "",
+      isRecoverable: true,
       firstRunError: false,
       firstRunErrorMessage: "",
       isDemo: false, // demo mode
@@ -492,6 +511,7 @@ export default {
         const result = await warpnetService.signInUser({
           username: this.username,
           password: this.password,
+          isRecoverable: this.isRecoverable,
         });
         if (result?.recoveryPhrase) {
           this.recoveryPhrase = result.recoveryPhrase;
