@@ -92,6 +92,19 @@ describe('WhoToFollow.vue (sidebar)', () => {
     expect(warpnetService.getWhoToFollow).toHaveBeenCalledWith({}, 10);
   });
 
+  it('opens "Show More" on the selected network', async () => {
+    warpnetService.getWhoToFollow.mockResolvedValueOnce(
+      pages({ warpnet: [warpnetUser(1)], mastodon: [mastodonUser(1)] })
+    );
+
+    renderComponent();
+
+    await openTab('Mastodon');
+    expect(await screen.findByText('masto1')).toBeInTheDocument();
+    await fireEvent.click(screen.getByText('Show More'));
+    expect(routerPush).toHaveBeenCalledWith({ name: 'WhoToFollow', query: { network: 'mastodon' } });
+  });
+
   it('gives a network the client does not know its own tab', async () => {
     const other = { id: 'bob@bsky.social', username: 'other1', network: 'bluesky' };
     warpnetService.getWhoToFollow.mockResolvedValueOnce(pages({ warpnet: [warpnetUser(1)], bluesky: [other] }));

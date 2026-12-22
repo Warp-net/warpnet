@@ -243,12 +243,14 @@ i.fa-retweet.text-green-500 {
 /* Active side-nav item: a persistent brand pill for the current route so the
    selected destination reads at a glance (distinct from the hover tint).
    Plain theme-scoped selectors keep it correct in both themes. */
-.nav-active {
-  background-color: theme("colors.lightblue");
-  color: theme("colors.blue");
+.nav-active,
+.tab-active {
+  background-color: var(--gd-tab-plate);
+  color: var(--gd-outline-text);
   box-shadow: inset 0 0 0 1px var(--gd-trim);
 }
-.dark .nav-active {
+.dark .nav-active,
+.dark .tab-active {
   background-color: theme("colors.darktheme.foreground");
   color: theme("colors.darktheme.secondary");
 }
@@ -506,6 +508,8 @@ button.bg-darkblue {
   --gd-frame: url("./grimdark/frame-light.svg");
   --gd-trim: #8a6f38;
   --gd-plate: #efe7d3;
+  --gd-tab-plate: #ded0ae;
+  --gd-tab-edge: rgba(138, 111, 56, 0.35);
   --gd-outline-text: #3b2f1d;
   --gd-logo: grayscale(1) sepia(1) saturate(2.2) hue-rotate(354deg) brightness(0.55);
 }
@@ -513,6 +517,8 @@ button.bg-darkblue {
   --gd-frame: url("./grimdark/frame.svg");
   --gd-trim: #a58a4a;
   --gd-plate: #1d1813;
+  --gd-tab-plate: #2b2219;
+  --gd-tab-edge: rgba(165, 138, 74, 0.35);
   --gd-outline-text: #d6c7a1;
   --gd-logo: grayscale(1) sepia(1) saturate(1.7) hue-rotate(2deg) brightness(0.95);
 }
@@ -576,6 +582,28 @@ button.border-blue {
   border-radius: 0;
   clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
   box-shadow: none;
+}
+
+/* Tab bars: border-b-2 buttons, the active one adds border-blue. Tailwind's
+   default gray made inactive rules brighter than the active one in the dark
+   theme, and the outlined-button chamfer clipped the active rule. */
+button.border-b-2 {
+  border-bottom-color: rgba(138, 111, 56, 0.3);
+}
+button.border-b-2:not(.border-blue):not(:disabled) {
+  opacity: 0.55;
+}
+button.border-b-2:not(.border-blue):not(:disabled):hover {
+  opacity: 1;
+}
+button.border-b-2.border-blue,
+.dark button.border-b-2.border-blue {
+  clip-path: none;
+  transform: none;
+  color: var(--gd-outline-text) !important;
+  background-color: var(--gd-tab-plate) !important;
+  border-bottom-color: var(--gd-trim) !important;
+  box-shadow: inset 0 -2px 0 var(--gd-trim), inset 0 1px 0 var(--gd-tab-edge);
 }
 
 /* Checkboxes and radios: metal-bound plates with a chamfer, blood check. */
