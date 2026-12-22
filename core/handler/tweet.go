@@ -46,11 +46,15 @@ import (
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
+	"github.com/oklog/ulid/v2"
 	log "github.com/sirupsen/logrus"
 	"golang.org/x/sync/errgroup"
 )
 
 const tweetByteLimit = 2048
+
+// tweetStatsReplicated is how long the CRDT replicates a tweet's counters.
+const tweetStatsReplicated = 30 * 24 * time.Hour
 
 // sponsoredPriceLimit is 1 000 000 USDT in token base units.
 const sponsoredPriceLimit = 1_000_000_000_000
@@ -1233,7 +1237,11 @@ func StreamGetTweetStatsHandler(
 
 		owner := authRepo.GetOwner()
 
-		if bridge.IsBridgedUserID(ev.UserId) { //nolint:nestif
+		isMyOwnTweet := ev.UserId == owner.UserId
+		id, err := ulid.ParseStrict(strings.TrimPrefix(ev.TweetId, domain.RetweetPrefix))
+		isReplicated := err == nil && !bridge.IsBridgedUserID(ev.UserId) &&
+			time.Since(ulid.Time(id.Time())) < tweetStatsReplicated
+		if !isMyOwnTweet && !isReplicated { //nolint:nestif
 			u, err := userRepo.Get(ev.UserId)
 			if err != nil && !errors.Is(err, database.ErrUserNotFound) {
 				return nil, err
@@ -1272,8 +1280,10 @@ func StreamGetTweetStatsHandler(
 					return stats, nil
 				}
 			}
-			// The gateway is offline or unable to answer (it relays a 404 for a
-			// deleted Fediverse post): fall through to the local counts.
+			// Author unknown locally, their node maybe offline or unable to
+			// answer (the gateway relays a 404 for a deleted Fediverse post):
+			// fall through to the local CRDT-replicated counts instead of
+			// fabricating an all-zero response (mirrors the view handler's fallback).
 		}
 
 		var (

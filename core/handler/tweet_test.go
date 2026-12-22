@@ -18,6 +18,7 @@ import (
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
+	"github.com/oklog/ulid/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -930,30 +931,40 @@ func TestStreamGetTweetStatsHandler(t *testing.T) {
 		}
 	})
 
-	t.Run("other user tweet stats come from the database without a stream", func(t *testing.T) {
-		h := StreamGetTweetStatsHandler(
-			stubTweetRepo{}, stubAuth{owner: domain.Owner{UserId: owner}},
-			stubTweetReactionRepo{reactionsCountFn: func(string) (uint64, error) { return 5, nil }},
-			stubTweetRetweetRepo{}, stubRepliesCounter{}, stubTweetUserRepo{},
-			stubStreamer{genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
-				t.Fatal("the author's node must not be asked")
-				return nil, nil
-			}},
-		)
-		resp, err := h(marshal(t, event.GetTweetStatsEvent{TweetId: tweetId, UserId: "other-1"}), nil)
-		if err != nil {
-			t.Fatalf("unexpected err: %v", err)
-		}
-		if stats := resp.(event.TweetStatsResponse); stats.ReactionsCount != 5 {
-			t.Fatalf("expected local stats: %+v", stats)
-		}
-	})
+	for _, tc := range []struct {
+		name, userId string
+		age          time.Duration
+		reactions    uint64
+	}{
+		{"fresh tweet is served from the database", "other-1", time.Hour, 5},
+		{"tweet past replication asks the author", "other-1", 31 * 24 * time.Hour, 42},
+		{"bridged tweet asks the gateway", "alice@mastodon.social", time.Hour, 42},
+	} {
+		t.Run("other user tweet stats - "+tc.name, func(t *testing.T) {
+			id := ulid.MustNew(ulid.Timestamp(time.Now().Add(-tc.age)), nil).String()
+			h := StreamGetTweetStatsHandler(
+				stubTweetRepo{}, stubAuth{owner: domain.Owner{UserId: owner}},
+				stubTweetReactionRepo{reactionsCountFn: func(string) (uint64, error) { return 5, nil }},
+				stubTweetRetweetRepo{}, stubRepliesCounter{}, stubTweetUserRepo{},
+				stubStreamer{genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
+					return json.Marshal(event.TweetStatsResponse{TweetId: id, ReactionsCount: 42})
+				}},
+			)
+			resp, err := h(marshal(t, event.GetTweetStatsEvent{TweetId: id, UserId: tc.userId}), nil)
+			if err != nil {
+				t.Fatalf("unexpected err: %v", err)
+			}
+			if got := resp.(event.TweetStatsResponse).ReactionsCount; got != tc.reactions {
+				t.Fatalf("reactions: got %d, want %d", got, tc.reactions)
+			}
+		})
+	}
 
-	t.Run("bridged tweet stats - user not found", func(t *testing.T) {
+	t.Run("other user tweet stats - user not found", func(t *testing.T) {
 		h := StreamGetTweetStatsHandler(stubTweetRepo{}, stubAuth{owner: domain.Owner{UserId: owner}}, stubTweetReactionRepo{}, stubTweetRetweetRepo{}, stubRepliesCounter{}, stubTweetUserRepo{getFn: func(userId string) (domain.User, error) {
 			return domain.User{}, database.ErrUserNotFound
 		}}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}})
-		resp, err := h(marshal(t, event.GetTweetStatsEvent{TweetId: tweetId, UserId: "alice@mastodon.social"}), nil)
+		resp, err := h(marshal(t, event.GetTweetStatsEvent{TweetId: tweetId, UserId: "other-1"}), nil)
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)
 		}
@@ -963,14 +974,14 @@ func TestStreamGetTweetStatsHandler(t *testing.T) {
 		}
 	})
 
-	t.Run("bridged tweet stats - node offline", func(t *testing.T) {
+	t.Run("other user tweet stats - node offline", func(t *testing.T) {
 		h := StreamGetTweetStatsHandler(stubTweetRepo{}, stubAuth{owner: domain.Owner{UserId: owner}}, stubTweetReactionRepo{}, stubTweetRetweetRepo{}, stubRepliesCounter{}, stubTweetUserRepo{}, stubStreamer{
 			nodeInfo: warpnet.NodeInfo{OwnerId: owner},
 			genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
 				return nil, warpnet.ErrNodeIsOffline
 			},
 		})
-		resp, err := h(marshal(t, event.GetTweetStatsEvent{TweetId: tweetId, UserId: "alice@mastodon.social"}), nil)
+		resp, err := h(marshal(t, event.GetTweetStatsEvent{TweetId: tweetId, UserId: "other-1"}), nil)
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)
 		}
@@ -980,7 +991,7 @@ func TestStreamGetTweetStatsHandler(t *testing.T) {
 		}
 	})
 
-	t.Run("bridged tweet stats - remote success", func(t *testing.T) {
+	t.Run("other user tweet stats - remote success", func(t *testing.T) {
 		remoteStats, _ := json.Marshal(event.TweetStatsResponse{
 			TweetId:        tweetId,
 			ReactionsCount: 42,
@@ -993,7 +1004,7 @@ func TestStreamGetTweetStatsHandler(t *testing.T) {
 				return remoteStats, nil
 			},
 		})
-		resp, err := h(marshal(t, event.GetTweetStatsEvent{TweetId: tweetId, UserId: "alice@mastodon.social"}), nil)
+		resp, err := h(marshal(t, event.GetTweetStatsEvent{TweetId: tweetId, UserId: "other-1"}), nil)
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)
 		}
@@ -1003,7 +1014,7 @@ func TestStreamGetTweetStatsHandler(t *testing.T) {
 		}
 	})
 
-	t.Run("bridged tweet stats - remote error falls back to local counts", func(t *testing.T) {
+	t.Run("other user tweet stats - remote error falls back to local counts", func(t *testing.T) {
 		// The gateway relays a 404 for a Fediverse post deleted at its origin.
 		remoteErr, _ := json.Marshal(event.ResponseError{Code: 500, Message: "status 404: remote returned error status"})
 		h := StreamGetTweetStatsHandler(
@@ -1020,7 +1031,7 @@ func TestStreamGetTweetStatsHandler(t *testing.T) {
 				},
 			},
 		)
-		resp, err := h(marshal(t, event.GetTweetStatsEvent{TweetId: tweetId, UserId: "alice@mastodon.social"}), nil)
+		resp, err := h(marshal(t, event.GetTweetStatsEvent{TweetId: tweetId, UserId: "other-1"}), nil)
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)
 		}
@@ -1030,7 +1041,7 @@ func TestStreamGetTweetStatsHandler(t *testing.T) {
 		}
 	})
 
-	t.Run("bridged tweet stats - stream error", func(t *testing.T) {
+	t.Run("other user tweet stats - stream error", func(t *testing.T) {
 		streamErr := errors.New("broken")
 		h := StreamGetTweetStatsHandler(stubTweetRepo{}, stubAuth{owner: domain.Owner{UserId: owner}}, stubTweetReactionRepo{}, stubTweetRetweetRepo{}, stubRepliesCounter{}, stubTweetUserRepo{}, stubStreamer{
 			nodeInfo: warpnet.NodeInfo{OwnerId: owner},
@@ -1038,7 +1049,7 @@ func TestStreamGetTweetStatsHandler(t *testing.T) {
 				return nil, streamErr
 			},
 		})
-		_, err := h(marshal(t, event.GetTweetStatsEvent{TweetId: tweetId, UserId: "alice@mastodon.social"}), nil)
+		_, err := h(marshal(t, event.GetTweetStatsEvent{TweetId: tweetId, UserId: "other-1"}), nil)
 		if !errors.Is(err, streamErr) {
 			t.Fatalf("expected stream error: %v", err)
 		}
