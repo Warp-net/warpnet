@@ -102,10 +102,14 @@ type TweetsStorer interface {
 	DeleteReply(parentID, replyID string, isTransitive bool) (domain.Tweet, error)
 	GetReplies(parentID string, limit *uint64, cursor *string) ([]domain.Tweet, string, error)
 	RepliesCount(tweetId string) (uint64, error)
+	SetAuthorStats(userId, tweetId string, stats []byte) error
+	GetAuthorStats(userId, tweetId string) ([]byte, error)
 }
 
 type UserRepliesStorer interface {
 	GetUserReplies(userID string, limit *uint64, cursor *string) ([]domain.Tweet, string, error)
+	SetAuthorReplies(userId string, cursor *string, page []byte) error
+	GetAuthorReplies(userId string, cursor *string) ([]byte, error)
 }
 
 type TimelineUpdater interface {
@@ -586,15 +590,14 @@ func StreamGetTweetHandler(
 }
 
 // StreamGetUserRepliesHandler serves the replies a user left under any tweet.
-// Only the author's node has them all; the local index answers when that
-// node can't.
+// Only the author's node has them all: its last answer is served from the
+// database and refreshed, the local index answers when there is none.
 func StreamGetUserRepliesHandler(
 	repo UserRepliesStorer,
 	userRepo TweetUserFetcher,
 	streamer TweetStreamer,
 ) warpnet.WarpHandlerFunc {
 	pool := warpnet.NewObjectPool[event.GetAllTweetsEvent]()
-	authorReplies := stream.NewReader(streamer, event.PUBLIC_GET_REPLIES)
 	return func(buf []byte, _ warpnet.WarpStream) (any, error) {
 		ev := pool.Get()
 		defer pool.Release(ev)
@@ -611,17 +614,15 @@ func StreamGetUserRepliesHandler(
 			author, _ = userRepo.Get(ev.UserId)
 		}
 		if author.NodeId != "" && author.NodeId != ownNodeInfo.ID.String() {
-			data, err := authorReplies.Read(author.NodeId, buf)
-			var (
-				possibleError event.ResponseError
-				resp          event.TweetsResponse
-			)
-			_ = json.Unmarshal(data, &possibleError)
-			switch {
-			case errors.Is(err, warpnet.ErrNodeIsOffline):
-			case err != nil || possibleError.Message != "":
-				log.Errorf("get user replies: forward to %s: %v %s", author.NodeId, err, possibleError.Message)
-			case json.Unmarshal(data, &resp) == nil:
+			stored, err := repo.GetAuthorReplies(ev.UserId, ev.Cursor)
+			if err == nil {
+				go refreshUserRepliesBackground(repo, streamer, author.NodeId, *ev)
+			} else {
+				refreshUserRepliesBackground(repo, streamer, author.NodeId, *ev)
+				stored, err = repo.GetAuthorReplies(ev.UserId, ev.Cursor)
+			}
+			var resp event.TweetsResponse
+			if err == nil && json.Unmarshal(stored, &resp) == nil {
 				return resp, nil
 			}
 		}
@@ -1217,7 +1218,6 @@ func StreamGetTweetStatsHandler(
 	streamer TweetStreamer,
 ) warpnet.WarpHandlerFunc {
 	pool := warpnet.NewObjectPool[event.GetTweetStatsEvent]()
-	authorStats := stream.NewReader(streamer, event.PUBLIC_GET_TWEET_STATS)
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
 		ev := pool.Get()
 		defer pool.Release(ev)
@@ -1233,48 +1233,6 @@ func StreamGetTweetStatsHandler(
 		}
 
 		owner := authRepo.GetOwner()
-
-		isMyOwnTweet := ev.UserId == owner.UserId
-		if !isMyOwnTweet { //nolint:nestif
-			u, err := userRepo.Get(ev.UserId)
-			if err != nil && !errors.Is(err, database.ErrUserNotFound) {
-				return nil, err
-			}
-
-			if err == nil && owner.NodeId != u.NodeId {
-				statsResp, err := authorStats.Read(u.NodeId, buf)
-				if err != nil && !errors.Is(err, warpnet.ErrNodeIsOffline) {
-					log.Errorf("stream other stats handler failed: %v", err)
-					return nil, err
-				}
-				var possibleError event.ResponseError
-				if err == nil {
-					_ = json.Unmarshal(statsResp, &possibleError)
-				}
-				if possibleError.Message != "" {
-					log.Warnf("get tweet stats: node %s answered: %s", u.NodeId, possibleError.Message)
-				}
-				if err == nil && possibleError.Message == "" {
-					var stats event.TweetStatsResponse
-					if err := json.Unmarshal(statsResp, &stats); err != nil {
-						return nil, fmt.Errorf("fetching tweet stats response: %w", err)
-					}
-
-					// The author's node answered with its own owner's
-					// reaction; ours is only knowable here.
-					stats.MyReaction = ownReaction(
-						reactionRepo,
-						strings.TrimPrefix(ev.TweetId, domain.RetweetPrefix),
-						owner.UserId,
-					)
-					return stats, nil
-				}
-			}
-			// Author unknown locally, their node maybe offline or unable to
-			// answer (the gateway relays a 404 for a deleted Fediverse post):
-			// fall through to the local CRDT-replicated counts instead of
-			// fabricating an all-zero response (mirrors the view handler's fallback).
-		}
 
 		var (
 			retweetsCount  uint64
@@ -1326,7 +1284,7 @@ func StreamGetTweetStatsHandler(
 		if err = g.Wait(); err != nil {
 			log.Errorf("get tweet stats: %s %v", buf, err)
 		}
-		return event.TweetStatsResponse{
+		stats := event.TweetStatsResponse{
 			TweetId:        ev.TweetId,
 			ViewsCount:     viewsCount,
 			RetweetsCount:  retweetsCount,
@@ -1334,7 +1292,38 @@ func StreamGetTweetStatsHandler(
 			RepliesCount:   repliesCount,
 			Reactions:      reactions,
 			MyReaction:     ownReaction(reactionRepo, tweetId, owner.UserId),
-		}, nil
+		}
+		if ev.UserId == owner.UserId {
+			return stats, nil
+		}
+
+		author, err := userRepo.Get(ev.UserId)
+		if errors.Is(err, database.ErrUserNotFound) || (err == nil && author.NodeId == owner.NodeId) {
+			return stats, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+
+		stored, err := tweetRepo.GetAuthorStats(ev.UserId, tweetId)
+		if err == nil || viewsCount+retweetsCount+reactionsCount+repliesCount != 0 {
+			go refreshTweetStatsBackground(tweetRepo, streamer, author.NodeId, *ev)
+		} else {
+			refreshTweetStatsBackground(tweetRepo, streamer, author.NodeId, *ev)
+			stored, err = tweetRepo.GetAuthorStats(ev.UserId, tweetId)
+		}
+		var authorStats event.TweetStatsResponse
+		if err != nil || json.Unmarshal(stored, &authorStats) != nil {
+			return stats, nil
+		}
+		if authorStats.ReactionsCount > stats.ReactionsCount {
+			stats.ReactionsCount = authorStats.ReactionsCount
+			stats.Reactions = authorStats.Reactions
+		}
+		stats.ViewsCount = max(stats.ViewsCount, authorStats.ViewsCount)
+		stats.RetweetsCount = max(stats.RetweetsCount, authorStats.RetweetsCount)
+		stats.RepliesCount = max(stats.RepliesCount, authorStats.RepliesCount)
+		return stats, nil
 	}
 }
 
@@ -1583,4 +1572,47 @@ func hashTweetImages(mediaRepo TweetImageFetcher, userId string, keys []string) 
 		hashes = append(hashes, hash)
 	}
 	return hashes, nil
+}
+
+func refreshUserRepliesBackground(
+	repo UserRepliesStorer, streamer TweetStreamer, nodeId string, ev event.GetAllTweetsEvent,
+) {
+	page, err := fetchFromAuthor(streamer, nodeId, event.PUBLIC_GET_REPLIES, ev)
+	if err != nil {
+		return
+	}
+	if err := repo.SetAuthorReplies(ev.UserId, ev.Cursor, page); err != nil {
+		log.Errorf("get user replies: storing a page of %s: %v", ev.UserId, err)
+	}
+}
+
+func refreshTweetStatsBackground(
+	repo TweetsStorer, streamer TweetStreamer, nodeId string, ev event.GetTweetStatsEvent,
+) {
+	stats, err := fetchFromAuthor(streamer, nodeId, event.PUBLIC_GET_TWEET_STATS, ev)
+	if err != nil {
+		return
+	}
+	if err := repo.SetAuthorStats(ev.UserId, strings.TrimPrefix(ev.TweetId, domain.RetweetPrefix), stats); err != nil {
+		log.Errorf("get tweet stats: storing stats of %s: %v", ev.TweetId, err)
+	}
+}
+
+func fetchFromAuthor(streamer TweetStreamer, nodeId string, path stream.WarpRoute, ev any) ([]byte, error) {
+	resp, err := streamer.GenericStream(nodeId, path, ev)
+	if err != nil {
+		if !errors.Is(err, warpnet.ErrNodeIsOffline) {
+			log.Errorf("%s: stream to node %s: %v", path, nodeId, err)
+		}
+		return nil, err
+	}
+	var possibleError event.ResponseError
+	if err := json.Unmarshal(resp, &possibleError); err != nil {
+		return nil, err
+	}
+	if possibleError.Message != "" {
+		log.Warnf("%s: node %s answered: %s", path, nodeId, possibleError.Message)
+		return nil, possibleError
+	}
+	return resp, nil
 }

@@ -44,11 +44,16 @@ const (
 	followingCountSubName = "FOLLOWINGCOUNT"
 	followerCountSubName  = "FOLLOWERCOUNT"
 	followRequestSubName  = "REQUEST"
+	authorFollowersName   = "AUTHORFOLLOWERS"
+	authorFollowingsName  = "AUTHORFOLLOWINGS"
+
+	authorFollowsTTL = 7 * 24 * time.Hour
 )
 
 type FollowerStorer interface {
 	NewTxn() (local_store.WarpTransactioner, error)
 	Set(key local_store.DatabaseKey, value []byte) error
+	SetWithTTL(key local_store.DatabaseKey, value []byte, ttl time.Duration) error
 	Get(key local_store.DatabaseKey) ([]byte, error)
 	Delete(key local_store.DatabaseKey) error
 }
@@ -466,4 +471,42 @@ func (repo *FollowRepo) ListFollowRequests(targetUserId string, limit *uint64, c
 		ids = append(ids, string(item.Value))
 	}
 	return ids, cur, nil
+}
+
+func (repo *FollowRepo) SetAuthorFollowers(userId string, cursor *string, page []byte) error {
+	if userId == "" {
+		return local_store.DBError("author followers: empty user id")
+	}
+	return repo.db.SetWithTTL(authorFollowsKey(authorFollowersName, userId, cursor), page, authorFollowsTTL)
+}
+
+func (repo *FollowRepo) GetAuthorFollowers(userId string, cursor *string) ([]byte, error) {
+	if userId == "" {
+		return nil, local_store.DBError("author followers: empty user id")
+	}
+	return repo.db.Get(authorFollowsKey(authorFollowersName, userId, cursor))
+}
+
+func (repo *FollowRepo) SetAuthorFollowings(userId string, cursor *string, page []byte) error {
+	if userId == "" {
+		return local_store.DBError("author followings: empty user id")
+	}
+	return repo.db.SetWithTTL(authorFollowsKey(authorFollowingsName, userId, cursor), page, authorFollowsTTL)
+}
+
+func (repo *FollowRepo) GetAuthorFollowings(userId string, cursor *string) ([]byte, error) {
+	if userId == "" {
+		return nil, local_store.DBError("author followings: empty user id")
+	}
+	return repo.db.Get(authorFollowsKey(authorFollowingsName, userId, cursor))
+}
+
+func authorFollowsKey(subName, userId string, cursor *string) local_store.DatabaseKey {
+	key := local_store.NewPrefixBuilder(FollowRepoName).
+		AddSubPrefix(subName).
+		AddRootID(userId)
+	if cursor == nil || *cursor == "" {
+		return key.Build()
+	}
+	return key.AddParentId(*cursor).Build()
 }

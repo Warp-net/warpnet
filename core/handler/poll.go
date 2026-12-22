@@ -45,6 +45,8 @@ type PollVotesStorer interface {
 	Vote(tweetId, userId string, option int, isTransitive bool) error
 	Voted(tweetId, userId string) (option int, ok bool, err error)
 	Results(tweetId string, optionsNum int) (votes []uint64, err error)
+	SetAuthorResults(userId, tweetId string, results []byte) error
+	GetAuthorResults(userId, tweetId string) ([]byte, error)
 }
 
 // PollTweetFetcher resolves the tweet carrying the poll definition. The
@@ -57,10 +59,6 @@ type PollTweetFetcher interface {
 type PollStreamer interface {
 	GenericStream(nodeId string, path stream.WarpRoute, data any) (_ []byte, err error)
 	NodeInfo() warpnet.NodeInfo
-}
-
-type PollAuthorReader interface {
-	Read(nodeId string, body []byte) ([]byte, error)
 }
 
 type PollUserFetcher interface {
@@ -136,10 +134,10 @@ func StreamPollVoteHandler(
 	}
 }
 
-// StreamGetPollHandler serves the vote counts for a tweet's poll. Reads are
-// forwarded to the author's node — it sees every vote — while "did I vote"
-// is answered from this node, which is where the local user's own vote is
-// recorded even when the author is offline.
+// StreamGetPollHandler serves the vote counts for a tweet's poll from the
+// local database and refreshes them from the author's node, which sees every
+// vote. "Did I vote" is always answered from this node, which is where the
+// local user's own vote is recorded.
 func StreamGetPollHandler(
 	repo PollVotesStorer,
 	tweetRepo PollTweetFetcher,
@@ -147,7 +145,6 @@ func StreamGetPollHandler(
 	streamer PollStreamer,
 ) warpnet.WarpHandlerFunc {
 	pool := warpnet.NewObjectPool[event.GetPollEvent]()
-	authorResults := stream.NewReader(streamer, event.PUBLIC_GET_POLL)
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
 		ev := pool.Get()
 		defer pool.Release(ev)
@@ -170,12 +167,27 @@ func StreamGetPollHandler(
 			return nil, warpnet.WarpError("poll: empty options number")
 		}
 
-		if remote, ok := forwardPollRead(*ev, buf, userRepo, streamer, authorResults); ok {
-			remote.VotedOption = localVotedOption(repo, tweetId, ev.OwnerId)
-			return remote, nil
+		results, err := pollResults(repo, tweetId, ev.OwnerId, optionsNum)
+		if err != nil {
+			return nil, err
 		}
-
-		return pollResults(repo, tweetId, ev.OwnerId, optionsNum)
+		stored, err := repo.GetAuthorResults(ev.UserId, tweetId)
+		if err == nil || results.TotalVotes != 0 {
+			go refreshPollBackground(repo, userRepo, streamer, *ev, tweetId)
+		} else {
+			refreshPollBackground(repo, userRepo, streamer, *ev, tweetId)
+			stored, err = repo.GetAuthorResults(ev.UserId, tweetId)
+		}
+		var author event.PollResultsResponse
+		if err != nil || json.Unmarshal(stored, &author) != nil || len(author.Votes) != len(results.Votes) {
+			return results, nil
+		}
+		results.TotalVotes = 0
+		for i := range results.Votes {
+			results.Votes[i] = max(results.Votes[i], author.Votes[i])
+			results.TotalVotes += results.Votes[i]
+		}
+		return results, nil
 	}
 }
 
@@ -235,10 +247,8 @@ func propagateVote(
 // handle the read locally.
 func forwardPollRead(
 	ev event.GetPollEvent,
-	buf []byte,
 	userRepo PollUserFetcher,
 	streamer PollStreamer,
-	authorResults PollAuthorReader,
 ) (event.PollResultsResponse, bool) {
 	ownNodeInfo := streamer.NodeInfo()
 	if ev.UserId == ownNodeInfo.OwnerId {
@@ -249,7 +259,7 @@ func forwardPollRead(
 		return event.PollResultsResponse{}, false
 	}
 
-	resp, err := authorResults.Read(author.NodeId, buf)
+	resp, err := streamer.GenericStream(author.NodeId, event.PUBLIC_GET_POLL, ev)
 	if err != nil {
 		if !errors.Is(err, warpnet.ErrNodeIsOffline) {
 			log.Errorf("poll read: stream to %s: %v", author.NodeId, err)
@@ -309,4 +319,20 @@ func pollResults(repo PollVotesStorer, tweetId, userId string, optionsNum int) (
 		TotalVotes:  total,
 		VotedOption: localVotedOption(repo, tweetId, userId),
 	}, nil
+}
+
+func refreshPollBackground(
+	repo PollVotesStorer, userRepo PollUserFetcher, streamer PollStreamer, ev event.GetPollEvent, tweetId string,
+) {
+	results, ok := forwardPollRead(ev, userRepo, streamer)
+	if !ok {
+		return
+	}
+	bt, err := json.Marshal(results)
+	if err != nil {
+		return
+	}
+	if err := repo.SetAuthorResults(ev.UserId, tweetId, bt); err != nil {
+		log.Errorf("poll read: storing results of %s: %v", tweetId, err)
+	}
 }

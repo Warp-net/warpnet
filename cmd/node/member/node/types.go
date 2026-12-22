@@ -238,6 +238,10 @@ type FollowStorer interface {
 	AddFollowRequest(targetUserId, followerId string) error
 	RemoveFollowRequest(targetUserId, followerId string) error
 	ListFollowRequests(targetUserId string, limit *uint64, cursor *string) ([]domain.ID, string, error)
+	SetAuthorFollowers(userId string, cursor *string, page []byte) error
+	GetAuthorFollowers(userId string, cursor *string) ([]byte, error)
+	SetAuthorFollowings(userId string, cursor *string, page []byte) error
+	GetAuthorFollowings(userId string, cursor *string) ([]byte, error)
 }
 
 type Storer interface {
@@ -349,6 +353,8 @@ type NotificationProvider interface {
 
 type PollProvider interface {
 	Results(tweetId string, optionsNum int) (votes []uint64, err error)
+	SetAuthorResults(userId, tweetId string, results []byte) error
+	GetAuthorResults(userId, tweetId string) ([]byte, error)
 	Vote(tweetId string, userId string, option int, isTransitive bool) error
 	Voted(tweetId string, userId string) (option int, ok bool, err error)
 }
@@ -402,6 +408,10 @@ type TweetsProvider interface {
 	GetReplies(parentID string, limit *uint64, cursor *string) ([]domain.Tweet, string, error)
 	GetReply(parentID string, replyID string) (domain.Tweet, error)
 	GetUserReplies(userID string, limit *uint64, cursor *string) ([]domain.Tweet, string, error)
+	SetAuthorReplies(userId string, cursor *string, page []byte) error
+	GetAuthorReplies(userId string, cursor *string) ([]byte, error)
+	SetAuthorStats(userId, tweetId string, stats []byte) error
+	GetAuthorStats(userId, tweetId string) ([]byte, error)
 	GetViewsCount(tweetId string) (uint64, error)
 	IsBlocklisted(tweetId string) bool
 	List(string, *uint64, *string) ([]domain.Tweet, string, error)

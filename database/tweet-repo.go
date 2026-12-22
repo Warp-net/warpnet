@@ -62,11 +62,16 @@ const (
 	viewsSubspace           = "VIEWS"
 	viewersSubspace         = "VIEWERS"
 	repliesSubspace         = "REPLIES"
+	authorStatsSubspace     = "AUTHORSTATS"
+	authorRepliesSubspace   = "AUTHORREPLIES"
+
+	authorAnswerTTL = 7 * 24 * time.Hour
 )
 
 type TweetsStorer interface {
 	NewTxn() (local.WarpTransactioner, error)
 	Set(key local.DatabaseKey, value []byte) error
+	SetWithTTL(key local.DatabaseKey, value []byte, ttl time.Duration) error
 	Get(key local.DatabaseKey) ([]byte, error)
 	Delete(key local.DatabaseKey) error
 	GetExpiration(key local.DatabaseKey) (uint64, error)
@@ -1088,4 +1093,50 @@ func (repo *TweetRepo) GetViewsCount(tweetId string) (uint64, error) {
 		return 0, err
 	}
 	return max(binary.BigEndian.Uint64(bt), replicated), nil
+}
+
+func (repo *TweetRepo) SetAuthorStats(userId, tweetId string, stats []byte) error {
+	if userId == "" || tweetId == "" {
+		return local.DBError("author stats: empty user or tweet id")
+	}
+	return repo.db.SetWithTTL(authorStatsKey(userId, tweetId), stats, authorAnswerTTL)
+}
+
+func (repo *TweetRepo) GetAuthorStats(userId, tweetId string) ([]byte, error) {
+	if userId == "" || tweetId == "" {
+		return nil, local.DBError("author stats: empty user or tweet id")
+	}
+	return repo.db.Get(authorStatsKey(userId, tweetId))
+}
+
+func (repo *TweetRepo) SetAuthorReplies(userId string, cursor *string, page []byte) error {
+	if userId == "" {
+		return local.DBError("author replies: empty user id")
+	}
+	return repo.db.SetWithTTL(authorRepliesKey(userId, cursor), page, authorAnswerTTL)
+}
+
+func (repo *TweetRepo) GetAuthorReplies(userId string, cursor *string) ([]byte, error) {
+	if userId == "" {
+		return nil, local.DBError("author replies: empty user id")
+	}
+	return repo.db.Get(authorRepliesKey(userId, cursor))
+}
+
+func authorStatsKey(userId, tweetId string) local.DatabaseKey {
+	return local.NewPrefixBuilder(TweetsNamespace).
+		AddSubPrefix(authorStatsSubspace).
+		AddRootID(userId).
+		AddParentId(tweetId).
+		Build()
+}
+
+func authorRepliesKey(userId string, cursor *string) local.DatabaseKey {
+	key := local.NewPrefixBuilder(TweetsNamespace).
+		AddSubPrefix(authorRepliesSubspace).
+		AddRootID(userId)
+	if cursor == nil || *cursor == "" {
+		return key.Build()
+	}
+	return key.AddParentId(*cursor).Build()
 }

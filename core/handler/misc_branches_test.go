@@ -251,78 +251,106 @@ func TestEngagementHandlersSurfaceStoreFailures(t *testing.T) {
 
 var _ = stream.WarpRoute("")
 
-func TestReadsDoNotWaitOutAnUnreachableAuthor(t *testing.T) {
-	const author = "alice"
-	offlineAuthor := &mockStreamer{GenericStreamFunc: func(string, stream.WarpRoute, any) ([]byte, error) {
-		time.Sleep(10 * time.Second)
-		return nil, warpnet.ErrNodeIsOffline
+func TestReadsServeTheDatabaseBeforeTheAuthor(t *testing.T) {
+	const author, authorDelay = "alice", 3 * time.Second
+	auth := stubAuth{owner: domain.Owner{UserId: "owner123", NodeId: "node-owner"}}
+	users := &mockUserFetcher{GetFunc: func(id string) (domain.User, error) {
+		return domain.User{Id: id, NodeId: "node-" + id}, nil
 	}}
-	var (
-		auth    = stubAuth{owner: domain.Owner{UserId: "owner123", NodeId: "node-owner"}}
-		users   = &mockUserFetcher{GetFunc: func(id string) (domain.User, error) { return domain.User{Id: id, NodeId: "node-" + id}, nil }}
-		follows = stubFollowRepo{
-			getFollowersFn:  func(string, *uint64, *string) ([]string, string, error) { return []string{"local"}, "end", nil },
-			getFollowingsFn: func(string, *uint64, *string) ([]string, string, error) { return []string{"local"}, "end", nil },
-		}
-		followUsers = stubFollowUserRepo{getFn: users.GetFunc}
-	)
+	followUsers := stubFollowUserRepo{getFn: users.GetFunc}
 
 	tests := map[string]struct {
-		handler func(*mockStreamer) warpnet.WarpHandlerFunc
+		handler func(*authorAnswers, *mockStreamer) warpnet.WarpHandlerFunc
 		request any
-		isLocal func(resp any) bool
+		answer  func(n uint64) any
+		read    func(resp any) uint64
 	}{
 		"stats": {
-			handler: func(s *mockStreamer) warpnet.WarpHandlerFunc {
-				reactions := stubTweetReactionRepo{reactionsCountFn: func(string) (uint64, error) { return 5, nil }}
-				return StreamGetTweetStatsHandler(stubTweetRepo{}, auth, reactions, stubTweetRetweetRepo{}, stubRepliesCounter{}, users, s)
+			handler: func(a *authorAnswers, s *mockStreamer) warpnet.WarpHandlerFunc {
+				return StreamGetTweetStatsHandler(stubTweetRepo{answers: a}, auth, stubTweetReactionRepo{}, stubTweetRetweetRepo{}, stubRepliesCounter{}, users, s)
 			},
 			request: event.GetTweetStatsEvent{TweetId: "t", UserId: author},
-			isLocal: func(resp any) bool { return resp.(event.TweetStatsResponse).ReactionsCount == 5 },
+			answer:  func(n uint64) any { return event.TweetStatsResponse{TweetId: "t", ReactionsCount: n} },
+			read:    func(resp any) uint64 { return resp.(event.TweetStatsResponse).ReactionsCount },
 		},
 		"user replies": {
-			handler: func(s *mockStreamer) warpnet.WarpHandlerFunc {
-				local := userRepliesFunc(func(string, *uint64, *string) ([]domain.Tweet, string, error) {
-					return []domain.Tweet{{Id: "local"}}, "end", nil
-				})
-				return StreamGetUserRepliesHandler(local, users, s)
+			handler: func(a *authorAnswers, s *mockStreamer) warpnet.WarpHandlerFunc {
+				return StreamGetUserRepliesHandler(stubUserReplies{answers: a}, users, s)
 			},
 			request: event.GetAllTweetsEvent{UserId: author},
-			isLocal: func(resp any) bool { return resp.(event.TweetsResponse).Tweets[0].Id == "local" },
+			answer:  func(n uint64) any { return event.TweetsResponse{Tweets: make([]domain.Tweet, n)} },
+			read:    func(resp any) uint64 { return uint64(len(resp.(event.TweetsResponse).Tweets)) },
 		},
 		"poll": {
-			handler: func(s *mockStreamer) warpnet.WarpHandlerFunc {
-				votes := stubPollRepo{resultsFn: func(string, int) ([]uint64, error) { return []uint64{0, 1}, nil }}
+			handler: func(a *authorAnswers, s *mockStreamer) warpnet.WarpHandlerFunc {
+				votes := stubPollRepo{answers: a, resultsFn: func(string, int) ([]uint64, error) { return []uint64{0, 0}, nil }}
 				return StreamGetPollHandler(votes, stubPollTweetRepo{}, stubReactionUserRepo{}, s)
 			},
 			request: event.GetPollEvent{TweetId: "t", UserId: author, OptionsNum: 2},
-			isLocal: func(resp any) bool { return resp.(event.PollResultsResponse).TotalVotes == 1 },
+			answer:  func(n uint64) any { return event.PollResultsResponse{Votes: []uint64{n, 0}, TotalVotes: n} },
+			read:    func(resp any) uint64 { return resp.(event.PollResultsResponse).TotalVotes },
 		},
 		"followers": {
-			handler: func(s *mockStreamer) warpnet.WarpHandlerFunc {
-				return StreamGetFollowersHandler(auth, followUsers, follows, s)
+			handler: func(a *authorAnswers, s *mockStreamer) warpnet.WarpHandlerFunc {
+				return StreamGetFollowersHandler(auth, followUsers, stubFollowRepo{answers: a}, s)
 			},
 			request: event.GetFollowersEvent{UserId: author},
-			isLocal: func(resp any) bool { return resp.(event.FollowersResponse).Followers[0] == "local" },
+			answer:  func(n uint64) any { return event.FollowersResponse{Followers: make([]string, n)} },
+			read:    func(resp any) uint64 { return uint64(len(resp.(event.FollowersResponse).Followers)) },
 		},
 		"followings": {
-			handler: func(s *mockStreamer) warpnet.WarpHandlerFunc {
-				return StreamGetFollowingsHandler(auth, followUsers, follows, s)
+			handler: func(a *authorAnswers, s *mockStreamer) warpnet.WarpHandlerFunc {
+				return StreamGetFollowingsHandler(auth, followUsers, stubFollowRepo{answers: a}, s)
 			},
 			request: event.GetFollowingsEvent{UserId: author},
-			isLocal: func(resp any) bool { return resp.(event.FollowingsResponse).Followings[0] == "local" },
+			answer:  func(n uint64) any { return event.FollowingsResponse{Followings: make([]string, n)} },
+			read:    func(resp any) uint64 { return uint64(len(resp.(event.FollowingsResponse).Followings)) },
 		},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				start := time.Now()
-				resp, err := tt.handler(offlineAuthor)(marshal(t, tt.request), nil)
-				require.NoError(t, err)
-				assert.Equal(t, time.Second, time.Since(start))
-				assert.True(t, tt.isLocal(resp), "%+v", resp)
-				time.Sleep(10 * time.Second)
+				var asked uint64
+				h := tt.handler(&authorAnswers{}, &mockStreamer{GenericStreamFunc: func(string, stream.WarpRoute, any) ([]byte, error) {
+					asked++
+					n := asked + 1
+					time.Sleep(authorDelay)
+					return json.Marshal(tt.answer(n))
+				}})
+				for _, want := range []struct {
+					count uint64
+					waits time.Duration
+				}{{2, authorDelay}, {2, 0}, {3, 0}} {
+					start := time.Now()
+					resp, err := h(marshal(t, tt.request), nil)
+					require.NoError(t, err)
+					assert.Equal(t, want.waits, time.Since(start))
+					assert.Equal(t, want.count, tt.read(resp))
+					time.Sleep(2 * authorDelay)
+				}
 			})
 		})
 	}
+}
+
+func TestStatsAnsweredForAnotherAuthorAreNotServed(t *testing.T) {
+	users := &mockUserFetcher{GetFunc: func(id string) (domain.User, error) {
+		return domain.User{Id: id, NodeId: "node-" + id}, nil
+	}}
+	h := StreamGetTweetStatsHandler(
+		stubTweetRepo{answers: &authorAnswers{}}, stubAuth{owner: domain.Owner{UserId: "owner123", NodeId: "node-owner"}},
+		stubTweetReactionRepo{}, stubTweetRetweetRepo{}, stubRepliesCounter{}, users,
+		&mockStreamer{GenericStreamFunc: func(nodeId string, _ stream.WarpRoute, _ any) ([]byte, error) {
+			if nodeId == "node-mallory" {
+				return json.Marshal(event.TweetStatsResponse{ReactionsCount: 1_000_000})
+			}
+			return nil, warpnet.ErrNodeIsOffline
+		}},
+	)
+	_, err := h(marshal(t, event.GetTweetStatsEvent{TweetId: "t", UserId: "mallory"}), nil)
+	require.NoError(t, err)
+
+	resp, err := h(marshal(t, event.GetTweetStatsEvent{TweetId: "t", UserId: "alice"}), nil)
+	require.NoError(t, err)
+	assert.Zero(t, resp.(event.TweetStatsResponse).ReactionsCount)
 }

@@ -139,6 +139,20 @@ func (s *PollRepoTestSuite) TestInvalidParams() {
 	s.Error(err)
 }
 
+func (s *PollRepoTestSuite) TestAuthorResults() {
+	s.Require().NoError(s.repo.SetAuthorResults("alice", "poll-1", []byte("results")))
+
+	results, err := s.repo.GetAuthorResults("alice", "poll-1")
+	s.Require().NoError(err)
+	s.Equal("results", string(results))
+	_, err = s.repo.GetAuthorResults("bob", "poll-1")
+	s.Require().Error(err)
+
+	votes, err := s.repo.Results("poll-1", 2)
+	s.Require().NoError(err)
+	s.Equal([]uint64{0, 0}, votes, "the author's results do not become this node's votes")
+}
+
 func TestPollRepoTestSuite(t *testing.T) {
 	suite.Run(t, new(PollRepoTestSuite))
 }

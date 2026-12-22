@@ -42,6 +42,8 @@ import (
 )
 
 type stubPollRepo struct {
+	answers *authorAnswers
+
 	voteFn    func(tweetId, userId string, option int, isTransitive bool) error
 	votedFn   func(tweetId, userId string) (int, bool, error)
 	resultsFn func(tweetId string, optionsNum int) ([]uint64, error)
@@ -59,6 +61,14 @@ func (s stubPollRepo) Voted(tweetId, userId string) (int, bool, error) {
 		return s.votedFn(tweetId, userId)
 	}
 	return 0, false, nil
+}
+
+func (s stubPollRepo) SetAuthorResults(userId, tweetId string, results []byte) error {
+	return s.answers.set(userId+"/"+tweetId, results)
+}
+
+func (s stubPollRepo) GetAuthorResults(userId, tweetId string) ([]byte, error) {
+	return s.answers.get(userId + "/" + tweetId)
 }
 
 func (s stubPollRepo) Results(tweetId string, optionsNum int) ([]uint64, error) {
@@ -381,7 +391,8 @@ func TestStreamGetPollHandler(t *testing.T) {
 			genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) { return remote, nil },
 		}
 		repo := stubPollRepo{
-			resultsFn: func(string, int) ([]uint64, error) { return []uint64{0, 1}, nil },
+			answers:   &authorAnswers{},
+			resultsFn: func(string, int) ([]uint64, error) { return []uint64{0, 0}, nil },
 			votedFn:   func(_, _ string) (int, bool, error) { return 1, true, nil },
 		}
 		h := StreamGetPollHandler(repo, pollTweet(tweetId, author, future), stubReactionUserRepo{}, streamer)

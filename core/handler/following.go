@@ -73,6 +73,10 @@ type FollowingStorer interface {
 	AddFollowRequest(targetUserId, followerId string) error
 	RemoveFollowRequest(targetUserId, followerId string) error
 	ListFollowRequests(targetUserId string, limit *uint64, cursor *string) ([]string, string, error)
+	SetAuthorFollowers(userId string, cursor *string, page []byte) error
+	GetAuthorFollowers(userId string, cursor *string) ([]byte, error)
+	SetAuthorFollowings(userId string, cursor *string, page []byte) error
+	GetAuthorFollowings(userId string, cursor *string) ([]byte, error)
 }
 
 type FollowNotifier interface {
@@ -335,7 +339,6 @@ func StreamGetFollowersHandler(
 	streamer FollowNodeStreamer,
 ) warpnet.WarpHandlerFunc {
 	pool := warpnet.NewObjectPool[event.GetFollowersEvent]()
-	authorFollowers := stream.NewReader(streamer, event.PUBLIC_GET_FOLLOWERS)
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
 		ev := pool.Get()
 		defer pool.Release(ev)
@@ -382,28 +385,24 @@ func StreamGetFollowersHandler(
 		}
 
 		// get someone's followers
-		followersData, err := authorFollowers.Read(user.NodeId, buf)
-		if err != nil {
-			if !errors.Is(err, warpnet.ErrNodeIsOffline) {
-				log.Warnf("followers: stream to node %s: %v", user.NodeId, err)
-			}
-			followers, cursor, _ := followRepo.GetFollowers(ev.UserId, ev.Limit, ev.Cursor)
-			return event.FollowersResponse{
-				Cursor:      cursor,
-				FollowingId: ev.UserId,
-				Followers:   followers,
-			}, nil
+		stored, err := followRepo.GetAuthorFollowers(ev.UserId, ev.Cursor)
+		if err == nil {
+			go refreshFollowersBackground(followRepo, streamer, user.NodeId, *ev)
+		} else {
+			refreshFollowersBackground(followRepo, streamer, user.NodeId, *ev)
+			stored, err = followRepo.GetAuthorFollowers(ev.UserId, ev.Cursor)
 		}
-		var possibleError event.ResponseError
-		if _ = json.Unmarshal(followersData, &possibleError); possibleError.Message != "" {
-			return nil, fmt.Errorf("unmarshal other followers error response: %w", possibleError)
+		var followersResp event.FollowersResponse
+		if err == nil && json.Unmarshal(stored, &followersResp) == nil {
+			return followersResp, nil
 		}
 
-		var followersResp event.FollowersResponse
-		if err := json.Unmarshal(followersData, &followersResp); err != nil {
-			return nil, err
-		}
-		return followersResp, nil
+		followers, cursor, _ := followRepo.GetFollowers(ev.UserId, ev.Limit, ev.Cursor)
+		return event.FollowersResponse{
+			Cursor:      cursor,
+			FollowingId: ev.UserId,
+			Followers:   followers,
+		}, nil
 	}
 }
 
@@ -414,7 +413,6 @@ func StreamGetFollowingsHandler(
 	streamer FollowNodeStreamer,
 ) warpnet.WarpHandlerFunc {
 	pool := warpnet.NewObjectPool[event.GetFollowingsEvent]()
-	authorFollowings := stream.NewReader(streamer, event.PUBLIC_GET_FOLLOWINGS)
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
 		ev := pool.Get()
 		defer pool.Release(ev)
@@ -491,28 +489,24 @@ func StreamGetFollowingsHandler(
 		}
 
 		// get someone's followings
-		followingsData, err := authorFollowings.Read(user.NodeId, buf)
-		if err != nil {
-			if !errors.Is(err, warpnet.ErrNodeIsOffline) {
-				log.Warnf("followings: stream to node %s: %v", user.NodeId, err)
-			}
-			followings, cursor, _ := followRepo.GetFollowings(ev.UserId, ev.Limit, ev.Cursor)
-			return event.FollowingsResponse{
-				Cursor:     cursor,
-				FollowerId: ev.UserId,
-				Followings: followings,
-			}, nil
+		stored, err := followRepo.GetAuthorFollowings(ev.UserId, ev.Cursor)
+		if err == nil {
+			go refreshFollowingsBackground(followRepo, streamer, user.NodeId, *ev)
+		} else {
+			refreshFollowingsBackground(followRepo, streamer, user.NodeId, *ev)
+			stored, err = followRepo.GetAuthorFollowings(ev.UserId, ev.Cursor)
 		}
-		var possibleError event.ResponseError
-		if _ = json.Unmarshal(followingsData, &possibleError); possibleError.Message != "" {
-			return nil, fmt.Errorf("unmarshal other followings error response: %w", possibleError)
+		var followingsResp event.FollowingsResponse
+		if err == nil && json.Unmarshal(stored, &followingsResp) == nil {
+			return followingsResp, nil
 		}
 
-		var followingsResp event.FollowingsResponse
-		if err := json.Unmarshal(followingsData, &followingsResp); err != nil {
-			return nil, err
-		}
-		return followingsResp, nil
+		followings, cursor, _ := followRepo.GetFollowings(ev.UserId, ev.Limit, ev.Cursor)
+		return event.FollowingsResponse{
+			Cursor:     cursor,
+			FollowerId: ev.UserId,
+			Followings: followings,
+		}, nil
 	}
 }
 
@@ -585,4 +579,47 @@ func StreamRejectFollowRequestHandler(repo FollowingStorer) warpnet.WarpHandlerF
 		}
 		return event.Accepted, nil
 	}
+}
+
+func refreshFollowersBackground(
+	followRepo FollowingStorer, streamer FollowNodeStreamer, nodeId string, ev event.GetFollowersEvent,
+) {
+	page, err := fetchFollows(streamer, nodeId, event.PUBLIC_GET_FOLLOWERS, ev)
+	if err != nil {
+		return
+	}
+	if err := followRepo.SetAuthorFollowers(ev.UserId, ev.Cursor, page); err != nil {
+		log.Errorf("followers: storing a page of %s: %v", ev.UserId, err)
+	}
+}
+
+func refreshFollowingsBackground(
+	followRepo FollowingStorer, streamer FollowNodeStreamer, nodeId string, ev event.GetFollowingsEvent,
+) {
+	page, err := fetchFollows(streamer, nodeId, event.PUBLIC_GET_FOLLOWINGS, ev)
+	if err != nil {
+		return
+	}
+	if err := followRepo.SetAuthorFollowings(ev.UserId, ev.Cursor, page); err != nil {
+		log.Errorf("followings: storing a page of %s: %v", ev.UserId, err)
+	}
+}
+
+func fetchFollows(streamer FollowNodeStreamer, nodeId string, path stream.WarpRoute, ev any) ([]byte, error) {
+	page, err := streamer.GenericStream(nodeId, path, ev)
+	if err != nil {
+		if !errors.Is(err, warpnet.ErrNodeIsOffline) {
+			log.Warnf("%s: stream to node %s: %v", path, nodeId, err)
+		}
+		return nil, err
+	}
+	var possibleError event.ResponseError
+	if err := json.Unmarshal(page, &possibleError); err != nil {
+		return nil, err
+	}
+	if possibleError.Message != "" {
+		log.Warnf("%s: node %s answered: %s", path, nodeId, possibleError.Message)
+		return nil, possibleError
+	}
+	return page, nil
 }
