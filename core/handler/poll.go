@@ -32,7 +32,6 @@ import (
 	"strings"
 
 	"github.com/Warp-net/warpnet/core/authorship"
-	"github.com/Warp-net/warpnet/core/bridge"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
@@ -133,9 +132,10 @@ func StreamPollVoteHandler(
 	}
 }
 
-// StreamGetPollHandler serves the replicated vote counts of a tweet's poll.
-// With none here the author's node is asked. "Did I vote" is answered from
-// this node, which is where the local user's own vote is recorded.
+// StreamGetPollHandler serves the vote counts for a tweet's poll. Reads are
+// forwarded to the author's node — it sees every vote — while "did I vote"
+// is answered from this node, which is where the local user's own vote is
+// recorded even when the author is offline.
 func StreamGetPollHandler(
 	repo PollVotesStorer,
 	tweetRepo PollTweetFetcher,
@@ -165,18 +165,12 @@ func StreamGetPollHandler(
 			return nil, warpnet.WarpError("poll: empty options number")
 		}
 
-		results, err := pollResults(repo, tweetId, ev.OwnerId, optionsNum)
-		if err != nil {
-			return nil, err
-		}
-		if results.TotalVotes != 0 && !bridge.IsBridgedUserID(ev.UserId) {
-			return results, nil
-		}
 		if remote, ok := forwardPollRead(*ev, userRepo, streamer); ok {
-			remote.VotedOption = results.VotedOption
+			remote.VotedOption = localVotedOption(repo, tweetId, ev.OwnerId)
 			return remote, nil
 		}
-		return results, nil
+
+		return pollResults(repo, tweetId, ev.OwnerId, optionsNum)
 	}
 }
 

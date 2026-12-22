@@ -381,7 +381,7 @@ func TestStreamGetPollHandler(t *testing.T) {
 			genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) { return remote, nil },
 		}
 		repo := stubPollRepo{
-			resultsFn: func(string, int) ([]uint64, error) { return []uint64{0, 0}, nil },
+			resultsFn: func(string, int) ([]uint64, error) { return []uint64{0, 1}, nil },
 			votedFn:   func(_, _ string) (int, bool, error) { return 1, true, nil },
 		}
 		h := StreamGetPollHandler(repo, pollTweet(tweetId, author, future), stubReactionUserRepo{}, streamer)
@@ -396,31 +396,6 @@ func TestStreamGetPollHandler(t *testing.T) {
 		}
 		if out.VotedOption == nil || *out.VotedOption != 1 {
 			t.Fatalf("unexpected voted option: %v", out.VotedOption)
-		}
-	})
-
-	t.Run("votes in the database are served without the author", func(t *testing.T) {
-		var asked []string
-		streamer := stubStreamer{
-			nodeInfo: warpnet.NodeInfo{OwnerId: reader},
-			genericStreamFn: func(nodeId string, _ stream.WarpRoute, _ any) ([]byte, error) {
-				asked = append(asked, nodeId)
-				return json.Marshal(event.PollResultsResponse{Votes: []uint64{9, 1}, TotalVotes: 10})
-			},
-		}
-		repo := stubPollRepo{resultsFn: func(string, int) ([]uint64, error) { return []uint64{0, 1}, nil }}
-		for userId, want := range map[string]uint64{author: 1, "alice@mastodon.social": 10} {
-			h := StreamGetPollHandler(repo, pollTweet(tweetId, userId, future), stubReactionUserRepo{}, streamer)
-			resp, err := h(marshal(t, event.GetPollEvent{TweetId: tweetId, UserId: userId, OwnerId: reader, OptionsNum: 2}), nil)
-			if err != nil {
-				t.Fatalf("unexpected err: %v", err)
-			}
-			if got := resp.(event.PollResultsResponse).TotalVotes; got != want {
-				t.Fatalf("%s: expected %d votes, got %d", userId, want, got)
-			}
-		}
-		if len(asked) != 1 {
-			t.Fatalf("only the bridged poll goes to the network, asked: %v", asked)
 		}
 	})
 

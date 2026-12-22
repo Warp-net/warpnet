@@ -1233,6 +1233,49 @@ func StreamGetTweetStatsHandler(
 
 		owner := authRepo.GetOwner()
 
+		if bridge.IsBridgedUserID(ev.UserId) { //nolint:nestif
+			u, err := userRepo.Get(ev.UserId)
+			if err != nil && !errors.Is(err, database.ErrUserNotFound) {
+				return nil, err
+			}
+
+			if err == nil && owner.NodeId != u.NodeId {
+				statsResp, err := streamer.GenericStream(
+					u.NodeId,
+					event.PUBLIC_GET_TWEET_STATS,
+					ev,
+				)
+				if err != nil && !errors.Is(err, warpnet.ErrNodeIsOffline) {
+					log.Errorf("stream other stats handler failed: %v", err)
+					return nil, err
+				}
+				var possibleError event.ResponseError
+				if err == nil {
+					_ = json.Unmarshal(statsResp, &possibleError)
+				}
+				if possibleError.Message != "" {
+					log.Warnf("get tweet stats: node %s answered: %s", u.NodeId, possibleError.Message)
+				}
+				if err == nil && possibleError.Message == "" {
+					var stats event.TweetStatsResponse
+					if err := json.Unmarshal(statsResp, &stats); err != nil {
+						return nil, fmt.Errorf("fetching tweet stats response: %w", err)
+					}
+
+					// The author's node answered with its own owner's
+					// reaction; ours is only knowable here.
+					stats.MyReaction = ownReaction(
+						reactionRepo,
+						strings.TrimPrefix(ev.TweetId, domain.RetweetPrefix),
+						owner.UserId,
+					)
+					return stats, nil
+				}
+			}
+			// The gateway is offline or unable to answer (it relays a 404 for a
+			// deleted Fediverse post): fall through to the local counts.
+		}
+
 		var (
 			retweetsCount  uint64
 			reactionsCount uint64
@@ -1283,55 +1326,6 @@ func StreamGetTweetStatsHandler(
 		if err = g.Wait(); err != nil {
 			log.Errorf("get tweet stats: %s %v", buf, err)
 		}
-
-		isMyOwnTweet := ev.UserId == owner.UserId
-		isCountedHere := !bridge.IsBridgedUserID(ev.UserId) &&
-			viewsCount+retweetsCount+reactionsCount+repliesCount != 0
-		if !isMyOwnTweet && !isCountedHere { //nolint:nestif
-			u, err := userRepo.Get(ev.UserId)
-			if err != nil && !errors.Is(err, database.ErrUserNotFound) {
-				return nil, err
-			}
-
-			if err == nil && owner.NodeId != u.NodeId {
-				statsResp, err := streamer.GenericStream(
-					u.NodeId,
-					event.PUBLIC_GET_TWEET_STATS,
-					ev,
-				)
-				if err != nil && !errors.Is(err, warpnet.ErrNodeIsOffline) {
-					log.Errorf("stream other stats handler failed: %v", err)
-					return nil, err
-				}
-				var possibleError event.ResponseError
-				if err == nil {
-					_ = json.Unmarshal(statsResp, &possibleError)
-				}
-				if possibleError.Message != "" {
-					log.Warnf("get tweet stats: node %s answered: %s", u.NodeId, possibleError.Message)
-				}
-				if err == nil && possibleError.Message == "" {
-					var stats event.TweetStatsResponse
-					if err := json.Unmarshal(statsResp, &stats); err != nil {
-						return nil, fmt.Errorf("fetching tweet stats response: %w", err)
-					}
-
-					// The author's node answered with its own owner's
-					// reaction; ours is only knowable here.
-					stats.MyReaction = ownReaction(
-						reactionRepo,
-						strings.TrimPrefix(ev.TweetId, domain.RetweetPrefix),
-						owner.UserId,
-					)
-					return stats, nil
-				}
-			}
-			// Author unknown locally, their node maybe offline or unable to
-			// answer (the gateway relays a 404 for a deleted Fediverse post):
-			// fall through to the local CRDT-replicated counts instead of
-			// fabricating an all-zero response (mirrors the view handler's fallback).
-		}
-
 		return event.TweetStatsResponse{
 			TweetId:        ev.TweetId,
 			ViewsCount:     viewsCount,
