@@ -52,8 +52,8 @@ resulting from the use or misuse of this software.
             @click="activeTab = tab.key"
             :class="['flex-1 min-w-0 flex items-center justify-center gap-2 px-3 py-2 rounded-full text-sm transition-colors flat-btn',
                      tab.key === activeTab
-                       ? 'bg-lighter text-blue font-bold ring-1 ring-[color:var(--gd-trim)]'
-                       : 'text-dark hover:bg-lighter']"
+                       ? 'tab-active font-bold'
+                       : 'text-dark opacity-60 hover:opacity-100 hover:bg-lighter']"
           >
             <NetworkIcon :network="tab.network" size-class="w-5 h-5 shrink-0" />
             <span class="hidden sm:inline truncate">{{ tab.label }}</span>

@@ -243,12 +243,14 @@ i.fa-retweet.text-green-500 {
 /* Active side-nav item: a persistent brand pill for the current route so the
    selected destination reads at a glance (distinct from the hover tint).
    Plain theme-scoped selectors keep it correct in both themes. */
-.nav-active {
-  background-color: theme("colors.lightblue");
-  color: theme("colors.blue");
+.nav-active,
+.tab-active {
+  background-color: var(--gd-tab-plate);
+  color: var(--gd-outline-text);
   box-shadow: inset 0 0 0 1px var(--gd-trim);
 }
-.dark .nav-active {
+.dark .nav-active,
+.dark .tab-active {
   background-color: theme("colors.darktheme.foreground");
   color: theme("colors.darktheme.secondary");
 }

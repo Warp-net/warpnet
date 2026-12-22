@@ -33,21 +33,21 @@ resulting from the use or misuse of this software.
 
   <!-- Mobile bottom tab bar (visible below sm breakpoint, <360px per tailwind.config.js) -->
   <nav class="fixed bottom-0 left-0 right-0 z-50 bg-white border-t border-lighter flex justify-around items-center py-2 sm:hidden" role="navigation" :aria-label="$t('Mobile navigation')">
-    <button @click="open('Home')" :class="$route.name === 'Home' ? 'text-blue' : 'text-dark'" class="flex flex-col items-center p-2 flat-btn" :aria-label="$t('Home')" data-tour="nav-home">
+    <button @click="open('Home')" :class="$route.name === 'Home' ? 'nav-active' : 'text-dark'" class="flex flex-col items-center p-2 rounded flat-btn" :aria-label="$t('Home')" data-tour="nav-home">
       <i class="fa fa-home text-xl" aria-hidden="true"></i>
       <span class="text-xs mt-0.5">{{ $t('Home') }}</span>
     </button>
-    <button @click="open('Notifications')" :class="$route.name === 'Notifications' ? 'text-blue' : 'text-dark'" class="flex flex-col items-center p-2 relative flat-btn" :aria-label="$t('Notifications')" data-tour="nav-notifications">
+    <button @click="open('Notifications')" :class="$route.name === 'Notifications' ? 'nav-active' : 'text-dark'" class="flex flex-col items-center p-2 rounded relative flat-btn" :aria-label="$t('Notifications')" data-tour="nav-notifications">
       <i class="fa-bell text-xl" :class="$route.name === 'Notifications' ? 'fas' : 'far'" aria-hidden="true"></i>
       <span v-if="newNotifications > 0" class="absolute -top-0.5 right-0 inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-bold bg-blue text-white">{{ newNotifications }}</span>
       <span class="text-xs mt-0.5">{{ $t('Alerts') }}</span>
     </button>
-    <button @click="open('Chats')" :class="$route.name === 'Chats' || $route.name === 'Messages' ? 'text-blue' : 'text-dark'" class="flex flex-col items-center p-2 relative flat-btn" :aria-label="$t('Messages')" data-tour="nav-messages">
+    <button @click="open('Chats')" :class="$route.name === 'Chats' || $route.name === 'Messages' ? 'nav-active' : 'text-dark'" class="flex flex-col items-center p-2 rounded relative flat-btn" :aria-label="$t('Messages')" data-tour="nav-messages">
       <i class="fa-envelope text-xl" :class="$route.name === 'Chats' || $route.name === 'Messages' ? 'fas' : 'far'" aria-hidden="true"></i>
       <span v-if="newMessages > 0" class="absolute -top-0.5 right-0 inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-bold bg-blue text-white">{{ newMessages }}</span>
       <span class="text-xs mt-0.5">{{ $t('Chats') }}</span>
     </button>
-    <button @click="open('Profile')" :class="$route.name === 'Profile' ? 'text-blue' : 'text-dark'" class="flex flex-col items-center p-2 flat-btn" :aria-label="$t('Profile')" data-tour="nav-profile">
+    <button @click="open('Profile')" :class="$route.name === 'Profile' ? 'nav-active' : 'text-dark'" class="flex flex-col items-center p-2 rounded flat-btn" :aria-label="$t('Profile')" data-tour="nav-profile">
       <i class="fa-user text-xl" :class="$route.name === 'Profile' ? 'fas' : 'far'" aria-hidden="true"></i>
       <span class="text-xs mt-0.5">{{ $t('Profile') }}</span>
     </button>

@@ -61,7 +61,7 @@ resulting from the use or misuse of this software.
 
         <div v-for="chat in visibleChats" :key="chat.id"
              class="cursor-pointer"
-             :class="chat.id === active?.id ? 'border-r-2 border-blue' : ''"
+             :class="chat.id === active?.id ? 'tab-active' : ''"
              @click="selectChat(chat)">
           <div class="flex items-start px-4 py-2 hover:bg-lightest border-b">
             <div class="mr-4 grid flex-none">
