@@ -229,4 +229,24 @@ describe('LogInComponent', () => {
       });
     });
   });
+
+  it('sets a new password from the recovery phrase and shows the login', async () => {
+    warpnetService.signInUser.mockResolvedValue({ login: 'alice' });
+    renderLogin();
+
+    await fireEvent.click(screen.getByRole('button', { name: /Forgot password\?/i }));
+    await fireEvent.update(screen.getByLabelText(/Recovery phrase/i), 'twelve words');
+    await fireEvent.update(screen.getByLabelText(/New password/i), 'N3w!pass');
+    await fireEvent.click(screen.getByRole('button', { name: /Set new password/i }));
+
+    expect(await screen.findByText('alice')).toBeInTheDocument();
+    expect(warpnetService.signInUser).toHaveBeenCalledWith({
+      recoveryPhrase: 'twelve words',
+      password: 'N3w!pass',
+    });
+    expect(routerPush).not.toHaveBeenCalled();
+
+    await fireEvent.click(screen.getByRole('button', { name: /Continue/i }));
+    expect(routerPush).toHaveBeenCalledWith({ name: 'Home' });
+  });
 });

@@ -183,6 +183,13 @@ const routes = [
     meta: { protected: true },
   },
   {
+    path: "/settings/recovery",
+    name: "SettingsRecovery",
+    component: () =>
+      import(/* webpackChunkName: "settings-recovery" */ "../views/Settings/Recovery.vue"),
+    meta: { protected: true },
+  },
+  {
     path: "/settings/blocks",
     name: "SettingsBlocks",
     component: () =>

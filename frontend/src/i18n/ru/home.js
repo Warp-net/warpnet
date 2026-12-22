@@ -100,6 +100,17 @@ export default {
   "Sign-up failed. Please try again.": "Не удалось зарегистрироваться. Попробуйте ещё раз.",
   "Log in": "Войти",
   "Unknown error during sign-in.": "Неизвестная ошибка при входе.",
+  "Your recovery phrase": "Ваша фраза восстановления",
+  "Recovery phrase": "Фраза восстановления",
+  "New password": "Новый пароль",
+  "Forgot password?": "Забыли пароль?",
+  "Back to login": "Вернуться ко входу",
+  "Set new password": "Задать новый пароль",
+  "Your password is changed. Next time sign in with the login below and the new password.": "Пароль изменён. В следующий раз входите с этим логином и новым паролем.",
+  "Write these words down on paper, in this order, and keep them offline. They let you set a new password on this device if you forget yours. Anyone who has them can do the same.": "Запишите эти слова на бумаге в этом порядке и храните их вне сети. Если вы забудете пароль, по ним можно задать новый на этом устройстве. Любой, у кого они есть, сможет сделать то же самое.",
+  "Check that you wrote them down": "Проверьте, что всё записано",
+  "Word #{n}": "Слово №{n}",
+  "I wrote them down": "Слова записаны",
 
   // Password rules
   "{min}–{max} characters": "от {min} до {max} символов",

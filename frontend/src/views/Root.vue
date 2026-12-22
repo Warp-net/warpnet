@@ -323,6 +323,10 @@ resulting from the use or misuse of this software.
           </div>
         </div>
 
+        <div v-if="showModal === 'phrase'" class="pt-5 px-8 pb-8">
+          <p class="text-2xl font-bold pb-4">{{ $t('Your recovery phrase') }}</p>
+          <RecoveryPhrase :phrase="recoveryPhrase" @confirmed="finishSignUp" />
+        </div>
         <div v-if="showModal === 'step4'">
           <div class="pl-1 pr-4 py-1 h-12">
             <button
@@ -378,6 +382,7 @@ export default {
     ProgressBar: defineAsyncComponent(() => import('@/components/ProgressBar.vue')),
     LogInComponent: defineAsyncComponent(() => import('@/components/LogInComponent.vue')),
     PasswordRules: defineAsyncComponent(() => import('@/components/PasswordRules.vue')),
+    RecoveryPhrase: defineAsyncComponent(() => import('@/components/RecoveryPhrase.vue')),
   },
   data() {
     return {
@@ -397,6 +402,7 @@ export default {
       futureAds: false,
       localStorageLoss: false,
       signUpError: "",
+      recoveryPhrase: "",
       firstRunError: false,
       firstRunErrorMessage: "",
       isDemo: false, // demo mode
@@ -418,7 +424,7 @@ export default {
     },
     // Current sign-up step (1–4), drives the modal progress bar.
     signupStep() {
-      return { step1: 1, step2: 2, step3: 3, step4: 4 }[this.showModal] || 1;
+      return { step1: 1, step2: 2, step3: 3, step4: 4, phrase: 4 }[this.showModal] || 1;
     },
   },
   async mounted() {
@@ -483,19 +489,16 @@ export default {
       try {
         this.isLoading = true;
         this.signUpError = "";
-        await warpnetService.signInUser({
+        const result = await warpnetService.signInUser({
           username: this.username,
           password: this.password,
         });
-        this.setStep("");
-        queueOnboarding();
-        // No Vue route by id — route via Search (same as SearchBar).
-        const deepLink = parseDeepLink(await warpnetService.consumePendingDeepLink());
-        if (deepLink && deepLink.kind === "user") {
-          this.$router.push({ name: "Search", query: { q: deepLink.id } });
+        if (result?.recoveryPhrase) {
+          this.recoveryPhrase = result.recoveryPhrase;
+          this.setStep("phrase");
           return;
         }
-        this.$router.push({ name: "Home" });
+        await this.finishSignUp();
       } catch (error) {
         console.error("error signing up:", error);
         this.signUpError = error?.message || t("Sign-up failed. Please try again.");
@@ -503,11 +506,26 @@ export default {
         this.isLoading = false;
       }
     },
+    async finishSignUp() {
+      this.setStep("");
+      this.recoveryPhrase = "";
+      queueOnboarding();
+      // No Vue route by id — route via Search (same as SearchBar).
+      const deepLink = parseDeepLink(await warpnetService.consumePendingDeepLink());
+      if (deepLink && deepLink.kind === "user") {
+        this.$router.push({ name: "Search", query: { q: deepLink.id } });
+        return;
+      }
+      this.$router.push({ name: "Home" });
+    },
     async setStep(step) {
       this.signUpError = "";
       this.showModal = step || ""
     },
     setSignUpStep(step) {
+      if (this.showModal === "phrase") {
+        return;
+      }
       switch (step) {
         case "step2":
           if (!this.username) {
@@ -523,6 +541,9 @@ export default {
       this.setStep(step);
     },
     esc() {
+      if (this.showModal === "phrase") {
+        return;
+      }
       this.setStep("");
       this.isLoading = false;
     },
