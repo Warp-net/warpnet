@@ -25,66 +25,60 @@ resulting from the use or misuse of this software.
 // Copyright 2025 Vadim Filin
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package handler
+package stream
 
 import (
 	"bytes"
 	"crypto/sha256"
 	"time"
 
-	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	lru "github.com/hashicorp/golang-lru/v2"
 	log "github.com/sirupsen/logrus"
 )
 
 const (
-	authorAnswerWait  = time.Second
-	authorAnswersHeld = 128
+	readWait        = time.Second
+	readAnswersHeld = 128
 )
 
-type authorStreamer interface {
-	GenericStream(nodeId string, path stream.WarpRoute, data any) (_ []byte, err error)
+type ReadStreamer interface {
+	GenericStream(nodeId string, path WarpRoute, data any) ([]byte, error)
 }
 
-type authorQuestion struct {
+type readKey struct {
 	nodeId string
 	body   [sha256.Size]byte
 }
 
-// authorReader forwards one read route to the author's node without making
-// the reader sit through the stream timeout of an unreachable one.
-type authorReader struct {
-	streamer authorStreamer
-	path     stream.WarpRoute
-	answers  *lru.Cache[authorQuestion, []byte]
+type reader struct {
+	streamer ReadStreamer
+	path     WarpRoute
+	answers  *lru.Cache[readKey, []byte]
 }
 
-func newAuthorReader(streamer authorStreamer, path stream.WarpRoute) *authorReader {
-	answers, _ := lru.New[authorQuestion, []byte](authorAnswersHeld)
-	return &authorReader{streamer: streamer, path: path, answers: answers}
+func NewReader(streamer ReadStreamer, path WarpRoute) *reader {
+	answers, _ := lru.New[readKey, []byte](readAnswersHeld)
+	return &reader{streamer: streamer, path: path, answers: answers}
 }
 
-// Ask waits authorAnswerWait for the author's node. A slower request goes on
-// in the background for the next read; this one gets the previous answer, or
-// ErrNodeIsOffline to be served from local data.
-func (r *authorReader) Ask(nodeId string, body []byte) ([]byte, error) {
+func (r *reader) Read(nodeId string, body []byte) ([]byte, error) {
 	type result struct {
 		answer []byte
 		err    error
 	}
 	var (
-		question = authorQuestion{nodeId: nodeId, body: sha256.Sum256(body)}
-		sent     = bytes.Clone(body)
-		done     = make(chan result, 1)
+		key  = readKey{nodeId: nodeId, body: sha256.Sum256(body)}
+		sent = bytes.Clone(body)
+		done = make(chan result, 1)
 	)
 	go func() {
 		answer, err := r.streamer.GenericStream(nodeId, r.path, sent)
 		if err != nil {
-			log.Debugf("author read: %s from %s: %v", r.path, nodeId, err)
-			r.answers.Remove(question)
+			log.Debugf("stream: read %s from %s: %v", r.path, nodeId, err)
+			r.answers.Remove(key)
 		} else {
-			r.answers.Add(question, answer)
+			r.answers.Add(key, answer)
 		}
 		done <- result{answer, err}
 	}()
@@ -92,9 +86,9 @@ func (r *authorReader) Ask(nodeId string, body []byte) ([]byte, error) {
 	select {
 	case res := <-done:
 		return res.answer, res.err
-	case <-time.After(authorAnswerWait):
+	case <-time.After(readWait):
 	}
-	if answer, ok := r.answers.Get(question); ok {
+	if answer, ok := r.answers.Get(key); ok {
 		return answer, nil
 	}
 	return nil, warpnet.ErrNodeIsOffline

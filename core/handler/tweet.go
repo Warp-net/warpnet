@@ -594,7 +594,7 @@ func StreamGetUserRepliesHandler(
 	streamer TweetStreamer,
 ) warpnet.WarpHandlerFunc {
 	pool := warpnet.NewObjectPool[event.GetAllTweetsEvent]()
-	authorReplies := newAuthorReader(streamer, event.PUBLIC_GET_REPLIES)
+	authorReplies := stream.NewReader(streamer, event.PUBLIC_GET_REPLIES)
 	return func(buf []byte, _ warpnet.WarpStream) (any, error) {
 		ev := pool.Get()
 		defer pool.Release(ev)
@@ -611,7 +611,7 @@ func StreamGetUserRepliesHandler(
 			author, _ = userRepo.Get(ev.UserId)
 		}
 		if author.NodeId != "" && author.NodeId != ownNodeInfo.ID.String() {
-			data, err := authorReplies.Ask(author.NodeId, buf)
+			data, err := authorReplies.Read(author.NodeId, buf)
 			var (
 				possibleError event.ResponseError
 				resp          event.TweetsResponse
@@ -1217,7 +1217,7 @@ func StreamGetTweetStatsHandler(
 	streamer TweetStreamer,
 ) warpnet.WarpHandlerFunc {
 	pool := warpnet.NewObjectPool[event.GetTweetStatsEvent]()
-	authorStats := newAuthorReader(streamer, event.PUBLIC_GET_TWEET_STATS)
+	authorStats := stream.NewReader(streamer, event.PUBLIC_GET_TWEET_STATS)
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
 		ev := pool.Get()
 		defer pool.Release(ev)
@@ -1242,7 +1242,7 @@ func StreamGetTweetStatsHandler(
 			}
 
 			if err == nil && owner.NodeId != u.NodeId {
-				statsResp, err := authorStats.Ask(u.NodeId, buf)
+				statsResp, err := authorStats.Read(u.NodeId, buf)
 				if err != nil && !errors.Is(err, warpnet.ErrNodeIsOffline) {
 					log.Errorf("stream other stats handler failed: %v", err)
 					return nil, err

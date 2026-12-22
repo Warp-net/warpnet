@@ -162,7 +162,7 @@ func TestForwardPollRead(t *testing.T) {
 	ev := event.GetPollEvent{TweetId: "tweet-1", UserId: "author-1", OwnerId: "reader-1"}
 
 	t.Run("own poll is read locally", func(t *testing.T) {
-		_, ok := forwardPollRead(event.GetPollEvent{UserId: selfInfo.OwnerId}, marshal(t, event.GetPollEvent{UserId: selfInfo.OwnerId}), stubUserFetcher{}, stubStreamer{nodeInfo: selfInfo}, newAuthorReader(stubStreamer{nodeInfo: selfInfo}, event.PUBLIC_GET_POLL))
+		_, ok := forwardPollRead(event.GetPollEvent{UserId: selfInfo.OwnerId}, marshal(t, event.GetPollEvent{UserId: selfInfo.OwnerId}), stubUserFetcher{}, stubStreamer{nodeInfo: selfInfo}, stream.NewReader(stubStreamer{nodeInfo: selfInfo}, event.PUBLIC_GET_POLL))
 		require.False(t, ok)
 	})
 
@@ -170,7 +170,7 @@ func TestForwardPollRead(t *testing.T) {
 		repo := stubUserFetcher{getFn: func(string) (domain.User, error) {
 			return domain.User{}, database.ErrUserNotFound
 		}}
-		_, ok := forwardPollRead(ev, marshal(t, ev), repo, stubStreamer{nodeInfo: selfInfo}, newAuthorReader(stubStreamer{nodeInfo: selfInfo}, event.PUBLIC_GET_POLL))
+		_, ok := forwardPollRead(ev, marshal(t, ev), repo, stubStreamer{nodeInfo: selfInfo}, stream.NewReader(stubStreamer{nodeInfo: selfInfo}, event.PUBLIC_GET_POLL))
 		require.False(t, ok)
 	})
 
@@ -178,7 +178,7 @@ func TestForwardPollRead(t *testing.T) {
 		repo := stubUserFetcher{getFn: func(id string) (domain.User, error) {
 			return domain.User{Id: id, NodeId: nodeId.String()}, nil
 		}}
-		_, ok := forwardPollRead(ev, marshal(t, ev), repo, stubStreamer{nodeInfo: selfInfo}, newAuthorReader(stubStreamer{nodeInfo: selfInfo}, event.PUBLIC_GET_POLL))
+		_, ok := forwardPollRead(ev, marshal(t, ev), repo, stubStreamer{nodeInfo: selfInfo}, stream.NewReader(stubStreamer{nodeInfo: selfInfo}, event.PUBLIC_GET_POLL))
 		require.False(t, ok)
 	})
 
@@ -190,7 +190,7 @@ func TestForwardPollRead(t *testing.T) {
 		streamer := stubStreamer{nodeInfo: selfInfo, genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
 			return nil, warpnet.ErrNodeIsOffline
 		}}
-		_, ok := forwardPollRead(ev, marshal(t, ev), otherNode, streamer, newAuthorReader(streamer, event.PUBLIC_GET_POLL))
+		_, ok := forwardPollRead(ev, marshal(t, ev), otherNode, streamer, stream.NewReader(streamer, event.PUBLIC_GET_POLL))
 		require.False(t, ok)
 	})
 
@@ -198,7 +198,7 @@ func TestForwardPollRead(t *testing.T) {
 		streamer := stubStreamer{nodeInfo: selfInfo, genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
 			return nil, errors.New("boom")
 		}}
-		_, ok := forwardPollRead(ev, marshal(t, ev), otherNode, streamer, newAuthorReader(streamer, event.PUBLIC_GET_POLL))
+		_, ok := forwardPollRead(ev, marshal(t, ev), otherNode, streamer, stream.NewReader(streamer, event.PUBLIC_GET_POLL))
 		require.False(t, ok)
 	})
 
@@ -206,7 +206,7 @@ func TestForwardPollRead(t *testing.T) {
 		streamer := stubStreamer{nodeInfo: selfInfo, genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
 			return json.Marshal(event.ResponseError{Message: "no poll"})
 		}}
-		_, ok := forwardPollRead(ev, marshal(t, ev), otherNode, streamer, newAuthorReader(streamer, event.PUBLIC_GET_POLL))
+		_, ok := forwardPollRead(ev, marshal(t, ev), otherNode, streamer, stream.NewReader(streamer, event.PUBLIC_GET_POLL))
 		require.False(t, ok)
 	})
 
@@ -214,7 +214,7 @@ func TestForwardPollRead(t *testing.T) {
 		streamer := stubStreamer{nodeInfo: selfInfo, genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
 			return json.Marshal(event.PollResultsResponse{TweetId: "tweet-1"})
 		}}
-		_, ok := forwardPollRead(ev, marshal(t, ev), otherNode, streamer, newAuthorReader(streamer, event.PUBLIC_GET_POLL))
+		_, ok := forwardPollRead(ev, marshal(t, ev), otherNode, streamer, stream.NewReader(streamer, event.PUBLIC_GET_POLL))
 		require.False(t, ok)
 	})
 
@@ -222,7 +222,7 @@ func TestForwardPollRead(t *testing.T) {
 		streamer := stubStreamer{nodeInfo: selfInfo, genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
 			return json.Marshal(event.PollResultsResponse{TweetId: "tweet-1", Votes: []uint64{1, 2}, TotalVotes: 3})
 		}}
-		out, ok := forwardPollRead(ev, marshal(t, ev), otherNode, streamer, newAuthorReader(streamer, event.PUBLIC_GET_POLL))
+		out, ok := forwardPollRead(ev, marshal(t, ev), otherNode, streamer, stream.NewReader(streamer, event.PUBLIC_GET_POLL))
 		require.True(t, ok)
 		require.Equal(t, uint64(3), out.TotalVotes)
 	})
