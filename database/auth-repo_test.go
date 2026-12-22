@@ -29,11 +29,14 @@ resulting from the use or misuse of this software.
 package database
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/Warp-net/warpnet/database/local-store"
 	"github.com/Warp-net/warpnet/domain"
+	"github.com/Warp-net/warpnet/security"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 )
 
@@ -127,4 +130,64 @@ func (s *AuthRepoTestSuite) TestSetOwner_SetsCreatedAt() {
 
 func TestAuthRepoTestSuite(t *testing.T) {
 	suite.Run(t, new(AuthRepoTestSuite))
+}
+
+func TestRecoveryPhraseRestoresAccessWithANewPassword(t *testing.T) {
+	db, err := local_store.New(t.TempDir(), local_store.DefaultOptions())
+	require.NoError(t, err)
+	repo := NewAuthRepo(db, "testnet")
+	require.NoError(t, repo.Authenticate("alice", "Old1234$"))
+	_, err = repo.SetOwner(domain.Owner{UserId: "user", Login: "alice"})
+	require.NoError(t, err)
+	nodeKey := repo.PrivateKey()
+
+	phrase, rootKey, err := repo.NewRecoveryPhrase()
+	require.NoError(t, err)
+	require.Len(t, strings.Fields(phrase), 12)
+	require.Len(t, rootKey, 32)
+	repo.Logout()
+
+	restored := NewAuthRepo(db, "testnet")
+	_, err = restored.RestoreAccess(strings.Repeat("abandon ", 11)+"about", "New1234$")
+	require.ErrorIs(t, err, local_store.ErrWrongRecoveryPhrase)
+	_, err = restored.RestoreAccess("not a phrase", "New1234$")
+	require.ErrorIs(t, err, security.ErrInvalidMnemonic)
+	login, err := restored.RestoreAccess(phrase, "New1234$")
+	require.NoError(t, err)
+	require.Equal(t, "alice", login)
+	require.Equal(t, nodeKey, restored.PrivateKey(), "the node keeps its peer ID")
+	restored.Logout()
+
+	relogged := NewAuthRepo(db, "testnet")
+	require.ErrorIs(t, relogged.Authenticate("alice", "Old1234$"), local_store.ErrWrongPassword)
+	require.NoError(t, relogged.Authenticate("alice", "New1234$"))
+	require.Equal(t, nodeKey, relogged.PrivateKey())
+	relogged.Logout()
+}
+
+func TestRestoreAccessClosesTheStoreWithoutALogin(t *testing.T) {
+	db, err := local_store.New(t.TempDir(), local_store.DefaultOptions())
+	require.NoError(t, err)
+	repo := NewAuthRepo(db, "testnet")
+	require.NoError(t, repo.Authenticate("alice", "Old1234$"))
+	phrase, _, err := repo.NewRecoveryPhrase()
+	require.NoError(t, err)
+	repo.Logout()
+
+	_, err = NewAuthRepo(db, "testnet").RestoreAccess(phrase, "New1234$")
+	require.ErrorIs(t, err, ErrUnknownLogin)
+	require.True(t, db.IsClosed(), "a half-done restore must not leave the store open")
+}
+
+func TestNewRecoveryPhraseOnAnInMemoryStore(t *testing.T) {
+	db, err := local_store.New("", local_store.DefaultOptions().WithInMemory(true))
+	require.NoError(t, err)
+	repo := NewAuthRepo(db, "testnet")
+	require.NoError(t, repo.Authenticate("alice", "Old1234$"))
+	defer repo.Logout()
+
+	phrase, rootKey, err := repo.NewRecoveryPhrase()
+	require.NoError(t, err)
+	require.NotEmpty(t, phrase)
+	require.NotEmpty(t, rootKey)
 }

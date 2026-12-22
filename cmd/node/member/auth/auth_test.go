@@ -40,6 +40,7 @@ import (
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/security"
+	"github.com/oklog/ulid/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -70,6 +71,17 @@ func (f *fakeAuthRepo) Authenticate(username, password string) error {
 	defer f.mu.Unlock()
 	f.authCalls = append(f.authCalls, username+":"+password)
 	return f.authErr
+}
+
+func (f *fakeAuthRepo) RestoreAccess(phrase, password string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.authCalls = append(f.authCalls, "phrase:"+password)
+	return f.owner.Login, f.authErr
+}
+
+func (f *fakeAuthRepo) NewRecoveryPhrase() (string, ed25519.PublicKey, error) {
+	return "recovery phrase", make(ed25519.PublicKey, ed25519.PublicKeySize), nil
 }
 
 func (f *fakeAuthRepo) SessionToken() string { return f.token }
@@ -243,6 +255,42 @@ func TestAuthLogin_FirstLoginCreatesOwnerAndUser(t *testing.T) {
 	require.Len(t, updated, 1)
 	assert.Equal(t, testNodeID, updated[0].NodeId, "the account must be bound to this node")
 	assert.Equal(t, created[0].Id, updated[0].Id, "the same identity must be carried through")
+}
+
+func TestAuthLogin_FirstLoginHandsOutARecoveryPhrase(t *testing.T) {
+	repo := newFakeAuthRepo()
+	users := &fakeUserRepo{}
+	as := newService(t, repo, users, &domain.AuthNodeInfo{ID: testNodeID})
+
+	resp, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Claude1234$"}, security.PSK{})
+	require.NoError(t, err)
+	assert.Equal(t, "recovery phrase", resp.RecoveryPhrase)
+	assert.Empty(t, resp.Login, "a password login already knows its login")
+
+	created, _ := users.snapshot()
+	require.Len(t, created, 1)
+	id, err := ulid.ParseStrict(created[0].Id)
+	require.NoError(t, err)
+	assert.Equal(t, security.DeriveUserIdEntropy(make(ed25519.PublicKey, ed25519.PublicKeySize)), id.Entropy(),
+		"the user id is bound to the phrase's root key")
+}
+
+func TestAuthLogin_RecoveryPhraseRestoresTheLogin(t *testing.T) {
+	repo := newFakeAuthRepo()
+	repo.owner = domain.Owner{UserId: "existing-id", Login: "alice", CreatedAt: time.Now().Add(-time.Hour)}
+	users := &fakeUserRepo{}
+	as := newService(t, repo, users, &domain.AuthNodeInfo{ID: testNodeID})
+
+	resp, err := as.AuthLogin(event.LoginEvent{RecoveryPhrase: "twelve words", Password: "Renewed1234$"}, security.PSK{})
+	require.NoError(t, err)
+	assert.Equal(t, "alice", resp.Login)
+	assert.Empty(t, resp.RecoveryPhrase)
+	assert.Equal(t, []string{"phrase:Renewed1234$"}, repo.authCalls)
+	assert.Equal(t, "alice", repo.GetOwner().Login)
+	assert.True(t, as.IsAuthenticated())
+
+	_, err = as.AuthLogin(event.LoginEvent{RecoveryPhrase: "twelve words", Password: "weak"}, security.PSK{})
+	assert.ErrorIs(t, err, errMinPasswordLength, "the new password follows the same rules")
 }
 
 func TestAuthLogin_OwnerKeepsTheLogin(t *testing.T) {

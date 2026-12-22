@@ -27,7 +27,7 @@ type fakeAuth struct {
 func (f *fakeAuth) AuthLogin(ev event.LoginEvent, _ security.PSK) (event.LoginResponse, error) {
 	f.logins++
 	f.login = ev
-	return event.LoginResponse{UserId: "owner-id", Token: "pairing-token", PSK: "test-psk"}, nil
+	return event.LoginResponse{UserId: "owner-id", Token: "pairing-token", PSK: "test-psk", RecoveryPhrase: "demo words"}, nil
 }
 
 func (f *fakeAuth) PrivateKey() ed25519.PrivateKey { return nil }
@@ -67,6 +67,7 @@ func TestAuth_VisitorEntersWithoutPasswordAndGetsThePairingData(t *testing.T) {
 	assert.Equal(t, "owner-id", resp.UserId)
 	assert.Equal(t, "pairing-token", resp.Token)
 	assert.Equal(t, "test-psk", resp.PSK)
+	assert.Empty(t, resp.RecoveryPhrase, "the account's phrase never reaches a visitor")
 	assert.True(t, a.IsAuthenticated())
 	assert.Equal(t, 1, inner.logins, "visitors never reach the real sign-in")
 }

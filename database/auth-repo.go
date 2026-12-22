@@ -31,6 +31,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -43,16 +44,22 @@ import (
 
 const (
 	AuthRepoName    = "/AUTH"
-	PassSubName     = "PASS" // TODO pass restore functionality
 	DefaultOwnerKey = "OWNER"
+	nodeKeyName     = "NODE_KEY"
 
 	sessionTokenSize = 32
 )
 
-var ErrNilAuthRepo = local_store.DBError("auth repo is nil")
+var (
+	ErrNilAuthRepo  = local_store.DBError("auth repo is nil")
+	ErrUnknownLogin = local_store.DBError("the account login is unknown")
+)
 
 type AuthStorer interface {
 	Run(username, password string) (err error)
+	RunWithPhraseKey(storeKey []byte) error
+	SetPassword(username, password string) error
+	SetPhraseKey(storeKey []byte) error
 	Set(key local_store.DatabaseKey, value []byte) error
 	Get(key local_store.DatabaseKey) ([]byte, error)
 	NewTxn() (local_store.WarpTransactioner, error)
@@ -89,37 +96,81 @@ func (repo *AuthRepo) Authenticate(username, password string) (err error) {
 	if err != nil {
 		return err
 	}
-
-	token, pk, err := repo.generateSecrets(username, password)
-	if err != nil {
-		return err
-	}
-	repo.mx.Lock()
-	defer repo.mx.Unlock()
-	if repo.privateKey != nil && !repo.privateKey.Equal(pk) {
-		return local_store.ErrWrongPassword
-	}
-	if repo.sessionToken == "" {
-		repo.sessionToken = token
-	}
-	repo.privateKey = pk
-	return nil
+	return repo.startSession(username, password)
 }
 
-func (repo *AuthRepo) generateSecrets(username, password string) (token string, pk ed25519.PrivateKey, err error) {
-	tokenSeed := make([]byte, sessionTokenSize)
-	if _, err := rand.Read(tokenSeed); err != nil {
-		return "", nil, fmt.Errorf("generate session token: %w", err)
+func (repo *AuthRepo) RestoreAccess(phrase, password string) (login string, err error) {
+	if repo == nil {
+		return "", ErrNilAuthRepo
 	}
-	token = base64.StdEncoding.EncodeToString(tokenSeed)
-
-	// no random - private key must be determined
-	privateKey, err := security.DeriveIdentityKey(username, password, repo.network)
+	if repo.db == nil {
+		return "", local_store.ErrNotRunning
+	}
+	seed, err := security.DeriveMnemonicSeed(phrase)
 	if err != nil {
-		return "", nil, fmt.Errorf("derive identity key: %w", err)
+		return "", err
 	}
+	defer security.Wipe(seed)
+	storeKey, err := security.DeriveStoreKey(seed)
+	if err != nil {
+		return "", err
+	}
+	defer security.Wipe(storeKey)
 
-	return token, privateKey, nil
+	if err = repo.db.RunWithPhraseKey(storeKey); err != nil {
+		return "", err
+	}
+	defer func() {
+		if err != nil {
+			repo.db.Close()
+		}
+	}()
+
+	login = repo.GetOwner().Login
+	if login == "" {
+		return "", ErrUnknownLogin
+	}
+	if err = repo.db.SetPassword(login, password); err != nil {
+		return "", err
+	}
+	if err = repo.startSession(login, password); err != nil {
+		return "", err
+	}
+	return login, nil
+}
+
+func (repo *AuthRepo) NewRecoveryPhrase() (phrase string, rootKey ed25519.PublicKey, err error) {
+	if repo == nil {
+		return "", nil, ErrNilAuthRepo
+	}
+	phrase, err = security.NewMnemonic()
+	if err != nil {
+		return "", nil, err
+	}
+	seed, err := security.DeriveMnemonicSeed(phrase)
+	if err != nil {
+		return "", nil, err
+	}
+	defer security.Wipe(seed)
+	storeKey, err := security.DeriveStoreKey(seed)
+	if err != nil {
+		return "", nil, err
+	}
+	defer security.Wipe(storeKey)
+	root, err := security.DeriveRootKey(seed)
+	if err != nil {
+		return "", nil, err
+	}
+	defer security.Wipe(root)
+
+	nodeKey := local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodeKeyName).Build()
+	if err = repo.db.Set(nodeKey, repo.PrivateKey()); err != nil {
+		return "", nil, err
+	}
+	if err = repo.db.SetPhraseKey(storeKey); err != nil && !errors.Is(err, local_store.ErrInMemory) {
+		return "", nil, err
+	}
+	return phrase, root.Public().(ed25519.PublicKey), nil
 }
 
 func (repo *AuthRepo) SessionToken() string {
@@ -195,4 +246,35 @@ func (repo *AuthRepo) SetOwner(o domain.Owner) (_ domain.Owner, err error) {
 
 func (repo *AuthRepo) Logout() {
 	repo.db.Close()
+}
+
+func (repo *AuthRepo) startSession(username, password string) error {
+	tokenSeed := make([]byte, sessionTokenSize)
+	if _, err := rand.Read(tokenSeed); err != nil {
+		return fmt.Errorf("generate session token: %w", err)
+	}
+	token := base64.StdEncoding.EncodeToString(tokenSeed)
+
+	nodeKey := local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodeKeyName).Build()
+	storedKey, err := repo.db.Get(nodeKey)
+	if err != nil && !local_store.IsNotFoundError(err) {
+		return fmt.Errorf("read node key: %w", err)
+	}
+	privateKey := ed25519.PrivateKey(storedKey)
+	if len(privateKey) != ed25519.PrivateKeySize {
+		if privateKey, err = security.DeriveIdentityKey(username, password, repo.network); err != nil {
+			return fmt.Errorf("derive identity key: %w", err)
+		}
+	}
+
+	repo.mx.Lock()
+	defer repo.mx.Unlock()
+	if repo.privateKey != nil && !repo.privateKey.Equal(privateKey) {
+		return local_store.ErrWrongPassword
+	}
+	if repo.sessionToken == "" {
+		repo.sessionToken = token
+	}
+	repo.privateKey = privateKey
+	return nil
 }

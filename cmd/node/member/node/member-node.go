@@ -980,6 +980,10 @@ func (m *MemberNode) settingsHandlers(authRepo AuthProvider, r *memberRepos) []w
 			event.PRIVATE_POST_SETTINGS_MESHTASTIC,
 			handler.StreamUpdateMeshtasticSettingsHandler(r.settingsRepo),
 		},
+		{
+			event.PRIVATE_POST_SETTINGS_RECOVERY,
+			handler.StreamNewRecoveryPhraseHandler(authRepo),
+		},
 	}
 }
 

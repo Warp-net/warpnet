@@ -352,12 +352,18 @@ type ReactionsCountResponse struct {
 
 // LoginEvent defines model for LoginEvent.
 type LoginEvent struct {
-	Password string `json:"password"` //nolint:gosec
-	Username string `json:"username"`
+	Password       string `json:"password"` //nolint:gosec
+	Username       string `json:"username"`
+	RecoveryPhrase string `json:"recovery_phrase,omitempty"`
 }
 
 // LoginResponse defines model for LoginResponse.
 type LoginResponse = domain.AuthNodeInfo
+
+// RecoveryPhraseResponse defines model for RecoveryPhraseResponse.
+type RecoveryPhraseResponse struct {
+	Phrase string `json:"phrase"`
+}
 
 // LogoutEvent defines model for LogoutEvent.
 type LogoutEvent struct {

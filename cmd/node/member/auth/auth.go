@@ -28,6 +28,7 @@ resulting from the use or misuse of this software.
 package auth
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"encoding/hex"
@@ -62,6 +63,8 @@ type UserPersistencyLayer interface {
 
 type AuthPersistencyLayer interface {
 	Authenticate(login, password string) error
+	RestoreAccess(phrase, password string) (login string, err error)
+	NewRecoveryPhrase() (phrase string, rootKey ed25519.PublicKey, err error)
 	SessionToken() string
 	GetOwner() domain.Owner
 	SetOwner(domain.Owner) (domain.Owner, error)
@@ -113,7 +116,13 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 		return authInfo, err
 	}
 
-	if err := as.authPersistence.Authenticate(message.Username, message.Password); err != nil {
+	isRestore := message.RecoveryPhrase != ""
+	if isRestore {
+		message.Username, err = as.authPersistence.RestoreAccess(message.RecoveryPhrase, message.Password)
+	} else {
+		err = as.authPersistence.Authenticate(message.Username, message.Password)
+	}
+	if err != nil {
 		log.Errorf("authentication failed: %v", err)
 		return authInfo, fmt.Errorf("authentication failed: %w", err)
 	}
@@ -122,12 +131,20 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 	token := as.authPersistence.SessionToken()
 	owner := as.authPersistence.GetOwner()
 
-	var user domain.User
+	var (
+		user   domain.User
+		phrase string
+	)
 	if owner.UserId == "" {
-		id := ulid.Make().String()
+		var rootKey ed25519.PublicKey
+		if phrase, rootKey, err = as.authPersistence.NewRecoveryPhrase(); err != nil {
+			return authInfo, fmt.Errorf("create recovery phrase: %w", err)
+		}
+		createdAt := time.Now()
+		id := ulid.MustNew(ulid.Timestamp(createdAt), bytes.NewReader(security.DeriveUserIdEntropy(rootKey))).String()
 		log.Infoln("creating new user:", id)
 		owner, err = as.authPersistence.SetOwner(domain.Owner{
-			CreatedAt:       time.Now(),
+			CreatedAt:       createdAt,
 			Login:           message.Username,
 			UserId:          id,
 			RedundantUserID: id,
@@ -205,6 +222,10 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 		updatedUser.RoundTripTime,
 	)
 
+	authInfo.RecoveryPhrase = phrase
+	if isRestore {
+		authInfo.Login = message.Username
+	}
 	return event.LoginResponse(authInfo), nil
 }
 

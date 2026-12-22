@@ -481,6 +481,13 @@ func (f *fakeAuthStore) SessionToken() string           { return "session-token"
 func (f *fakeAuthStore) GetOwner() domain.Owner         { return f.owner }
 func (f *fakeAuthStore) PrivateKey() ed25519.PrivateKey { return f.key }
 func (f *fakeAuthStore) Logout()                        { f.open = false }
+func (f *fakeAuthStore) RestoreAccess(_, _ string) (string, error) {
+	f.open = true
+	return f.owner.Login, nil
+}
+func (f *fakeAuthStore) NewRecoveryPhrase() (string, ed25519.PublicKey, error) {
+	return "", f.key.Public().(ed25519.PublicKey), nil
+}
 
 func (f *fakeAuthStore) SetOwner(o domain.Owner) (domain.Owner, error) {
 	f.owner = o
