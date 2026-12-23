@@ -19,8 +19,6 @@ public actor WarpnetSession {
 
   public private(set) var pairing: AuthNodeInfo?
 
-  // The node forgets a device that has not paired for 72 hours, and iOS can
-  // keep a suspended app alive longer than that.
   public init(binding: WarpnetBinding,
               client: WarpnetClient,
               store: PairingStore,

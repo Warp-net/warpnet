@@ -332,7 +332,7 @@ func TestNodeInfoAdvertisesOnlyPairedDevices(t *testing.T) {
 	require.Empty(t, m.NodeInfo().Aliases, "an unpaired device stops being advertised")
 }
 
-func TestNewMemberNodeUnpairsEveryDevice(t *testing.T) {
+func TestNewMemberNodeKeepsPairedDevices(t *testing.T) {
 	db := testDB(t)
 	authRepo := database.NewAuthRepo(db, "testnet")
 	require.NoError(t, authRepo.Authenticate("test", "test"))
@@ -347,16 +347,10 @@ func TestNewMemberNodeUnpairsEveryDevice(t *testing.T) {
 
 	m := newMemberNodeOn(t, db, authRepo)
 
-	paired, err := aliases.GetAliases()
+	ids, err := aliases.GetNodeIDs()
 	require.NoError(t, err)
-	require.Empty(t, paired)
-	require.Empty(t, m.NodeInfo().Aliases)
-
-	require.ErrorIs(t,
-		aliases.SetAlias(domain.Alias{NodeId: phone.String(), Token: "old-token"}),
-		database.ErrAliasRevoked,
-	)
-	require.NoError(t, aliases.SetAlias(domain.Alias{NodeId: phone.String(), Token: authRepo.SessionToken()}))
+	require.ElementsMatch(t, []string{phone.String(), tablet.String()}, ids)
+	require.Len(t, m.NodeInfo().Aliases, 2)
 }
 
 // TestStartBringsUpTheNode exercises the full startup path: libp2p host,

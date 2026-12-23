@@ -27,6 +27,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.withStarted
 import com.google.android.material.button.MaterialButton
 import site.warpnet.warpdroid.MainActivity
 import site.warpnet.warpdroid.R
@@ -36,7 +37,9 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import site.warpnet.transport.DemoBinding
@@ -77,6 +80,7 @@ class PairingActivity : AppCompatActivity() {
     private val cameraExecutor: ExecutorService = Executors.newSingleThreadExecutor()
     private var analyzer: QrCodeAnalyzer? = null
     private var cameraProvider: ProcessCameraProvider? = null
+    private var autoPairJob: Job? = null
 
     private val cameraPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -130,7 +134,7 @@ class PairingActivity : AppCompatActivity() {
         manualEntryLink.visibility = View.GONE
         previewView.visibility = View.GONE
         progress.visibility = View.VISIBLE
-        lifecycleScope.launch {
+        autoPairJob = lifecycleScope.launch {
             val storedQr = withContext(Dispatchers.IO) { pairedNodeStore.loadRawQr() }
             if (storedQr != null) {
                 tryAutoPair(storedQr)
@@ -149,9 +153,16 @@ class PairingActivity : AppCompatActivity() {
                 // tears it down with us instead of orphaning UI updates.
                 coroutineScope {
                     startupProgress.start(this)
-                    val outcome = pairingCoordinator.pair(result.authNodeInfo, result.rawJson)
+                    var outcome = pairingCoordinator.pair(result.authNodeInfo, result.rawJson)
                     finishStartupProgress(outcome)
                     progress.visibility = View.GONE
+                    while (outcome is PairingOutcome.TransportError) {
+                        showNodeUnreachable()
+                        delay(AUTO_PAIR_RETRY_DELAY_MS)
+                        lifecycle.withStarted {}
+                        outcome = pairingCoordinator.pair(result.authNodeInfo, result.rawJson)
+                    }
+                    hideNodeUnreachable()
                     handleAutoPairOutcome(outcome)
                 }
             }
@@ -199,6 +210,25 @@ class PairingActivity : AppCompatActivity() {
                 startCameraOrManual()
             }
         }
+    }
+
+    private fun showNodeUnreachable() {
+        messagePanel.visibility = View.VISIBLE
+        messageTitle.text = getString(R.string.warpnet_pair_title)
+        messageBody.text = getString(R.string.warpnet_pair_waiting_for_node)
+        connectButton.visibility = View.GONE
+        cancelButton.setText(R.string.warpnet_pair_scan_new)
+        cancelButton.setOnClickListener {
+            autoPairJob?.cancel()
+            hideNodeUnreachable()
+            startCameraOrManual()
+        }
+    }
+
+    private fun hideNodeUnreachable() {
+        messagePanel.visibility = View.GONE
+        connectButton.visibility = View.VISIBLE
+        cancelButton.setText(R.string.action_cancel)
     }
 
     private fun startCameraOrManual() {
@@ -420,6 +450,8 @@ class PairingActivity : AppCompatActivity() {
     }
 
     private companion object {
+        const val AUTO_PAIR_RETRY_DELAY_MS = 5_000L
+
         // Caption sequence for the cold-start progress bar, ordered to mirror
         // the libp2p node lifecycle (start → discover → handshake → pair →
         // connected) followed by the first tweet-load cycle (profile →

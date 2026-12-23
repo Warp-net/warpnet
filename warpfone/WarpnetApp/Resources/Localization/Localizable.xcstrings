@@ -4438,6 +4438,16 @@
         }
       }
     },
+    "warpnet.pairing.waiting-for-node" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not reach your node.\n\nThe app keeps trying and opens as soon as the node is back."
+          }
+        }
+      }
+    },
     "warpnet.push.follow" : {
       "localizations" : {
         "en" : {
