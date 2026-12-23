@@ -31,7 +31,6 @@ package security
 import (
 	"bytes"
 	"crypto/ed25519"
-	"encoding/hex"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -42,7 +41,6 @@ const (
 	testUser     = "alice"
 	testPassword = "CorrectHorse1!"
 	testNetwork  = "testnet"
-	testPhrase   = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
 )
 
 func TestDeriveIdentityKey_IsDeterministic(t *testing.T) {
@@ -117,38 +115,4 @@ func TestDerivation_RefusesEmptyPassword(t *testing.T) {
 
 	_, err = DeriveDatabaseKey(testUser, "")
 	assert.ErrorIs(t, err, ErrEmptyPassword)
-}
-
-func TestDeriveRootAndStoreKey_MatchHKDFReference(t *testing.T) {
-	seed, err := DeriveMnemonicSeed(testPhrase)
-	require.NoError(t, err)
-
-	rootKey, err := DeriveRootKey(seed)
-	require.NoError(t, err)
-	assert.Equal(t, "23106f821c001537da4359a9594546273b0f502f8db0967112c7ace284e125ed", hex.EncodeToString(rootKey.Seed()))
-
-	storeKey, err := DeriveStoreKey(seed)
-	require.NoError(t, err)
-	assert.Equal(t, "027e3c876d4a7349a0fa67259b753ead415479308c80ebef512fb5a6bb92bc70", hex.EncodeToString(storeKey))
-}
-
-func TestDeriveRootKey_RejectsEmptySeed(t *testing.T) {
-	_, err := DeriveRootKey(nil)
-	assert.ErrorIs(t, err, ErrEmptySeed)
-	_, err = DeriveStoreKey(nil)
-	assert.ErrorIs(t, err, ErrEmptySeed)
-}
-
-func TestDeriveUserIdEntropy_IsBoundToRootKey(t *testing.T) {
-	seed, err := DeriveMnemonicSeed(testPhrase)
-	require.NoError(t, err)
-	rootKey, err := DeriveRootKey(seed)
-	require.NoError(t, err)
-	other, _, err := ed25519.GenerateKey(nil)
-	require.NoError(t, err)
-
-	entropy := DeriveUserIdEntropy(rootKey.Public().(ed25519.PublicKey))
-	assert.Len(t, entropy, 10)
-	assert.Equal(t, entropy, DeriveUserIdEntropy(rootKey.Public().(ed25519.PublicKey)))
-	assert.NotEqual(t, entropy, DeriveUserIdEntropy(other))
 }

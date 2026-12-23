@@ -25,7 +25,12 @@ resulting from the use or misuse of this software.
     <div v-if="restoredLogin" class="mt-10 p-3 rounded-lg bg-lightblue text-center" role="status">
       <p class="font-normal">{{ $t('Your password is changed. Next time sign in with the login below and the new password.') }}</p>
       <p class="text-lg mt-2">{{ restoredLogin }}</p>
+      <template v-if="newPhrase">
+        <p class="font-normal mt-4">{{ $t('Your old recovery phrase no longer works. Here is the new one.') }}</p>
+        <RecoveryPhrase class="mt-2 text-left" :phrase="newPhrase" @confirmed="$router.push({ name: 'Home' })" />
+      </template>
       <button
+        v-else
         @click.prevent="$router.push({ name: 'Home' })"
         class="w-full md:w-1/3 font-bold rounded-full bg-blue text-white p-3 mt-4 hover:bg-darkblue"
       >
@@ -33,13 +38,13 @@ resulting from the use or misuse of this software.
       </button>
     </div>
     <template v-else>
-      <div v-if="isRestore" class="w-full bg-lightblue border-b-2 border-dark mt-10 mb-6 p-2 input_field">
+      <div v-if="mode === 'restore'" class="w-full bg-lightblue border-b-2 border-dark mt-10 mb-6 p-2 input_field">
         <label for="login-recovery-phrase" class="text-dark text-center block">{{ $t('Recovery phrase') }}</label>
         <textarea
             id="login-recovery-phrase"
             v-model="recoveryPhrase"
             class="w-full bg-lightblue text-lg text-center"
-            rows="3"
+            rows="4"
             ref="recoveryPhrase"
             autocomplete="off"
             autocapitalize="off"
@@ -59,25 +64,41 @@ resulting from the use or misuse of this software.
         />
       </div>
       <div class="w-full bg-lightblue border-b-2 border-dark mt-6 mb-2 p-2 input_field">
-        <label for="login-password" class="text-dark text-center block">{{ isRestore ? $t('New password') : $t('Password') }}</label>
+        <label for="login-password" class="text-dark text-center block">{{ passwordLabel }}</label>
         <input
             id="login-password"
             v-model="password"
             class="w-full bg-lightblue text-lg text-center"
             :type="revealPassword ? 'text' : 'password'"
             ref="password"
-            :autocomplete="isRestore ? 'new-password' : 'current-password'"
+            :autocomplete="mode === 'restore' ? 'new-password' : 'current-password'"
+            @keydown.enter="mode === 'change' ? $refs.newPassword.focus() : signIn()"
+        />
+      </div>
+      <div v-if="mode === 'change'" class="w-full bg-lightblue border-b-2 border-dark mt-6 mb-2 p-2 input_field">
+        <label for="login-new-password" class="text-dark text-center block">{{ $t('New password') }}</label>
+        <input
+            id="login-new-password"
+            v-model="newPassword"
+            class="w-full bg-lightblue text-lg text-center"
+            :type="revealPassword ? 'text' : 'password'"
+            ref="newPassword"
+            autocomplete="new-password"
             @keydown.enter="signIn"
         />
       </div>
-      <PasswordRules v-if="isRestore" :password="password" />
-      <div class="flex justify-between mb-6">
-        <button
-          type="button"
-          @click="toggleRestore"
-          class="text-blue text-sm flat-btn"
-        >
-          {{ isRestore ? $t('Back to login') : $t('Forgot password?') }}
+      <PasswordRules v-if="mode !== 'login'" :password="mode === 'change' ? newPassword : password" />
+      <div class="flex justify-between items-start mb-6">
+        <div v-if="mode === 'login'" class="flex flex-col items-start">
+          <button type="button" @click="setMode('restore')" class="text-blue text-sm flat-btn">
+            {{ $t('Forgot password?') }}
+          </button>
+          <button type="button" @click="setMode('change')" class="text-blue text-sm flat-btn">
+            {{ $t('Change password') }}
+          </button>
+        </div>
+        <button v-else type="button" @click="setMode('login')" class="text-blue text-sm flat-btn">
+          {{ $t('Back to login') }}
         </button>
         <button
           type="button"
@@ -95,7 +116,7 @@ resulting from the use or misuse of this software.
           @click.prevent="signIn"
           class="w-full md:w-1/3 font-bold rounded-full bg-blue text-white p-3 hover:bg-darkblue"
         >
-          {{ isRestore ? $t('Set new password') : $t('Log in') }}
+          {{ submitLabel }}
         </button>
         <div v-else class="w-full rounded-full mt-4 py-3">
           <ProgressBar/>
@@ -119,38 +140,55 @@ export default {
   components: {
     ProgressBar: defineAsyncComponent(() => import('./ProgressBar.vue')),
     PasswordRules: defineAsyncComponent(() => import('./PasswordRules.vue')),
+    RecoveryPhrase: defineAsyncComponent(() => import('./RecoveryPhrase.vue')),
   },
   data() {
     return {
       username: "",
       password: "",
+      newPassword: "",
       recoveryPhrase: "",
-      isRestore: false,
+      // Settings sends the user here to change the password: the store has
+      // to be closed for that.
+      mode: this.$route?.query?.mode === "change-password" ? "change" : "login",
       restoredLogin: "",
+      newPhrase: "",
       revealPassword: false,
       isLoading: false,
       showErrorModal: false,
       errorMessage: "",
     };
   },
+  computed: {
+    passwordLabel() {
+      return { restore: t("New password"), change: t("Current password") }[this.mode] || t("Password");
+    },
+    submitLabel() {
+      return { restore: t("Set new password"), change: t("Change password") }[this.mode] || t("Log in");
+    },
+  },
   created: function () {
     this.$nextTick(() => this.$refs.username.focus());
   },
   methods: {
-    toggleRestore() {
-      this.isRestore = !this.isRestore;
+    setMode(mode) {
+      this.mode = mode;
       this.password = "";
+      this.newPassword = "";
       this.showErrorModal = false;
-      this.$nextTick(() => (this.isRestore ? this.$refs.recoveryPhrase : this.$refs.username).focus());
+      this.$nextTick(() => (mode === "restore" ? this.$refs.recoveryPhrase : this.$refs.username).focus());
     },
     async signIn() {
       this.isLoading = true;
       this.showErrorModal = false;
       try {
-        if (this.isRestore) {
+        if (this.mode === "restore") {
           const result = await warpnetService.signInUser({recoveryPhrase: this.recoveryPhrase, password: this.password});
           this.recoveryPhrase = "";
+          this.newPhrase = result?.recoveryPhrase || "";
           this.restoredLogin = result?.login || "";
+        } else if (this.mode === "change") {
+          await warpnetService.signInUser({username: this.username, password: this.password, newPassword: this.newPassword});
         } else {
           await warpnetService.signInUser({username: this.username, password: this.password});
         }

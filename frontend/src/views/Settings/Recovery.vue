@@ -15,50 +15,56 @@
       </div>
 
       <div class="px-5 py-4 border-b border-lighter">
-        <p v-if="isEnabled" class="text-sm text-dark">
-          {{ $t('Recovery is on. If you forget your password, the recovery phrase lets you set a new one on this device. A new phrase replaces the previous one right away.') }}
-        </p>
-        <p v-else-if="isEnabled === false" class="text-sm text-dark">
-          {{ $t('Recovery is off: only your password opens the account. If you forget it, the account is lost.') }}
+        <p class="text-sm text-dark">
+          {{ $t('The recovery phrase is 24 words that open this account without the password. If you forget the password, they let you set a new one on this device. Anyone who has them and this device can do the same.') }}
         </p>
       </div>
 
       <div class="p-5 max-w-xl">
         <RecoveryPhrase v-if="phrase" :phrase="phrase" @confirmed="confirm" />
-        <div v-else-if="isEnabled !== null" class="flex flex-wrap gap-3">
+        <form v-else @submit.prevent="show" class="space-y-4">
+          <label class="block">
+            <span class="font-bold">{{ $t('Password') }}</span>
+            <input v-model="password" type="password" autocomplete="current-password"
+                   class="mt-1 w-full rounded border border-lighter bg-white p-2" />
+          </label>
           <button
-            type="button"
-            :disabled="isBusy"
-            @click="generate"
+            type="submit"
+            :disabled="isBusy || !password"
             class="text-white bg-blue rounded-full font-semibold px-5 py-2 hover:bg-darkblue disabled:opacity-50"
           >
-            {{ isEnabled ? $t('Create a new recovery phrase') : $t('Turn on recovery') }}
+            {{ $t('Show the recovery phrase') }}
           </button>
-          <button
-            v-if="isEnabled"
-            type="button"
-            :disabled="isBusy"
-            @click="isConfirmingOff = true"
-            class="text-red-600 hover:bg-red-50 rounded-full font-semibold px-5 py-2 disabled:opacity-50"
-          >
-            {{ $t('Turn off recovery') }}
-          </button>
-        </div>
+        </form>
         <p v-if="message" class="mt-4 text-sm font-medium" :class="isError ? 'text-red-600' : 'text-green-700'" role="status">
           {{ message }}
         </p>
+      </div>
+
+      <div class="px-5 py-4 border-t border-lighter max-w-xl">
+        <p class="font-bold">{{ $t('Turn off recovery') }}</p>
+        <p class="text-sm text-dark mt-1">
+          {{ $t('A phrase you wrote down stops working once you change your password.') }}
+        </p>
+        <button
+          type="button"
+          @click="isConfirmingChange = true"
+          class="mt-3 text-red-600 hover:bg-red-50 rounded-full font-semibold px-5 py-2"
+        >
+          {{ $t('Change password') }}
+        </button>
       </div>
     </div>
     <DefaultRightBar :profile="ownerProfile" />
 
     <ConfirmDialog
-      :show="isConfirmingOff"
-      :title="$t('Turn off recovery')"
-      :message="$t('Your recovery phrase stops working. If you forget your password, the account is lost.')"
-      :confirm-label="$t('Turn off')"
+      :show="isConfirmingChange"
+      :title="$t('Change password')"
+      :message="$t('The password can only change while the account is closed. You are signed out and set a new password on the login screen.')"
+      :confirm-label="$t('Sign out')"
       destructive
-      @confirm="turnOff"
-      @cancel="isConfirmingOff = false"
+      @confirm="changePassword"
+      @cancel="isConfirmingChange = false"
     />
   </div>
 </template>
@@ -79,30 +85,23 @@ export default {
   data() {
     return {
       ownerProfile: warpnetService.getOwnerProfile(),
+      password: '',
       phrase: '',
-      isEnabled: null,
       isBusy: false,
-      isConfirmingOff: false,
+      isConfirmingChange: false,
       message: '',
       isError: false,
     };
   },
-  async mounted() {
-    try {
-      this.isEnabled = await warpnetService.isRecoveryEnabled();
-    } catch (error) {
-      this.message = error?.message || t('Failed to load the recovery settings');
-      this.isError = true;
-    }
-  },
   methods: {
-    async generate() {
+    async show() {
       this.isBusy = true;
       this.message = '';
       try {
-        this.phrase = await warpnetService.newRecoveryPhrase();
+        this.phrase = await warpnetService.getRecoveryPhrase(this.password);
+        this.password = '';
       } catch (error) {
-        this.message = error?.message || t('Failed to create a recovery phrase');
+        this.message = error?.message || t('Failed to get the recovery phrase');
         this.isError = true;
       } finally {
         this.isBusy = false;
@@ -110,25 +109,13 @@ export default {
     },
     confirm() {
       this.phrase = '';
-      this.isEnabled = true;
-      this.message = t('The recovery phrase is set');
+      this.message = t('Recovery is on: keep the words offline');
       this.isError = false;
     },
-    async turnOff() {
-      this.isConfirmingOff = false;
-      this.isBusy = true;
-      this.message = '';
-      try {
-        await warpnetService.deleteRecoveryPhrase();
-        this.isEnabled = false;
-        this.message = t('Recovery is turned off');
-        this.isError = false;
-      } catch (error) {
-        this.message = error?.message || t('Failed to turn off recovery');
-        this.isError = true;
-      } finally {
-        this.isBusy = false;
-      }
+    async changePassword() {
+      this.isConfirmingChange = false;
+      await warpnetService.logoutUser();
+      this.$router.push({ name: 'Root', query: { mode: 'change-password' } });
     },
   },
 };

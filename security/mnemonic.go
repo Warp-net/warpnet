@@ -28,23 +28,19 @@ resulting from the use or misuse of this software.
 package security
 
 import (
-	"crypto/pbkdf2"
-	"crypto/rand"
 	"crypto/sha256"
-	"crypto/sha512"
 	_ "embed"
 	"errors"
 	"slices"
 	"strings"
 )
 
+// A recovery phrase is the store's 32-byte master key written as 24 BIP39
+// words: 256 key bits and an 8-bit checksum.
 const (
-	mnemonicWordCount   = 12
-	mnemonicEntropySize = 16
-	mnemonicWordBits    = 11
-	mnemonicSeedRounds  = 2048
-	mnemonicSeedSize    = 64
-	mnemonicSalt        = "mnemonic"
+	mnemonicWordCount = 24
+	mnemonicKeySize   = 32
+	mnemonicWordBits  = 11
 )
 
 var ErrInvalidMnemonic = errors.New("invalid recovery phrase")
@@ -52,20 +48,17 @@ var ErrInvalidMnemonic = errors.New("invalid recovery phrase")
 //go:embed bip39-english.txt
 var mnemonicWordlist string
 
-var (
-	mnemonicWords   = strings.Fields(mnemonicWordlist)
-	mnemonicLengths = []int{12, 15, 18, 21, 24}
-)
+var mnemonicWords = strings.Fields(mnemonicWordlist)
 
-func NewMnemonic() (string, error) {
-	bits := make([]byte, mnemonicEntropySize+1)
-	defer Wipe(bits)
-	entropy := bits[:mnemonicEntropySize]
-	if _, err := rand.Read(entropy); err != nil {
-		return "", err
+func EncodeMnemonic(key []byte) (string, error) {
+	if len(key) != mnemonicKeySize {
+		return "", ErrInvalidMnemonic
 	}
-	checksum := sha256.Sum256(entropy)
-	bits[mnemonicEntropySize] = checksum[0]
+	bits := make([]byte, mnemonicKeySize+1)
+	defer Wipe(bits)
+	copy(bits, key)
+	checksum := sha256.Sum256(key)
+	bits[mnemonicKeySize] = checksum[0]
 
 	words := make([]string, mnemonicWordCount)
 	for i := range words {
@@ -78,12 +71,12 @@ func NewMnemonic() (string, error) {
 	return strings.Join(words, " "), nil
 }
 
-func DeriveMnemonicSeed(phrase string) ([]byte, error) {
+func DecodeMnemonic(phrase string) ([]byte, error) {
 	words := strings.Fields(strings.ToLower(phrase))
-	if !slices.Contains(mnemonicLengths, len(words)) {
+	if len(words) != mnemonicWordCount {
 		return nil, ErrInvalidMnemonic
 	}
-	bits := make([]byte, (len(words)*mnemonicWordBits+7)/8)
+	bits := make([]byte, mnemonicKeySize+1)
 	defer Wipe(bits)
 	for i, word := range words {
 		index, isFound := slices.BinarySearch(mnemonicWords, word)
@@ -97,13 +90,9 @@ func DeriveMnemonicSeed(phrase string) ([]byte, error) {
 			}
 		}
 	}
-
-	checksumBits := len(words) / 3
-	entropy := bits[:(len(words)*mnemonicWordBits-checksumBits)/8]
-	checksum := sha256.Sum256(entropy)
-	mask := byte(0xFF) << (8 - checksumBits)
-	if bits[len(entropy)]&mask != checksum[0]&mask {
+	key := bits[:mnemonicKeySize]
+	if checksum := sha256.Sum256(key); bits[mnemonicKeySize] != checksum[0] {
 		return nil, ErrInvalidMnemonic
 	}
-	return pbkdf2.Key(sha512.New, strings.Join(words, " "), []byte(mnemonicSalt), mnemonicSeedRounds, mnemonicSeedSize)
+	return slices.Clone(key), nil
 }

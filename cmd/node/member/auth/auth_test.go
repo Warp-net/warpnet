@@ -40,7 +40,6 @@ import (
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/security"
-	"github.com/oklog/ulid/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -81,15 +80,19 @@ func (f *fakeAuthRepo) RestoreAccess(phrase, password string) (string, error) {
 	return f.owner.Login, f.authErr
 }
 
-func (f *fakeAuthRepo) NewRecoveryPhrase() (string, ed25519.PublicKey, error) {
+func (f *fakeAuthRepo) ChangePassword(username, password, newPassword string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.authCalls = append(f.authCalls, username+":"+password+"->"+newPassword)
+	return f.authErr
+}
+
+func (f *fakeAuthRepo) GetRecoveryPhrase(password string) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.phraseCalls++
-	return "recovery phrase", make(ed25519.PublicKey, ed25519.PublicKeySize), nil
+	return "recovery phrase for " + password, nil
 }
-
-func (f *fakeAuthRepo) DeleteRecoveryPhrase() error        { return nil }
-func (f *fakeAuthRepo) IsRecoveryPhraseSet() (bool, error) { return false, nil }
 
 func (f *fakeAuthRepo) SessionToken() string { return f.token }
 
@@ -271,32 +274,29 @@ func TestAuthLogin_FirstLoginHandsOutARecoveryPhrase(t *testing.T) {
 
 	resp, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Claude1234$", IsRecoverable: true}, security.PSK{})
 	require.NoError(t, err)
-	assert.Equal(t, "recovery phrase", resp.RecoveryPhrase)
+	assert.Equal(t, "recovery phrase for Claude1234$", resp.RecoveryPhrase)
 	assert.Empty(t, resp.Login, "a password login already knows its login")
+}
 
-	created, _ := users.snapshot()
-	require.Len(t, created, 1)
-	id, err := ulid.ParseStrict(created[0].Id)
+func TestAuthLogin_LaterLoginHasNoPhrase(t *testing.T) {
+	repo := newFakeAuthRepo()
+	repo.owner = domain.Owner{UserId: "existing-id", Login: "alice", CreatedAt: time.Now().Add(-time.Hour)}
+	as := newService(t, repo, &fakeUserRepo{}, &domain.AuthNodeInfo{ID: testNodeID})
+
+	resp, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Claude1234$", IsRecoverable: true}, security.PSK{})
 	require.NoError(t, err)
-	assert.Equal(t, security.DeriveUserIdEntropy(make(ed25519.PublicKey, ed25519.PublicKeySize)), id.Entropy(),
-		"the user id is bound to the phrase's root key")
+	assert.Empty(t, resp.RecoveryPhrase, "only a sign-up hands out the phrase")
+	assert.Zero(t, repo.phraseCalls)
 }
 
 func TestAuthLogin_FirstLoginWithoutRecoveryHasNoPhrase(t *testing.T) {
 	repo := newFakeAuthRepo()
-	users := &fakeUserRepo{}
-	as := newService(t, repo, users, &domain.AuthNodeInfo{ID: testNodeID})
+	as := newService(t, repo, &fakeUserRepo{}, &domain.AuthNodeInfo{ID: testNodeID})
 
 	resp, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Claude1234$"}, security.PSK{})
 	require.NoError(t, err)
 	assert.Empty(t, resp.RecoveryPhrase)
 	assert.Zero(t, repo.phraseCalls, "a password-only account never gets a phrase")
-
-	created, _ := users.snapshot()
-	require.Len(t, created, 1)
-	id, err := ulid.ParseStrict(created[0].Id)
-	require.NoError(t, err)
-	assert.NotEqual(t, security.DeriveUserIdEntropy(make(ed25519.PublicKey, ed25519.PublicKeySize)), id.Entropy())
 }
 
 func TestAuthLogin_RecoveryPhraseRestoresTheLogin(t *testing.T) {
@@ -305,16 +305,33 @@ func TestAuthLogin_RecoveryPhraseRestoresTheLogin(t *testing.T) {
 	users := &fakeUserRepo{}
 	as := newService(t, repo, users, &domain.AuthNodeInfo{ID: testNodeID})
 
-	resp, err := as.AuthLogin(event.LoginEvent{RecoveryPhrase: "twelve words", Password: "Renewed1234$"}, security.PSK{})
+	resp, err := as.AuthLogin(event.LoginEvent{RecoveryPhrase: "twenty four words", Password: "Renewed1234$"}, security.PSK{})
 	require.NoError(t, err)
 	assert.Equal(t, "alice", resp.Login)
-	assert.Empty(t, resp.RecoveryPhrase)
+	assert.Equal(t, "recovery phrase for Renewed1234$", resp.RecoveryPhrase, "the old phrase is dead, so a new one is shown")
 	assert.Equal(t, []string{"phrase:Renewed1234$"}, repo.authCalls)
 	assert.Equal(t, "alice", repo.GetOwner().Login)
 	assert.True(t, as.IsAuthenticated())
 
-	_, err = as.AuthLogin(event.LoginEvent{RecoveryPhrase: "twelve words", Password: "weak"}, security.PSK{})
+	_, err = as.AuthLogin(event.LoginEvent{RecoveryPhrase: "twenty four words", Password: "weak"}, security.PSK{})
 	assert.ErrorIs(t, err, errMinPasswordLength, "the new password follows the same rules")
+}
+
+func TestAuthLogin_NewPasswordChangesThePassword(t *testing.T) {
+	repo := newFakeAuthRepo()
+	repo.owner = domain.Owner{UserId: "existing-id", Login: "alice", CreatedAt: time.Now().Add(-time.Hour)}
+	as := newService(t, repo, &fakeUserRepo{}, &domain.AuthNodeInfo{ID: testNodeID})
+
+	_, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Claude1234$", NewPassword: "weak"}, security.PSK{})
+	assert.ErrorIs(t, err, errMinPasswordLength, "the new password follows the same rules")
+	assert.Empty(t, repo.authCalls)
+
+	resp, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Claude1234$", NewPassword: " Renewed1234$ "}, security.PSK{})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"alice:Claude1234$->Renewed1234$"}, repo.authCalls)
+	assert.Empty(t, resp.RecoveryPhrase, "changing the password turns the phrase off")
+	assert.Zero(t, repo.phraseCalls)
+	assert.True(t, as.IsAuthenticated())
 }
 
 func TestAuthLogin_OwnerKeepsTheLogin(t *testing.T) {

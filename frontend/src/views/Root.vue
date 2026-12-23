@@ -351,7 +351,7 @@ resulting from the use or misuse of this software.
                 <input class="mt-1" type="radio" :value="true" v-model="isRecoverable" />
                 <span>
                   <span class="block font-semibold">{{ $t('With a recovery phrase') }}</span>
-                  <span class="block text-sm text-dark">{{ $t('You get 12 words. If you forget your password, they let you set a new one on this device.') }}</span>
+                  <span class="block text-sm text-dark">{{ $t('You get 24 words. If you forget your password, they let you set a new one on this device.') }}</span>
                 </span>
               </label>
               <label class="flex items-start gap-3 cursor-pointer">

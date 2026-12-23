@@ -28,7 +28,6 @@ resulting from the use or misuse of this software.
 package auth
 
 import (
-	"bytes"
 	"context"
 	"crypto/ed25519"
 	"encoding/hex"
@@ -64,9 +63,8 @@ type UserPersistencyLayer interface {
 type AuthPersistencyLayer interface {
 	Authenticate(login, password string) error
 	RestoreAccess(phrase, password string) (login string, err error)
-	NewRecoveryPhrase() (phrase string, rootKey ed25519.PublicKey, err error)
-	DeleteRecoveryPhrase() error
-	IsRecoveryPhraseSet() (bool, error)
+	ChangePassword(login, password, newPassword string) error
+	GetRecoveryPhrase(password string) (string, error)
 	SessionToken() string
 	GetOwner() domain.Owner
 	SetOwner(domain.Owner) (domain.Owner, error)
@@ -113,15 +111,22 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 	log.Infoln("authenticating user")
 
 	message.Password = strings.TrimSpace(message.Password)
+	message.NewPassword = strings.TrimSpace(message.NewPassword)
 
 	if err := validatePassword(message.Password); err != nil {
 		return authInfo, err
 	}
 
 	isRestore := message.RecoveryPhrase != ""
-	if isRestore {
+	switch {
+	case isRestore:
 		message.Username, err = as.authPersistence.RestoreAccess(message.RecoveryPhrase, message.Password)
-	} else {
+	case message.NewPassword != "":
+		if err = validatePassword(message.NewPassword); err != nil {
+			return authInfo, err
+		}
+		err = as.authPersistence.ChangePassword(message.Username, message.Password, message.NewPassword)
+	default:
 		err = as.authPersistence.Authenticate(message.Username, message.Password)
 	}
 	if err != nil {
@@ -133,24 +138,13 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 	token := as.authPersistence.SessionToken()
 	owner := as.authPersistence.GetOwner()
 
-	var (
-		user   domain.User
-		phrase string
-	)
-	entropy := ulid.DefaultEntropy()
-	if owner.UserId == "" && message.IsRecoverable {
-		var rootKey ed25519.PublicKey
-		if phrase, rootKey, err = as.authPersistence.NewRecoveryPhrase(); err != nil {
-			return authInfo, fmt.Errorf("create recovery phrase: %w", err)
-		}
-		entropy = bytes.NewReader(security.DeriveUserIdEntropy(rootKey))
-	}
-	if owner.UserId == "" {
-		createdAt := time.Now()
-		id := ulid.MustNew(ulid.Timestamp(createdAt), entropy).String()
+	var user domain.User
+	isSignUp := owner.UserId == ""
+	if isSignUp {
+		id := ulid.Make().String()
 		log.Infoln("creating new user:", id)
 		owner, err = as.authPersistence.SetOwner(domain.Owner{
-			CreatedAt:       createdAt,
+			CreatedAt:       time.Now(),
 			Login:           message.Username,
 			UserId:          id,
 			RedundantUserID: id,
@@ -176,6 +170,13 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 			user.CreatedAt,
 			user.RoundTripTime,
 		)
+	}
+
+	var phrase string
+	if isRestore || (isSignUp && message.IsRecoverable) {
+		if phrase, err = as.authPersistence.GetRecoveryPhrase(message.Password); err != nil {
+			return authInfo, fmt.Errorf("get recovery phrase: %w", err)
+		}
 	}
 
 	as.authReady <- domain.AuthNodeInfo{

@@ -5,18 +5,19 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/vue';
 vi.mock('@/service/service', () => ({
   warpnetService: {
     getOwnerProfile: vi.fn(),
-    isRecoveryEnabled: vi.fn(),
-    newRecoveryPhrase: vi.fn(),
-    deleteRecoveryPhrase: vi.fn(),
+    getRecoveryPhrase: vi.fn(),
+    logoutUser: vi.fn(),
   },
 }));
 
 import SettingsRecovery from '@/views/Settings/Recovery.vue';
 import { warpnetService } from '@/service/service';
 
+const routerPush = vi.fn();
+
 const renderPage = () => render(SettingsRecovery, {
   global: {
-    mocks: { $router: { push: vi.fn() } },
+    mocks: { $router: { push: routerPush } },
     stubs: { SideNav: true, DefaultRightBar: true },
   },
 });
@@ -24,32 +25,34 @@ const renderPage = () => render(SettingsRecovery, {
 describe('Settings/Recovery.vue', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    warpnetService.deleteRecoveryPhrase.mockResolvedValue();
+    warpnetService.logoutUser.mockResolvedValue();
   });
 
-  it('offers to turn recovery on for a password-only account', async () => {
-    warpnetService.isRecoveryEnabled.mockResolvedValue(false);
-    warpnetService.newRecoveryPhrase.mockResolvedValue('twelve words');
+  it('shows the phrase only for the right password', async () => {
+    warpnetService.getRecoveryPhrase.mockRejectedValueOnce(new Error('wrong username or password'));
+    warpnetService.getRecoveryPhrase.mockResolvedValueOnce(Array.from({ length: 24 }, (_, i) => `word${i}`).join(' '));
     renderPage();
 
-    await screen.findByText(/Recovery is off/);
-    expect(screen.queryByRole('button', { name: 'Turn off recovery' })).not.toBeInTheDocument();
-    await fireEvent.click(screen.getByRole('button', { name: 'Turn on recovery' }));
+    const show = screen.getByRole('button', { name: 'Show the recovery phrase' });
+    expect(show).toBeDisabled();
+    await fireEvent.update(screen.getByLabelText('Password'), 'Wrong1234$');
+    await fireEvent.click(show);
+    expect(await screen.findByText('wrong username or password')).toBeInTheDocument();
 
-    await waitFor(() => expect(warpnetService.newRecoveryPhrase).toHaveBeenCalled());
+    await fireEvent.update(screen.getByLabelText('Password'), 'Right1234$');
+    await fireEvent.click(show);
+    expect(await screen.findByText('word23')).toBeInTheDocument();
+    expect(warpnetService.getRecoveryPhrase).toHaveBeenLastCalledWith('Right1234$');
   });
 
-  it('turns recovery off only after the warning is confirmed', async () => {
-    warpnetService.isRecoveryEnabled.mockResolvedValue(true);
+  it('signs out to change the password only after the warning is confirmed', async () => {
     renderPage();
 
-    await screen.findByText(/Recovery is on/);
-    await fireEvent.click(screen.getByRole('button', { name: 'Turn off recovery' }));
-    expect(warpnetService.deleteRecoveryPhrase).not.toHaveBeenCalled();
-    await fireEvent.click(await screen.findByRole('button', { name: 'Turn off' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Change password' }));
+    expect(warpnetService.logoutUser).not.toHaveBeenCalled();
+    await fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
 
-    await screen.findByText(/Recovery is off/);
-    expect(warpnetService.deleteRecoveryPhrase).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('button', { name: 'Turn on recovery' })).toBeInTheDocument();
+    await waitFor(() => expect(routerPush).toHaveBeenCalledWith({ name: 'Root', query: { mode: 'change-password' } }));
+    expect(warpnetService.logoutUser).toHaveBeenCalledTimes(1);
   });
 });

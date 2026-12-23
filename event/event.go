@@ -354,6 +354,7 @@ type ReactionsCountResponse struct {
 type LoginEvent struct {
 	Password       string `json:"password"` //nolint:gosec
 	Username       string `json:"username"`
+	NewPassword    string `json:"new_password,omitempty"` //nolint:gosec
 	RecoveryPhrase string `json:"recovery_phrase,omitempty"`
 	IsRecoverable  bool   `json:"is_recoverable,omitempty"`
 }
@@ -366,9 +367,9 @@ type RecoveryPhraseResponse struct {
 	Phrase string `json:"phrase"`
 }
 
-// GetRecoverySettingsResponse defines model for GetRecoverySettingsResponse.
-type GetRecoverySettingsResponse struct {
-	IsEnabled bool `json:"is_enabled"`
+// GetRecoveryPhraseEvent defines model for GetRecoveryPhraseEvent.
+type GetRecoveryPhraseEvent struct {
+	Password string `json:"password"` //nolint:gosec
 }
 
 // LogoutEvent defines model for LogoutEvent.

@@ -29,6 +29,7 @@ package local_store
 
 import (
 	"archive/zip"
+	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -44,7 +45,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Warp-net/warpnet/json"
 	"github.com/Warp-net/warpnet/security"
 	"github.com/dgraph-io/badger/v4"
 	"github.com/dgraph-io/badger/v4/options"
@@ -83,8 +83,6 @@ import (
 const (
 	discardRatio     = 0.5
 	firstRunLockFile = "run.lock"
-	keyWrapFile      = "KEYWRAP"
-	keyWrapVersion   = 1
 	version0         = "v0" // protect database state in case of schema changes
 	sequenceKey      = "/SEQUENCE"
 
@@ -97,10 +95,7 @@ const (
 	ErrIsRunning     = DBError("database must be closed first")
 	ErrInMemory      = DBError("in-memory database has no files")
 	ErrBadArchive    = DBError("not a warpnet data archive")
-
-	ErrNoRecoveryPhrase    = DBError("no recovery phrase is set for this database")
-	ErrWrongRecoveryPhrase = DBError("wrong recovery phrase")
-	ErrUnsupportedKeyWrap  = DBError("unsupported database key wrap version")
+	ErrNoKeyRegistry = DBError("database has no key registry")
 
 	PermanentTTL = math.MaxInt64 - 1
 )
@@ -121,12 +116,6 @@ type (
 
 func (e DBError) Error() string {
 	return string(e)
-}
-
-type keyWrap struct {
-	Version  int    `json:"version"`
-	Password []byte `json:"password,omitempty"`
-	Phrase   []byte `json:"phrase,omitempty"`
 }
 
 type Options struct {
@@ -274,109 +263,46 @@ func (db *DB) Run(username, password string) (err error) {
 	if db.isRunning.Load() {
 		return nil
 	}
-	passwordKey, err := security.DeriveDatabaseKey(username, password)
+	encryptionKey, err := security.DeriveDatabaseKey(username, password)
 	if err != nil {
 		return err
-	}
-	wrap, err := db.readKeyWrap()
-	if err != nil {
-		return err
-	}
-	if wrap.Password == nil {
-		return db.open(passwordKey)
-	}
-	encryptionKey, err := security.DecryptAES(wrap.Password, passwordKey)
-	if err != nil {
-		return ErrWrongPassword
 	}
 	return db.open(encryptionKey)
 }
 
-func (db *DB) RunWithPhraseKey(storeKey []byte) error {
+// RunWithKey opens the store with a master key the caller already holds, the
+// one a recovery phrase encodes. Unlike Run, it never creates a store.
+func (db *DB) RunWithKey(encryptionKey []byte) error {
 	if db.isRunning.Load() {
 		return ErrIsRunning
 	}
-	if db.badgerOpts.InMemory {
-		return ErrInMemory
-	}
-	wrap, err := db.readKeyWrap()
-	if err != nil {
+	if err := db.checkKeyRegistry(); err != nil {
 		return err
-	}
-	if wrap.Phrase == nil {
-		return ErrNoRecoveryPhrase
-	}
-	encryptionKey, err := security.DecryptAES(wrap.Phrase, storeKey)
-	if err != nil {
-		return ErrWrongRecoveryPhrase
 	}
 	return db.open(encryptionKey)
 }
 
-func (db *DB) SetPassword(username, password string) error {
+func (db *DB) GetEncryptionKey() ([]byte, error) {
 	if !db.isRunning.Load() {
-		return ErrNotRunning
+		return nil, ErrNotRunning
 	}
-	if db.badgerOpts.InMemory {
-		return ErrInMemory
-	}
-	passwordKey, err := security.DeriveDatabaseKey(username, password)
-	if err != nil {
-		return err
-	}
-	defer security.Wipe(passwordKey)
-
-	wrap, err := db.readKeyWrap()
-	if err != nil {
-		return err
-	}
-	if wrap.Password, err = security.EncryptAES(db.badger.Opts().EncryptionKey, passwordKey); err != nil {
-		return err
-	}
-	return db.writeKeyWrap(wrap)
+	return bytes.Clone(db.badger.Opts().EncryptionKey), nil
 }
 
-func (db *DB) SetPhraseKey(storeKey []byte) error {
-	if !db.isRunning.Load() {
-		return ErrNotRunning
+// ChangeEncryptionKey re-encrypts the key registry with newKey, as `badger
+// rotate` does: the data files keep their data keys. The store must be closed.
+func (db *DB) ChangeEncryptionKey(oldKey, newKey []byte) error {
+	if db.isRunning.Load() {
+		return ErrIsRunning
 	}
-	if db.badgerOpts.InMemory {
-		return ErrInMemory
+	if err := db.checkKeyRegistry(); err != nil {
+		return err
 	}
-	wrap, err := db.readKeyWrap()
+	registry, err := db.readKeyRegistry(oldKey)
 	if err != nil {
 		return err
 	}
-	if wrap.Phrase, err = security.EncryptAES(db.badger.Opts().EncryptionKey, storeKey); err != nil {
-		return err
-	}
-	return db.writeKeyWrap(wrap)
-}
-
-func (db *DB) DeletePhraseKey() error {
-	if !db.isRunning.Load() {
-		return ErrNotRunning
-	}
-	if db.badgerOpts.InMemory {
-		return ErrInMemory
-	}
-	wrap, err := db.readKeyWrap()
-	if err != nil {
-		return err
-	}
-	if wrap.Phrase == nil {
-		return nil
-	}
-	wrap.Phrase = nil
-	return db.writeKeyWrap(wrap)
-}
-
-func (db *DB) IsPhraseKeySet() (bool, error) {
-	wrap, err := db.readKeyWrap()
-	if err != nil {
-		return false, err
-	}
-	return wrap.Phrase != nil, nil
+	return badger.WriteKeyRegistry(registry, badger.KeyRegistryOptions{Dir: db.dbPath, EncryptionKey: newKey})
 }
 
 func (db *DB) runEventualGC() {
@@ -1081,15 +1007,6 @@ func (db *DB) Export(w io.Writer) error {
 	if err := os.WriteFile(filepath.Join(snapshotDir, firstRunLockFile), nil, 0o600); err != nil {
 		return err
 	}
-	wrap, err := os.ReadFile(filepath.Join(db.dbPath, keyWrapFile)) //#nosec
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	if wrap != nil {
-		if err := os.WriteFile(filepath.Join(snapshotDir, keyWrapFile), wrap, 0o600); err != nil { //#nosec
-			return err
-		}
-	}
 
 	entries, err := os.ReadDir(snapshotDir)
 	if err != nil {
@@ -1272,6 +1189,11 @@ func ToDatastoreErrNotFound(err error) error {
 }
 
 func (db *DB) open(encryptionKey []byte) (err error) {
+	if !db.badgerOpts.InMemory {
+		if _, err = db.readKeyRegistry(encryptionKey); err != nil {
+			return err
+		}
+	}
 	db.badger, err = badger.Open(db.badgerOpts.WithEncryptionKey(encryptionKey))
 	if errors.Is(err, badger.ErrEncryptionKeyMismatch) {
 		return ErrWrongPassword
@@ -1301,54 +1223,28 @@ func (db *DB) open(encryptionKey []byte) (err error) {
 	return nil
 }
 
-func (db *DB) readKeyWrap() (wrap keyWrap, err error) {
+func (db *DB) checkKeyRegistry() error {
 	if db.badgerOpts.InMemory {
-		return wrap, nil
+		return ErrInMemory
 	}
-	data, err := os.ReadFile(filepath.Join(db.dbPath, keyWrapFile)) //#nosec
+	_, err := os.Stat(filepath.Join(db.dbPath, badger.KeyRegistryFileName))
 	if errors.Is(err, os.ErrNotExist) {
-		return wrap, nil
+		return ErrNoKeyRegistry
 	}
-	if err != nil {
-		return wrap, err
-	}
-	if err = json.Unmarshal(data, &wrap); err != nil {
-		return wrap, fmt.Errorf("database: key wrap: %w", err)
-	}
-	if wrap.Version != keyWrapVersion {
-		return wrap, ErrUnsupportedKeyWrap
-	}
-	return wrap, nil
+	return err
 }
 
-func (db *DB) writeKeyWrap(wrap keyWrap) error {
-	wrap.Version = keyWrapVersion
-	data, err := json.Marshal(wrap)
-	if err != nil {
-		return err
+// readKeyRegistry reads the data keys with the master key. A wrong key fails
+// here rather than in badger.Open, which leaks its caches on that error.
+func (db *DB) readKeyRegistry(encryptionKey []byte) (*badger.KeyRegistry, error) {
+	registry, err := badger.OpenKeyRegistry(badger.KeyRegistryOptions{
+		Dir:                           db.dbPath,
+		ReadOnly:                      true,
+		EncryptionKey:                 encryptionKey,
+		EncryptionKeyRotationDuration: db.badgerOpts.EncryptionKeyRotationDuration,
+	})
+	if errors.Is(err, badger.ErrEncryptionKeyMismatch) {
+		return nil, ErrWrongPassword
 	}
-	path := filepath.Join(db.dbPath, keyWrapFile)
-	tmpPath := path + ".tmp"
-	f, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600) //#nosec
-	if err != nil {
-		return err
-	}
-	_, err = f.Write(data)
-	if err == nil {
-		err = f.Sync()
-	}
-	if closeErr := f.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		return err
-	}
-	if err = os.Rename(tmpPath, path); err != nil {
-		return err
-	}
-	if dir, err := os.Open(db.dbPath); err == nil { //#nosec
-		_ = dir.Sync()
-		_ = dir.Close()
-	}
-	return nil
+	return registry, err
 }

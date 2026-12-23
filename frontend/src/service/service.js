@@ -65,8 +65,6 @@ export const PRIVATE_POST_SETTINGS_WALLET = "/private/post/settings/wallet/0.0.0
 export const PRIVATE_GET_SETTINGS_MESHTASTIC = "/private/get/settings/meshtastic/0.0.0"
 export const PRIVATE_POST_SETTINGS_MESHTASTIC = "/private/post/settings/meshtastic/0.0.0"
 export const PRIVATE_GET_SETTINGS_RECOVERY = "/private/get/settings/recovery/0.0.0"
-export const PRIVATE_POST_SETTINGS_RECOVERY = "/private/post/settings/recovery/0.0.0"
-export const PRIVATE_DELETE_SETTINGS_RECOVERY = "/private/delete/settings/recovery/0.0.0"
 export const PRIVATE_POST_BOOKMARK = "/private/post/bookmark/0.0.0"
 export const PRIVATE_POST_UNBOOKMARK = "/private/post/unbookmark/0.0.0"
 export const PRIVATE_GET_BOOKMARKS = "/private/get/bookmarks/0.0.0"
@@ -451,6 +449,7 @@ export const warpnetService = {
             body: {
                 username: form.username,
                 password: form.password,
+                new_password: form.newPassword,
                 recovery_phrase: form.recoveryPhrase,
                 is_recoverable: form.isRecoverable,
             }
@@ -1512,27 +1511,12 @@ export const warpnetService = {
         return resp;
     },
 
-    async isRecoveryEnabled() {
-        const resp = await this.sendToNode({ path: PRIVATE_GET_SETTINGS_RECOVERY, body: {} });
-        if (!resp || resp.code) {
-            throw new Error(resp?.message || t('Failed to load the recovery settings'));
-        }
-        return !!resp.is_enabled;
-    },
-
-    async newRecoveryPhrase() {
-        const resp = await this.sendToNode({ path: PRIVATE_POST_SETTINGS_RECOVERY, body: {} });
+    async getRecoveryPhrase(password) {
+        const resp = await this.sendToNode({ path: PRIVATE_GET_SETTINGS_RECOVERY, body: { password } });
         if (!resp || resp.code || !resp.phrase) {
-            throw new Error(resp?.message || t('Failed to create a recovery phrase'));
+            throw new Error(resp?.message || t('Failed to get the recovery phrase'));
         }
         return resp.phrase;
-    },
-
-    async deleteRecoveryPhrase() {
-        const resp = await this.sendToNode({ path: PRIVATE_DELETE_SETTINGS_RECOVERY, body: {} });
-        if (!resp || resp.code) {
-            throw new Error(resp?.message || t('Failed to turn off recovery'));
-        }
     },
 
     async getSponsoredSettings() {

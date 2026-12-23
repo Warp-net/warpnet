@@ -26,7 +26,6 @@ package node
 
 import (
 	"context"
-	"crypto/ed25519"
 	"time"
 
 	"github.com/Warp-net/warpnet/cmd/node/member/pubsub"
@@ -192,9 +191,7 @@ type RatingStorer interface {
 type AuthProvider interface {
 	GetOwner() domain.Owner
 	SessionToken() string
-	NewRecoveryPhrase() (phrase string, rootKey ed25519.PublicKey, err error)
-	DeleteRecoveryPhrase() error
-	IsRecoveryPhraseSet() (bool, error)
+	GetRecoveryPhrase(password string) (string, error)
 }
 
 type OrderProvider interface {

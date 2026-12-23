@@ -485,11 +485,11 @@ func (f *fakeAuthStore) RestoreAccess(_, _ string) (string, error) {
 	f.open = true
 	return f.owner.Login, nil
 }
-func (f *fakeAuthStore) NewRecoveryPhrase() (string, ed25519.PublicKey, error) {
-	return "", f.key.Public().(ed25519.PublicKey), nil
+func (f *fakeAuthStore) ChangePassword(_, _, _ string) error {
+	f.open = true
+	return nil
 }
-func (f *fakeAuthStore) DeleteRecoveryPhrase() error        { return nil }
-func (f *fakeAuthStore) IsRecoveryPhraseSet() (bool, error) { return false, nil }
+func (f *fakeAuthStore) GetRecoveryPhrase(string) (string, error) { return "", nil }
 
 func (f *fakeAuthStore) SetOwner(o domain.Owner) (domain.Owner, error) {
 	f.owner = o

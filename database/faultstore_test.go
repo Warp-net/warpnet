@@ -160,15 +160,13 @@ func (s *faultStore) IsClosed() bool                      { return s.db.IsClosed
 func (s *faultStore) InnerDB() *local_store.WarpDB        { return s.db.InnerDB() }
 func (s *faultStore) Close()                              { s.db.Close() }
 func (s *faultStore) Run(username, password string) error { return s.db.Run(username, password) }
-func (s *faultStore) RunWithPhraseKey(storeKey []byte) error {
-	return s.db.RunWithPhraseKey(storeKey)
+func (s *faultStore) RunWithKey(encryptionKey []byte) error {
+	return s.db.RunWithKey(encryptionKey)
 }
-func (s *faultStore) SetPassword(username, password string) error {
-	return s.db.SetPassword(username, password)
+func (s *faultStore) GetEncryptionKey() ([]byte, error) { return s.db.GetEncryptionKey() }
+func (s *faultStore) ChangeEncryptionKey(oldKey, newKey []byte) error {
+	return s.db.ChangeEncryptionKey(oldKey, newKey)
 }
-func (s *faultStore) SetPhraseKey(storeKey []byte) error { return s.db.SetPhraseKey(storeKey) }
-func (s *faultStore) DeletePhraseKey() error             { return s.db.DeletePhraseKey() }
-func (s *faultStore) IsPhraseKeySet() (bool, error)      { return s.db.IsPhraseKeySet() }
 
 // faultTxn delegates to a real transaction unless the store has scheduled the
 // current call to fail.

@@ -29,6 +29,7 @@ resulting from the use or misuse of this software.
 package security
 
 import (
+	"bytes"
 	"encoding/hex"
 	"strings"
 	"testing"
@@ -37,7 +38,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const zeroEntropyPhrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+var mnemonicVectors = map[string]string{
+	strings.Repeat("00", 32): strings.Repeat("abandon ", 23) + "art",
+	strings.Repeat("7f", 32): "legal winner thank year wave sausage worth useful legal winner thank year wave sausage worth useful legal winner thank year wave sausage worth title",
+	strings.Repeat("80", 32): "letter advice cage absurd amount doctor acoustic avoid letter advice cage absurd amount doctor acoustic avoid letter advice cage absurd amount doctor acoustic bless",
+	strings.Repeat("ff", 32): strings.Repeat("zoo ", 23) + "vote",
+}
 
 func TestMnemonicWordlist_IsOfficialBIP39English(t *testing.T) {
 	require.Len(t, mnemonicWords, 2048)
@@ -46,62 +52,62 @@ func TestMnemonicWordlist_IsOfficialBIP39English(t *testing.T) {
 	assert.True(t, strings.Compare(mnemonicWords[0], mnemonicWords[1]) < 0)
 }
 
-func TestDeriveMnemonicSeed_MatchesBIP39Vector(t *testing.T) {
-	seed, err := DeriveMnemonicSeed(zeroEntropyPhrase)
-	require.NoError(t, err)
-	assert.Equal(t,
-		"5eb00bbddcf069084889a8ab9155568165f5c453ccb85e70811aaed6f6da5fc19a5ac40b389cd370d086206dec8aa6c43daea6690f20ad3d8d48b2d2ce9e38e4",
-		hex.EncodeToString(seed),
-	)
-}
+func TestEncodeMnemonic_MatchesBIP39Vectors(t *testing.T) {
+	for keyHex, phrase := range mnemonicVectors {
+		key, err := hex.DecodeString(keyHex)
+		require.NoError(t, err)
 
-func TestDeriveMnemonicSeed_AcceptsOfficialVectors(t *testing.T) {
-	vectors := []string{
-		"legal winner thank year wave sausage worth useful legal winner thank yellow",
-		"letter advice cage absurd amount doctor acoustic avoid letter advice cage above",
-		"zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo wrong",
-		"legal winner thank year wave sausage worth useful legal winner thank year wave sausage worth useful legal will",
-		"zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo vote",
-		"abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
-	}
-	for _, phrase := range vectors {
-		_, err := DeriveMnemonicSeed(phrase)
-		assert.NoError(t, err, phrase)
+		got, err := EncodeMnemonic(key)
+		require.NoError(t, err)
+		assert.Equal(t, phrase, got)
+
+		decoded, err := DecodeMnemonic(phrase)
+		require.NoError(t, err)
+		assert.Equal(t, key, decoded)
 	}
 }
 
-func TestDeriveMnemonicSeed_NormalizesCaseAndSpacing(t *testing.T) {
-	want, err := DeriveMnemonicSeed(zeroEntropyPhrase)
+func TestEncodeMnemonic_RoundTripsADatabaseKey(t *testing.T) {
+	key, err := DeriveDatabaseKey("user", "Password1!")
 	require.NoError(t, err)
-	got, err := DeriveMnemonicSeed("  " + strings.ToUpper(strings.ReplaceAll(zeroEntropyPhrase, " ", "\n  ")) + " ")
+
+	phrase, err := EncodeMnemonic(key)
+	require.NoError(t, err)
+	assert.Len(t, strings.Fields(phrase), 24)
+
+	decoded, err := DecodeMnemonic(phrase)
+	require.NoError(t, err)
+	assert.True(t, bytes.Equal(key, decoded))
+}
+
+func TestEncodeMnemonic_RejectsOtherKeySizes(t *testing.T) {
+	for _, size := range []int{0, 16, 31, 33} {
+		_, err := EncodeMnemonic(make([]byte, size))
+		assert.ErrorIs(t, err, ErrInvalidMnemonic, size)
+	}
+}
+
+func TestDecodeMnemonic_NormalizesCaseAndSpacing(t *testing.T) {
+	phrase := mnemonicVectors[strings.Repeat("7f", 32)]
+	want, err := DecodeMnemonic(phrase)
+	require.NoError(t, err)
+	got, err := DecodeMnemonic("  " + strings.ToUpper(strings.ReplaceAll(phrase, " ", "\n  ")) + " ")
 	require.NoError(t, err)
 	assert.Equal(t, want, got)
 }
 
-func TestDeriveMnemonicSeed_RejectsInvalidPhrases(t *testing.T) {
+func TestDecodeMnemonic_RejectsInvalidPhrases(t *testing.T) {
+	zero := mnemonicVectors[strings.Repeat("00", 32)]
 	invalid := []string{
 		"",
-		"abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon",
-		"abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon",
-		"abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abouts",
-		strings.TrimSuffix(zeroEntropyPhrase, " about") + " about about",
+		"abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+		strings.TrimSuffix(zero, " art"),
+		strings.TrimSuffix(zero, " art") + " abandon",
+		strings.TrimSuffix(zero, " art") + " arts",
+		zero + " art",
 	}
 	for _, phrase := range invalid {
-		_, err := DeriveMnemonicSeed(phrase)
+		_, err := DecodeMnemonic(phrase)
 		assert.ErrorIs(t, err, ErrInvalidMnemonic, phrase)
-	}
-}
-
-func TestNewMnemonic_ProducesValidDistinctPhrases(t *testing.T) {
-	first, err := NewMnemonic()
-	require.NoError(t, err)
-	second, err := NewMnemonic()
-	require.NoError(t, err)
-
-	assert.Len(t, strings.Fields(first), 12)
-	assert.NotEqual(t, first, second)
-	for _, phrase := range []string{first, second} {
-		_, err := DeriveMnemonicSeed(phrase)
-		assert.NoError(t, err, phrase)
 	}
 }

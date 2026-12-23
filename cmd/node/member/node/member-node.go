@@ -982,15 +982,7 @@ func (m *MemberNode) settingsHandlers(authRepo AuthProvider, r *memberRepos) []w
 		},
 		{
 			event.PRIVATE_GET_SETTINGS_RECOVERY,
-			handler.StreamGetRecoverySettingsHandler(authRepo),
-		},
-		{
-			event.PRIVATE_POST_SETTINGS_RECOVERY,
-			handler.StreamNewRecoveryPhraseHandler(authRepo),
-		},
-		{
-			event.PRIVATE_DELETE_SETTINGS_RECOVERY,
-			handler.StreamDeleteRecoveryPhraseHandler(authRepo),
+			handler.StreamGetRecoveryPhraseHandler(authRepo),
 		},
 	}
 }

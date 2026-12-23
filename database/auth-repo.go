@@ -30,6 +30,7 @@ package database
 import (
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -51,17 +52,16 @@ const (
 )
 
 var (
-	ErrNilAuthRepo  = local_store.DBError("auth repo is nil")
-	ErrUnknownLogin = local_store.DBError("the account login is unknown")
+	ErrNilAuthRepo         = local_store.DBError("auth repo is nil")
+	ErrUnknownLogin        = local_store.DBError("the account login is unknown")
+	ErrWrongRecoveryPhrase = local_store.DBError("wrong recovery phrase")
 )
 
 type AuthStorer interface {
 	Run(username, password string) (err error)
-	RunWithPhraseKey(storeKey []byte) error
-	SetPassword(username, password string) error
-	SetPhraseKey(storeKey []byte) error
-	DeletePhraseKey() error
-	IsPhraseKeySet() (bool, error)
+	RunWithKey(encryptionKey []byte) error
+	GetEncryptionKey() ([]byte, error)
+	ChangeEncryptionKey(oldKey, newKey []byte) error
 	Set(key local_store.DatabaseKey, value []byte) error
 	Get(key local_store.DatabaseKey) ([]byte, error)
 	NewTxn() (local_store.WarpTransactioner, error)
@@ -101,6 +101,8 @@ func (repo *AuthRepo) Authenticate(username, password string) (err error) {
 	return repo.startSession(username, password)
 }
 
+// RestoreAccess opens the store with the master key a recovery phrase holds
+// and moves it to the key the new password derives.
 func (repo *AuthRepo) RestoreAccess(phrase, password string) (login string, err error) {
 	if repo == nil {
 		return "", ErrNilAuthRepo
@@ -108,88 +110,71 @@ func (repo *AuthRepo) RestoreAccess(phrase, password string) (login string, err 
 	if repo.db == nil {
 		return "", local_store.ErrNotRunning
 	}
-	seed, err := security.DeriveMnemonicSeed(phrase)
+	oldKey, err := security.DecodeMnemonic(phrase)
 	if err != nil {
 		return "", err
 	}
-	defer security.Wipe(seed)
-	storeKey, err := security.DeriveStoreKey(seed)
+	defer security.Wipe(oldKey)
+
+	err = repo.db.RunWithKey(oldKey)
+	if errors.Is(err, local_store.ErrWrongPassword) {
+		return "", ErrWrongRecoveryPhrase
+	}
 	if err != nil {
 		return "", err
 	}
-	defer security.Wipe(storeKey)
-
-	if err = repo.db.RunWithPhraseKey(storeKey); err != nil {
-		return "", err
-	}
-	defer func() {
-		if err != nil {
-			repo.db.Close()
-		}
-	}()
-
 	login = repo.GetOwner().Login
+	repo.db.Close()
 	if login == "" {
 		return "", ErrUnknownLogin
 	}
-	if err = repo.db.SetPassword(login, password); err != nil {
+
+	if err = repo.setPassword(oldKey, login, password); err != nil {
 		return "", err
 	}
-	if err = repo.startSession(login, password); err != nil {
-		return "", err
-	}
-	return login, nil
+	return login, repo.startSession(login, password)
 }
 
-func (repo *AuthRepo) NewRecoveryPhrase() (phrase string, rootKey ed25519.PublicKey, err error) {
-	if repo == nil {
-		return "", nil, ErrNilAuthRepo
-	}
-	phrase, err = security.NewMnemonic()
-	if err != nil {
-		return "", nil, err
-	}
-	seed, err := security.DeriveMnemonicSeed(phrase)
-	if err != nil {
-		return "", nil, err
-	}
-	defer security.Wipe(seed)
-	storeKey, err := security.DeriveStoreKey(seed)
-	if err != nil {
-		return "", nil, err
-	}
-	defer security.Wipe(storeKey)
-	root, err := security.DeriveRootKey(seed)
-	if err != nil {
-		return "", nil, err
-	}
-	defer security.Wipe(root)
-
-	nodeKey := local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodeKeyName).Build()
-	if err = repo.db.Set(nodeKey, repo.PrivateKey()); err != nil {
-		return "", nil, err
-	}
-	if err = repo.db.SetPhraseKey(storeKey); err != nil && !errors.Is(err, local_store.ErrInMemory) {
-		return "", nil, err
-	}
-	return phrase, root.Public().(ed25519.PublicKey), nil
-}
-
-func (repo *AuthRepo) DeleteRecoveryPhrase() error {
-	if repo == nil {
-		return ErrNilAuthRepo
-	}
-	if err := repo.db.DeletePhraseKey(); err != nil && !errors.Is(err, local_store.ErrInMemory) {
+func (repo *AuthRepo) ChangePassword(login, password, newPassword string) error {
+	if err := repo.Authenticate(login, password); err != nil {
 		return err
 	}
-	return nil
+	err := repo.saveNodeKey()
+	var oldKey []byte
+	if err == nil {
+		oldKey, err = repo.db.GetEncryptionKey()
+	}
+	repo.db.Close()
+	if err != nil {
+		return err
+	}
+	defer security.Wipe(oldKey)
+	return repo.setPassword(oldKey, login, newPassword)
 }
 
-func (repo *AuthRepo) IsRecoveryPhraseSet() (bool, error) {
+// GetRecoveryPhrase writes the store's master key as words once the password
+// proves it is the owner asking.
+func (repo *AuthRepo) GetRecoveryPhrase(password string) (string, error) {
 	if repo == nil {
-		return false, ErrNilAuthRepo
+		return "", ErrNilAuthRepo
 	}
-	return repo.db.IsPhraseKeySet()
+	masterKey, err := repo.db.GetEncryptionKey()
+	if err != nil {
+		return "", err
+	}
+	defer security.Wipe(masterKey)
+	passwordKey, err := security.DeriveDatabaseKey(repo.GetOwner().Login, password)
+	if err != nil {
+		return "", err
+	}
+	defer security.Wipe(passwordKey)
+	if subtle.ConstantTimeCompare(masterKey, passwordKey) != 1 {
+		return "", local_store.ErrWrongPassword
+	}
+	if err = repo.saveNodeKey(); err != nil {
+		return "", err
+	}
+	return security.EncodeMnemonic(masterKey)
 }
 
 func (repo *AuthRepo) SessionToken() string {
@@ -296,4 +281,24 @@ func (repo *AuthRepo) startSession(username, password string) error {
 	}
 	repo.privateKey = privateKey
 	return nil
+}
+
+// saveNodeKey keeps the node key in the store: once the password changes, it
+// no longer derives this key, and the node and its wallet would change.
+func (repo *AuthRepo) saveNodeKey() error {
+	nodeKey := local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodeKeyName).Build()
+	return repo.db.Set(nodeKey, repo.PrivateKey())
+}
+
+// setPassword moves the closed store from oldKey to the key the password
+// derives and opens it with that key.
+func (repo *AuthRepo) setPassword(oldKey []byte, login, password string) error {
+	newKey, err := security.DeriveDatabaseKey(login, password)
+	if err != nil {
+		return err
+	}
+	if err = repo.db.ChangeEncryptionKey(oldKey, newKey); err != nil {
+		return err
+	}
+	return repo.db.RunWithKey(newKey) // the store keeps newKey, so it is not wiped
 }

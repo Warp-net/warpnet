@@ -12,11 +12,12 @@ import { warpnetService } from '@/service/service';
 
 const routerPush = vi.fn();
 
-const renderLogin = () =>
+const renderLogin = (query = {}) =>
   render(LogInComponent, {
     global: {
       mocks: {
         $router: { push: routerPush },
+        $route: { query },
       },
       stubs: { ProgressBar: true },
     },
@@ -248,5 +249,48 @@ describe('LogInComponent', () => {
 
     await fireEvent.click(screen.getByRole('button', { name: /Continue/i }));
     expect(routerPush).toHaveBeenCalledWith({ name: 'Home' });
+  });
+
+  it('shows the new recovery phrase after a reset', async () => {
+    const phrase = Array.from({ length: 24 }, (_, i) => `word${i}`).join(' ');
+    warpnetService.signInUser.mockResolvedValue({ login: 'alice', recoveryPhrase: phrase });
+    renderLogin();
+
+    await fireEvent.click(screen.getByRole('button', { name: /Forgot password\?/i }));
+    await fireEvent.update(screen.getByLabelText(/Recovery phrase/i), 'old words');
+    await fireEvent.update(screen.getByLabelText(/New password/i), 'N3w!pass');
+    await fireEvent.click(screen.getByRole('button', { name: /Set new password/i }));
+
+    expect(await screen.findByText(/Your old recovery phrase no longer works/)).toBeInTheDocument();
+    expect(await screen.findByText('word23')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Continue/i })).not.toBeInTheDocument();
+    expect(routerPush).not.toHaveBeenCalled();
+  });
+
+  it('changes the password with the current and the new one', async () => {
+    renderLogin();
+
+    await fireEvent.click(screen.getByRole('button', { name: /Change password/i }));
+    await fireEvent.update(screen.getByLabelText(/Login/i), 'alice');
+    await fireEvent.update(screen.getByLabelText(/Current password/i), 'Old!pass1');
+    await fireEvent.update(screen.getByLabelText(/New password/i), 'N3w!pass');
+    await fireEvent.click(screen.getByRole('button', { name: /Change password/i }));
+
+    await waitFor(() => {
+      expect(warpnetService.signInUser).toHaveBeenCalledWith({
+        username: 'alice',
+        password: 'Old!pass1',
+        newPassword: 'N3w!pass',
+      });
+    });
+    expect(routerPush).toHaveBeenCalledWith({ name: 'Home' });
+  });
+
+  it('opens on the password change when Settings sends the user there', () => {
+    renderLogin({ mode: 'change-password' });
+
+    expect(screen.getByLabelText(/Current password/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/New password/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Back to login/i })).toBeInTheDocument();
   });
 });
