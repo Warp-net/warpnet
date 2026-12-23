@@ -1,0 +1,181 @@
+#!/bin/bash
+
+set -uo pipefail
+
+E2E_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+APP="$1"
+BIN="$2"
+export OUT="$3"
+WS="ws://127.0.0.1:4999/ws"
+WORK="$(mktemp -d)"
+FAILED=0
+NODE_PID=""
+
+mkdir -p "$OUT" "$WORK/home"
+: > "$OUT/results.txt"
+
+report() {
+    echo "$1 | $2" | tee -a "$OUT/results.txt"
+    [ "$1" = PASS ] || FAILED=1
+}
+
+start_node() {
+    HOME="$WORK/home" "$BIN/remote" --node.network=testnet --node.self-update=false \
+        --node.port=4001 --node.server.port=4999 --logging.format=text >> "$OUT/node.log" 2>&1 &
+    NODE_PID=$!
+    for _ in $(seq 60); do
+        curl -s -o /dev/null http://127.0.0.1:4999/ && break
+        sleep 0.5
+    done
+    "$BIN/probe" "$WS" login > "$WORK/info.json"
+}
+
+stop_node() {
+    kill "$NODE_PID" 2>/dev/null
+    wait "$NODE_PID" 2>/dev/null
+    NODE_PID=""
+}
+
+ui() {
+    rm -f "$OUT/signal"
+    TEST_RUNNER_OUT="$OUT" TEST_RUNNER_STEP="$1" TEST_RUNNER_MARKER="${MARKER:-}" \
+        xcodebuild test-without-building -project "$E2E_DIR/E2E.xcodeproj" -scheme E2E \
+        -derivedDataPath "$WORK/dd" -destination "id=$UDID" \
+        -only-testing:"E2E/SimulatorTests/$2" > "$OUT/$1.log" 2>&1
+}
+
+step() {
+    if ui "$1" "$2"; then
+        report PASS "$1 $2"
+    else
+        report FAIL "$1 $2"
+        grep -E 'error:|Failing|failed' "$OUT/$1.log" | head -20
+    fi
+}
+
+step_during() {
+    ui "$1" "$2" &
+    local pid=$!
+    while [ ! -f "$OUT/signal" ] && kill -0 "$pid" 2>/dev/null; do sleep 1; done
+    "$3"
+    if wait "$pid"; then
+        report PASS "$1 $2"
+    else
+        report FAIL "$1 $2"
+        grep -E 'error:|Failing|failed' "$OUT/$1.log" | head -20
+    fi
+}
+
+sees() {
+    if "$WORK/ocr" "$OUT/$1.png" > "$OUT/$1.txt" 2>&1 && tr '\n' ' ' < "$OUT/$1.txt" | grep -qi "$2"; then
+        report PASS "$1 shows \"$2\""
+    else
+        report FAIL "$1 shows \"$2\""
+        cat "$OUT/$1.txt"
+    fi
+}
+
+same_device() {
+    local devices
+    devices="$("$BIN/probe" "$WS" devices | jq -r '.devices[].node_id' | sort | tr '\n' ' ')"
+    [ -n "${DEVICE:-}" ] || DEVICE="$devices"
+    if [ -n "$devices" ] && [ "$devices" = "$DEVICE" ] && [ "$(wc -w <<< "$devices")" -eq 1 ]; then
+        report PASS "$1 the node knows exactly the same device"
+    else
+        report FAIL "$1 the node knows \"$devices\", expected \"$DEVICE\""
+    fi
+}
+
+tweet() {
+    MARKER="$1"
+    "$BIN/probe" "$WS" tweet "$1" > /dev/null
+}
+
+restart_node() {
+    stop_node
+    start_node
+}
+
+cleanup() {
+    stop_node
+    xcrun simctl delete "$UDID" 2>/dev/null
+    rm -rf "$WORK"
+}
+trap cleanup EXIT
+
+swiftc -O "$E2E_DIR/ocr.swift" -o "$WORK/ocr" &
+OCR_PID=$!
+UDID="$(xcrun simctl create warpfone-e2e "${DEVICE_TYPE:-iPhone 17}")"
+xcrun simctl boot "$UDID"
+(cd "$E2E_DIR" && xcodegen generate --quiet)
+xcodebuild build-for-testing -project "$E2E_DIR/E2E.xcodeproj" -scheme E2E -derivedDataPath "$WORK/dd" \
+    -destination "id=$UDID" > "$OUT/build-e2e.log" 2>&1 || { tail -40 "$OUT/build-e2e.log"; exit 1; }
+wait "$OCR_PID"
+xcrun simctl bootstatus "$UDID" -b
+xcrun simctl list devices | grep "$UDID"
+xcrun simctl install "$UDID" "$APP" || exit 1
+
+step 01-demo testDemoWorks
+sees 01-demo-timeline "Welcome to Warpnet"
+sees 01-demo-tweet "Demo tweet zebra"
+sees 01-demo-notifications "alice"
+sees 01-demo-chat "every message stays on your phone"
+step 02-demo-relaunch testDemoIsNotRemembered
+
+start_node
+tweet "Marker alpha"
+xcrun simctl pbcopy "$UDID" < "$WORK/info.json"
+step 03-pair testPair
+sees 03-pair-paired "Marker alpha"
+same_device 03-pair
+
+step 04-cold-start testOpensPaired
+sees 04-cold-start-paired "Marker alpha"
+same_device 04-cold-start
+
+FIRST_TOKEN="$(jq -r .token "$WORK/info.json")"
+restart_node
+[ "$FIRST_TOKEN" != "$(jq -r .token "$WORK/info.json")" ] \
+    && report PASS "05 the node draws a new session token on restart" \
+    || report FAIL "05 the node kept its session token"
+tweet "Marker bravo"
+step 05-node-restart testOpensPaired
+sees 05-node-restart-paired "Marker bravo"
+same_device 05-node-restart
+
+step_during 06-foreground-restart testStaysPairedInForeground restart_node
+same_device 06-foreground-restart
+
+stop_node
+step_during 07-node-down testWaitsForTheNodeAndOpens start_node
+sees 07-node-down-waiting "Could not reach your node"
+sees 07-node-down-paired "Marker bravo"
+same_device 07-node-down
+
+stop_node
+step 08-demo-while-paired testDemoWhileTheNodeIsDown
+sees 08-demo-while-paired-timeline "Welcome to Warpnet"
+start_node
+step 09-after-demo testOpensPaired
+sees 09-after-demo-paired "Marker bravo"
+same_device 09-after-demo
+
+xcrun simctl shutdown "$UDID"
+xcrun simctl boot "$UDID"
+xcrun simctl bootstatus "$UDID" -b > /dev/null
+step 10-phone-reboot testOpensPaired
+sees 10-phone-reboot-paired "Marker bravo"
+same_device 10-phone-reboot
+
+xcrun simctl install "$UDID" "$APP"
+step 11-reinstall testOpensPaired
+sees 11-reinstall-paired "Marker bravo"
+same_device 11-reinstall
+
+"$BIN/probe" "$WS" unpair
+step 12-removed testRemovedDeviceIsReset
+sees 12-removed-screen "no longer accepted"
+
+echo "===== results"
+cat "$OUT/results.txt"
+exit "$FAILED"

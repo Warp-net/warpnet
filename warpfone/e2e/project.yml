@@ -1,0 +1,22 @@
+name: E2E
+options:
+  deploymentTarget:
+    iOS: "17.0"
+targets:
+  E2E:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.warpfone.e2e
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_IDENTITY: "-"
+        SWIFT_VERSION: "5.0"
+schemes:
+  E2E:
+    build:
+      targets:
+        E2E: [test]
+    test:
+      targets: [E2E]
