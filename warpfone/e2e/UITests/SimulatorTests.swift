@@ -202,10 +202,13 @@ final class SimulatorTests: XCTestCase {
 
   private func answerAlert() {
     let allow = springboard.alerts.buttons["Allow"]
-    if allow.exists {
-      allow.tap()
-      Thread.sleep(forTimeInterval: 1)
-    }
+    guard allow.exists else { return }
+    let frame = allow.frame
+    allow.tap()
+    Thread.sleep(forTimeInterval: 1)
+    print("E2E alert: Allow tapped at \(frame), still there after 1 s: \(allow.exists)")
+    _ = allow.waitForNonExistence(timeout: 15)
+    Thread.sleep(forTimeInterval: 1)
   }
 
   private func signal() {

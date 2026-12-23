@@ -127,11 +127,18 @@ xcrun simctl bootstatus "$UDID" -b
 xcrun simctl list devices | grep "$UDID"
 xcrun simctl install "$UDID" "$APP" || exit 1
 
-step 01-demo testDemoWorks
-sees 01-demo-timeline "Welcome to Warpnet"
-sees 01-demo-tweet "Demo tweet zebra"
-sees 01-demo-notifications "alice"
-sees 01-demo-chat "every message stays on your phone"
+for round in 1 2 3; do
+    demo="01-demo-$round"
+    step "$demo" testDemoWorks
+    grep 'E2E alert' "$OUT/$demo.log"
+    sees "$demo-timeline" "Welcome to Warpnet"
+    sees "$demo-tweet" "Demo tweet zebra"
+    sees "$demo-notifications" "alice"
+    sees "$demo-chat" "every message stays on your phone"
+    [ "$round" = 3 ] && break
+    xcrun simctl uninstall "$UDID" com.example.warpfone
+    xcrun simctl install "$UDID" "$APP"
+done
 step 02-demo-relaunch testDemoIsNotRemembered
 
 start_node
