@@ -314,14 +314,6 @@ export async function IsFirstRun() {
   return Boolean(resp && resp.body);
 }
 
-// First-launch network choice; the app relaunches itself on it (Wails only —
-// a remote node's network is pinned by its flags).
-export async function SelectNetwork(network) {
-  if (hasWails()) {
-    return Wails.SelectNetwork(network);
-  }
-}
-
 // Export and import need the desktop's native file dialogs (Wails only); a
 // remote node only says where its data lives on its server.
 export async function DataLocation() {
@@ -350,13 +342,6 @@ export async function DeleteData() {
   if (hasWails()) {
     return Wails.DeleteData();
   }
-}
-
-export async function Network() {
-  if (hasWails()) {
-    return Wails.Network();
-  }
-  return "warpnet";
 }
 
 // ConsumePendingDeepLink only has meaning under Wails (OS deep-link handoff);

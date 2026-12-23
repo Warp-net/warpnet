@@ -67,22 +67,6 @@ resulting from the use or misuse of this software.
             >
               {{ $t('Sign up') }}
             </button>
-            <!-- First-launch network choice; picking one relaunches the app on it. -->
-            <div
-              v-if="isDesktop"
-              class="mt-3 text-sm font-normal text-dark"
-            >
-              <label for="network-select" class="mr-2">{{ $t('Network') }}</label>
-              <select
-                id="network-select"
-                v-model="network"
-                @change="switchNetwork"
-                class="bg-lightblue border-b-2 border-dark rounded p-1"
-              >
-                <option value="warpnet">{{ $t('Warpnet (main)') }}</option>
-                <option value="testnet">{{ $t('Testnet') }}</option>
-              </select>
-            </div>
           </template>
           <template v-else-if="isFirstRun === false">
             <!-- demo mode: guests enter without a password -->
@@ -388,9 +372,6 @@ export default {
       isFirstRun: null,
       isLoading: false,
       showModal: "",
-      network: "warpnet",
-      activeNetwork: "warpnet",
-      isDesktop: false,
 
       userResponsibility: false,
       contentDistribution: false,
@@ -428,15 +409,6 @@ export default {
       this.$router.replace({ name: "Home" });
       return;
     }
-    this.isDesktop = warpnetService.isDesktopNode();
-    if (this.isDesktop) {
-      try {
-        this.activeNetwork = await warpnetService.network();
-        this.network = this.activeNetwork;
-      } catch (e) {
-        console.warn("failed to get active network:", e);
-      }
-    }
     this.isDemo = await warpnetService.isDemo(); // demo mode
     await this.resolveFirstRun();
   },
@@ -468,16 +440,6 @@ export default {
           : t("Couldn't reach your Warpnet node. Make sure it's running.");
       }
       console.log("Is first run:", this.isFirstRun);
-    },
-    // On success the app relaunches itself on the chosen network.
-    async switchNetwork() {
-      if (this.network === this.activeNetwork) return;
-      try {
-        await warpnetService.selectNetwork(this.network);
-      } catch (e) {
-        console.error("failed to switch network:", e);
-        this.network = this.activeNetwork;
-      }
     },
     async signMeUp() {
       try {

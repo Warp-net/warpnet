@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/Warp-net/warpnet/cmd/node/member/auth"
-	"github.com/Warp-net/warpnet/config"
 	"github.com/Warp-net/warpnet/core/selfupdate"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
@@ -121,13 +120,6 @@ func TestNewApp(t *testing.T) {
 	a := NewApp()
 	require.NotNil(t, a)
 	require.False(t, a.IsFirstRun(), "a pre-startup app has no database to ask")
-	require.Equal(t, config.Config().Node.Network, a.Network())
-}
-
-func TestSelectNetworkRejectsUnknown(t *testing.T) {
-	a := NewApp()
-	err := a.SelectNetwork("not-a-network")
-	require.ErrorIs(t, err, errUnknownNetwork)
 }
 
 func TestDeepLinkPlumbing(t *testing.T) {
