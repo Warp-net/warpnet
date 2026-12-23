@@ -4438,6 +4438,16 @@
         }
       }
     },
+    "warpnet.pairing.unpair.node-unreachable" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unpaired, but your node could not be reached, so it still lists this phone as paired. Remove it in Settings → Devices on your computer."
+          }
+        }
+      }
+    },
     "warpnet.pairing.waiting-for-node" : {
       "localizations" : {
         "en" : {

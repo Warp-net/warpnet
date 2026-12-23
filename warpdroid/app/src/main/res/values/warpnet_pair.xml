@@ -27,6 +27,7 @@
     <string name="warpnet_pair_waiting_for_node">Could not reach your node.\n\nThe app keeps trying and opens as soon as the node is back.</string>
     <string name="warpnet_pair_scan_new">Scan a new QR</string>
     <string name="warpnet_pair_auto_failed">Saved pairing is no longer accepted; please scan again.</string>
+    <string name="warpnet_logout_node_unreachable">Logged out, but your node could not be reached, so it still lists this phone as paired.\n\nRemove it in Settings → Devices on your computer.</string>
 
     <!-- Cold-start progress stages. The libp2p node init + pairing has no
          fine-grained progress, so these captions step a determinate bar
