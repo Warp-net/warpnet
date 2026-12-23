@@ -62,7 +62,7 @@ export default {
   "Unmute": "Не скрывать",
   "Couldn't unmute this user. Please try again.": "Не удалось вернуть пользователя из скрытых. Попробуйте ещё раз.",
 
-  "Phones paired with this node by scanning its QR code. A device may read and post as you until you remove it here, or until it stops checking in for three days. Up to {max} devices can stay paired at once.": "Телефоны, подключённые к этому узлу сканированием его QR-кода. Устройство может читать и публиковать от вашего имени, пока вы не удалите его здесь или пока оно не пропадёт со связи на три дня. Одновременно можно подключить до {max} устройств.",
+  "Phones paired with this node by scanning its QR code. A device may read and post as you until you remove it here. Pairing survives restarts and updates of Warpnet and of the mobile app. Up to {max} devices can stay paired at once.": "Телефоны, подключённые к этому узлу сканированием его QR-кода. Устройство может читать и публиковать от вашего имени, пока вы не удалите его здесь. Подключение сохраняется после перезапуска и обновления Warpnet и мобильного приложения. Одновременно можно подключить до {max} устройств.",
   "A removed device loses access at once and cannot pair itself back on its own, whatever it still holds. To pair it back, restart Warpnet on this computer and scan the new QR code on the device.": "Удалённое устройство сразу теряет доступ и не может подключиться заново само, что бы на нём ни осталось. Чтобы снова подключить его, перезапустите Warpnet на этом компьютере и отсканируйте новый QR-код на устройстве.",
   "A paired phone shows a monitor icon in its top bar:": "Подключённый телефон показывает значок монитора на верхней панели:",
   "green": "зелёный",

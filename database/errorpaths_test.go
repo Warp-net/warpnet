@@ -464,7 +464,7 @@ func TestAliasesRepoErrorPaths(t *testing.T) {
 		{
 			name: "SetAlias",
 			run:  func(s *faultStore) error { return NewAliasesRepo(s).SetAlias(alias) },
-			ops:  []faultOp{op("List"), op("SetWithTTL"), op("Commit")},
+			ops:  []faultOp{op("List"), op("Set"), op("Commit")},
 		},
 	})
 
