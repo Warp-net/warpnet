@@ -142,7 +142,9 @@ final class PairingModel {
 
   func unpair() async {
     monitor?.stop()
-    await session?.unpair()
+    if await session?.unpair() == false {
+      notice = String(localized: "warpnet.pairing.unpair.node-unreachable")
+    }
     accounts.setUnpaired()
     phase = .scanning
   }
