@@ -120,37 +120,6 @@ func (a *App) IsFirstRun() bool {
 	return a.db.IsFirstRun()
 }
 
-// Network returns the node's active network.
-func (a *App) Network() string {
-	return config.Config().Node.Network
-}
-
-const (
-	mainNetwork = "warpnet"
-	testNetwork = "testnet"
-)
-
-var errUnknownNetwork = errors.New("unknown network")
-
-// SelectNetwork relaunches the app on the chosen network. After the first
-// login the choice sticks by itself: config picks the network that already
-// has a database.
-// TODO remove
-func (a *App) SelectNetwork(network string) error {
-	if network != mainNetwork && network != testNetwork {
-		return fmt.Errorf("%w: %s", errUnknownNetwork, network)
-	}
-	// context.Background: the child must outlive this process.
-	//#nosec
-	cmd := exec.CommandContext(context.Background(), os.Args[0], os.Args[1:]...)
-	cmd.Env = append(os.Environ(), "NODE_NETWORK="+network)
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	os.Exit(0) // release the single-instance lock before the child claims it
-	return nil
-}
-
 var errAppNotReady = errors.New("app is not ready")
 
 var dataArchiveFilter = []wailsruntime.FileFilter{{DisplayName: "Warpnet data (*.zip)", Pattern: "*.zip"}}

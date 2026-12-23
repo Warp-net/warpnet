@@ -16,11 +16,7 @@ export function ImportData():Promise<void>;
 
 export function IsFirstRun():Promise<boolean>;
 
-export function Network():Promise<string>;
-
 export function NotifyDeepLink(arg1:string):Promise<void>;
-
-export function SelectNetwork(arg1:string):Promise<void>;
 
 export function SetPendingDeepLink(arg1:string):Promise<void>;
 

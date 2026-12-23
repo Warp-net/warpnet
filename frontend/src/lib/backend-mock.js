@@ -77,8 +77,6 @@ if (process.env.NODE_ENV === 'development') {
                     return Promise.resolve({body:body});
                 },
                 IsFirstRun: () => Promise.resolve(true),
-                SelectNetwork: () => Promise.resolve(),
-                Network: () => Promise.resolve("warpnet"),
                 DataLocation: () => Promise.resolve("/home/user/.warpdata/warpnet/storage/v0"),
                 ExportData: () => Promise.resolve(""),
                 ImportData: () => Promise.resolve(),

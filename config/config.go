@@ -176,11 +176,6 @@ func Config() config {
 	return configSingleton
 }
 
-// IsNetworkPinned reports whether the operator set the network explicitly (flag or env).
-func IsNetworkPinned() bool {
-	return pflag.CommandLine.Changed("node.network") || os.Getenv("NODE_NETWORK") != ""
-}
-
 // SetNetwork re-points the config at another known network. Call before the node starts.
 func SetNetwork(network string) {
 	configSingleton.Node.Network = network

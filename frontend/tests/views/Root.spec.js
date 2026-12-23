@@ -6,9 +6,6 @@ vi.mock('@/service/service', () => ({
     signInUser: vi.fn(),
     isFirstRun: vi.fn(),
     consumePendingDeepLink: vi.fn(),
-    isDesktopNode: vi.fn(),
-    selectNetwork: vi.fn(),
-    network: vi.fn(),
     resumeSession: vi.fn(),
     isDemo: vi.fn(), // demo mode
   },
@@ -60,9 +57,6 @@ beforeEach(() => {
   warpnetService.signInUser.mockResolvedValue(undefined);
   warpnetService.isFirstRun.mockResolvedValue(true);
   warpnetService.consumePendingDeepLink.mockResolvedValue("");
-  warpnetService.isDesktopNode.mockReturnValue(true);
-  warpnetService.selectNetwork.mockResolvedValue(undefined);
-  warpnetService.network.mockResolvedValue('warpnet');
   sessionStorage.clear();
 });
 
@@ -172,30 +166,6 @@ describe('Root.vue', () => {
       });
       expect(routerPush).toHaveBeenCalledWith({ name: 'Home' });
     });
-  });
-
-  it('relaunches on the network picked on the landing page', async () => {
-    renderRoot({ firstRun: true });
-
-    await fireEvent.update(await screen.findByLabelText(/Network/i), 'testnet');
-
-    await waitFor(() => {
-      expect(warpnetService.selectNetwork).toHaveBeenCalledWith('testnet');
-    });
-
-    // Re-picking the active network is a no-op, not a relaunch.
-    warpnetService.selectNetwork.mockClear();
-    await fireEvent.update(screen.getByLabelText(/Network/i), 'warpnet');
-    expect(warpnetService.selectNetwork).not.toHaveBeenCalled();
-  });
-
-  it('hides the network selector and the loader on the browser dashboard (remote node)', async () => {
-    warpnetService.isDesktopNode.mockReturnValue(false);
-    renderRoot({ firstRun: true });
-
-    await screen.findByRole('button', { name: /^Sign up$/ });
-    expect(screen.queryByLabelText(/Network/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Loading/)).not.toBeInTheDocument();
   });
 
   it('shows a sign-up error when signInUser rejects (error state)', async () => {
