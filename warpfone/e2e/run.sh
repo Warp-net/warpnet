@@ -31,7 +31,15 @@ start_node() {
 }
 
 stop_node() {
+    [ -n "$NODE_PID" ] || return 0
     kill "$NODE_PID" 2>/dev/null
+    for _ in $(seq 40); do
+        kill -0 "$NODE_PID" 2>/dev/null || break
+        sleep 0.5
+    done
+    if kill -9 "$NODE_PID" 2>/dev/null; then
+        echo "NOTE | the node ignored SIGTERM for 20 s and was killed" | tee -a "$OUT/results.txt"
+    fi
     wait "$NODE_PID" 2>/dev/null
     NODE_PID=""
 }
