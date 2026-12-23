@@ -127,11 +127,16 @@ final class SimulatorTests: XCTestCase {
     app.terminate()
   }
 
-  func testRemovedDeviceIsReset() {
+  func testRemovedWhileOpen() {
     app.launch()
-    XCTAssertTrue(wait(180) { self.demoButton.exists })
-    XCTAssertFalse(timelineTab.exists)
-    shot("screen")
+    assertPaired()
+    signal()
+    assertReset()
+  }
+
+  func testRemovedWhileClosed() {
+    app.launch()
+    assertReset()
   }
 
   private func startDemo() {
@@ -146,6 +151,12 @@ final class SimulatorTests: XCTestCase {
     settle(environment["MARKER"] ?? "")
     shot("paired")
     XCTAssertTrue(timelineTab.exists)
+  }
+
+  private func assertReset() {
+    XCTAssertTrue(wait(180) { self.demoButton.exists }, "the removed device kept its access")
+    shot("screen")
+    XCTAssertFalse(timelineTab.exists)
   }
 
   private func assertWaiting() {

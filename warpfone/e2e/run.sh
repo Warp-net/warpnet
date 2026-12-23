@@ -45,7 +45,7 @@ stop_node() {
 }
 
 ui() {
-    rm -f "$OUT/signal"
+    xcrun simctl terminate "$UDID" com.example.warpfone > /dev/null 2>&1
     TEST_RUNNER_OUT="$OUT" TEST_RUNNER_STEP="$1" TEST_RUNNER_MARKER="${MARKER:-}" \
         xcodebuild test-without-building -project "$E2E_DIR/E2E.xcodeproj" -scheme E2E \
         -derivedDataPath "$WORK/dd" -destination "id=$UDID" -collect-test-diagnostics never \
@@ -63,6 +63,8 @@ step() {
 }
 
 step_during() {
+    echo "$(date -u +%T) $1"
+    rm -f "$OUT/signal"
     ui "$1" "$2" &
     local pid=$!
     while [ ! -f "$OUT/signal" ] && kill -0 "$pid" 2>/dev/null; do sleep 1; done
@@ -103,6 +105,10 @@ tweet() {
 restart_node() {
     stop_node
     start_node
+}
+
+unpair() {
+    "$BIN/probe" "$WS" unpair
 }
 
 cleanup() {
@@ -179,9 +185,20 @@ step 11-reinstall testOpensPaired
 sees 11-reinstall-paired "Marker bravo"
 same_device 11-reinstall
 
-"$BIN/probe" "$WS" unpair
-step 12-removed testRemovedDeviceIsReset
-sees 12-removed-screen "no longer accepted"
+step_during 12-removed-while-open testRemovedWhileOpen unpair
+sees 12-removed-while-open-screen "no longer accepted"
+
+restart_node
+DEVICE=""
+xcrun simctl pbcopy "$UDID" < "$WORK/info.json"
+step 13-pair-again testPair
+sees 13-pair-again-paired "Marker bravo"
+same_device 13-pair-again
+
+xcrun simctl terminate "$UDID" com.example.warpfone
+unpair
+step 14-removed-while-closed testRemovedWhileClosed
+sees 14-removed-while-closed-screen "no longer accepted"
 
 echo "===== results"
 cat "$OUT/results.txt"
