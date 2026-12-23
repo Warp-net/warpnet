@@ -15,12 +15,17 @@ concurrency:
 jobs:
   simulator:
     name: Demo and pairing
-    runs-on: xcode-27
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [xcode-27, macos-26]
     steps:
       - uses: actions/checkout@v4
 
       - name: Select Xcode 27.2
+        if: matrix.runner == 'xcode-27'
         run: sudo xcode-select -s /Applications/Xcode_27.2.app
 
       - uses: actions/setup-go@v5
@@ -31,7 +36,7 @@ jobs:
         id: app
         with:
           path: build-e2e/Warpnet.app
-          key: warpfone-e2e-${{ hashFiles('warpfone/WarpnetApp/**', 'warpfone/WarpnetApp.xcodeproj/**', 'warpfone/Packages/**', 'warpfone/node/**', 'warpfone/*.xcconfig', 'go.sum') }}
+          key: warpfone-e2e-${{ matrix.runner }}-${{ hashFiles('warpfone/WarpnetApp/**', 'warpfone/WarpnetApp.xcodeproj/**', 'warpfone/Packages/**', 'warpfone/node/**', 'warpfone/*.xcconfig', 'go.sum') }}
 
       - name: Build the node and the tools
         run: |
@@ -80,7 +85,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: warpfone-simulator
+          name: warpfone-simulator-${{ matrix.runner }}
           path: |
             build-e2e/out/*.png
             build-e2e/out/*.log
