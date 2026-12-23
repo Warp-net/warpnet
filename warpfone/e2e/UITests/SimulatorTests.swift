@@ -51,7 +51,7 @@ final class SimulatorTests: XCTestCase {
     } else {
       app.cells.firstMatch.tap()
     }
-    let field = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == 'New Message'")).firstMatch
+    let field = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == 'New Message' OR value BEGINSWITH 'Hello from'")).firstMatch
     XCTAssertTrue(wait(30) { field.exists })
     field.tap()
     field.typeText("Hello from the simulator")
@@ -141,14 +141,17 @@ final class SimulatorTests: XCTestCase {
   }
 
   private func assertPaired() {
-    XCTAssertTrue(wait(240) { self.timelineTab.exists }, "the app did not open paired")
+    XCTAssertTrue(wait(240) { self.timelineTab.exists || self.demoButton.exists }, "the app neither opened nor gave up")
+    XCTAssertTrue(timelineTab.exists, "the app shows the pairing screen instead of opening paired")
     settle(environment["MARKER"] ?? "")
     shot("paired")
     XCTAssertTrue(timelineTab.exists)
   }
 
   private func assertWaiting() {
-    XCTAssertTrue(wait(240) { self.text("Could not reach your node").exists }, "no waiting screen")
+    let isWaiting = { self.text("Could not reach your node").exists }
+    XCTAssertTrue(wait(300) { isWaiting() || self.demoButton.exists }, "no waiting screen")
+    XCTAssertTrue(isWaiting(), "the app dropped to the pairing screen while the node is down")
   }
 
   private func text(_ part: String) -> XCUIElement {
@@ -162,10 +165,12 @@ final class SimulatorTests: XCTestCase {
   }
 
   private func reveal(_ element: XCUIElement) {
-    XCTAssertTrue(wait(60) { element.exists }, "\(element) is missing")
-    for _ in 0 ..< 4 where !element.isHittable {
+    XCTAssertTrue(wait(60) { self.app.staticTexts["Connect to my node"].exists || element.exists })
+    for _ in 0 ..< 4 where !(element.exists && element.isHittable) {
       app.swipeUp()
+      Thread.sleep(forTimeInterval: 1)
     }
+    XCTAssertTrue(wait(10) { element.exists && element.isHittable }, "\(element) is missing")
   }
 
   private func sendButton(beside field: XCUIElement) -> XCUIElement? {

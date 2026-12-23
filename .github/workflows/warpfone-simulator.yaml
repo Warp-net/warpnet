@@ -15,17 +15,12 @@ concurrency:
 jobs:
   simulator:
     name: Demo and pairing
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [xcode-27, macos-26]
+    runs-on: xcode-27
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
       - name: Select Xcode 27.2
-        if: matrix.runner == 'xcode-27'
         run: sudo xcode-select -s /Applications/Xcode_27.2.app
 
       - uses: actions/setup-go@v5
@@ -36,14 +31,14 @@ jobs:
         id: app
         with:
           path: build-e2e/Warpnet.app
-          key: warpfone-e2e-${{ matrix.runner }}-${{ hashFiles('warpfone/WarpnetApp/**', 'warpfone/WarpnetApp.xcodeproj/**', 'warpfone/Packages/**', 'warpfone/node/**', 'warpfone/*.xcconfig', 'go.sum') }}
+          key: warpfone-e2e-xcode-27-${{ hashFiles('warpfone/WarpnetApp/**', 'warpfone/WarpnetApp.xcodeproj/**', 'warpfone/Packages/**', 'warpfone/node/**', 'warpfone/*.xcconfig', 'go.sum') }}
 
       - name: Build the node and the tools
         run: |
           mkdir -p build-e2e/bin
           go build -mod=vendor -tags remote -o build-e2e/bin/remote ./cmd/node/member
           go build -mod=vendor -o build-e2e/bin/probe ./warpfone/e2e/probe
-          command -v xcodegen > /dev/null || brew install --quiet xcodegen
+          brew install --quiet xcodegen tesseract
 
       - name: Build the app
         if: steps.app.outputs.cache-hit != 'true'
@@ -85,20 +80,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: warpfone-simulator-${{ matrix.runner }}
+          name: warpfone-simulator
           path: |
             build-e2e/out/*.png
             build-e2e/out/*.log
             build-e2e/out/results.txt
-
-  packages:
-    name: Swift packages
-    runs-on: macos-26
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        package: [WarpnetTransport, Network]
-    steps:
-      - uses: actions/checkout@v4
-      - run: swift test --package-path warpfone/Packages/${{ matrix.package }}

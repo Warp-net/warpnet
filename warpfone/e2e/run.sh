@@ -48,11 +48,12 @@ ui() {
     rm -f "$OUT/signal"
     TEST_RUNNER_OUT="$OUT" TEST_RUNNER_STEP="$1" TEST_RUNNER_MARKER="${MARKER:-}" \
         xcodebuild test-without-building -project "$E2E_DIR/E2E.xcodeproj" -scheme E2E \
-        -derivedDataPath "$WORK/dd" -destination "id=$UDID" \
+        -derivedDataPath "$WORK/dd" -destination "id=$UDID" -collect-test-diagnostics never \
         -only-testing:"E2E/SimulatorTests/$2" > "$OUT/$1.log" 2>&1
 }
 
 step() {
+    echo "$(date -u +%T) $1"
     if ui "$1" "$2"; then
         report PASS "$1 $2"
     else
@@ -75,7 +76,7 @@ step_during() {
 }
 
 sees() {
-    if "$WORK/ocr" "$OUT/$1.png" > "$OUT/$1.txt" 2>&1 && tr '\n' ' ' < "$OUT/$1.txt" | grep -qi "$2"; then
+    if tesseract "$OUT/$1.png" - > "$OUT/$1.txt" 2>/dev/null && tr '\n' ' ' < "$OUT/$1.txt" | grep -qi "$2"; then
         report PASS "$1 shows \"$2\""
     else
         report FAIL "$1 shows \"$2\""
@@ -111,14 +112,11 @@ cleanup() {
 }
 trap cleanup EXIT
 
-swiftc -O "$E2E_DIR/ocr.swift" -o "$WORK/ocr" &
-OCR_PID=$!
 UDID="$(xcrun simctl create warpfone-e2e "${DEVICE_TYPE:-iPhone 17}")"
 xcrun simctl boot "$UDID"
 (cd "$E2E_DIR" && xcodegen generate --quiet)
 xcodebuild build-for-testing -project "$E2E_DIR/E2E.xcodeproj" -scheme E2E -derivedDataPath "$WORK/dd" \
     -destination "id=$UDID" > "$OUT/build-e2e.log" 2>&1 || { tail -40 "$OUT/build-e2e.log"; exit 1; }
-wait "$OCR_PID"
 xcrun simctl bootstatus "$UDID" -b
 xcrun simctl list devices | grep "$UDID"
 xcrun simctl install "$UDID" "$APP" || exit 1
@@ -136,6 +134,7 @@ xcrun simctl pbcopy "$UDID" < "$WORK/info.json"
 step 03-pair testPair
 sees 03-pair-paired "Marker alpha"
 same_device 03-pair
+[ -n "${DEVICE:-}" ] || { echo "pairing did not succeed, nothing further to check"; exit 1; }
 
 step 04-cold-start testOpensPaired
 sees 04-cold-start-paired "Marker alpha"
