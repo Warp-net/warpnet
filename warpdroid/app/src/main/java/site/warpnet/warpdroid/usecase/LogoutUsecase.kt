@@ -35,19 +35,25 @@ class LogoutUsecase @Inject constructor(
      * Single-account model, so there's no other account to fall back to —
      * the caller is expected to restart [MainActivity], which finds no
      * pairing and lands on the QR scanner.
+     *
+     * Returns false when the node was not told: it keeps listing this device
+     * until its owner removes it in Settings → Devices.
      */
-    suspend fun logout(account: AccountEntity) {
+    suspend fun logout(account: AccountEntity): Boolean {
         notificationHelper.clearNotificationsForAccount(account)
         notificationHelper.disableNotificationsForAccount(account)
         shareShortcutHelper.removeShortcut(account)
 
         val unpair = scope.async { runCatching { repository.unpairThisDevice() } }
-        withTimeoutOrNull(UNPAIR_TIMEOUT_MS) { unpair.await() }
+        val isUnpaired = withTimeoutOrNull(UNPAIR_TIMEOUT_MS) { unpair.await() }?.isSuccess == true
 
-        withContext(Dispatchers.IO) {
-            if (pairedNodeStore.load()?.network == DemoBinding.NETWORK) pairedNodeStore.keep(null) else pairedNodeStore.clear()
+        val isDemo = withContext(Dispatchers.IO) {
+            val isDemo = pairedNodeStore.load()?.network == DemoBinding.NETWORK
+            if (isDemo) pairedNodeStore.keep(null) else pairedNodeStore.clear()
+            isDemo
         }
         client.shutdown()
+        return isUnpaired || isDemo
     }
 
     private companion object {

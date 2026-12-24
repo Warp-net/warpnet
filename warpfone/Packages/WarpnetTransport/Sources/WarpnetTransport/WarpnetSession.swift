@@ -19,8 +19,6 @@ public actor WarpnetSession {
 
   public private(set) var pairing: AuthNodeInfo?
 
-  // The node forgets a device that has not paired for 72 hours, and iOS can
-  // keep a suspended app alive longer than that.
   public init(binding: WarpnetBinding,
               client: WarpnetClient,
               store: PairingStore,
@@ -93,11 +91,16 @@ public actor WarpnetSession {
     }
   }
 
-  public func unpair() async {
+  /// False when the node was not told: it keeps listing this device until
+  /// its owner removes it in Settings → Devices.
+  @discardableResult
+  public func unpair() async -> Bool {
+    var isUnpaired = pairing == nil || pairing?.network == DemoBinding.network
     if pairing != nil {
       let peerId = await client.peerId()
       if let body = try? WarpnetJSON.encode(DeleteDeviceEvent(nodeId: peerId)) {
-        _ = try? await client.request(ProtocolIds.PRIVATE_DELETE_DEVICE, body: body)
+        let reply = try? await client.request(ProtocolIds.PRIVATE_DELETE_DEVICE, body: body)
+        isUnpaired = isUnpaired || reply != nil
       }
     }
     await client.shutdown()
@@ -106,6 +109,7 @@ public actor WarpnetSession {
     }
     pairing = nil
     pairedAt = nil
+    return isUnpaired
   }
 
   public func pause() async {

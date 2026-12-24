@@ -69,8 +69,6 @@ export default {
   "Dive deep into the Warp and see what happens...": "Погрузитесь в Warp и посмотрите, что будет...",
   "Join Warpnet today.": "Присоединяйтесь к Warpnet уже сегодня.",
   "Sign up": "Зарегистрироваться",
-  "Warpnet (main)": "Warpnet (основная)",
-  "Testnet": "Testnet (тестовая)",
   "Enter the demo": "Войти в демо",
   "Try again": "Повторить",
   "Create your account": "Создайте аккаунт",

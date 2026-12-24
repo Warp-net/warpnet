@@ -16,7 +16,7 @@
 
       <div class="px-5 py-4 border-b border-lighter">
         <p class="text-sm text-dark">
-          {{ $t('Phones paired with this node by scanning its QR code. A device may read and post as you until you remove it here, or until it stops checking in for three days. Up to {max} devices can stay paired at once.', { max: MAX_DEVICES }) }}
+          {{ $t('Phones paired with this node by scanning its QR code. A device may read and post as you until you remove it here. Pairing survives restarts and updates of Warpnet and of the mobile app. Up to {max} devices can stay paired at once.', { max: MAX_DEVICES }) }}
         </p>
         <p class="text-sm text-dark mt-2">
           {{ $t('A removed device loses access at once and cannot pair itself back on its own, whatever it still holds. To pair it back, restart Warpnet on this computer and scan the new QR code on the device.') }}

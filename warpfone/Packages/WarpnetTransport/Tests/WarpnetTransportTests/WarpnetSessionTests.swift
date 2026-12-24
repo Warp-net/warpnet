@@ -158,8 +158,9 @@ final class WarpnetSessionTests: XCTestCase {
     binding.streamResults = ["[]", #"{"devices":[]}"#]
     let session = makeSession(binding)
     _ = await session.pair(Self.info, rawJson: Self.rawJson)
-    await session.unpair()
+    let isUnpaired = await session.unpair()
 
+    XCTAssertTrue(isUnpaired)
     let call = try XCTUnwrap(binding.streamCalls.last)
     XCTAssertEqual(call.protocolId, ProtocolIds.PRIVATE_DELETE_DEVICE)
     XCTAssertTrue(call.data.contains(#""body":{"node_id":"\#(binding.peerIdValue)"}"#))
@@ -168,6 +169,19 @@ final class WarpnetSessionTests: XCTestCase {
     XCTAssertNil(pairing)
     let state = await session.client.state
     XCTAssertEqual(state, .uninitialised)
+  }
+
+  func testUnpairReportsANodeThatWasNotTold() async throws {
+    let binding = FakeBinding()
+    binding.streamResults = ["[]", #"{"code":500,"message":"devices: deleting"}"#]
+    let session = makeSession(binding)
+    _ = await session.pair(Self.info, rawJson: Self.rawJson)
+    let isUnpaired = await session.unpair()
+
+    XCTAssertFalse(isUnpaired)
+    XCTAssertNil(session.store.loadRawQr())
+    let pairing = await session.pairing
+    XCTAssertNil(pairing)
   }
 
   func testDialCandidatesFollowThePairing() async {

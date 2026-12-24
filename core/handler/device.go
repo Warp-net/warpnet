@@ -67,7 +67,9 @@ func StreamNodesPairingHandler(
 			return nil, warpnet.WarpError("empty token")
 		}
 
-		if authRepo.SessionToken() != clientInfo.Token {
+		p, ok := s.(warpnet.PairedAliasStream)
+		isPairedAlias := ok && p.IsPairedAlias()
+		if !isPairedAlias && authRepo.SessionToken() != clientInfo.Token {
 			log.Errorf("pair: token does not match server identity")
 			return nil, warpnet.WarpError("token mismatch")
 		}

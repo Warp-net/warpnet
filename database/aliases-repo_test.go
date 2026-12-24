@@ -350,11 +350,7 @@ func (s *AliasesRepoTestSuite) TestDeleteAlias_KeepsTheDeviceOut() {
 	assert.Empty(s.T(), ids)
 }
 
-// TestDeleteAlias_TombstoneOutlivesAliasTTL guards against the revocation
-// tombstone expiring before the pairing token it blocks does: the session
-// token behind a QR lives for as long as the node process runs, which can
-// easily exceed a fixed TTL, so the tombstone itself must carry none.
-func (s *AliasesRepoTestSuite) TestDeleteAlias_TombstoneOutlivesAliasTTL() {
+func (s *AliasesRepoTestSuite) TestAlias_NeverExpires() {
 	const phone = "12D3KooWQ3umNTQweTREML1gqyag4T2Ps82wLnHV7fUNQA8CnMa9"
 
 	s.Require().NoError(s.repo.SetAlias(domain.Alias{NodeId: phone, Token: "tok"}))
@@ -365,10 +361,9 @@ func (s *AliasesRepoTestSuite) TestDeleteAlias_TombstoneOutlivesAliasTTL() {
 		AddParentId(phone).
 		Build()
 
-	// Sanity check: a live pairing does carry the 72h TTL.
 	liveExpiry, err := s.db.GetExpiration(aliasKey)
 	s.Require().NoError(err)
-	assert.NotZero(s.T(), liveExpiry, "a live alias should carry the alias TTL")
+	assert.Zero(s.T(), liveExpiry, "a paired device stays paired until the owner removes it")
 
 	s.Require().NoError(s.repo.DeleteAlias(phone))
 
