@@ -155,6 +155,9 @@ func TestRecoveryPhraseRestoresAccessWithANewPassword(t *testing.T) {
 	require.ErrorIs(t, err, ErrWrongRecoveryPhrase)
 	_, err = restored.RestoreAccess("not a phrase", "New1234$")
 	require.ErrorIs(t, err, security.ErrInvalidMnemonic)
+	_, err = restored.RestoreAccess(phrase, "Old1234$")
+	require.ErrorIs(t, err, ErrSamePassword, "the old password would keep the old phrase")
+	require.True(t, db.IsClosed())
 	login, err := restored.RestoreAccess(phrase, "New1234$")
 	require.NoError(t, err)
 	require.Equal(t, "alice", login)
@@ -205,6 +208,8 @@ func TestChangePasswordKeepsTheNode(t *testing.T) {
 	repo.Logout()
 
 	require.ErrorIs(t, NewAuthRepo(db, "testnet").ChangePassword("alice", "Wrong1234$", "New1234$"), local_store.ErrWrongPassword)
+	require.True(t, db.IsClosed())
+	require.ErrorIs(t, NewAuthRepo(db, "testnet").ChangePassword("alice", "Old1234$", "Old1234$"), ErrSamePassword)
 	require.True(t, db.IsClosed())
 
 	changed := NewAuthRepo(db, "testnet")

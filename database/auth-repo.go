@@ -56,6 +56,7 @@ var (
 	ErrUnknownLogin        = local_store.DBError("the account login is unknown")
 	ErrWrongRecoveryPhrase = local_store.DBError("wrong recovery phrase")
 	ErrNoAccount           = local_store.DBError("there is no account on this device")
+	ErrSamePassword        = local_store.DBError("the new password must differ from the old one")
 )
 
 type AuthStorer interface {
@@ -143,10 +144,10 @@ func (repo *AuthRepo) RestoreAccess(phrase, password string) (login string, err 
 		return "", ErrUnknownLogin
 	}
 
-	if err = repo.setPassword(oldKey, login, password); err != nil {
+	if err = repo.changeStoreKey(oldKey, login, password); err != nil {
 		return "", err
 	}
-	return login, repo.startSession(login, password)
+	return login, repo.Authenticate(login, password)
 }
 
 // ChangePassword moves the store to the key the new password derives. The
@@ -174,7 +175,10 @@ func (repo *AuthRepo) ChangePassword(login, password, newPassword string) error 
 		return err
 	}
 	defer security.Wipe(oldKey)
-	return repo.setPassword(oldKey, login, newPassword)
+	if err = repo.changeStoreKey(oldKey, login, newPassword); err != nil {
+		return err
+	}
+	return repo.Authenticate(login, newPassword)
 }
 
 // GetRecoveryPhrase writes the store's master key as words once the password
@@ -315,15 +319,17 @@ func (repo *AuthRepo) saveNodeKey() error {
 	return repo.db.Set(nodeKey, repo.PrivateKey())
 }
 
-// setPassword moves the closed store from oldKey to the key the password
-// derives and opens it with that key.
-func (repo *AuthRepo) setPassword(oldKey []byte, login, password string) error {
+// changeStoreKey moves the closed store from oldKey to the key the password
+// derives. The old password gives the old key and keeps the old phrase
+// working, so it is refused.
+func (repo *AuthRepo) changeStoreKey(oldKey []byte, login, password string) error {
 	newKey, err := security.DeriveDatabaseKey(login, password)
 	if err != nil {
 		return err
 	}
-	if err = repo.db.ChangeEncryptionKey(oldKey, newKey); err != nil {
-		return err
+	defer security.Wipe(newKey)
+	if subtle.ConstantTimeCompare(oldKey, newKey) == 1 {
+		return ErrSamePassword
 	}
-	return repo.db.Run(newKey) // the store keeps newKey, so it is not wiped
+	return repo.db.ChangeEncryptionKey(oldKey, newKey)
 }
