@@ -61,7 +61,9 @@ func testDB(t *testing.T) *local_store.DB {
 	t.Helper()
 	db, err := local_store.New("", local_store.DefaultOptions().WithInMemory(true))
 	require.NoError(t, err)
-	require.NoError(t, db.Run("test", "test"))
+	key, err := security.DeriveDatabaseKey("test", "test")
+	require.NoError(t, err)
+	require.NoError(t, db.Run(key))
 	t.Cleanup(db.Close)
 	return db
 }
@@ -413,8 +415,7 @@ func TestASecondNodeCanBeRaisedAfterAStop(t *testing.T) {
 	first.Stop() // logout
 	db.Close()
 
-	require.NoError(t, db.Run("test", "test")) // login again
-	require.NoError(t, authRepo.Authenticate("test", "test"))
+	require.NoError(t, authRepo.Authenticate("test", "test")) // login again
 
 	second := newMemberNodeOn(t, db, authRepo)
 	require.NoError(t, second.Start(), "signing in again must raise a node in the same process")

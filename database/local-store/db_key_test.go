@@ -47,7 +47,7 @@ func TestChangeEncryptionKeyMovesThePassword(t *testing.T) {
 
 	db, err := New(dir, DefaultOptions())
 	require.NoError(t, err)
-	require.NoError(t, db.Run("user", "forgotten"))
+	require.NoError(t, db.Run(oldKey))
 	require.NoError(t, db.Set(key, []byte("v")))
 	require.ErrorIs(t, db.ChangeEncryptionKey(oldKey, newKey), ErrIsRunning)
 	db.Close()
@@ -62,36 +62,36 @@ func TestChangeEncryptionKeyMovesThePassword(t *testing.T) {
 
 	reopened, err := New(dir, DefaultOptions())
 	require.NoError(t, err)
-	require.ErrorIs(t, reopened.Run("user", "forgotten"), ErrWrongPassword)
-	require.NoError(t, reopened.Run("user", "renewed"))
+	require.ErrorIs(t, reopened.Run(oldKey), ErrWrongPassword)
+	require.NoError(t, reopened.Run(newKey))
 	got, err := reopened.Get(key)
 	require.NoError(t, err)
 	require.Equal(t, []byte("v"), got)
 	reopened.Close()
 }
 
-func TestRunWithKeyOpensWithTheMasterKey(t *testing.T) {
+func TestRunChecksTheKeyOfAnOpenStore(t *testing.T) {
 	db, err := New(t.TempDir(), DefaultOptions())
 	require.NoError(t, err)
-	require.NoError(t, db.Run("user", "pass"))
+	key := testKey("user", "pass")
+	require.NoError(t, db.Run(key))
 	masterKey, err := db.GetEncryptionKey()
 	require.NoError(t, err)
+	require.Equal(t, key, masterKey)
+
+	require.ErrorIs(t, db.Run(testKey("user", "guess")), ErrWrongPassword)
+	require.NoError(t, db.Run(masterKey))
 	db.Close()
 	_, err = db.GetEncryptionKey()
 	require.ErrorIs(t, err, ErrNotRunning)
-
-	require.ErrorIs(t, db.RunWithKey([]byte("fedcba9876543210fedcba9876543210")), ErrWrongPassword)
-	require.NoError(t, db.RunWithKey(masterKey))
-	require.ErrorIs(t, db.RunWithKey(masterKey), ErrIsRunning)
-	db.Close()
+	require.ErrorIs(t, db.Run(testKey("user", "guess")), ErrWrongPassword)
 }
 
-func TestRunWithKeyNeverCreatesAStore(t *testing.T) {
+func TestChangeEncryptionKeyNeedsAStore(t *testing.T) {
 	dir := t.TempDir()
 	db, err := New(dir, DefaultOptions())
 	require.NoError(t, err)
 
-	require.ErrorIs(t, db.RunWithKey([]byte("0123456789abcdef0123456789abcdef")), ErrNoKeyRegistry)
 	require.ErrorIs(t, db.ChangeEncryptionKey(nil, nil), ErrNoKeyRegistry)
 	require.True(t, db.IsFirstRun())
 	entries, err := os.ReadDir(dir)
@@ -102,11 +102,10 @@ func TestRunWithKeyNeverCreatesAStore(t *testing.T) {
 func TestInMemoryStoreRefusesKeyChanges(t *testing.T) {
 	db, err := New("", DefaultOptions().WithInMemory(true))
 	require.NoError(t, err)
-	require.NoError(t, db.Run("user", "pass"))
+	require.NoError(t, db.Run(testKey("user", "pass")))
 	_, err = db.GetEncryptionKey()
 	require.NoError(t, err)
 	db.Close()
 
-	require.ErrorIs(t, db.RunWithKey(nil), ErrInMemory)
 	require.ErrorIs(t, db.ChangeEncryptionKey(nil, nil), ErrInMemory)
 }

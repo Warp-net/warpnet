@@ -29,6 +29,7 @@ resulting from the use or misuse of this software.
 package database
 
 import (
+	"os"
 	"strings"
 	"testing"
 
@@ -146,6 +147,7 @@ func TestRecoveryPhraseRestoresAccessWithANewPassword(t *testing.T) {
 	phrase, err := repo.GetRecoveryPhrase("Old1234$")
 	require.NoError(t, err)
 	require.Len(t, strings.Fields(phrase), 24)
+	require.ErrorIs(t, repo.Authenticate("alice", "Guess1234$"), local_store.ErrWrongPassword, "a saved node key must not let any password in")
 	repo.Logout()
 
 	restored := NewAuthRepo(db, "testnet")
@@ -218,4 +220,36 @@ func TestChangePasswordKeepsTheNode(t *testing.T) {
 	require.NoError(t, relogged.Authenticate("alice", "New1234$"))
 	require.Equal(t, nodeKey, relogged.PrivateKey(), "the node key outlives the password")
 	relogged.Logout()
+}
+
+func TestPasswordChangesWaitForAClosedStore(t *testing.T) {
+	db, err := local_store.New(t.TempDir(), local_store.DefaultOptions())
+	require.NoError(t, err)
+	repo := NewAuthRepo(db, "testnet")
+	require.NoError(t, repo.Authenticate("alice", "Old1234$"))
+	_, err = repo.SetOwner(domain.Owner{UserId: "user", Login: "alice"})
+	require.NoError(t, err)
+	phrase, err := repo.GetRecoveryPhrase("Old1234$")
+	require.NoError(t, err)
+
+	require.ErrorIs(t, repo.ChangePassword("alice", "Old1234$", "New1234$"), local_store.ErrIsRunning)
+	_, err = repo.RestoreAccess(phrase, "New1234$")
+	require.ErrorIs(t, err, local_store.ErrIsRunning)
+	require.False(t, db.IsClosed(), "the running node keeps its store")
+	repo.Logout()
+	require.NoError(t, NewAuthRepo(db, "testnet").Authenticate("alice", "Old1234$"), "the password is untouched")
+	db.Close()
+}
+
+func TestRestoreAccessNeedsAnAccount(t *testing.T) {
+	dir := t.TempDir()
+	db, err := local_store.New(dir, local_store.DefaultOptions())
+	require.NoError(t, err)
+
+	_, err = NewAuthRepo(db, "testnet").RestoreAccess(strings.Repeat("abandon ", 23)+"art", "New1234$")
+	require.ErrorIs(t, err, ErrNoAccount)
+	require.True(t, db.IsFirstRun(), "a restore never creates a store")
+	entries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	require.Empty(t, entries)
 }

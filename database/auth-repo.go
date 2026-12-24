@@ -55,11 +55,13 @@ var (
 	ErrNilAuthRepo         = local_store.DBError("auth repo is nil")
 	ErrUnknownLogin        = local_store.DBError("the account login is unknown")
 	ErrWrongRecoveryPhrase = local_store.DBError("wrong recovery phrase")
+	ErrNoAccount           = local_store.DBError("there is no account on this device")
 )
 
 type AuthStorer interface {
-	Run(username, password string) (err error)
-	RunWithKey(encryptionKey []byte) error
+	Run(encryptionKey []byte) error
+	IsFirstRun() bool
+	IsClosed() bool
 	GetEncryptionKey() ([]byte, error)
 	ChangeEncryptionKey(oldKey, newKey []byte) error
 	Set(key local_store.DatabaseKey, value []byte) error
@@ -94,8 +96,14 @@ func (repo *AuthRepo) Authenticate(username, password string) (err error) {
 		return local_store.ErrNotRunning
 	}
 
-	err = repo.db.Run(username, password)
+	if username == "" || password == "" {
+		return local_store.DBError("database: username or password is empty")
+	}
+	key, err := security.DeriveDatabaseKey(username, password)
 	if err != nil {
+		return err
+	}
+	if err = repo.db.Run(key); err != nil { // an opened store keeps key, so it is not wiped
 		return err
 	}
 	return repo.startSession(username, password)
@@ -110,13 +118,19 @@ func (repo *AuthRepo) RestoreAccess(phrase, password string) (login string, err 
 	if repo.db == nil {
 		return "", local_store.ErrNotRunning
 	}
+	if !repo.db.IsClosed() {
+		return "", local_store.ErrIsRunning
+	}
+	if repo.db.IsFirstRun() {
+		return "", ErrNoAccount
+	}
 	oldKey, err := security.DecodeMnemonic(phrase)
 	if err != nil {
 		return "", err
 	}
 	defer security.Wipe(oldKey)
 
-	err = repo.db.RunWithKey(oldKey)
+	err = repo.db.Run(oldKey)
 	if errors.Is(err, local_store.ErrWrongPassword) {
 		return "", ErrWrongRecoveryPhrase
 	}
@@ -135,7 +149,18 @@ func (repo *AuthRepo) RestoreAccess(phrase, password string) (login string, err 
 	return login, repo.startSession(login, password)
 }
 
+// ChangePassword moves the store to the key the new password derives. The
+// store must be closed: a running node can't have it swapped underneath.
 func (repo *AuthRepo) ChangePassword(login, password, newPassword string) error {
+	if repo == nil {
+		return ErrNilAuthRepo
+	}
+	if repo.db == nil {
+		return local_store.ErrNotRunning
+	}
+	if !repo.db.IsClosed() {
+		return local_store.ErrIsRunning
+	}
 	if err := repo.Authenticate(login, password); err != nil {
 		return err
 	}
@@ -300,5 +325,5 @@ func (repo *AuthRepo) setPassword(oldKey []byte, login, password string) error {
 	if err = repo.db.ChangeEncryptionKey(oldKey, newKey); err != nil {
 		return err
 	}
-	return repo.db.RunWithKey(newKey) // the store keeps newKey, so it is not wiped
+	return repo.db.Run(newKey) // the store keeps newKey, so it is not wiped
 }

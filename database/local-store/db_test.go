@@ -3,6 +3,7 @@ package local_store
 import (
 	"errors"
 	"fmt"
+	"github.com/Warp-net/warpnet/security"
 	badger "github.com/dgraph-io/badger/v4"
 	ds "github.com/ipfs/go-datastore"
 	"github.com/stretchr/testify/assert"
@@ -24,7 +25,7 @@ func (s *DBTestSuite) SetupSuite() {
 	s.db, err = New("", DefaultOptions().WithInMemory(true))
 	s.Require().NoError(err)
 
-	err = s.db.Run("test", "test")
+	err = s.db.Run(testKey("test", "test"))
 	s.Require().NoError(err)
 }
 
@@ -342,7 +343,7 @@ func (s *DBTestSuite) TestRun_EmptyCredentials() {
 	assert.NoError(s.T(), err)
 	defer db.Close()
 
-	err = db.Run("", "")
+	err = db.Run(nil)
 	assert.Error(s.T(), err)
 }
 
@@ -365,13 +366,13 @@ func TestReopenAfterClose(t *testing.T) {
 	const user, pass = "user", "pass"
 	key := DatabaseKey("/TEST/key")
 
-	assert.NoError(t, db.Run(user, pass))
+	assert.NoError(t, db.Run(testKey(user, pass)))
 	assert.NoError(t, db.Set(key, []byte("value")))
 	db.Close()
 	assert.True(t, db.IsClosed())
 
 	// reopen on the same handle — data persists and the node's repos recover
-	assert.NoError(t, db.Run(user, pass))
+	assert.NoError(t, db.Run(testKey(user, pass)))
 	got, err := db.Get(key)
 	assert.NoError(t, err)
 	assert.Equal(t, []byte("value"), got)
@@ -382,11 +383,19 @@ func TestReopenAfterClose(t *testing.T) {
 	// a redundant close (process-exit defer after a logout) is a no-op
 	assert.NotPanics(t, db.Close)
 }
+func testKey(username, password string) []byte {
+	key, err := security.DeriveDatabaseKey(username, password)
+	if err != nil {
+		panic(err)
+	}
+	return key
+}
+
 func liveDB(t *testing.T) *DB {
 	t.Helper()
 	db, err := New("", DefaultOptions().WithInMemory(true))
 	require.NoError(t, err)
-	require.NoError(t, db.Run("user", "password"))
+	require.NoError(t, db.Run(testKey("user", "password")))
 	t.Cleanup(db.Close)
 	return db
 }
@@ -399,12 +408,11 @@ func deadDB(t *testing.T) *DB {
 	return db
 }
 
-func TestDB_RunRequiresCredentials(t *testing.T) {
+func TestDB_RunRequiresAKey(t *testing.T) {
 	db, err := New("", DefaultOptions().WithInMemory(true))
 	require.NoError(t, err)
 
-	assert.Error(t, db.Run("", "password"), "an unnamed database must not open")
-	assert.Error(t, db.Run("user", ""), "an unencrypted database must not open")
+	assert.Error(t, db.Run(nil), "an unencrypted database must not open")
 	assert.True(t, db.IsClosed())
 }
 
@@ -412,7 +420,8 @@ func TestDB_RunIsIdempotent(t *testing.T) {
 	db := liveDB(t)
 
 	require.NoError(t, db.Set(DatabaseKey("/A/key"), []byte("value")))
-	require.NoError(t, db.Run("user", "password"))
+	require.NoError(t, db.Run(testKey("user", "password")))
+	require.ErrorIs(t, db.Run(testKey("user", "other")), ErrWrongPassword, "an open store must check the key")
 
 	got, err := db.Get(DatabaseKey("/A/key"))
 	require.NoError(t, err)
@@ -428,7 +437,7 @@ func TestDB_IsFirstRunForAFreshInMemoryStore(t *testing.T) {
 func TestDB_CloseIsIdempotentAndNilSafe(t *testing.T) {
 	db, err := New("", DefaultOptions().WithInMemory(true))
 	require.NoError(t, err)
-	require.NoError(t, db.Run("user", "password"))
+	require.NoError(t, db.Run(testKey("user", "password")))
 
 	db.Close()
 	assert.True(t, db.IsClosed())

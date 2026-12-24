@@ -156,13 +156,11 @@ func (s *faultStore) Sync() error {
 	return s.db.Sync()
 }
 
-func (s *faultStore) IsClosed() bool                      { return s.db.IsClosed() }
-func (s *faultStore) InnerDB() *local_store.WarpDB        { return s.db.InnerDB() }
-func (s *faultStore) Close()                              { s.db.Close() }
-func (s *faultStore) Run(username, password string) error { return s.db.Run(username, password) }
-func (s *faultStore) RunWithKey(encryptionKey []byte) error {
-	return s.db.RunWithKey(encryptionKey)
-}
+func (s *faultStore) IsClosed() bool                    { return s.db.IsClosed() }
+func (s *faultStore) InnerDB() *local_store.WarpDB      { return s.db.InnerDB() }
+func (s *faultStore) Close()                            { s.db.Close() }
+func (s *faultStore) Run(encryptionKey []byte) error    { return s.db.Run(encryptionKey) }
+func (s *faultStore) IsFirstRun() bool                  { return s.db.IsFirstRun() }
 func (s *faultStore) GetEncryptionKey() ([]byte, error) { return s.db.GetEncryptionKey() }
 func (s *faultStore) ChangeEncryptionKey(oldKey, newKey []byte) error {
 	return s.db.ChangeEncryptionKey(oldKey, newKey)

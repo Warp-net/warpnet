@@ -31,6 +31,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/subtle"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -45,7 +46,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Warp-net/warpnet/security"
 	"github.com/dgraph-io/badger/v4"
 	"github.com/dgraph-io/badger/v4/options"
 	"github.com/docker/go-units"
@@ -254,30 +254,18 @@ func (db *DB) writeFirstRunFlag() {
 	db.hasFirstRunFlag = true
 }
 
-func (db *DB) Run(username, password string) (err error) {
-	if username == "" || password == "" {
-		return DBError("database: username or password is empty")
+// Run opens the store with its master key and creates the store on first run.
+// An open store only checks that the key is the one it was opened with: echo
+// runs the store before auth, and a second login must not pass with any key.
+func (db *DB) Run(encryptionKey []byte) error {
+	if len(encryptionKey) == 0 {
+		return DBError("database: encryption key is empty")
 	}
-	// Idempotent: if a caller pre-ran the DB (e.g. echo seeds its owner
-	// before auth), reopening would drop the in-memory data written so far.
 	if db.isRunning.Load() {
+		if subtle.ConstantTimeCompare(db.badger.Opts().EncryptionKey, encryptionKey) != 1 {
+			return ErrWrongPassword
+		}
 		return nil
-	}
-	encryptionKey, err := security.DeriveDatabaseKey(username, password)
-	if err != nil {
-		return err
-	}
-	return db.open(encryptionKey)
-}
-
-// RunWithKey opens the store with a master key the caller already holds, the
-// one a recovery phrase encodes. Unlike Run, it never creates a store.
-func (db *DB) RunWithKey(encryptionKey []byte) error {
-	if db.isRunning.Load() {
-		return ErrIsRunning
-	}
-	if err := db.checkKeyRegistry(); err != nil {
-		return err
 	}
 	return db.open(encryptionKey)
 }
@@ -295,7 +283,14 @@ func (db *DB) ChangeEncryptionKey(oldKey, newKey []byte) error {
 	if db.isRunning.Load() {
 		return ErrIsRunning
 	}
-	if err := db.checkKeyRegistry(); err != nil {
+	if db.badgerOpts.InMemory {
+		return ErrInMemory
+	}
+	_, err := os.Stat(filepath.Join(db.dbPath, badger.KeyRegistryFileName))
+	if errors.Is(err, os.ErrNotExist) {
+		return ErrNoKeyRegistry
+	}
+	if err != nil {
 		return err
 	}
 	registry, err := db.readKeyRegistry(oldKey)
@@ -1221,17 +1216,6 @@ func (db *DB) open(encryptionKey []byte) (err error) {
 	}
 
 	return nil
-}
-
-func (db *DB) checkKeyRegistry() error {
-	if db.badgerOpts.InMemory {
-		return ErrInMemory
-	}
-	_, err := os.Stat(filepath.Join(db.dbPath, badger.KeyRegistryFileName))
-	if errors.Is(err, os.ErrNotExist) {
-		return ErrNoKeyRegistry
-	}
-	return err
 }
 
 // readKeyRegistry reads the data keys with the master key. A wrong key fails
