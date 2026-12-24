@@ -29,10 +29,11 @@ package security
 
 import (
 	"crypto/sha256"
-	_ "embed"
 	"errors"
 	"slices"
 	"strings"
+
+	root "github.com/Warp-net/warpnet"
 )
 
 // A recovery phrase is the store's 32-byte master key written as 24 BIP39
@@ -45,10 +46,7 @@ const (
 
 var ErrInvalidMnemonic = errors.New("invalid recovery phrase")
 
-//go:embed bip39-english.txt
-var mnemonicWordlist string
-
-var mnemonicWords = strings.Fields(mnemonicWordlist)
+var mnemonicWords = strings.Fields(root.GetMnemonicWordlist())
 
 func EncodeMnemonic(key []byte) (string, error) {
 	if len(key) != mnemonicKeySize {
