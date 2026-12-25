@@ -99,12 +99,12 @@ func VerifyActor(
 		return actor, err
 	}
 	if actor.NodeId == s.Conn().LocalPeer().String() {
-		return actor, err // this node's owner moves only with its own login
+		return actor, err // only this node's own login changes its owner's NodeId
 	}
 
-	// The user may have moved to the sending node with a new login and
-	// password. Its own record carries the move chain, and the store
-	// follows the move only if the chain verifies.
+	// After a new login and password the user's NodeId may be the sender's.
+	// Its own record carries the NodeId changes, and the store takes the new
+	// NodeId only if they verify.
 	senderNodeId := s.Conn().RemotePeer().String()
 	resp, fetchErr := streamer.GenericStream(senderNodeId, event.PUBLIC_GET_USER, event.GetUserEvent{
 		UserId: domain.ID(actorId),
@@ -117,14 +117,14 @@ func VerifyActor(
 	if fetchErr != nil || claimed.Id != actor.Id || claimed.NodeId != senderNodeId {
 		return actor, err
 	}
-	moved, moveErr := userRepo.Update(actor.Id, domain.User{
+	moved, updateErr := userRepo.Update(actor.Id, domain.User{
 		NodeId:        claimed.NodeId,
-		Moves:         claimed.Moves,
+		NodeIdChanges: claimed.NodeIdChanges,
 		RoundTripTime: actor.RoundTripTime,
 		IsOffline:     actor.IsOffline,
 	})
-	if moveErr != nil {
-		log.Infof("verify actor %s: node %s: %v", actorId, senderNodeId, moveErr)
+	if updateErr != nil {
+		log.Infof("verify actor %s: node %s: %v", actorId, senderNodeId, updateErr)
 		return actor, err
 	}
 	return moved, warpnet.VerifyAuthorship(s, moved.NodeId)

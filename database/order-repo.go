@@ -224,7 +224,7 @@ func (repo *OrderRepo) ListByBuyer(buyerId string) ([]domain.Order, error) {
 }
 
 // IsPayerTaken tells whether payer pays for a buyer other than the one with
-// buyerNodeIds: every node of the buyer's move chain counts as that buyer,
+// buyerNodeIds: every NodeId of the buyer's chain counts as that buyer,
 // since a new login and password keep the wallet.
 func (repo *OrderRepo) IsPayerTaken(payer string, buyerNodeIds []string) (bool, error) {
 	if payer == "" {

@@ -425,8 +425,8 @@ func TestBlockingABridgedUserLeavesTheGatewayConnected(t *testing.T) {
 	assert.Empty(t, peerBl.removed)
 }
 
-func TestPeerBlocklistFollowsTheMoveChain(t *testing.T) {
-	moved := domain.User{Id: "victim", NodeId: "node-3", Moves: []domain.NodeMove{
+func TestPeerBlocklistFollowsTheNodeIdChanges(t *testing.T) {
+	moved := domain.User{Id: "victim", NodeId: "node-3", NodeIdChanges: []domain.NodeIdChange{
 		{From: "node-1", To: "node-2"}, {From: "node-2", To: "node-3"},
 	}}
 	users := stubBlockUserResolver{getFn: func(string) (domain.User, error) { return moved, nil }}

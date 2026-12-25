@@ -625,5 +625,5 @@ func (stubReactionUserRepo) Update(string, domain.User) (domain.User, error) {
 	return domain.User{}, errStubUpdate
 }
 
-// errStubUpdate refuses a move in user stubs: a test that needs one sets it up.
+// errStubUpdate refuses a NodeId change in user stubs: a test that needs one sets it up.
 var errStubUpdate = errors.New("stub: user update not set up")

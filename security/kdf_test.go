@@ -135,7 +135,7 @@ func TestDeriveNodeKey_FollowsTheStoreKeyAndTheNetwork(t *testing.T) {
 	require.NoError(t, err)
 	moved, err := DeriveNodeKey(otherKey, testNetwork)
 	require.NoError(t, err)
-	assert.NotEqual(t, first, moved, "a new pair moves the node")
+	assert.NotEqual(t, first, moved, "a new pair gives a new node key")
 
 	v1, err := DeriveIdentityKey(testUser, testPassword, testNetwork)
 	require.NoError(t, err)

@@ -46,11 +46,11 @@ import (
 )
 
 const (
-	AuthRepoName    = "/AUTH"
-	DefaultOwnerKey = "OWNER"
-	nodeKeyName     = "NODE_KEY"
-	oldNodeKeysName = "OLD_NODE_KEYS"
-	movesName       = "NODE_MOVES"
+	AuthRepoName      = "/AUTH"
+	DefaultOwnerKey   = "OWNER"
+	nodeKeyName       = "NODE_KEY"
+	oldNodeKeysName   = "OLD_NODE_KEYS"
+	nodeIdChangesName = "NODE_ID_CHANGES"
 
 	sessionTokenSize = 32
 )
@@ -61,7 +61,7 @@ var (
 	ErrWrongRecoveryPhrase = local_store.DBError("wrong recovery phrase")
 	ErrNoAccount           = local_store.DBError("there is no account on this device")
 	ErrSamePassword        = local_store.DBError("the new login and password must differ from the old ones")
-	ErrNoNodeKey           = local_store.DBError("the store has no node key to move")
+	ErrNoNodeKey           = local_store.DBError("the store has no node key to change")
 )
 
 type AuthStorer interface {
@@ -129,7 +129,7 @@ func (repo *AuthRepo) Authenticate(username, password string) (err error) {
 }
 
 // RestoreAccess moves the store from the master key a recovery phrase holds
-// to the key a new login and password derive, moves the node with it, and
+// to the key a new login and password derive, changes the NodeId with it, and
 // opens the store.
 func (repo *AuthRepo) RestoreAccess(phrase, login, password string) error {
 	if repo == nil {
@@ -180,7 +180,7 @@ func (repo *AuthRepo) RestoreAccess(phrase, login, password string) error {
 }
 
 // ChangePassword moves the store to the key a new login and password derive,
-// and the node with it. The store must be closed: a running node can't have
+// and changes the NodeId with it. The store must be closed: a running node can't have
 // it swapped underneath.
 func (repo *AuthRepo) ChangePassword(login, password, newLogin, newPassword string) error {
 	if repo == nil {
@@ -375,28 +375,28 @@ func deriveNewStoreKey(oldStoreKey []byte, login, password string) ([]byte, erro
 	return newStoreKey, nil
 }
 
-// rotateNodeKey moves the account to the node key newStoreKey derives, while
+// rotateNodeKey gives the account the node key newStoreKey derives, while
 // the store is still open under the old store key: a change cut short is then
 // healed by running it again. The old key stays for the wallet and for the
-// sponsored copies sold before, and it signs the move to the new node.
+// sponsored copies sold before, and it signs the change to the new NodeId.
 func (repo *AuthRepo) rotateNodeKey(oldKey ed25519.PrivateKey, newStoreKey []byte) error {
 	newKey, err := security.DeriveNodeKey(newStoreKey, repo.network)
 	if err != nil {
 		return err
 	}
 	if oldKey.Equal(newKey) {
-		return nil // a change cut short has already moved the node
+		return nil // a change cut short has already changed the NodeId
 	}
 	oldKeys, err := repo.readOldNodeKeys()
 	if err != nil {
 		return err
 	}
-	chain, err := repo.GetMoves()
+	chain, err := repo.GetNodeIdChanges()
 	if err != nil {
 		return err
 	}
 	if userId := repo.GetOwner().UserId; userId != "" {
-		h, err := newMove(userId, chain, oldKey, newKey)
+		h, err := newNodeIdChange(userId, chain, oldKey, newKey)
 		if err != nil {
 			return err
 		}
@@ -419,7 +419,7 @@ func (repo *AuthRepo) rotateNodeKey(oldKey ed25519.PrivateKey, newStoreKey []byt
 	if err = txn.Set(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(oldNodeKeysName).Build(), oldKeysData); err != nil {
 		return err
 	}
-	if err = txn.Set(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(movesName).Build(), chainData); err != nil {
+	if err = txn.Set(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodeIdChangesName).Build(), chainData); err != nil {
 		return err
 	}
 	if err = txn.Set(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodeKeyName).Build(), newKey); err != nil {
@@ -434,16 +434,16 @@ func (repo *AuthRepo) rotateNodeKey(oldKey ed25519.PrivateKey, newStoreKey []byt
 	return nil
 }
 
-// GetMoves returns the chain of nodes the account moved through.
-func (repo *AuthRepo) GetMoves() ([]domain.NodeMove, error) {
-	data, err := repo.db.Get(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(movesName).Build())
+// GetNodeIdChanges returns every change of the account's NodeId, oldest first.
+func (repo *AuthRepo) GetNodeIdChanges() ([]domain.NodeIdChange, error) {
+	data, err := repo.db.Get(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodeIdChangesName).Build())
 	if local_store.IsNotFoundError(err) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	var chain []domain.NodeMove
+	var chain []domain.NodeIdChange
 	return chain, json.Unmarshal(data, &chain)
 }
 

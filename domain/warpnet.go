@@ -385,16 +385,16 @@ type User struct {
 	// inbound follow lands in the follow-request queue instead of being
 	// accepted automatically.
 	Locked bool `json:"locked,omitempty"`
-	// Moves chain every node the user moved through, oldest first.
-	Moves []NodeMove `json:"node_moves,omitempty"`
-	// IsFrozen: two moves left one node, so the binding no longer moves.
+	// NodeIdChanges lists every change of the user's NodeId, oldest first.
+	NodeIdChanges []NodeIdChange `json:"node_id_changes,omitempty"`
+	// IsFrozen: two NodeId changes left one NodeId, so the NodeId no longer changes.
 	IsFrozen bool `json:"is_frozen,omitempty"`
 }
 
-// NodeMove moves a user from one node to the next when the login and
-// password change. Both nodes sign it, and a NodeId carries its ed25519 key,
+// NodeIdChange records that a user's NodeId changed, as it does with a new
+// login and password. Both NodeIds sign it, and a NodeId carries its ed25519 key,
 // so anyone can check it.
-type NodeMove struct {
+type NodeIdChange struct {
 	UserId   string    `json:"user_id"`
 	From     string    `json:"from"`
 	To       string    `json:"to"`
@@ -407,11 +407,11 @@ type NodeMove struct {
 
 // ListNodeIds returns every node the user has had, the current one last.
 func (u User) ListNodeIds() []string {
-	if len(u.Moves) == 0 {
+	if len(u.NodeIdChanges) == 0 {
 		return []string{u.NodeId}
 	}
-	ids := []string{u.Moves[0].From}
-	for _, h := range u.Moves {
+	ids := []string{u.NodeIdChanges[0].From}
+	for _, h := range u.NodeIdChanges {
 		ids = append(ids, h.To)
 	}
 	return ids

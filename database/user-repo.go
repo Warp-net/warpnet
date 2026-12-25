@@ -98,8 +98,8 @@ func (repo *UserRepo) CreateWithTTL(user domain.User, ttl time.Duration) (domain
 	if user.Id == "" {
 		return user, local_store.DBError("user id is empty")
 	}
-	if len(user.Moves) > 0 {
-		if _, err := acceptMoves(domain.User{Id: user.Id}, user); err != nil {
+	if len(user.NodeIdChanges) > 0 {
+		if _, err := acceptNodeIdChanges(domain.User{Id: user.Id}, user); err != nil {
 			return user, err
 		}
 	}
@@ -211,10 +211,10 @@ func (repo *UserRepo) Update(userId string, newUser domain.User) (domain.User, e
 	if !ok || existingUser.Network == "" {
 		oldRoot = noneNamespace
 	}
-	// A user id is not bound to a key: the node a user was first bound to keeps
-	// it, unless a move chain signed by that node moves it on.
+	// A user id is not bound to a key: the NodeId a user was first bound to keeps
+	// it, unless a NodeId change signed by that NodeId passes it on.
 	oldNodeId := existingUser.NodeId
-	newUser, isConflict, err := applyMoves(&existingUser, newUser)
+	newUser, isConflict, err := applyNodeIdChanges(&existingUser, newUser)
 	if err != nil {
 		return existingUser, err
 	}
@@ -333,7 +333,7 @@ func (repo *UserRepo) Update(userId string, newUser domain.User) (domain.User, e
 		}
 	}
 	if err = txn.Commit(); err == nil && isConflict {
-		err = ErrMoveConflict
+		err = ErrNodeIdChangeConflict
 	}
 	return existingUser, err
 }

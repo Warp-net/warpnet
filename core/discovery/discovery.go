@@ -360,7 +360,7 @@ func (s *discoveryService) handleAsMember(peer discoveredPeer) {
 		return
 	}
 	// Only this node's own login writes its owner's record: a chain from
-	// another node would move the owner away from itself.
+	// another node would give the owner that node's NodeId.
 	if ownerId := s.node.NodeInfo().OwnerId; ownerId != "" && info.OwnerId == ownerId {
 		log.Warnf("discovery: node %s claims this node's owner %s", pi.ID.String(), ownerId)
 		return
@@ -386,15 +386,14 @@ func (s *discoveryService) handleAsMember(peer discoveredPeer) {
 				peer.Source, user.Id, err)
 			return
 		}
-		// A user blocked on an older node of its move chain stays
-		// blocked on the node it moved to.
+		// A user blocked on an older NodeId stays blocked on its new one.
 		nodeIds := updated.ListNodeIds()
 		for _, oldNodeId := range nodeIds[:len(nodeIds)-1] {
 			term, err := s.nodeRepo.BlocklistTerm(oldNodeId)
 			if err == nil && term.Level == database.PermanentBlock && updated.NodeId == pi.ID.String() {
-				log.Infof("discovery: %s moved from blocked node %s to %s", user.Id, oldNodeId, updated.NodeId)
+				log.Infof("discovery: %s changed NodeId from blocked %s to %s", user.Id, oldNodeId, updated.NodeId)
 				if err := s.nodeRepo.BlocklistPermanent(updated.NodeId); err != nil {
-					log.Warnf("discovery: block moved node %s: %v", updated.NodeId, err)
+					log.Warnf("discovery: block new NodeId %s: %v", updated.NodeId, err)
 				}
 				break
 			}

@@ -778,13 +778,13 @@ func TestHandleAsMember_KeepsABlockedUserBlockedOnItsNewNode(t *testing.T) {
 	for _, tc := range []struct {
 		name         string
 		isOldBlocked bool
-	}{{"blocked before the move", true}, {"never blocked", false}} {
+	}{{"blocked before the NodeId change", true}, {"never blocked", false}} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, node, users, nodes := newService(t)
 			if tc.isOldBlocked {
 				nodes.blocklisted[peerID2] = true
 			}
-			moved := domain.User{Id: "remote-owner", NodeId: peerID, Moves: []domain.NodeMove{{From: peerID2, To: peerID}}}
+			moved := domain.User{Id: "remote-owner", NodeId: peerID, NodeIdChanges: []domain.NodeIdChange{{From: peerID2, To: peerID}}}
 			node.infoResp = infoJSON(t, warpnet.NodeInfo{OwnerId: "remote-owner", Reachability: warpnet.ReachabilityPublic})
 			userJSON, err := json.Marshal(moved)
 			require.NoError(t, err)
@@ -798,10 +798,10 @@ func TestHandleAsMember_KeepsABlockedUserBlockedOnItsNewNode(t *testing.T) {
 	}
 }
 
-func TestHandleAsMember_AnotherNodeNeverMovesThisNodesOwner(t *testing.T) {
+func TestHandleAsMember_AnotherNodeNeverChangesTheOwnersNodeId(t *testing.T) {
 	s, node, users, _ := newService(t)
 	node.infoResp = infoJSON(t, warpnet.NodeInfo{OwnerId: "self-owner"})
-	moved := domain.User{Id: "self-owner", NodeId: peerID, Moves: []domain.NodeMove{{From: selfID, To: peerID}}}
+	moved := domain.User{Id: "self-owner", NodeId: peerID, NodeIdChanges: []domain.NodeIdChange{{From: selfID, To: peerID}}}
 	userJSON, err := json.Marshal(moved)
 	require.NoError(t, err)
 	node.userResp = userJSON

@@ -1283,7 +1283,7 @@ func TestSponsoredCopy_NamesItsBuyer(t *testing.T) {
 	afterChange := StreamGetCopyBuyerHandler(stubAuth{owner: domain.Owner{UserId: "author-1"}}, []ed25519.PrivateKey{newKey, testSignerKey}, tweets, orders, media, copies, stubVideoEditor{})
 	traced, err = afterChange(marshal(t, event.GetCopyBuyerEvent{File: copied}), nil)
 	require.NoError(t, err)
-	assert.Equal(t, want, traced, "an old copy is traced after the author's node moved")
+	assert.Equal(t, want, traced, "an old copy is traced after the author's NodeId changed")
 	_, err = StreamGetCopyBuyerHandler(stubAuth{owner: domain.Owner{UserId: "author-1"}}, []ed25519.PrivateKey{newKey}, tweets, orders, media, copies, stubVideoEditor{})(
 		marshal(t, event.GetCopyBuyerEvent{File: copied}), nil)
 	assert.Error(t, err, "without the old key the copy is not this node's sale")

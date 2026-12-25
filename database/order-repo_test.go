@@ -162,7 +162,7 @@ func (s *OrderRepoTestSuite) TestIsPayerTaken() {
 
 	isTaken, err = s.repo.IsPayerTaken("TPayerOne", []string{"node-1b", "node-1"})
 	s.Require().NoError(err)
-	s.False(isTaken, "a buyer that moved to a new node keeps its wallet: any node of its chain counts")
+	s.False(isTaken, "a buyer with a new NodeId keeps its wallet: any NodeId of its chain counts")
 }
 
 func (s *OrderRepoTestSuite) TestListByBuyer() {

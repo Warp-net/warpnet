@@ -69,18 +69,18 @@ func TestVerifyForeignMedia(t *testing.T) {
 			ErrForgedMetadata)
 	})
 
-	t.Run("media signed by a node the user moved away from", func(t *testing.T) {
+	t.Run("media signed by an older NodeId of the user", func(t *testing.T) {
 		_, newID := mustSigner("node-after-a-new-login")
-		moved := domain.User{Id: "alice", NodeId: newID.String(), Moves: []domain.NodeMove{
+		moved := domain.User{Id: "alice", NodeId: newID.String(), NodeIdChanges: []domain.NodeIdChange{
 			{From: signerID.String(), To: newID.String()},
 		}}
-		assert.NoError(t, VerifyForeignImage(moved, key, file), "old images stay valid after a move")
+		assert.NoError(t, VerifyForeignImage(moved, key, file), "old images stay valid after a NodeId change")
 	})
 
 	t.Run("media of a node that is not in the user's chain", func(t *testing.T) {
 		_, newID := mustSigner("node-after-a-new-login")
 		_, strangerID := mustSigner("a-stranger-node")
-		moved := domain.User{Id: "alice", NodeId: newID.String(), Moves: []domain.NodeMove{
+		moved := domain.User{Id: "alice", NodeId: newID.String(), NodeIdChanges: []domain.NodeIdChange{
 			{From: strangerID.String(), To: newID.String()},
 		}}
 		assert.ErrorIs(t, VerifyForeignImage(moved, key, file), ErrForgedMetadata)

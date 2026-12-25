@@ -60,7 +60,7 @@ func DeriveDatabaseKey(username, password string) ([]byte, error) {
 
 // DeriveNodeKey gives a v2 node key from the store key. The recovery phrase is
 // that store key, so the phrase and the login and password that derive it all
-// bring the node back, and a new pair moves the node to a new key.
+// bring the node back, and a new pair gives the node a new key and NodeId.
 func DeriveNodeKey(storeKey []byte, network string) (ed25519.PrivateKey, error) {
 	if len(storeKey) == 0 {
 		return nil, ErrEmptyPassword

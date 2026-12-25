@@ -65,7 +65,7 @@ type AuthPersistencyLayer interface {
 	RestoreAccess(phrase, login, password string) error
 	ChangePassword(login, password, newLogin, newPassword string) error
 	GetRecoveryPhrase(login, password string) (string, error)
-	GetMoves() ([]domain.NodeMove, error)
+	GetNodeIdChanges() ([]domain.NodeIdChange, error)
 	GetWalletKey() ed25519.PrivateKey
 	ListNodeKeys() []ed25519.PrivateKey
 	SessionToken() string
@@ -205,8 +205,8 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 		owner.NodeId = authInfo.ID
 		// After a new login and password the node is a new one: the chain lets
 		// the user record, here and on peers, follow it.
-		if user.Moves, err = as.authPersistence.GetMoves(); err != nil {
-			log.Errorf("auth: read node moves: %v", err)
+		if user.NodeIdChanges, err = as.authPersistence.GetNodeIdChanges(); err != nil {
+			log.Errorf("auth: read NodeId changes: %v", err)
 		}
 		if owner.Login == "" {
 			owner.Login = login // an older record lacks it; later it only salts the wallet, so a new login keeps it
