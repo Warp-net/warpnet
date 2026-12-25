@@ -29,10 +29,13 @@ resulting from the use or misuse of this software.
 package database
 
 import (
+	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 
+	"github.com/Warp-net/warpnet/core/wallet"
 	"github.com/Warp-net/warpnet/database/local-store"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/security"
@@ -238,4 +241,256 @@ func TestResetAndChangeNeedAnAccount(t *testing.T) {
 	entries, err := os.ReadDir(dir)
 	require.NoError(t, err)
 	require.Empty(t, entries)
+}
+
+// newDiskAccount signs alice up on an on-disk store and leaves it closed.
+func newDiskAccount(t *testing.T) (*local_store.DB, string) {
+	t.Helper()
+	dir := t.TempDir()
+	db, err := local_store.New(dir, local_store.DefaultOptions())
+	require.NoError(t, err)
+	repo := NewAuthRepo(db, "testnet")
+	require.NoError(t, repo.Authenticate("alice", "Old1234$"))
+	_, err = repo.SetOwner(domain.Owner{UserId: "user", Login: "alice"})
+	require.NoError(t, err)
+	repo.Logout()
+	return db, dir
+}
+
+func walletSeed(t *testing.T, repo *AuthRepo) string {
+	t.Helper()
+	seed, err := wallet.DeriveSeed(repo.GetOwner(), repo.PrivateKey(), "testnet")
+	require.NoError(t, err)
+	return seed
+}
+
+func TestRecoveryLifecycleKeepsTheNodeTheWalletAndTheData(t *testing.T) {
+	db, _ := newDiskAccount(t)
+	repo := NewAuthRepo(db, "testnet")
+	require.NoError(t, repo.Authenticate("alice", "Old1234$"))
+	nodeKey, seed := repo.PrivateKey(), walletSeed(t, repo)
+	for i := range 200 {
+		require.NoError(t, db.Set(local_store.DatabaseKey(fmt.Sprintf("/DATA/%03d", i)), []byte(fmt.Sprint(i))))
+	}
+
+	login, password := "alice", "Old1234$"
+	var deadPhrases []string
+	for round := range 4 {
+		phrase, err := repo.GetRecoveryPhrase(login, password)
+		require.NoError(t, err)
+		repo.Logout()
+		for _, dead := range deadPhrases {
+			require.ErrorIs(t, NewAuthRepo(db, "testnet").RestoreAccess(dead, "mallory", "Evil1234$"), ErrWrongRecoveryPhrase, "round %d", round)
+		}
+
+		restoredLogin, restoredPassword := fmt.Sprintf("reset%d", round), fmt.Sprintf("Reset%d234$", round)
+		repo = NewAuthRepo(db, "testnet")
+		require.NoError(t, repo.RestoreAccess(phrase, restoredLogin, restoredPassword))
+		deadPhrases = append(deadPhrases, phrase)
+		repo.Logout()
+
+		login, password = fmt.Sprintf("changed%d", round), fmt.Sprintf("Changed%d234$", round)
+		repo = NewAuthRepo(db, "testnet")
+		require.NoError(t, repo.ChangePassword(restoredLogin, restoredPassword, login, password))
+
+		require.Equal(t, nodeKey, repo.PrivateKey(), "round %d", round)
+		require.Equal(t, "alice", repo.GetOwner().Login, "round %d", round)
+		require.Equal(t, seed, walletSeed(t, repo), "the wallet must survive round %d", round)
+	}
+	for i := range 200 {
+		got, err := db.Get(local_store.DatabaseKey(fmt.Sprintf("/DATA/%03d", i)))
+		require.NoError(t, err)
+		require.Equal(t, []byte(fmt.Sprint(i)), got)
+	}
+	repo.Logout()
+	require.ErrorIs(t, NewAuthRepo(db, "testnet").Authenticate("alice", "Old1234$"), local_store.ErrWrongPassword)
+	require.NoError(t, NewAuthRepo(db, "testnet").Authenticate(login, password))
+	db.Close()
+}
+
+func TestRecoveryPairsAreExactSecrets(t *testing.T) {
+	pairs := []struct{ name, login, password string }{
+		{"cyrillic", "Алиса", "Пароль1!"},
+		{"emoji", "🙂🙃", "Emoji1!🔑"},
+		{"spaces inside", "a b c", "With space 1!"},
+		{"very long", strings.Repeat("л", 500), strings.Repeat("Р1!", 10)},
+		{"null bytes", "nul\x00login", "nul\x00Pass1!"},
+		{"looks like json", `{"login":"x"}`, `"},{"password":"1!Aa`},
+	}
+	for _, pair := range pairs {
+		t.Run(pair.name, func(t *testing.T) {
+			db, _ := newDiskAccount(t)
+			repo := NewAuthRepo(db, "testnet")
+			require.NoError(t, repo.ChangePassword("alice", "Old1234$", pair.login, pair.password))
+			phrase, err := repo.GetRecoveryPhrase(pair.login, pair.password)
+			require.NoError(t, err)
+			repo.Logout()
+
+			for name, wrong := range map[string][2]string{
+				"swapped halves":    {pair.password, pair.login},
+				"trailing space":    {pair.login + " ", pair.password},
+				"upper-case login":  {strings.ToUpper(pair.login), pair.password},
+				"lower-case secret": {pair.login, strings.ToLower(pair.password)},
+			} {
+				if wrong[0] == pair.login && wrong[1] == pair.password {
+					continue
+				}
+				require.ErrorIs(t, NewAuthRepo(db, "testnet").Authenticate(wrong[0], wrong[1]), local_store.ErrWrongPassword, name)
+			}
+			require.NoError(t, NewAuthRepo(db, "testnet").Authenticate(pair.login, pair.password))
+			db.Close()
+
+			require.NoError(t, NewAuthRepo(db, "testnet").RestoreAccess(phrase, pair.password, pair.login), "the halves may even swap places")
+			db.Close()
+		})
+	}
+}
+
+func TestRestoreAccessTakesThePhraseTheWayPeopleTypeIt(t *testing.T) {
+	db, _ := newDiskAccount(t)
+	repo := NewAuthRepo(db, "testnet")
+	require.NoError(t, repo.Authenticate("alice", "Old1234$"))
+	phrase, err := repo.GetRecoveryPhrase("alice", "Old1234$")
+	require.NoError(t, err)
+	repo.Logout()
+
+	typed := "\n  " + strings.ToUpper(strings.ReplaceAll(phrase, " ", "\u00a0\t\r\n")) + "  \n"
+	require.NoError(t, NewAuthRepo(db, "testnet").RestoreAccess(typed, "carol", "New1234$"))
+	db.Close()
+}
+
+func TestAPhraseFromAnotherAccountOpensNothing(t *testing.T) {
+	first, _ := newDiskAccount(t)
+	repo := NewAuthRepo(first, "testnet")
+	require.NoError(t, repo.Authenticate("alice", "Old1234$"))
+	foreign, err := repo.GetRecoveryPhrase("alice", "Old1234$")
+	require.NoError(t, err)
+	repo.Logout()
+
+	dir := t.TempDir()
+	second, err := local_store.New(dir, local_store.DefaultOptions())
+	require.NoError(t, err)
+	require.NoError(t, NewAuthRepo(second, "testnet").Authenticate("bob", "Bob1234$"))
+	second.Close()
+
+	require.ErrorIs(t, NewAuthRepo(second, "testnet").RestoreAccess(foreign, "mallory", "Evil1234$"), ErrWrongRecoveryPhrase)
+	require.True(t, second.IsClosed())
+	require.NoError(t, NewAuthRepo(second, "testnet").Authenticate("bob", "Bob1234$"), "the other account is untouched")
+	second.Close()
+}
+
+// The phrase is the key a pair derives, so going back to an old pair brings
+// that pair's phrase back to life.
+func TestGoingBackToAnOldPairRevivesItsPhrase(t *testing.T) {
+	db, _ := newDiskAccount(t)
+	repo := NewAuthRepo(db, "testnet")
+	require.NoError(t, repo.Authenticate("alice", "Old1234$"))
+	oldPhrase, err := repo.GetRecoveryPhrase("alice", "Old1234$")
+	require.NoError(t, err)
+	repo.Logout()
+
+	require.NoError(t, NewAuthRepo(db, "testnet").ChangePassword("alice", "Old1234$", "carol", "New1234$"))
+	db.Close()
+	require.ErrorIs(t, NewAuthRepo(db, "testnet").RestoreAccess(oldPhrase, "dave", "Dave1234$"), ErrWrongRecoveryPhrase)
+
+	require.NoError(t, NewAuthRepo(db, "testnet").ChangePassword("carol", "New1234$", "alice", "Old1234$"))
+	db.Close()
+	require.NoError(t, NewAuthRepo(db, "testnet").RestoreAccess(oldPhrase, "dave", "Dave1234$"))
+	db.Close()
+}
+
+func TestChangePasswordThatCannotSaveTheNodeKeyChangesNothing(t *testing.T) {
+	disk, _ := newDiskAccount(t)
+	store := (&faultStore{db: disk, failOn: map[string]int{}, counts: map[string]int{}}).arm("db.Set", 1)
+
+	require.ErrorIs(t, NewAuthRepo(store, "testnet").ChangePassword("alice", "Old1234$", "carol", "New1234$"), errFault)
+	require.True(t, disk.IsClosed())
+	require.ErrorIs(t, NewAuthRepo(disk, "testnet").Authenticate("carol", "New1234$"), local_store.ErrWrongPassword)
+	require.NoError(t, NewAuthRepo(disk, "testnet").Authenticate("alice", "Old1234$"))
+	disk.Close()
+}
+
+// A failure after the store moved to the new pair still leaves that pair in
+// charge: the user sees an error, but the new login and password work.
+func TestRestoreThatFailsAfterTheMoveLeavesTheNewPairWorking(t *testing.T) {
+	disk, _ := newDiskAccount(t)
+	repo := NewAuthRepo(disk, "testnet")
+	require.NoError(t, repo.Authenticate("alice", "Old1234$"))
+	nodeKey := repo.PrivateKey()
+	phrase, err := repo.GetRecoveryPhrase("alice", "Old1234$")
+	require.NoError(t, err)
+	repo.Logout()
+
+	store := (&faultStore{db: disk, failOn: map[string]int{}, counts: map[string]int{}}).arm("db.Get", 1)
+	require.ErrorIs(t, NewAuthRepo(store, "testnet").RestoreAccess(phrase, "carol", "New1234$"), errFault)
+	disk.Close()
+
+	require.ErrorIs(t, NewAuthRepo(disk, "testnet").RestoreAccess(phrase, "dave", "Dave1234$"), ErrWrongRecoveryPhrase)
+	relogged := NewAuthRepo(disk, "testnet")
+	require.NoError(t, relogged.Authenticate("carol", "New1234$"))
+	require.Equal(t, nodeKey, relogged.PrivateKey())
+	disk.Close()
+}
+
+func TestRestoreSubmittedTwiceRunsOnce(t *testing.T) {
+	db, _ := newDiskAccount(t)
+	repo := NewAuthRepo(db, "testnet")
+	require.NoError(t, repo.Authenticate("alice", "Old1234$"))
+	phrase, err := repo.GetRecoveryPhrase("alice", "Old1234$")
+	require.NoError(t, err)
+	repo.Logout()
+
+	restored := NewAuthRepo(db, "testnet")
+	require.NoError(t, restored.RestoreAccess(phrase, "carol", "New1234$"))
+	require.ErrorIs(t, restored.RestoreAccess(phrase, "carol", "New1234$"), local_store.ErrIsRunning)
+	restored.Logout()
+	require.NoError(t, NewAuthRepo(db, "testnet").Authenticate("carol", "New1234$"))
+	db.Close()
+}
+
+func TestManyWrongLoginsAtOnceOnAnOpenStore(t *testing.T) {
+	db, _ := newDiskAccount(t)
+	repo := NewAuthRepo(db, "testnet")
+	require.NoError(t, repo.Authenticate("alice", "Old1234$"))
+	_, err := repo.GetRecoveryPhrase("alice", "Old1234$") // saves the node key
+	require.NoError(t, err)
+	nodeKey := repo.PrivateKey()
+	t.Cleanup(db.Close)
+
+	var wg sync.WaitGroup
+	errs := make([]error, 24)
+	for i := range errs {
+		wg.Go(func() {
+			if i%3 == 0 {
+				errs[i] = repo.Authenticate("alice", "Old1234$")
+				return
+			}
+			errs[i] = repo.Authenticate("alice", fmt.Sprintf("Guess%d!x", i))
+		})
+	}
+	wg.Wait()
+	for i, err := range errs {
+		if i%3 == 0 {
+			require.NoError(t, err, i)
+		} else {
+			require.ErrorIs(t, err, local_store.ErrWrongPassword, i)
+		}
+	}
+	require.Equal(t, nodeKey, repo.PrivateKey())
+}
+
+func TestRecoveryCallsOnAClosedOrMissingStoreDoNotPanic(t *testing.T) {
+	db, _ := newDiskAccount(t)
+	require.NotPanics(t, func() {
+		_, err := NewAuthRepo(db, "testnet").GetRecoveryPhrase("alice", "Old1234$")
+		require.ErrorIs(t, err, local_store.ErrNotRunning)
+		require.ErrorIs(t, NewAuthRepo(db, "testnet").RestoreAccess(strings.Repeat("abandon ", 23)+"art", "carol", ""), ErrEmptyCredentials)
+		require.ErrorIs(t, NewAuthRepo(nil, "testnet").RestoreAccess("x", "y", "z"), local_store.ErrNotRunning)
+		require.ErrorIs(t, NewAuthRepo(nil, "testnet").ChangePassword("a", "b", "c", "d"), local_store.ErrNotRunning)
+		var nilRepo *AuthRepo
+		require.ErrorIs(t, nilRepo.RestoreAccess("x", "y", "z"), ErrNilAuthRepo)
+		require.ErrorIs(t, nilRepo.ChangePassword("a", "b", "c", "d"), ErrNilAuthRepo)
+		_, err = nilRepo.GetRecoveryPhrase("a", "b")
+		require.ErrorIs(t, err, ErrNilAuthRepo)
+	})
 }

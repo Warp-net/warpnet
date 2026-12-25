@@ -72,6 +72,22 @@ func TestAuth_VisitorEntersWithoutPasswordAndGetsThePairingData(t *testing.T) {
 	assert.Equal(t, 1, inner.logins, "visitors never reach the real sign-in")
 }
 
+func TestAuth_VisitorsCannotResetOrChangeTheAccount(t *testing.T) {
+	a, inner := startedAuth(t)
+
+	for _, attempt := range []event.LoginEvent{
+		{RecoveryPhrase: strings.Repeat("abandon ", 23) + "art", Username: "mallory", Password: "Evil1234$"},
+		{Username: "owner", Password: "Guess1234$", NewLogin: "mallory", NewPassword: "Evil1234$"},
+		{Username: "mallory", Password: "Evil1234$", IsRecoverable: true},
+	} {
+		resp, err := a.AuthLogin(attempt, nil)
+		require.NoError(t, err)
+		assert.Equal(t, "owner-id", resp.UserId)
+		assert.Empty(t, resp.RecoveryPhrase)
+	}
+	assert.Equal(t, 1, inner.logins, "no visitor request reaches the real sign-in")
+}
+
 func TestAuth_CredentialsFollowTheSeed(t *testing.T) {
 	login := func(seed string) event.LoginEvent {
 		inner := &fakeAuth{}
