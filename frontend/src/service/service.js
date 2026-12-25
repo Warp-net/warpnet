@@ -441,6 +441,7 @@ export const warpnetService = {
             body: {
                 username: form.username,
                 password: form.password,
+                new_login: form.newLogin,
                 new_password: form.newPassword,
                 recovery_phrase: form.recoveryPhrase,
                 is_recoverable: form.isRecoverable,
@@ -487,7 +488,7 @@ export const warpnetService = {
         // maximum level (9) and Base45-encoded so it fits in a QR alphanumeric
         // segment. The Android client reverses the same pipeline before the
         // pair handshake.
-        const { recovery_phrase: recoveryPhrase, login, ...pairing } = resp
+        const { recovery_phrase: recoveryPhrase, ...pairing } = resp
         const fullPayload = JSON.stringify(pairing)
         let qrData = ""
         try {
@@ -506,7 +507,7 @@ export const warpnetService = {
         warpnetService.setQRPayload(fullPayload)
 
         startRefreshNotifications()
-        return { recoveryPhrase, login }
+        return { recoveryPhrase }
     },
 
     async logoutUser() {
@@ -1503,8 +1504,8 @@ export const warpnetService = {
         return resp;
     },
 
-    async getRecoveryPhrase(password) {
-        const resp = await this.sendToNode({ path: PRIVATE_GET_SETTINGS_RECOVERY, body: { password } });
+    async getRecoveryPhrase(login, password) {
+        const resp = await this.sendToNode({ path: PRIVATE_GET_SETTINGS_RECOVERY, body: { login, password } });
         if (!resp || resp.code || !resp.phrase) {
             throw new Error(resp?.message || t('Failed to get the recovery phrase'));
         }

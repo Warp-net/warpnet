@@ -133,7 +133,7 @@ func TestAuthRepoTestSuite(t *testing.T) {
 	suite.Run(t, new(AuthRepoTestSuite))
 }
 
-func TestRecoveryPhraseRestoresAccessWithANewPassword(t *testing.T) {
+func TestRecoveryPhraseRestoresAccessWithANewPair(t *testing.T) {
 	db, err := local_store.New(t.TempDir(), local_store.DefaultOptions())
 	require.NoError(t, err)
 	repo := NewAuthRepo(db, "testnet")
@@ -142,55 +142,37 @@ func TestRecoveryPhraseRestoresAccessWithANewPassword(t *testing.T) {
 	require.NoError(t, err)
 	nodeKey := repo.PrivateKey()
 
-	_, err = repo.GetRecoveryPhrase("Wrong1234$")
+	_, err = repo.GetRecoveryPhrase("alice", "Wrong1234$")
 	require.ErrorIs(t, err, local_store.ErrWrongPassword)
-	phrase, err := repo.GetRecoveryPhrase("Old1234$")
+	_, err = repo.GetRecoveryPhrase("bob", "Old1234$")
+	require.ErrorIs(t, err, local_store.ErrWrongPassword, "the login is half of the secret")
+	phrase, err := repo.GetRecoveryPhrase("alice", "Old1234$")
 	require.NoError(t, err)
 	require.Len(t, strings.Fields(phrase), 24)
 	require.ErrorIs(t, repo.Authenticate("alice", "Guess1234$"), local_store.ErrWrongPassword, "a saved node key must not let any password in")
 	repo.Logout()
 
 	restored := NewAuthRepo(db, "testnet")
-	_, err = restored.RestoreAccess(strings.Repeat("abandon ", 23)+"art", "New1234$")
-	require.ErrorIs(t, err, ErrWrongRecoveryPhrase)
-	_, err = restored.RestoreAccess("not a phrase", "New1234$")
-	require.ErrorIs(t, err, security.ErrInvalidMnemonic)
-	_, err = restored.RestoreAccess(phrase, "Old1234$")
-	require.ErrorIs(t, err, ErrSamePassword, "the old password would keep the old phrase")
+	require.ErrorIs(t, restored.RestoreAccess(strings.Repeat("abandon ", 23)+"art", "carol", "New1234$"), ErrWrongRecoveryPhrase)
+	require.ErrorIs(t, restored.RestoreAccess("not a phrase", "carol", "New1234$"), security.ErrInvalidMnemonic)
+	require.ErrorIs(t, restored.RestoreAccess(phrase, "alice", "Old1234$"), ErrSamePassword, "the old pair would keep the old phrase")
+	require.ErrorIs(t, restored.RestoreAccess(phrase, "", "New1234$"), ErrEmptyCredentials)
 	require.True(t, db.IsClosed())
-	login, err := restored.RestoreAccess(phrase, "New1234$")
-	require.NoError(t, err)
-	require.Equal(t, "alice", login)
+	require.NoError(t, restored.RestoreAccess(phrase, "carol", "New1234$"))
 	require.Equal(t, nodeKey, restored.PrivateKey(), "the node keeps its peer ID")
-	newPhrase, err := restored.GetRecoveryPhrase("New1234$")
+	require.Equal(t, "alice", restored.GetOwner().Login, "the first login keeps salting the wallet")
+	newPhrase, err := restored.GetRecoveryPhrase("carol", "New1234$")
 	require.NoError(t, err)
-	require.NotEqual(t, phrase, newPhrase, "a new password gives a new phrase")
+	require.NotEqual(t, phrase, newPhrase, "a new pair gives a new phrase")
 	restored.Logout()
 
-	_, err = NewAuthRepo(db, "testnet").RestoreAccess(phrase, "Other1234$")
-	require.ErrorIs(t, err, ErrWrongRecoveryPhrase, "the old phrase stops working")
+	require.ErrorIs(t, NewAuthRepo(db, "testnet").RestoreAccess(phrase, "dave", "Other1234$"), ErrWrongRecoveryPhrase, "the old phrase stops working")
 	relogged := NewAuthRepo(db, "testnet")
 	require.ErrorIs(t, relogged.Authenticate("alice", "Old1234$"), local_store.ErrWrongPassword)
-	require.NoError(t, relogged.Authenticate("alice", "New1234$"))
+	require.ErrorIs(t, relogged.Authenticate("alice", "New1234$"), local_store.ErrWrongPassword)
+	require.NoError(t, relogged.Authenticate("carol", "New1234$"))
 	require.Equal(t, nodeKey, relogged.PrivateKey())
 	relogged.Logout()
-}
-
-func TestRestoreAccessClosesTheStoreWithoutALogin(t *testing.T) {
-	db, err := local_store.New(t.TempDir(), local_store.DefaultOptions())
-	require.NoError(t, err)
-	require.NoError(t, NewAuthRepo(db, "testnet").Authenticate("alice", "Old1234$"))
-	masterKey, err := db.GetEncryptionKey()
-	require.NoError(t, err)
-	phrase, err := security.EncodeMnemonic(masterKey)
-	require.NoError(t, err)
-	db.Close()
-
-	_, err = NewAuthRepo(db, "testnet").RestoreAccess(phrase, "New1234$")
-	require.ErrorIs(t, err, ErrUnknownLogin)
-	require.True(t, db.IsClosed(), "a half-done restore must not leave the store open")
-	require.NoError(t, NewAuthRepo(db, "testnet").Authenticate("alice", "Old1234$"), "the password is untouched")
-	db.Close()
 }
 
 func TestChangePasswordKeepsTheNode(t *testing.T) {
@@ -207,23 +189,23 @@ func TestChangePasswordKeepsTheNode(t *testing.T) {
 	require.NoError(t, err)
 	repo.Logout()
 
-	require.ErrorIs(t, NewAuthRepo(db, "testnet").ChangePassword("alice", "Wrong1234$", "New1234$"), local_store.ErrWrongPassword)
+	require.ErrorIs(t, NewAuthRepo(db, "testnet").ChangePassword("alice", "Wrong1234$", "carol", "New1234$"), local_store.ErrWrongPassword)
 	require.True(t, db.IsClosed())
-	require.ErrorIs(t, NewAuthRepo(db, "testnet").ChangePassword("alice", "Old1234$", "Old1234$"), ErrSamePassword)
+	require.ErrorIs(t, NewAuthRepo(db, "testnet").ChangePassword("alice", "Old1234$", "alice", "Old1234$"), ErrSamePassword)
 	require.True(t, db.IsClosed())
 
 	changed := NewAuthRepo(db, "testnet")
-	require.NoError(t, changed.ChangePassword("alice", "Old1234$", "New1234$"))
+	require.NoError(t, changed.ChangePassword("alice", "Old1234$", "carol", "Old1234$"), "a new login alone is a new pair")
 	require.False(t, db.IsClosed())
 	require.Equal(t, nodeKey, changed.PrivateKey())
+	require.Equal(t, "alice", changed.GetOwner().Login, "the first login keeps salting the wallet")
 	changed.Logout()
 
-	_, err = NewAuthRepo(db, "testnet").RestoreAccess(oldPhrase, "Other1234$")
-	require.ErrorIs(t, err, ErrWrongRecoveryPhrase, "a new password turns the old phrase off")
+	require.ErrorIs(t, NewAuthRepo(db, "testnet").RestoreAccess(oldPhrase, "dave", "Other1234$"), ErrWrongRecoveryPhrase, "a new pair turns the old phrase off")
 	relogged := NewAuthRepo(db, "testnet")
 	require.ErrorIs(t, relogged.Authenticate("alice", "Old1234$"), local_store.ErrWrongPassword)
-	require.NoError(t, relogged.Authenticate("alice", "New1234$"))
-	require.Equal(t, nodeKey, relogged.PrivateKey(), "the node key outlives the password")
+	require.NoError(t, relogged.Authenticate("carol", "Old1234$"))
+	require.Equal(t, nodeKey, relogged.PrivateKey(), "the node key outlives the old pair")
 	relogged.Logout()
 }
 
@@ -234,26 +216,25 @@ func TestPasswordChangesWaitForAClosedStore(t *testing.T) {
 	require.NoError(t, repo.Authenticate("alice", "Old1234$"))
 	_, err = repo.SetOwner(domain.Owner{UserId: "user", Login: "alice"})
 	require.NoError(t, err)
-	phrase, err := repo.GetRecoveryPhrase("Old1234$")
+	phrase, err := repo.GetRecoveryPhrase("alice", "Old1234$")
 	require.NoError(t, err)
 
-	require.ErrorIs(t, repo.ChangePassword("alice", "Old1234$", "New1234$"), local_store.ErrIsRunning)
-	_, err = repo.RestoreAccess(phrase, "New1234$")
-	require.ErrorIs(t, err, local_store.ErrIsRunning)
+	require.ErrorIs(t, repo.ChangePassword("alice", "Old1234$", "carol", "New1234$"), local_store.ErrIsRunning)
+	require.ErrorIs(t, repo.RestoreAccess(phrase, "carol", "New1234$"), local_store.ErrIsRunning)
 	require.False(t, db.IsClosed(), "the running node keeps its store")
 	repo.Logout()
-	require.NoError(t, NewAuthRepo(db, "testnet").Authenticate("alice", "Old1234$"), "the password is untouched")
+	require.NoError(t, NewAuthRepo(db, "testnet").Authenticate("alice", "Old1234$"), "the pair is untouched")
 	db.Close()
 }
 
-func TestRestoreAccessNeedsAnAccount(t *testing.T) {
+func TestResetAndChangeNeedAnAccount(t *testing.T) {
 	dir := t.TempDir()
 	db, err := local_store.New(dir, local_store.DefaultOptions())
 	require.NoError(t, err)
 
-	_, err = NewAuthRepo(db, "testnet").RestoreAccess(strings.Repeat("abandon ", 23)+"art", "New1234$")
-	require.ErrorIs(t, err, ErrNoAccount)
-	require.True(t, db.IsFirstRun(), "a restore never creates a store")
+	require.ErrorIs(t, NewAuthRepo(db, "testnet").RestoreAccess(strings.Repeat("abandon ", 23)+"art", "carol", "New1234$"), ErrNoAccount)
+	require.ErrorIs(t, NewAuthRepo(db, "testnet").ChangePassword("alice", "Old1234$", "carol", "New1234$"), ErrNoAccount)
+	require.True(t, db.IsFirstRun(), "neither creates a store")
 	entries, err := os.ReadDir(dir)
 	require.NoError(t, err)
 	require.Empty(t, entries)

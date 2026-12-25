@@ -28,7 +28,7 @@ describe('Settings/Recovery.vue', () => {
     warpnetService.logoutUser.mockResolvedValue();
   });
 
-  it('shows the phrase only for the right password', async () => {
+  it('shows the phrase only for the right login and password', async () => {
     warpnetService.getRecoveryPhrase.mockRejectedValueOnce(new Error('wrong username or password'));
     warpnetService.getRecoveryPhrase.mockResolvedValueOnce(Array.from({ length: 24 }, (_, i) => `word${i}`).join(' '));
     renderPage();
@@ -36,19 +36,21 @@ describe('Settings/Recovery.vue', () => {
     const show = screen.getByRole('button', { name: 'Show the recovery phrase' });
     expect(show).toBeDisabled();
     await fireEvent.update(screen.getByLabelText('Password'), 'Wrong1234$');
+    expect(show).toBeDisabled();
+    await fireEvent.update(screen.getByLabelText('Login'), 'alice');
     await fireEvent.click(show);
     expect(await screen.findByText('wrong username or password')).toBeInTheDocument();
 
     await fireEvent.update(screen.getByLabelText('Password'), 'Right1234$');
     await fireEvent.click(show);
     expect(await screen.findByText('word23')).toBeInTheDocument();
-    expect(warpnetService.getRecoveryPhrase).toHaveBeenLastCalledWith('Right1234$');
+    expect(warpnetService.getRecoveryPhrase).toHaveBeenLastCalledWith('alice', 'Right1234$');
   });
 
-  it('signs out to change the password only after the warning is confirmed', async () => {
+  it('signs out to change the login and password only after the warning is confirmed', async () => {
     renderPage();
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Change password' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Change login and password' }));
     expect(warpnetService.logoutUser).not.toHaveBeenCalled();
     await fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
 

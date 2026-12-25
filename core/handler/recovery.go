@@ -37,7 +37,7 @@ import (
 )
 
 type RecoveryPhraseGetter interface {
-	GetRecoveryPhrase(password string) (string, error)
+	GetRecoveryPhrase(login, password string) (string, error)
 }
 
 func StreamGetRecoveryPhraseHandler(authRepo RecoveryPhraseGetter) warpnet.WarpHandlerFunc {
@@ -47,10 +47,10 @@ func StreamGetRecoveryPhraseHandler(authRepo RecoveryPhraseGetter) warpnet.WarpH
 			return nil, err
 		}
 		password := strings.TrimSpace(ev.Password)
-		if password == "" {
-			return nil, warpnet.WarpError("recovery phrase: empty password")
+		if ev.Login == "" || password == "" {
+			return nil, warpnet.WarpError("recovery phrase: empty login or password")
 		}
-		phrase, err := authRepo.GetRecoveryPhrase(password)
+		phrase, err := authRepo.GetRecoveryPhrase(ev.Login, password)
 		if err != nil {
 			log.Errorf("recovery phrase: %v", err)
 			return nil, err

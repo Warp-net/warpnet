@@ -24,13 +24,18 @@
         <RecoveryPhrase v-if="phrase" :phrase="phrase" @confirmed="confirm" />
         <form v-else @submit.prevent="show" class="space-y-4">
           <label class="block">
+            <span class="font-bold">{{ $t('Login') }}</span>
+            <input v-model="login" type="text" autocomplete="username"
+                   class="mt-1 w-full rounded border border-lighter bg-white p-2" />
+          </label>
+          <label class="block">
             <span class="font-bold">{{ $t('Password') }}</span>
             <input v-model="password" type="password" autocomplete="current-password"
                    class="mt-1 w-full rounded border border-lighter bg-white p-2" />
           </label>
           <button
             type="submit"
-            :disabled="isBusy || !password"
+            :disabled="isBusy || !login || !password"
             class="text-white bg-blue rounded-full font-semibold px-5 py-2 hover:bg-darkblue disabled:opacity-50"
           >
             {{ $t('Show the recovery phrase') }}
@@ -44,14 +49,14 @@
       <div class="px-5 py-4 border-t border-lighter max-w-xl">
         <p class="font-bold">{{ $t('Turn off recovery') }}</p>
         <p class="text-sm text-dark mt-1">
-          {{ $t('A phrase you wrote down stops working once you change your password.') }}
+          {{ $t('A phrase you wrote down stops working once you change your login or password.') }}
         </p>
         <button
           type="button"
           @click="isConfirmingChange = true"
           class="mt-3 text-red-600 hover:bg-red-50 rounded-full font-semibold px-5 py-2"
         >
-          {{ $t('Change password') }}
+          {{ $t('Change login and password') }}
         </button>
       </div>
     </div>
@@ -59,8 +64,8 @@
 
     <ConfirmDialog
       :show="isConfirmingChange"
-      :title="$t('Change password')"
-      :message="$t('The password can only change while the account is closed. You are signed out and set a new password on the login screen.')"
+      :title="$t('Change login and password')"
+      :message="$t('The login and password can only change while the account is closed. You are signed out and set new ones on the login screen.')"
       :confirm-label="$t('Sign out')"
       destructive
       @confirm="changePassword"
@@ -85,6 +90,7 @@ export default {
   data() {
     return {
       ownerProfile: warpnetService.getOwnerProfile(),
+      login: '',
       password: '',
       phrase: '',
       isBusy: false,
@@ -98,7 +104,8 @@ export default {
       this.isBusy = true;
       this.message = '';
       try {
-        this.phrase = await warpnetService.getRecoveryPhrase(this.password);
+        this.phrase = await warpnetService.getRecoveryPhrase(this.login, this.password);
+        this.login = '';
         this.password = '';
       } catch (error) {
         this.message = error?.message || t('Failed to get the recovery phrase');

@@ -231,66 +231,68 @@ describe('LogInComponent', () => {
     });
   });
 
-  it('sets a new password from the recovery phrase and shows the login', async () => {
-    warpnetService.signInUser.mockResolvedValue({ login: 'alice' });
+  it('sets a new login and password from the recovery phrase and shows the new phrase', async () => {
+    const phrase = Array.from({ length: 24 }, (_, i) => `word${i}`).join(' ');
+    warpnetService.signInUser.mockResolvedValue({ recoveryPhrase: phrase });
     renderLogin();
 
     await fireEvent.click(screen.getByRole('button', { name: /Forgot password\?/i }));
-    await fireEvent.update(screen.getByLabelText(/Recovery phrase/i), 'twelve words');
-    await fireEvent.update(screen.getByLabelText(/New password/i), 'N3w!pass');
-    await fireEvent.click(screen.getByRole('button', { name: /Set new password/i }));
+    await fireEvent.update(screen.getByLabelText('Recovery phrase'), 'old words');
+    await fireEvent.update(screen.getByLabelText('New login'), 'carol');
+    await fireEvent.update(screen.getByLabelText('New password'), 'N3w!pass');
+    await fireEvent.click(screen.getByRole('button', { name: 'Set new login and password' }));
 
-    expect(await screen.findByText('alice')).toBeInTheDocument();
+    expect(await screen.findByText('Your login and password are changed.')).toBeInTheDocument();
+    expect(screen.getByText(/Your old recovery phrase no longer works/)).toBeInTheDocument();
+    expect(await screen.findByText('word23')).toBeInTheDocument();
     expect(warpnetService.signInUser).toHaveBeenCalledWith({
-      recoveryPhrase: 'twelve words',
+      recoveryPhrase: 'old words',
+      username: 'carol',
       password: 'N3w!pass',
     });
     expect(routerPush).not.toHaveBeenCalled();
-
-    await fireEvent.click(screen.getByRole('button', { name: /Continue/i }));
-    expect(routerPush).toHaveBeenCalledWith({ name: 'Home' });
   });
 
-  it('shows the new recovery phrase after a reset', async () => {
-    const phrase = Array.from({ length: 24 }, (_, i) => `word${i}`).join(' ');
-    warpnetService.signInUser.mockResolvedValue({ login: 'alice', recoveryPhrase: phrase });
+  it('goes home after a reset that returns no phrase', async () => {
+    warpnetService.signInUser.mockResolvedValue({});
     renderLogin();
 
     await fireEvent.click(screen.getByRole('button', { name: /Forgot password\?/i }));
-    await fireEvent.update(screen.getByLabelText(/Recovery phrase/i), 'old words');
-    await fireEvent.update(screen.getByLabelText(/New password/i), 'N3w!pass');
-    await fireEvent.click(screen.getByRole('button', { name: /Set new password/i }));
+    await fireEvent.update(screen.getByLabelText('Recovery phrase'), 'old words');
+    await fireEvent.update(screen.getByLabelText('New login'), 'carol');
+    await fireEvent.update(screen.getByLabelText('New password'), 'N3w!pass');
+    await fireEvent.click(screen.getByRole('button', { name: 'Set new login and password' }));
 
-    expect(await screen.findByText(/Your old recovery phrase no longer works/)).toBeInTheDocument();
-    expect(await screen.findByText('word23')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Continue/i })).not.toBeInTheDocument();
-    expect(routerPush).not.toHaveBeenCalled();
+    await waitFor(() => expect(routerPush).toHaveBeenCalledWith({ name: 'Home' }));
   });
 
-  it('changes the password with the current and the new one', async () => {
+  it('changes the login and password with the current pair and the new one', async () => {
     renderLogin();
 
-    await fireEvent.click(screen.getByRole('button', { name: /Change password/i }));
-    await fireEvent.update(screen.getByLabelText(/Login/i), 'alice');
-    await fireEvent.update(screen.getByLabelText(/Current password/i), 'Old!pass1');
-    await fireEvent.update(screen.getByLabelText(/New password/i), 'N3w!pass');
-    await fireEvent.click(screen.getByRole('button', { name: /Change password/i }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Change login and password' }));
+    await fireEvent.update(screen.getByLabelText('Login'), 'alice');
+    await fireEvent.update(screen.getByLabelText('Current password'), 'Old!pass1');
+    await fireEvent.update(screen.getByLabelText('New login'), 'carol');
+    await fireEvent.update(screen.getByLabelText('New password'), 'N3w!pass');
+    await fireEvent.click(screen.getByRole('button', { name: 'Change login and password' }));
 
     await waitFor(() => {
       expect(warpnetService.signInUser).toHaveBeenCalledWith({
         username: 'alice',
         password: 'Old!pass1',
+        newLogin: 'carol',
         newPassword: 'N3w!pass',
       });
     });
     expect(routerPush).toHaveBeenCalledWith({ name: 'Home' });
   });
 
-  it('opens on the password change when Settings sends the user there', () => {
+  it('opens on the change when Settings sends the user there', () => {
     renderLogin({ mode: 'change-password' });
 
-    expect(screen.getByLabelText(/Current password/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/New password/i)).toBeInTheDocument();
+    expect(screen.getByLabelText('Current password')).toBeInTheDocument();
+    expect(screen.getByLabelText('New login')).toBeInTheDocument();
+    expect(screen.getByLabelText('New password')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Back to login/i })).toBeInTheDocument();
   });
 });

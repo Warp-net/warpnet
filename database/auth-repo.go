@@ -53,10 +53,10 @@ const (
 
 var (
 	ErrNilAuthRepo         = local_store.DBError("auth repo is nil")
-	ErrUnknownLogin        = local_store.DBError("the account login is unknown")
+	ErrEmptyCredentials    = local_store.DBError("login or password is empty")
 	ErrWrongRecoveryPhrase = local_store.DBError("wrong recovery phrase")
 	ErrNoAccount           = local_store.DBError("there is no account on this device")
-	ErrSamePassword        = local_store.DBError("the new password must differ from the old one")
+	ErrSamePassword        = local_store.DBError("the new login and password must differ from the old ones")
 )
 
 type AuthStorer interface {
@@ -98,7 +98,7 @@ func (repo *AuthRepo) Authenticate(username, password string) (err error) {
 	}
 
 	if username == "" || password == "" {
-		return local_store.DBError("database: username or password is empty")
+		return ErrEmptyCredentials
 	}
 	key, err := security.DeriveDatabaseKey(username, password)
 	if err != nil {
@@ -110,49 +110,9 @@ func (repo *AuthRepo) Authenticate(username, password string) (err error) {
 	return repo.startSession(username, password)
 }
 
-// RestoreAccess opens the store with the master key a recovery phrase holds
-// and moves it to the key the new password derives.
-func (repo *AuthRepo) RestoreAccess(phrase, password string) (login string, err error) {
-	if repo == nil {
-		return "", ErrNilAuthRepo
-	}
-	if repo.db == nil {
-		return "", local_store.ErrNotRunning
-	}
-	if !repo.db.IsClosed() {
-		return "", local_store.ErrIsRunning
-	}
-	if repo.db.IsFirstRun() {
-		return "", ErrNoAccount
-	}
-	oldKey, err := security.DecodeMnemonic(phrase)
-	if err != nil {
-		return "", err
-	}
-	defer security.Wipe(oldKey)
-
-	err = repo.db.Run(oldKey)
-	if errors.Is(err, local_store.ErrWrongPassword) {
-		return "", ErrWrongRecoveryPhrase
-	}
-	if err != nil {
-		return "", err
-	}
-	login = repo.GetOwner().Login
-	repo.db.Close()
-	if login == "" {
-		return "", ErrUnknownLogin
-	}
-
-	if err = repo.changeStoreKey(oldKey, login, password); err != nil {
-		return "", err
-	}
-	return login, repo.Authenticate(login, password)
-}
-
-// ChangePassword moves the store to the key the new password derives. The
-// store must be closed: a running node can't have it swapped underneath.
-func (repo *AuthRepo) ChangePassword(login, password, newPassword string) error {
+// RestoreAccess moves the store from the master key a recovery phrase holds
+// to the key a new login and password derive, and opens it.
+func (repo *AuthRepo) RestoreAccess(phrase, login, password string) error {
 	if repo == nil {
 		return ErrNilAuthRepo
 	}
@@ -161,6 +121,40 @@ func (repo *AuthRepo) ChangePassword(login, password, newPassword string) error 
 	}
 	if !repo.db.IsClosed() {
 		return local_store.ErrIsRunning
+	}
+	if repo.db.IsFirstRun() {
+		return ErrNoAccount
+	}
+	oldKey, err := security.DecodeMnemonic(phrase)
+	if err != nil {
+		return err
+	}
+	defer security.Wipe(oldKey)
+
+	err = repo.changeStoreKey(oldKey, login, password)
+	if errors.Is(err, local_store.ErrWrongPassword) {
+		return ErrWrongRecoveryPhrase
+	}
+	if err != nil {
+		return err
+	}
+	return repo.Authenticate(login, password)
+}
+
+// ChangePassword moves the store to the key a new login and password derive.
+// The store must be closed: a running node can't have it swapped underneath.
+func (repo *AuthRepo) ChangePassword(login, password, newLogin, newPassword string) error {
+	if repo == nil {
+		return ErrNilAuthRepo
+	}
+	if repo.db == nil {
+		return local_store.ErrNotRunning
+	}
+	if !repo.db.IsClosed() {
+		return local_store.ErrIsRunning
+	}
+	if repo.db.IsFirstRun() {
+		return ErrNoAccount
 	}
 	if err := repo.Authenticate(login, password); err != nil {
 		return err
@@ -175,15 +169,15 @@ func (repo *AuthRepo) ChangePassword(login, password, newPassword string) error 
 		return err
 	}
 	defer security.Wipe(oldKey)
-	if err = repo.changeStoreKey(oldKey, login, newPassword); err != nil {
+	if err = repo.changeStoreKey(oldKey, newLogin, newPassword); err != nil {
 		return err
 	}
-	return repo.Authenticate(login, newPassword)
+	return repo.Authenticate(newLogin, newPassword)
 }
 
-// GetRecoveryPhrase writes the store's master key as words once the password
-// proves it is the owner asking.
-func (repo *AuthRepo) GetRecoveryPhrase(password string) (string, error) {
+// GetRecoveryPhrase writes the store's master key as words once the login and
+// password prove it is the owner asking.
+func (repo *AuthRepo) GetRecoveryPhrase(login, password string) (string, error) {
 	if repo == nil {
 		return "", ErrNilAuthRepo
 	}
@@ -192,7 +186,7 @@ func (repo *AuthRepo) GetRecoveryPhrase(password string) (string, error) {
 		return "", err
 	}
 	defer security.Wipe(masterKey)
-	passwordKey, err := security.DeriveDatabaseKey(repo.GetOwner().Login, password)
+	passwordKey, err := security.DeriveDatabaseKey(login, password)
 	if err != nil {
 		return "", err
 	}
@@ -319,10 +313,13 @@ func (repo *AuthRepo) saveNodeKey() error {
 	return repo.db.Set(nodeKey, repo.PrivateKey())
 }
 
-// changeStoreKey moves the closed store from oldKey to the key the password
-// derives. The old password gives the old key and keeps the old phrase
+// changeStoreKey moves the closed store from oldKey to the key the login and
+// password derive. The old pair gives the old key and keeps the old phrase
 // working, so it is refused.
 func (repo *AuthRepo) changeStoreKey(oldKey []byte, login, password string) error {
+	if login == "" || password == "" {
+		return ErrEmptyCredentials
+	}
 	newKey, err := security.DeriveDatabaseKey(login, password)
 	if err != nil {
 		return err

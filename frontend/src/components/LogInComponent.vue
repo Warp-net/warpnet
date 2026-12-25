@@ -22,20 +22,10 @@ Use at your own risk. The maintainers shall not be liable for any damages or dat
 resulting from the use or misuse of this software.
 -->
 <template>
-    <div v-if="restoredLogin" class="mt-10 p-3 rounded-lg bg-lightblue text-center" role="status">
-      <p class="font-normal">{{ $t('Your password is changed. Next time sign in with the login below and the new password.') }}</p>
-      <p class="text-lg mt-2">{{ restoredLogin }}</p>
-      <template v-if="newPhrase">
-        <p class="font-normal mt-4">{{ $t('Your old recovery phrase no longer works. Here is the new one.') }}</p>
-        <RecoveryPhrase class="mt-2 text-left" :phrase="newPhrase" @confirmed="$router.push({ name: 'Home' })" />
-      </template>
-      <button
-        v-else
-        @click.prevent="$router.push({ name: 'Home' })"
-        class="w-full md:w-1/3 font-bold rounded-full bg-blue text-white p-3 mt-4 hover:bg-darkblue"
-      >
-        {{ $t('Continue') }}
-      </button>
+    <div v-if="newPhrase" class="mt-10 p-3 rounded-lg bg-lightblue text-center" role="status">
+      <p class="font-normal">{{ $t('Your login and password are changed.') }}</p>
+      <p class="font-normal mt-4">{{ $t('Your old recovery phrase no longer works. Here is the new one.') }}</p>
+      <RecoveryPhrase class="mt-2 text-left" :phrase="newPhrase" @confirmed="$router.push({ name: 'Home' })" />
     </div>
     <template v-else>
       <div v-if="mode === 'restore'" class="w-full bg-lightblue border-b-2 border-dark mt-10 mb-6 p-2 input_field">
@@ -51,15 +41,15 @@ resulting from the use or misuse of this software.
             spellcheck="false"
         ></textarea>
       </div>
-      <div v-else class="w-full bg-lightblue border-b-2 border-dark mt-10 mb-6 p-2 input_field">
-        <label for="login-username" class="text-dark text-center block">{{ $t('Login') }}</label>
+      <div class="w-full bg-lightblue border-b-2 border-dark mb-6 p-2 input_field" :class="mode === 'restore' ? 'mt-6' : 'mt-10'">
+        <label for="login-username" class="text-dark text-center block">{{ loginLabel }}</label>
         <input
             id="login-username"
             v-model="username"
             class="w-full bg-lightblue text-lg text-center"
             type="text"
             ref="username"
-            autocomplete="username"
+            :autocomplete="mode === 'restore' ? 'off' : 'username'"
             @keydown.enter="$refs.password.focus()"
         />
       </div>
@@ -72,7 +62,19 @@ resulting from the use or misuse of this software.
             :type="revealPassword ? 'text' : 'password'"
             ref="password"
             :autocomplete="mode === 'restore' ? 'new-password' : 'current-password'"
-            @keydown.enter="mode === 'change' ? $refs.newPassword.focus() : signIn()"
+            @keydown.enter="mode === 'change' ? $refs.newLogin.focus() : signIn()"
+        />
+      </div>
+      <div v-if="mode === 'change'" class="w-full bg-lightblue border-b-2 border-dark mt-6 mb-2 p-2 input_field">
+        <label for="login-new-login" class="text-dark text-center block">{{ $t('New login') }}</label>
+        <input
+            id="login-new-login"
+            v-model="newLogin"
+            class="w-full bg-lightblue text-lg text-center"
+            type="text"
+            ref="newLogin"
+            autocomplete="off"
+            @keydown.enter="$refs.newPassword.focus()"
         />
       </div>
       <div v-if="mode === 'change'" class="w-full bg-lightblue border-b-2 border-dark mt-6 mb-2 p-2 input_field">
@@ -94,7 +96,7 @@ resulting from the use or misuse of this software.
             {{ $t('Forgot password?') }}
           </button>
           <button type="button" @click="setMode('change')" class="text-blue text-sm flat-btn">
-            {{ $t('Change password') }}
+            {{ $t('Change login and password') }}
           </button>
         </div>
         <button v-else type="button" @click="setMode('login')" class="text-blue text-sm flat-btn">
@@ -146,12 +148,12 @@ export default {
     return {
       username: "",
       password: "",
+      newLogin: "",
       newPassword: "",
       recoveryPhrase: "",
       // Settings sends the user here to change the password: the store has
       // to be closed for that.
       mode: this.$route?.query?.mode === "change-password" ? "change" : "login",
-      restoredLogin: "",
       newPhrase: "",
       revealPassword: false,
       isLoading: false,
@@ -160,11 +162,14 @@ export default {
     };
   },
   computed: {
+    loginLabel() {
+      return this.mode === "restore" ? t("New login") : t("Login");
+    },
     passwordLabel() {
       return { restore: t("New password"), change: t("Current password") }[this.mode] || t("Password");
     },
     submitLabel() {
-      return { restore: t("Set new password"), change: t("Change password") }[this.mode] || t("Log in");
+      return { restore: t("Set new login and password"), change: t("Change login and password") }[this.mode] || t("Log in");
     },
   },
   created: function () {
@@ -173,7 +178,9 @@ export default {
   methods: {
     setMode(mode) {
       this.mode = mode;
+      this.username = "";
       this.password = "";
+      this.newLogin = "";
       this.newPassword = "";
       this.showErrorModal = false;
       this.$nextTick(() => (mode === "restore" ? this.$refs.recoveryPhrase : this.$refs.username).focus());
@@ -183,16 +190,24 @@ export default {
       this.showErrorModal = false;
       try {
         if (this.mode === "restore") {
-          const result = await warpnetService.signInUser({recoveryPhrase: this.recoveryPhrase, password: this.password});
+          const result = await warpnetService.signInUser({
+            recoveryPhrase: this.recoveryPhrase,
+            username: this.username,
+            password: this.password,
+          });
           this.recoveryPhrase = "";
           this.newPhrase = result?.recoveryPhrase || "";
-          this.restoredLogin = result?.login || "";
         } else if (this.mode === "change") {
-          await warpnetService.signInUser({username: this.username, password: this.password, newPassword: this.newPassword});
+          await warpnetService.signInUser({
+            username: this.username,
+            password: this.password,
+            newLogin: this.newLogin,
+            newPassword: this.newPassword,
+          });
         } else {
           await warpnetService.signInUser({username: this.username, password: this.password});
         }
-        if (!this.restoredLogin) {
+        if (!this.newPhrase) {
           this.$router.push({ name: "Home" });
         }
       } catch (error) {

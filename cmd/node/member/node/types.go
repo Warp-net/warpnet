@@ -191,7 +191,7 @@ type RatingStorer interface {
 type AuthProvider interface {
 	GetOwner() domain.Owner
 	SessionToken() string
-	GetRecoveryPhrase(password string) (string, error)
+	GetRecoveryPhrase(login, password string) (string, error)
 }
 
 type OrderProvider interface {

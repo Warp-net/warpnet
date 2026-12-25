@@ -62,9 +62,9 @@ type UserPersistencyLayer interface {
 
 type AuthPersistencyLayer interface {
 	Authenticate(login, password string) error
-	RestoreAccess(phrase, password string) (login string, err error)
-	ChangePassword(login, password, newPassword string) error
-	GetRecoveryPhrase(password string) (string, error)
+	RestoreAccess(phrase, login, password string) error
+	ChangePassword(login, password, newLogin, newPassword string) error
+	GetRecoveryPhrase(login, password string) (string, error)
 	SessionToken() string
 	GetOwner() domain.Owner
 	SetOwner(domain.Owner) (domain.Owner, error)
@@ -117,17 +117,18 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 		return authInfo, err
 	}
 
+	login := message.Username
 	isRestore := message.RecoveryPhrase != ""
 	switch {
 	case isRestore:
-		message.Username, err = as.authPersistence.RestoreAccess(message.RecoveryPhrase, message.Password)
-	case message.NewPassword != "":
+		err = as.authPersistence.RestoreAccess(message.RecoveryPhrase, login, message.Password)
+	case message.NewLogin != "" || message.NewPassword != "":
 		if err = validatePassword(message.NewPassword); err != nil {
 			return authInfo, err
 		}
-		err = as.authPersistence.ChangePassword(message.Username, message.Password, message.NewPassword)
+		err = as.authPersistence.ChangePassword(login, message.Password, message.NewLogin, message.NewPassword)
 	default:
-		err = as.authPersistence.Authenticate(message.Username, message.Password)
+		err = as.authPersistence.Authenticate(login, message.Password)
 	}
 	if err != nil {
 		log.Errorf("authentication failed: %v", err)
@@ -145,7 +146,7 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 		log.Infoln("creating new user:", id)
 		owner, err = as.authPersistence.SetOwner(domain.Owner{
 			CreatedAt:       time.Now(),
-			Login:           message.Username,
+			Login:           login,
 			UserId:          id,
 			RedundantUserID: id,
 		})
@@ -174,7 +175,7 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 
 	var phrase string
 	if isRestore || (isSignUp && message.IsRecoverable) {
-		if phrase, err = as.authPersistence.GetRecoveryPhrase(message.Password); err != nil {
+		if phrase, err = as.authPersistence.GetRecoveryPhrase(login, message.Password); err != nil {
 			return authInfo, fmt.Errorf("get recovery phrase: %w", err)
 		}
 	}
@@ -199,7 +200,9 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 		user.RoundTripTime = math.MaxInt64 // put your own user at the end of a who-to-follow list
 		user.NodeId = authInfo.ID
 		owner.NodeId = authInfo.ID
-		owner.Login = message.Username // the decrypted store proved it; an older record lacks it
+		if owner.Login == "" {
+			owner.Login = login // an older record lacks it; later it only salts the wallet, so a new login keeps it
+		}
 
 		log.Infof(
 			"auth: user authenticated: id: %s, node_id: %s, created_at: %s, latency: %d",
@@ -230,9 +233,6 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 	)
 
 	authInfo.RecoveryPhrase = phrase
-	if isRestore {
-		authInfo.Login = message.Username
-	}
 	return event.LoginResponse(authInfo), nil
 }
 
