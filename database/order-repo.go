@@ -223,11 +223,14 @@ func (repo *OrderRepo) ListByBuyer(buyerId string) ([]domain.Order, error) {
 	return orders, txn.Commit()
 }
 
-func (repo *OrderRepo) IsPayerTaken(payer, buyerNodeId string) (bool, error) {
+// IsPayerTaken tells whether payer pays for a buyer other than the one with
+// buyerNodeIds: every node of the buyer's hand-off chain counts as that buyer,
+// since a new login and password keep the wallet.
+func (repo *OrderRepo) IsPayerTaken(payer string, buyerNodeIds []string) (bool, error) {
 	if payer == "" {
 		return false, local_store.DBError("empty payer")
 	}
-	if buyerNodeId == "" {
+	if len(buyerNodeIds) == 0 || buyerNodeIds[0] == "" {
 		return false, local_store.DBError("empty buyer node id")
 	}
 
@@ -244,7 +247,7 @@ func (repo *OrderRepo) IsPayerTaken(payer, buyerNodeId string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return string(boundNodeId) != buyerNodeId, txn.Commit()
+	return !slices.Contains(buyerNodeIds, string(boundNodeId)), txn.Commit()
 }
 
 func bindPayer(txn local_store.WarpTransactioner, o domain.Order) error {

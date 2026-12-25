@@ -65,6 +65,9 @@ type AuthPersistencyLayer interface {
 	RestoreAccess(phrase, login, password string) error
 	ChangePassword(login, password, newLogin, newPassword string) error
 	GetRecoveryPhrase(login, password string) (string, error)
+	GetHandoffs() ([]domain.NodeHandoff, error)
+	GetWalletKey() ed25519.PrivateKey
+	ListNodeKeys() []ed25519.PrivateKey
 	SessionToken() string
 	GetOwner() domain.Owner
 	SetOwner(domain.Owner) (domain.Owner, error)
@@ -200,6 +203,11 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 		user.RoundTripTime = math.MaxInt64 // put your own user at the end of a who-to-follow list
 		user.NodeId = authInfo.ID
 		owner.NodeId = authInfo.ID
+		// After a new login and password the node is a new one: the chain lets
+		// the user record, here and on peers, follow it.
+		if user.Handoffs, err = as.authPersistence.GetHandoffs(); err != nil {
+			log.Errorf("auth: read hand-offs: %v", err)
+		}
 		if owner.Login == "" {
 			owner.Login = login // an older record lacks it; later it only salts the wallet, so a new login keeps it
 		}

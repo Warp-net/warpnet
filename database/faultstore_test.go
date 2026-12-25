@@ -161,6 +161,7 @@ func (s *faultStore) InnerDB() *local_store.WarpDB      { return s.db.InnerDB() 
 func (s *faultStore) Close()                            { s.db.Close() }
 func (s *faultStore) Run(encryptionKey []byte) error    { return s.db.Run(encryptionKey) }
 func (s *faultStore) IsFirstRun() bool                  { return s.db.IsFirstRun() }
+func (s *faultStore) IsInMemory() bool                  { return s.db.IsInMemory() }
 func (s *faultStore) GetEncryptionKey() ([]byte, error) { return s.db.GetEncryptionKey() }
 func (s *faultStore) ChangeEncryptionKey(oldKey, newKey []byte) error {
 	return s.db.ChangeEncryptionKey(oldKey, newKey)

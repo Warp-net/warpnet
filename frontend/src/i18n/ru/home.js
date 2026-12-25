@@ -109,6 +109,7 @@ export default {
   "Current password": "Текущий пароль",
   "Your old recovery phrase no longer works. Here is the new one.": "Старая фраза восстановления больше не работает. Вот новая.",
   "Your login and password are changed.": "Логин и пароль изменены.",
+  "Your node has a new ID now: paired phones have to pair again.": "У ноды теперь новый ID: телефоны придётся сопрячь заново.",
   "Write these words down on paper, in this order, and keep them offline. They let you set a new login and password on this device if you forget yours. Anyone who has them can do the same.": "Запишите эти слова на бумаге в этом порядке и храните их вне сети. Если вы забудете логин или пароль, по ним можно задать новые на этом устройстве. Любой, у кого они есть, сможет сделать то же самое.",
   "Check that you wrote them down": "Проверьте, что всё записано",
   "Word #{n}": "Слово №{n}",

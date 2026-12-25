@@ -31,6 +31,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/Warp-net/warpnet/core/bridge"
@@ -87,7 +88,14 @@ func verifyForeignMedia(
 	if err != nil {
 		return err
 	}
-	return verifyMetadata(raw, u.NodeId, u.Id)
+	// Media signed before a new login and password carries an older node of
+	// the user's hand-off chain, newest tried first.
+	for _, nodeId := range slices.Backward(u.ListNodeIds()) {
+		if err = verifyMetadata(raw, nodeId, u.Id); err == nil {
+			return nil
+		}
+	}
+	return err
 }
 
 func isForeignOriginMedia(u domain.User) bool {

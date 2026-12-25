@@ -225,8 +225,10 @@ func escalateToPeerBlocklist(userRepo BlockUserFetcher, nodeRepo PeerBlocklister
 		log.Infof("block: target user %s is bridged, gateway node %s stays unblocked", blockeeId, u.NodeId)
 		return
 	}
-	if err := nodeRepo.BlocklistPermanent(u.NodeId); err != nil {
-		log.Warnf("block: peer blocklist for %s (%s): %v", blockeeId, u.NodeId, err)
+	for _, nodeId := range u.ListNodeIds() { // every node the user had, so a new login can't escape it
+		if err := nodeRepo.BlocklistPermanent(nodeId); err != nil {
+			log.Warnf("block: peer blocklist for %s (%s): %v", blockeeId, nodeId, err)
+		}
 	}
 }
 
@@ -246,7 +248,9 @@ func removePeerBlocklist(userRepo BlockUserFetcher, nodeRepo PeerBlocklister, bl
 	case bridge.IsBridged(u.Network) || u.NodeId == bridge.GatewayNodeID():
 		return
 	}
-	if err := nodeRepo.BlocklistRemove(u.NodeId); err != nil {
-		log.Warnf("unblock: peer blocklist remove for %s (%s): %v", blockeeId, u.NodeId, err)
+	for _, nodeId := range u.ListNodeIds() {
+		if err := nodeRepo.BlocklistRemove(nodeId); err != nil {
+			log.Warnf("unblock: peer blocklist remove for %s (%s): %v", blockeeId, nodeId, err)
+		}
 	}
 }

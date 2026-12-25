@@ -60,6 +60,7 @@ type DiscoveryInfoStorer interface {
 }
 
 type NodeStorer interface {
+	BlocklistPermanent(peerId string) error
 	BlocklistRemove(peerId string) error
 	IsBlocklisted(peerId string) bool
 	BlocklistExponential(peerId string) error
@@ -372,11 +373,25 @@ func (s *discoveryService) handleAsMember(peer discoveredPeer) {
 
 	newUser, err := s.userRepo.Create(user)
 	if errors.Is(err, database.ErrUserAlreadyExists) {
-		if _, err := s.userRepo.Update(user.Id, user); err != nil {
+		updated, err := s.userRepo.Update(user.Id, user)
+		if err != nil {
 			log.Warnf(
 				"discovery: source '%s': update user %s of known peer: %v",
 				peer.Source, user.Id, err)
 			return
+		}
+		// A user blocked on an older node of its hand-off chain stays
+		// blocked on the node it moved to.
+		nodeIds := updated.ListNodeIds()
+		for _, oldNodeId := range nodeIds[:len(nodeIds)-1] {
+			term, err := s.nodeRepo.BlocklistTerm(oldNodeId)
+			if err == nil && term.Level == database.PermanentBlock && updated.NodeId == pi.ID.String() {
+				log.Infof("discovery: %s moved from blocked node %s to %s", user.Id, oldNodeId, updated.NodeId)
+				if err := s.nodeRepo.BlocklistPermanent(updated.NodeId); err != nil {
+					log.Warnf("discovery: block moved node %s: %v", updated.NodeId, err)
+				}
+				break
+			}
 		}
 		return
 	}

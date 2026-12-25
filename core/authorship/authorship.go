@@ -46,6 +46,7 @@ import (
 type UserStorer interface {
 	Get(userId string) (user domain.User, err error)
 	Create(user domain.User) (domain.User, error)
+	Update(userId string, user domain.User) (domain.User, error)
 }
 
 type NodeStreamer interface {
@@ -93,5 +94,35 @@ func VerifyActor(
 	if err != nil {
 		log.Infof("verify actor %s: %v", actorId, err)
 	}
-	return actor, warpnet.VerifyAuthorship(s, actor.NodeId)
+	err = warpnet.VerifyAuthorship(s, actor.NodeId)
+	if err == nil || actor.Id == "" || s == nil || s.Conn() == nil {
+		return actor, err
+	}
+
+	// The user may have moved to the sending node with a new login and
+	// password. Its own record carries the hand-off chain, and the store
+	// follows the move only if the chain verifies.
+	senderNodeId := s.Conn().RemotePeer().String()
+	resp, fetchErr := streamer.GenericStream(senderNodeId, event.PUBLIC_GET_USER, event.GetUserEvent{
+		UserId: domain.ID(actorId),
+		NodeId: senderNodeId,
+	})
+	var claimed domain.User
+	if fetchErr == nil {
+		fetchErr = json.Unmarshal(resp, &claimed)
+	}
+	if fetchErr != nil || claimed.Id != actor.Id || claimed.NodeId != senderNodeId {
+		return actor, err
+	}
+	moved, moveErr := userRepo.Update(actor.Id, domain.User{
+		NodeId:        claimed.NodeId,
+		Handoffs:      claimed.Handoffs,
+		RoundTripTime: actor.RoundTripTime,
+		IsOffline:     actor.IsOffline,
+	})
+	if moveErr != nil {
+		log.Infof("verify actor %s: node %s: %v", actorId, senderNodeId, moveErr)
+		return actor, err
+	}
+	return moved, warpnet.VerifyAuthorship(s, moved.NodeId)
 }

@@ -2065,3 +2065,11 @@ func TestStreamGetUserRepliesHandler(t *testing.T) {
 		require.Error(t, err)
 	})
 }
+
+func (stubTweetUserRepo) Update(string, domain.User) (domain.User, error) {
+	return domain.User{}, errStubUpdate
+}
+
+func (*mockUserFetcher) Update(string, domain.User) (domain.User, error) {
+	return domain.User{}, errStubUpdate
+}

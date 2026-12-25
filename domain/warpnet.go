@@ -385,6 +385,36 @@ type User struct {
 	// inbound follow lands in the follow-request queue instead of being
 	// accepted automatically.
 	Locked bool `json:"locked,omitempty"`
+	// Handoffs chain every node the user moved through, oldest first.
+	Handoffs []NodeHandoff `json:"handoffs,omitempty"`
+	// IsFrozen: two hand-offs left one node, so the binding no longer moves.
+	IsFrozen bool `json:"is_frozen,omitempty"`
+}
+
+// NodeHandoff moves a user from one node to the next when the login and
+// password change. Both nodes sign it, and a NodeId carries its ed25519 key,
+// so anyone can check it.
+type NodeHandoff struct {
+	UserId   string    `json:"user_id"`
+	From     string    `json:"from"`
+	To       string    `json:"to"`
+	Seq      uint64    `json:"seq"`
+	Prev     []byte    `json:"prev,omitempty"`
+	IssuedAt time.Time `json:"issued_at"`
+	FromSig  []byte    `json:"from_sig"`
+	ToSig    []byte    `json:"to_sig"`
+}
+
+// ListNodeIds returns every node the user has had, the current one last.
+func (u User) ListNodeIds() []string {
+	if len(u.Handoffs) == 0 {
+		return []string{u.NodeId}
+	}
+	ids := []string{u.Handoffs[0].From}
+	for _, h := range u.Handoffs {
+		ids = append(ids, h.To)
+	}
+	return ids
 }
 
 type UserModeration struct {

@@ -26,6 +26,7 @@ package node
 
 import (
 	"context"
+	"crypto/ed25519"
 	"time"
 
 	"github.com/Warp-net/warpnet/cmd/node/member/pubsub"
@@ -192,6 +193,8 @@ type AuthProvider interface {
 	GetOwner() domain.Owner
 	SessionToken() string
 	GetRecoveryPhrase(login, password string) (string, error)
+	GetWalletKey() ed25519.PrivateKey
+	ListNodeKeys() []ed25519.PrivateKey
 }
 
 type OrderProvider interface {
@@ -199,7 +202,7 @@ type OrderProvider interface {
 	Save(o domain.Order) error
 	CountConfirmed(buyerId string, from, to time.Time) (int, error)
 	Delete(tweetId, buyerId string) error
-	IsPayerTaken(payer, buyerNodeId string) (bool, error)
+	IsPayerTaken(payer string, buyerNodeIds []string) (bool, error)
 	ListByBuyer(buyerId string) ([]domain.Order, error)
 }
 

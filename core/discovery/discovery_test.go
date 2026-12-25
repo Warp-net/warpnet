@@ -154,6 +154,13 @@ func newFakeNodeRepo() *fakeNodeRepo {
 
 func (f *fakeNodeRepo) BlocklistRemove(peerId string) error { return nil }
 
+func (f *fakeNodeRepo) BlocklistPermanent(peerId string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.blocklisted[peerId] = true
+	return nil
+}
+
 func (f *fakeNodeRepo) IsBlocklisted(peerId string) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -163,6 +170,11 @@ func (f *fakeNodeRepo) IsBlocklisted(peerId string) bool {
 func (f *fakeNodeRepo) BlocklistExponential(peerId string) error { return nil }
 
 func (f *fakeNodeRepo) BlocklistTerm(peerId string) (*database.BlocklistTerm, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.blocklisted[peerId] {
+		return &database.BlocklistTerm{PeerID: peerId, Level: database.PermanentBlock}, nil
+	}
 	return &database.BlocklistTerm{}, nil
 }
 
@@ -760,4 +772,28 @@ func TestRelayDiscoveryService_HasNoUserRepositories(t *testing.T) {
 	assert.Nil(t, s.userRepo, "a relay stores no users")
 	assert.Nil(t, s.nodeRepo)
 	assert.NotNil(t, s.discoveryChan)
+}
+
+func TestHandleAsMember_KeepsABlockedUserBlockedOnItsNewNode(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		isOldBlocked bool
+	}{{"blocked before the move", true}, {"never blocked", false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, node, users, nodes := newService(t)
+			if tc.isOldBlocked {
+				nodes.blocklisted[peerID2] = true
+			}
+			moved := domain.User{Id: "remote-owner", NodeId: peerID, Handoffs: []domain.NodeHandoff{{From: peerID2, To: peerID}}}
+			node.infoResp = infoJSON(t, warpnet.NodeInfo{OwnerId: "remote-owner", Reachability: warpnet.ReachabilityPublic})
+			userJSON, err := json.Marshal(moved)
+			require.NoError(t, err)
+			node.userResp = userJSON
+			users.createErr = database.ErrUserAlreadyExists
+
+			s.handleAsMember(discovered(peerID))
+
+			require.Equal(t, tc.isOldBlocked, nodes.IsBlocklisted(peerID))
+		})
+	}
 }
