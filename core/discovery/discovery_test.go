@@ -797,3 +797,21 @@ func TestHandleAsMember_KeepsABlockedUserBlockedOnItsNewNode(t *testing.T) {
 		})
 	}
 }
+
+func TestHandleAsMember_AnotherNodeNeverMovesThisNodesOwner(t *testing.T) {
+	s, node, users, _ := newService(t)
+	node.infoResp = infoJSON(t, warpnet.NodeInfo{OwnerId: "self-owner"})
+	moved := domain.User{Id: "self-owner", NodeId: peerID, Handoffs: []domain.NodeHandoff{{From: selfID, To: peerID}}}
+	userJSON, err := json.Marshal(moved)
+	require.NoError(t, err)
+	node.userResp = userJSON
+	users.createErr = database.ErrUserAlreadyExists
+
+	s.handleAsMember(discovered(peerID))
+
+	_, streamed, _ := node.snapshot()
+	assert.NotContains(t, streamed, string(event.PUBLIC_GET_USER), "the owner's record is not asked from another node")
+	created, updated := users.counts()
+	assert.Zero(t, created)
+	assert.Zero(t, updated, "only this node's own login writes its owner")
+}

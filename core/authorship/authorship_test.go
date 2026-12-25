@@ -253,6 +253,16 @@ func TestVerifyActorFollowsAVerifiedHandoff(t *testing.T) {
 		require.Equal(t, from.String(), stored.NodeId)
 	})
 
+	t.Run("the owner of this node stays on it", func(t *testing.T) {
+		users := newUsers(t)
+		own, _ := stream.NewLoopbackStream(from, to, "/test/route/0.0.0") // this node is the one the owner left, by a stolen pair
+		_, err := VerifyActor(users, answer(domain.User{Id: actorId, NodeId: to.String(), Handoffs: chain}), own, actorId)
+		require.ErrorIs(t, err, warpnet.ErrForeignAuthor)
+		stored, err := users.Get(actorId)
+		require.NoError(t, err)
+		require.Equal(t, from.String(), stored.NodeId, "only this node's own login moves its owner")
+	})
+
 	t.Run("a record that names another node is ignored", func(t *testing.T) {
 		users := newUsers(t)
 		_, err := VerifyActor(users, answer(domain.User{Id: actorId, NodeId: from.String(), Handoffs: chain}), s, actorId)

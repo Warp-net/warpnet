@@ -359,6 +359,12 @@ func (s *discoveryService) handleAsMember(peer discoveredPeer) {
 	if info.IsModerator() {
 		return
 	}
+	// Only this node's own login writes its owner's record: a chain from
+	// another node would move the owner away from itself.
+	if ownerId := s.node.NodeInfo().OwnerId; ownerId != "" && info.OwnerId == ownerId {
+		log.Warnf("discovery: node %s claims this node's owner %s", pi.ID.String(), ownerId)
+		return
+	}
 
 	existedUser, err := s.userRepo.GetByNodeID(pi.ID.String())
 	if !errors.Is(err, database.ErrUserNotFound) && !existedUser.IsOffline {

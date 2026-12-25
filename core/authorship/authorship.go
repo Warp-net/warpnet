@@ -98,6 +98,9 @@ func VerifyActor(
 	if err == nil || actor.Id == "" || s == nil || s.Conn() == nil {
 		return actor, err
 	}
+	if actor.NodeId == s.Conn().LocalPeer().String() {
+		return actor, err // this node's owner moves only with its own login
+	}
 
 	// The user may have moved to the sending node with a new login and
 	// password. Its own record carries the hand-off chain, and the store
