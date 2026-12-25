@@ -48,6 +48,7 @@ type AuthNodeInfo struct {
 	Addresses      []string `json:"addresses"`
 	BootstrapPeers []string `json:"bootstrap_peers"`
 	Network        string   `json:"network,omitempty"`
+	RecoveryPhrase string   `json:"recovery_phrase,omitempty"`
 }
 
 // UpdateInfo defines model for UpdateInfo.

@@ -307,6 +307,10 @@ resulting from the use or misuse of this software.
           </div>
         </div>
 
+        <div v-if="showModal === 'phrase'" class="pt-5 px-8 pb-8">
+          <p class="text-2xl font-bold pb-4">{{ $t('Your recovery phrase') }}</p>
+          <RecoveryPhrase :phrase="recoveryPhrase" @confirmed="finishSignUp" />
+        </div>
         <div v-if="showModal === 'step4'">
           <div class="pl-1 pr-4 py-1 h-12">
             <button
@@ -324,6 +328,24 @@ resulting from the use or misuse of this software.
             <div class="flex justify-between items-center pb-8">
               <p class="text-2xl font-bold">{{ $t('Create your account') }}</p>
             </div>
+
+            <fieldset class="mb-6">
+              <legend class="font-bold text-xl mb-2">{{ $t('Account recovery') }}</legend>
+              <label class="flex items-start gap-3 cursor-pointer mb-3">
+                <input class="mt-1" type="radio" :value="true" v-model="isRecoverable" />
+                <span>
+                  <span class="block font-semibold">{{ $t('With a recovery phrase') }}</span>
+                  <span class="block text-sm text-dark">{{ $t('You get 24 words. If you forget your login or password, they let you set new ones on this device.') }}</span>
+                </span>
+              </label>
+              <label class="flex items-start gap-3 cursor-pointer">
+                <input class="mt-1" type="radio" :value="false" v-model="isRecoverable" />
+                <span>
+                  <span class="block font-semibold">{{ $t('Login and password only') }}</span>
+                  <span class="block text-sm text-dark">{{ $t('Most private: only your login and password open the account. If you forget them, the account is lost. You can turn recovery on later in Settings.') }}</span>
+                </span>
+              </label>
+            </fieldset>
 
             <p>
               {{ $t('By signing up, you agree to our') }}
@@ -362,6 +384,7 @@ export default {
     ProgressBar: defineAsyncComponent(() => import('@/components/ProgressBar.vue')),
     LogInComponent: defineAsyncComponent(() => import('@/components/LogInComponent.vue')),
     PasswordRules: defineAsyncComponent(() => import('@/components/PasswordRules.vue')),
+    RecoveryPhrase: defineAsyncComponent(() => import('@/components/RecoveryPhrase.vue')),
   },
   data() {
     return {
@@ -378,6 +401,8 @@ export default {
       futureAds: false,
       localStorageLoss: false,
       signUpError: "",
+      recoveryPhrase: "",
+      isRecoverable: true,
       firstRunError: false,
       firstRunErrorMessage: "",
       isDemo: false, // demo mode
@@ -399,7 +424,7 @@ export default {
     },
     // Current sign-up step (1–4), drives the modal progress bar.
     signupStep() {
-      return { step1: 1, step2: 2, step3: 3, step4: 4 }[this.showModal] || 1;
+      return { step1: 1, step2: 2, step3: 3, step4: 4, phrase: 4 }[this.showModal] || 1;
     },
   },
   async mounted() {
@@ -445,19 +470,17 @@ export default {
       try {
         this.isLoading = true;
         this.signUpError = "";
-        await warpnetService.signInUser({
+        const result = await warpnetService.signInUser({
           username: this.username,
           password: this.password,
+          isRecoverable: this.isRecoverable,
         });
-        this.setStep("");
-        queueOnboarding();
-        // No Vue route by id — route via Search (same as SearchBar).
-        const deepLink = parseDeepLink(await warpnetService.consumePendingDeepLink());
-        if (deepLink && deepLink.kind === "user") {
-          this.$router.push({ name: "Search", query: { q: deepLink.id } });
+        if (result?.recoveryPhrase) {
+          this.recoveryPhrase = result.recoveryPhrase;
+          this.setStep("phrase");
           return;
         }
-        this.$router.push({ name: "Home" });
+        await this.finishSignUp();
       } catch (error) {
         console.error("error signing up:", error);
         this.signUpError = error?.message || t("Sign-up failed. Please try again.");
@@ -465,11 +488,26 @@ export default {
         this.isLoading = false;
       }
     },
+    async finishSignUp() {
+      this.setStep("");
+      this.recoveryPhrase = "";
+      queueOnboarding();
+      // No Vue route by id — route via Search (same as SearchBar).
+      const deepLink = parseDeepLink(await warpnetService.consumePendingDeepLink());
+      if (deepLink && deepLink.kind === "user") {
+        this.$router.push({ name: "Search", query: { q: deepLink.id } });
+        return;
+      }
+      this.$router.push({ name: "Home" });
+    },
     async setStep(step) {
       this.signUpError = "";
       this.showModal = step || ""
     },
     setSignUpStep(step) {
+      if (this.showModal === "phrase") {
+        return;
+      }
       switch (step) {
         case "step2":
           if (!this.username) {
@@ -485,6 +523,9 @@ export default {
       this.setStep(step);
     },
     esc() {
+      if (this.showModal === "phrase") {
+        return;
+      }
       this.setStep("");
       this.isLoading = false;
     },

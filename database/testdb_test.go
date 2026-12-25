@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	local_store "github.com/Warp-net/warpnet/database/local-store"
+	"github.com/Warp-net/warpnet/security"
 	"github.com/dgraph-io/badger/v4"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/goleak"
@@ -46,7 +47,9 @@ func newTestDB(t *testing.T) *local_store.DB {
 		var err error
 		db, err = local_store.New("", local_store.DefaultOptions().WithInMemory(true))
 		require.NoError(t, err)
-		require.NoError(t, db.Run("test", "test"))
+		key, err := security.DeriveDatabaseKey("test", "test")
+		require.NoError(t, err)
+		require.NoError(t, db.Run(key))
 	}
 	t.Cleanup(func() {
 		if db.IsClosed() {

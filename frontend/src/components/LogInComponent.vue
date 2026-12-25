@@ -22,59 +22,115 @@ Use at your own risk. The maintainers shall not be liable for any damages or dat
 resulting from the use or misuse of this software.
 -->
 <template>
-    <div class="w-full bg-lightblue border-b-2 border-dark mt-10 mb-6 p-2 input_field">
-      <label for="login-username" class="text-dark text-center block">{{ $t('Login') }}</label>
-      <input
-          id="login-username"
-          v-model="username"
-          class="w-full bg-lightblue text-lg text-center"
-          type="text"
-          ref="username"
-          autocomplete="username"
-          @keydown.enter="$refs.password.focus()"
-      />
+    <div v-if="newPhrase" class="mt-10 p-3 rounded-lg bg-lightblue text-center" role="status">
+      <p class="font-normal">{{ $t('Your login and password are changed.') }}</p>
+      <p class="font-normal mt-4">{{ $t('Your old recovery phrase no longer works. Here is the new one.') }}</p>
+      <RecoveryPhrase class="mt-2 text-left" :phrase="newPhrase" @confirmed="$router.push({ name: 'Home' })" />
     </div>
-    <div class="w-full bg-lightblue border-b-2 border-dark mt-6 mb-2 p-2 input_field">
-      <label for="login-password" class="text-dark text-center block">{{ $t('Password') }}</label>
-      <input
-          id="login-password"
-          v-model="password"
-          class="w-full bg-lightblue text-lg text-center"
-          :type="revealPassword ? 'text' : 'password'"
-          ref="password"
-          autocomplete="current-password"
-          @keydown.enter="signIn"
-      />
-    </div>
-    <div class="flex justify-end mb-6">
-      <button
-        type="button"
-        @click="revealPassword = !revealPassword"
-        class="text-blue text-sm flat-btn"
-        :aria-pressed="revealPassword"
-      >
-        <i :class="revealPassword ? 'fas fa-eye-slash' : 'fas fa-eye'" aria-hidden="true"></i>
-        {{ revealPassword ? $t('Hide password') : $t('Reveal password') }}
-      </button>
-    </div>
-    <div class="flex justify-center mt-6">
-      <button
-        v-if="!isLoading"
-        @click.prevent="signIn"
-        class="w-full md:w-1/3 font-bold rounded-full bg-blue text-white p-3 hover:bg-darkblue"
-      >
-        {{ $t('Log in') }}
-      </button>
-      <div v-else class="w-full rounded-full mt-4 py-3">
-        <ProgressBar/>
+    <template v-else>
+      <div v-if="mode === 'restore'" class="w-full bg-lightblue border-b-2 border-dark mt-10 mb-6 p-2 input_field">
+        <label for="login-recovery-phrase" class="text-dark text-center block">{{ $t('Recovery phrase') }}</label>
+        <textarea
+            id="login-recovery-phrase"
+            v-model="recoveryPhrase"
+            class="w-full bg-lightblue text-lg text-center"
+            rows="4"
+            ref="recoveryPhrase"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+        ></textarea>
       </div>
-    </div>
-    <div v-if="showErrorModal" class="mt-4 p-3 rounded-lg bg-red-50 border border-red-200 text-center" role="alert">
-      <p class="text-red-700 text-sm font-medium">{{ errorMessage }}</p>
-      <button type="button" @click="showErrorModal = false" class="mt-2 text-xs text-red-500 hover:text-red-700 underline flat-btn">
-        {{ $t('Dismiss') }}
-      </button>
-    </div>
+      <div class="w-full bg-lightblue border-b-2 border-dark mb-6 p-2 input_field" :class="mode === 'restore' ? 'mt-6' : 'mt-10'">
+        <label for="login-username" class="text-dark text-center block">{{ loginLabel }}</label>
+        <input
+            id="login-username"
+            v-model="username"
+            class="w-full bg-lightblue text-lg text-center"
+            type="text"
+            ref="username"
+            :autocomplete="mode === 'restore' ? 'off' : 'username'"
+            @keydown.enter="$refs.password.focus()"
+        />
+      </div>
+      <div class="w-full bg-lightblue border-b-2 border-dark mt-6 mb-2 p-2 input_field">
+        <label for="login-password" class="text-dark text-center block">{{ passwordLabel }}</label>
+        <input
+            id="login-password"
+            v-model="password"
+            class="w-full bg-lightblue text-lg text-center"
+            :type="revealPassword ? 'text' : 'password'"
+            ref="password"
+            :autocomplete="mode === 'restore' ? 'new-password' : 'current-password'"
+            @keydown.enter="mode === 'change' ? $refs.newLogin.focus() : signIn()"
+        />
+      </div>
+      <div v-if="mode === 'change'" class="w-full bg-lightblue border-b-2 border-dark mt-6 mb-2 p-2 input_field">
+        <label for="login-new-login" class="text-dark text-center block">{{ $t('New login') }}</label>
+        <input
+            id="login-new-login"
+            v-model="newLogin"
+            class="w-full bg-lightblue text-lg text-center"
+            type="text"
+            ref="newLogin"
+            autocomplete="off"
+            @keydown.enter="$refs.newPassword.focus()"
+        />
+      </div>
+      <div v-if="mode === 'change'" class="w-full bg-lightblue border-b-2 border-dark mt-6 mb-2 p-2 input_field">
+        <label for="login-new-password" class="text-dark text-center block">{{ $t('New password') }}</label>
+        <input
+            id="login-new-password"
+            v-model="newPassword"
+            class="w-full bg-lightblue text-lg text-center"
+            :type="revealPassword ? 'text' : 'password'"
+            ref="newPassword"
+            autocomplete="new-password"
+            @keydown.enter="signIn"
+        />
+      </div>
+      <PasswordRules v-if="mode !== 'login'" :password="mode === 'change' ? newPassword : password" />
+      <div class="flex justify-between items-start mb-6">
+        <div v-if="mode === 'login'" class="flex flex-col items-start">
+          <button type="button" @click="setMode('restore')" class="text-blue text-sm flat-btn">
+            {{ $t('Forgot password?') }}
+          </button>
+          <button type="button" @click="setMode('change')" class="text-blue text-sm flat-btn">
+            {{ $t('Change login and password') }}
+          </button>
+        </div>
+        <button v-else type="button" @click="setMode('login')" class="text-blue text-sm flat-btn">
+          {{ $t('Back to login') }}
+        </button>
+        <button
+          type="button"
+          @click="revealPassword = !revealPassword"
+          class="text-blue text-sm flat-btn"
+          :aria-pressed="revealPassword"
+        >
+          <i :class="revealPassword ? 'fas fa-eye-slash' : 'fas fa-eye'" aria-hidden="true"></i>
+          {{ revealPassword ? $t('Hide password') : $t('Reveal password') }}
+        </button>
+      </div>
+      <div class="flex justify-center mt-6">
+        <button
+          v-if="!isLoading"
+          @click.prevent="signIn"
+          class="w-full md:w-1/3 font-bold rounded-full bg-blue text-white p-3 hover:bg-darkblue"
+        >
+          {{ submitLabel }}
+        </button>
+        <div v-else class="w-full rounded-full mt-4 py-3">
+          <ProgressBar/>
+        </div>
+      </div>
+      <div v-if="showErrorModal" class="mt-4 p-3 rounded-lg bg-red-50 border border-red-200 text-center" role="alert">
+        <p class="text-red-700 text-sm font-medium">{{ errorMessage }}</p>
+        <button type="button" @click="showErrorModal = false" class="mt-2 text-xs text-red-500 hover:text-red-700 underline flat-btn">
+          {{ $t('Dismiss') }}
+        </button>
+      </div>
+    </template>
   </template>
 
 <script>
@@ -85,27 +141,78 @@ export default {
   name: "LogInComponent",
   components: {
     ProgressBar: defineAsyncComponent(() => import('./ProgressBar.vue')),
+    PasswordRules: defineAsyncComponent(() => import('./PasswordRules.vue')),
+    RecoveryPhrase: defineAsyncComponent(() => import('./RecoveryPhrase.vue')),
   },
   data() {
     return {
       username: "",
       password: "",
+      newLogin: "",
+      newPassword: "",
+      recoveryPhrase: "",
+      // Settings sends the user here to change the password: the store has
+      // to be closed for that.
+      mode: this.$route?.query?.mode === "change-password" ? "change" : "login",
+      newPhrase: "",
       revealPassword: false,
       isLoading: false,
       showErrorModal: false,
       errorMessage: "",
     };
   },
+  computed: {
+    loginLabel() {
+      return this.mode === "restore" ? t("New login") : t("Login");
+    },
+    passwordLabel() {
+      return { restore: t("New password"), change: t("Current password") }[this.mode] || t("Password");
+    },
+    submitLabel() {
+      return { restore: t("Set new login and password"), change: t("Change login and password") }[this.mode] || t("Log in");
+    },
+  },
   created: function () {
     this.$nextTick(() => this.$refs.username.focus());
   },
   methods: {
+    setMode(mode) {
+      this.mode = mode;
+      this.username = "";
+      this.password = "";
+      this.newLogin = "";
+      this.newPassword = "";
+      this.showErrorModal = false;
+      this.$nextTick(() => (mode === "restore" ? this.$refs.recoveryPhrase : this.$refs.username).focus());
+    },
     async signIn() {
+      if (this.isLoading) {
+        return; // Enter still reaches the fields while the button is hidden
+      }
       this.isLoading = true;
       this.showErrorModal = false;
       try {
-        await warpnetService.signInUser({username: this.username, password: this.password});
-        this.$router.push({ name: "Home" });
+        if (this.mode === "restore") {
+          const result = await warpnetService.signInUser({
+            recoveryPhrase: this.recoveryPhrase,
+            username: this.username,
+            password: this.password,
+          });
+          this.recoveryPhrase = "";
+          this.newPhrase = result?.recoveryPhrase || "";
+        } else if (this.mode === "change") {
+          await warpnetService.signInUser({
+            username: this.username,
+            password: this.password,
+            newLogin: this.newLogin,
+            newPassword: this.newPassword,
+          });
+        } else {
+          await warpnetService.signInUser({username: this.username, password: this.password});
+        }
+        if (!this.newPhrase) {
+          this.$router.push({ name: "Home" });
+        }
       } catch (error) {
         console.log("error signing in", error);
         this.errorMessage = error?.message || t("Unknown error during sign-in.");

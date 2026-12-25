@@ -16,6 +16,7 @@ import (
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
+	"github.com/Warp-net/warpnet/security"
 	"github.com/stretchr/testify/require"
 )
 
@@ -554,7 +555,9 @@ func newTestDB(t *testing.T) *local_store.DB {
 	t.Helper()
 	db, err := local_store.New("", local_store.DefaultOptions().WithInMemory(true))
 	require.NoError(t, err)
-	require.NoError(t, db.Run("test", "test"))
+	key, err := security.DeriveDatabaseKey("test", "test")
+	require.NoError(t, err)
+	require.NoError(t, db.Run(key))
 	t.Cleanup(db.Close)
 	return db
 }

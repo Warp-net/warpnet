@@ -156,10 +156,15 @@ func (s *faultStore) Sync() error {
 	return s.db.Sync()
 }
 
-func (s *faultStore) IsClosed() bool                      { return s.db.IsClosed() }
-func (s *faultStore) InnerDB() *local_store.WarpDB        { return s.db.InnerDB() }
-func (s *faultStore) Close()                              { s.db.Close() }
-func (s *faultStore) Run(username, password string) error { return s.db.Run(username, password) }
+func (s *faultStore) IsClosed() bool                    { return s.db.IsClosed() }
+func (s *faultStore) InnerDB() *local_store.WarpDB      { return s.db.InnerDB() }
+func (s *faultStore) Close()                            { s.db.Close() }
+func (s *faultStore) Run(encryptionKey []byte) error    { return s.db.Run(encryptionKey) }
+func (s *faultStore) IsFirstRun() bool                  { return s.db.IsFirstRun() }
+func (s *faultStore) GetEncryptionKey() ([]byte, error) { return s.db.GetEncryptionKey() }
+func (s *faultStore) ChangeEncryptionKey(oldKey, newKey []byte) error {
+	return s.db.ChangeEncryptionKey(oldKey, newKey)
+}
 
 // faultTxn delegates to a real transaction unless the store has scheduled the
 // current call to fail.

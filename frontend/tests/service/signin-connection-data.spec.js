@@ -39,4 +39,20 @@ describe("signInUser connection-data payload", () => {
     const encoded = await encodeQRPayload(JSON.stringify(AUTH));
     expect(stored).not.toBe(encoded);
   });
+
+  it("keeps the recovery phrase out of the pairing data", async () => {
+    const send = vi.spyOn(warpnetService, "sendToNode").mockResolvedValue({
+      ...AUTH,
+      recovery_phrase: "twenty four secret words",
+    });
+    vi.spyOn(warpnetService, "getProfile").mockResolvedValue({ username: "alice" });
+
+    const result = await warpnetService.signInUser({ username: "alice", password: "secret", newLogin: "carol", newPassword: "renewed", isRecoverable: true });
+
+    expect(send.mock.calls[0][0].body.is_recoverable).toBe(true);
+    expect(send.mock.calls[0][0].body.new_login).toBe("carol");
+    expect(send.mock.calls[0][0].body.new_password).toBe("renewed");
+    expect(result).toEqual({ recoveryPhrase: "twenty four secret words" });
+    expect(warpnetService.getQRPayload()).not.toContain("twenty four secret words");
+  });
 });

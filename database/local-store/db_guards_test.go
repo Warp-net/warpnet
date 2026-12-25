@@ -14,7 +14,7 @@ func runningDB(t *testing.T) *DB {
 	t.Helper()
 	db, err := New("", DefaultOptions().WithInMemory(true))
 	require.NoError(t, err)
-	require.NoError(t, db.Run("user", "pass"))
+	require.NoError(t, db.Run(testKey("user", "pass")))
 	t.Cleanup(db.Close)
 	return db
 }
@@ -24,13 +24,13 @@ func TestRunRefusesADirectoryHeldByAnotherStore(t *testing.T) {
 
 	held, err := New(dir, DefaultOptions())
 	require.NoError(t, err)
-	require.NoError(t, held.Run("user", "pass"))
+	require.NoError(t, held.Run(testKey("user", "pass")))
 	t.Cleanup(held.Close)
 
 	second, err := New(dir, DefaultOptions())
 	require.NoError(t, err)
 
-	err = second.Run("user", "pass")
+	err = second.Run(testKey("user", "pass"))
 	require.Error(t, err, "badger holds a directory lock; a second store must not steal it")
 	require.NotErrorIs(t, err, ErrWrongPassword)
 }
@@ -147,7 +147,7 @@ func TestListSkipsFixedKeysUnderAScannedPrefix(t *testing.T) {
 func TestSimultaneousClosesCloseOnce(t *testing.T) {
 	db, err := New("", DefaultOptions().WithInMemory(true))
 	require.NoError(t, err)
-	require.NoError(t, db.Run("user", "password"))
+	require.NoError(t, db.Run(testKey("user", "password")))
 
 	var wg sync.WaitGroup
 	for range 16 {
@@ -164,7 +164,7 @@ func TestSimultaneousClosesCloseOnce(t *testing.T) {
 func TestMaintenanceCallsAfterClose(t *testing.T) {
 	db, err := New(t.TempDir(), DefaultOptions())
 	require.NoError(t, err)
-	require.NoError(t, db.Run("user", "password"))
+	require.NoError(t, db.Run(testKey("user", "password")))
 	db.Close()
 
 	require.ErrorIs(t, db.Sync(), ErrNotRunning)
@@ -186,7 +186,7 @@ func TestLoginAfterLogoutWhileCollecting(t *testing.T) {
 		logins = 5
 	}
 	for range logins {
-		require.NoError(t, db.Run("user", "password"))
+		require.NoError(t, db.Run(testKey("user", "password")))
 		require.NoError(t, db.Set(DatabaseKey("/GC/key"), make([]byte, 2048)))
 		time.Sleep(5 * time.Millisecond)
 

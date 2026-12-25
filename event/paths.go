@@ -76,6 +76,7 @@ const (
 	PRIVATE_POST_SETTINGS_WALLET       = "/private/post/settings/wallet/0.0.0"
 	PRIVATE_GET_SETTINGS_MESHTASTIC    = "/private/get/settings/meshtastic/0.0.0"
 	PRIVATE_POST_SETTINGS_MESHTASTIC   = "/private/post/settings/meshtastic/0.0.0"
+	PRIVATE_GET_SETTINGS_RECOVERY      = "/private/get/settings/recovery/0.0.0"
 	PRIVATE_GET_MESSAGE                = "/private/get/message/0.0.0"
 	PRIVATE_GET_MESSAGES               = "/private/get/messages/0.0.0"
 	PRIVATE_GET_TIMELINE               = "/private/get/timeline/0.0.0"

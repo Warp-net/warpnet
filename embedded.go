@@ -36,6 +36,13 @@ func GetVersion() []byte {
 	return versionSingleton
 }
 
+//go:embed bip39-english.txt
+var mnemonicWordlist string
+
+func GetMnemonicWordlist() string {
+	return mnemonicWordlist
+}
+
 //go:embed cmd/node/member/icon.png
 var logo []byte
 

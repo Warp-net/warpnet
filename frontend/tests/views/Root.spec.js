@@ -156,6 +156,8 @@ describe('Root.vue', () => {
     // Step 4: final Sign up (two "Sign up" buttons exist now — the landing one
     // and the modal one; the latter appears after the flow reaches step 4).
     await screen.findByText(/Step 4 of 4/i);
+    expect(screen.getByLabelText(/With a recovery phrase/)).toBeChecked();
+    await fireEvent.click(screen.getByLabelText(/Login and password only/));
     const signUpButtons = screen.getAllByRole('button', { name: /^Sign up$/ });
     await fireEvent.click(signUpButtons[signUpButtons.length - 1]);
 
@@ -163,6 +165,7 @@ describe('Root.vue', () => {
       expect(warpnetService.signInUser).toHaveBeenCalledWith({
         username: 'alice',
         password: STRONG_PASSWORD,
+        isRecoverable: false,
       });
       expect(routerPush).toHaveBeenCalledWith({ name: 'Home' });
     });
@@ -391,5 +394,41 @@ describe('Root.vue session resume', () => {
       await screen.findByRole('button', { name: /^Sign up$/ })
     ).toBeInTheDocument();
     expect(routerReplace).not.toHaveBeenCalled();
+  });
+
+  it('holds Home back until the new recovery phrase is written down', async () => {
+    const words = 'abandon ability able about above absent absorb abstract absurd abuse access accident'.split(' ');
+    warpnetService.signInUser.mockResolvedValue({ recoveryPhrase: words.join(' ') });
+    renderRoot({ firstRun: true });
+
+    await fireEvent.click(await screen.findByRole('button', { name: /^Sign up$/ }));
+    await fireEvent.update(await screen.findByLabelText(/Login/i), 'alice');
+    await fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    for (const cb of await screen.findAllByRole('checkbox')) {
+      await fireEvent.click(cb);
+    }
+    await fireEvent.click(await screen.findByRole('button', { name: 'Next' }));
+    await fireEvent.update(await screen.findByLabelText('Password'), STRONG_PASSWORD);
+    await fireEvent.update(await screen.findByLabelText('Confirm password'), STRONG_PASSWORD);
+    await fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    await screen.findByText(/Step 4 of 4/i);
+    const signUpButtons = screen.getAllByRole('button', { name: /^Sign up$/ });
+    await fireEvent.click(signUpButtons[signUpButtons.length - 1]);
+
+    await screen.findByText('Your recovery phrase');
+    expect(warpnetService.signInUser).toHaveBeenCalledWith(expect.objectContaining({ isRecoverable: true }));
+    const confirm = await screen.findByRole('button', { name: 'I wrote them down' });
+    expect(confirm).toBeDisabled();
+    expect(routerPush).not.toHaveBeenCalled();
+
+    for (const input of screen.getAllByLabelText(/Word #\d+/)) {
+      const n = Number(input.closest('label').textContent.match(/Word #(\d+)/)[1]);
+      await fireEvent.update(input, words[n - 1]);
+    }
+    await fireEvent.click(confirm);
+
+    await waitFor(() => {
+      expect(routerPush).toHaveBeenCalledWith({ name: 'Home' });
+    });
   });
 });

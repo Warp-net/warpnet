@@ -31,4 +31,5 @@ export default {
   "Couldn't read the file.": "Не удалось прочитать файл.",
   "Unable to unpair the device": "Не удалось отключить устройство",
   "Unable to send {id}": "Не удалось отправить запрос {id}",
+  "Failed to get the recovery phrase": "Не удалось получить фразу восстановления",
 };

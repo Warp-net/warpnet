@@ -29,7 +29,9 @@ package local_store
 
 import (
 	"archive/zip"
+	"bytes"
 	"context"
+	"crypto/subtle"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -44,7 +46,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Warp-net/warpnet/security"
 	"github.com/dgraph-io/badger/v4"
 	"github.com/dgraph-io/badger/v4/options"
 	"github.com/docker/go-units"
@@ -94,6 +95,8 @@ const (
 	ErrIsRunning     = DBError("database must be closed first")
 	ErrInMemory      = DBError("in-memory database has no files")
 	ErrBadArchive    = DBError("not a warpnet data archive")
+	ErrNoKeyRegistry = DBError("database has no key registry")
+	ErrEmptyKey      = DBError("database: encryption key is empty")
 
 	PermanentTTL = math.MaxInt64 - 1
 )
@@ -252,48 +255,53 @@ func (db *DB) writeFirstRunFlag() {
 	db.hasFirstRunFlag = true
 }
 
-func (db *DB) Run(username, password string) (err error) {
-	if username == "" || password == "" {
-		return DBError("database: username or password is empty")
+// Run opens the store with its master key and creates the store on first run.
+// An open store only checks that the key is the one it was opened with: echo
+// runs the store before auth, and a second login must not pass with any key.
+func (db *DB) Run(encryptionKey []byte) error {
+	if len(encryptionKey) == 0 {
+		return ErrEmptyKey
 	}
-	// Idempotent: if a caller pre-ran the DB (e.g. echo seeds its owner
-	// before auth), reopening would drop the in-memory data written so far.
 	if db.isRunning.Load() {
+		if subtle.ConstantTimeCompare(db.badger.Opts().EncryptionKey, encryptionKey) != 1 {
+			return ErrWrongPassword
+		}
 		return nil
 	}
-	encryptionKey, err := security.DeriveDatabaseKey(username, password)
+	return db.open(encryptionKey)
+}
+
+func (db *DB) GetEncryptionKey() ([]byte, error) {
+	if !db.isRunning.Load() {
+		return nil, ErrNotRunning
+	}
+	return bytes.Clone(db.badger.Opts().EncryptionKey), nil
+}
+
+// ChangeEncryptionKey re-encrypts the key registry with newKey, as `badger
+// rotate` does: the data files keep their data keys. The store must be closed.
+func (db *DB) ChangeEncryptionKey(oldKey, newKey []byte) error {
+	if db.isRunning.Load() {
+		return ErrIsRunning
+	}
+	if db.badgerOpts.InMemory {
+		return ErrInMemory
+	}
+	_, err := os.Stat(filepath.Join(db.dbPath, badger.KeyRegistryFileName))
+	if errors.Is(err, os.ErrNotExist) {
+		return ErrNoKeyRegistry
+	}
 	if err != nil {
 		return err
 	}
-	execOpts := db.badgerOpts.WithEncryptionKey(encryptionKey)
-
-	db.badger, err = badger.Open(execOpts)
-	if errors.Is(err, badger.ErrEncryptionKeyMismatch) {
-		return ErrWrongPassword
+	if len(newKey) == 0 {
+		return ErrEmptyKey // badger would write the data keys unencrypted
 	}
+	registry, err := db.readKeyRegistry(oldKey)
 	if err != nil {
 		return err
 	}
-	db.isRunning.Store(true)
-	db.stopChan = make(chan struct{}) // fresh lifecycle channel; lets Run after Close (logout→login) avoid a double-close
-
-	pwd, _ := os.Getwd()
-	log.Infof("database: is running, directory: %s %s", pwd, db.dbPath)
-
-	db.sequence, err = db.badger.GetSequence([]byte(sequenceKey), 100)
-	if err != nil {
-		return err
-	}
-
-	if !db.hasFirstRunFlag {
-		db.writeFirstRunFlag()
-	}
-
-	if !db.badgerOpts.InMemory {
-		db.runEventualGC()
-	}
-
-	return nil
+	return badger.WriteKeyRegistry(registry, badger.KeyRegistryOptions{Dir: db.dbPath, EncryptionKey: newKey})
 }
 
 func (db *DB) runEventualGC() {
@@ -1177,4 +1185,57 @@ func ToDatastoreErrNotFound(err error) error {
 	default:
 		return err
 	}
+}
+
+func (db *DB) open(encryptionKey []byte) (err error) {
+	if !db.badgerOpts.InMemory {
+		if _, err = db.readKeyRegistry(encryptionKey); err != nil {
+			return err
+		}
+	}
+	// A login racing this one fails on badger's directory lock and must not
+	// clear the handle the winner just set.
+	opened, err := badger.Open(db.badgerOpts.WithEncryptionKey(encryptionKey))
+	if errors.Is(err, badger.ErrEncryptionKeyMismatch) {
+		return ErrWrongPassword
+	}
+	if err != nil {
+		return err
+	}
+	db.badger = opened
+	db.isRunning.Store(true)
+	db.stopChan = make(chan struct{}) // fresh lifecycle channel; lets Run after Close (logout→login) avoid a double-close
+
+	pwd, _ := os.Getwd()
+	log.Infof("database: is running, directory: %s %s", pwd, db.dbPath)
+
+	db.sequence, err = db.badger.GetSequence([]byte(sequenceKey), 100)
+	if err != nil {
+		return err
+	}
+
+	if !db.hasFirstRunFlag {
+		db.writeFirstRunFlag()
+	}
+
+	if !db.badgerOpts.InMemory {
+		db.runEventualGC()
+	}
+
+	return nil
+}
+
+// readKeyRegistry reads the data keys with the master key. A wrong key fails
+// here rather than in badger.Open, which leaks its caches on that error.
+func (db *DB) readKeyRegistry(encryptionKey []byte) (*badger.KeyRegistry, error) {
+	registry, err := badger.OpenKeyRegistry(badger.KeyRegistryOptions{
+		Dir:                           db.dbPath,
+		ReadOnly:                      true,
+		EncryptionKey:                 encryptionKey,
+		EncryptionKeyRotationDuration: db.badgerOpts.EncryptionKeyRotationDuration,
+	})
+	if errors.Is(err, badger.ErrEncryptionKeyMismatch) {
+		return nil, ErrWrongPassword
+	}
+	return registry, err
 }

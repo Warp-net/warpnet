@@ -94,7 +94,6 @@ func TestClosedStoreRefusesLateCalls(t *testing.T) {
 		t.Run(fmt.Sprint(round), func(t *testing.T) {
 			db, err := local_store.New(t.TempDir(), local_store.DefaultOptions())
 			require.NoError(t, err)
-			require.NoError(t, db.Run("test", "Test1234$"))
 			authRepo := database.NewAuthRepo(db, "testnet")
 			require.NoError(t, authRepo.Authenticate("test", "Test1234$"))
 			_, err = authRepo.SetOwner(domain.Owner{UserId: "owner-1", Login: "owner"})
@@ -177,7 +176,6 @@ func TestClosedStoreRefusesLateCalls(t *testing.T) {
 
 			require.Zero(t, probe.servedAfterClose.Load(), "the closed store served a call")
 
-			require.NoError(t, db.Run("test", "Test1234$"))
 			require.NoError(t, authRepo.Authenticate("test", "Test1234$"))
 			again := newMemberNodeOn(t, db, authRepo)
 			serveStreams(t, again)

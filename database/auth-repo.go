@@ -30,7 +30,9 @@ package database
 import (
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -43,16 +45,26 @@ import (
 
 const (
 	AuthRepoName    = "/AUTH"
-	PassSubName     = "PASS" // TODO pass restore functionality
 	DefaultOwnerKey = "OWNER"
+	nodeKeyName     = "NODE_KEY"
 
 	sessionTokenSize = 32
 )
 
-var ErrNilAuthRepo = local_store.DBError("auth repo is nil")
+var (
+	ErrNilAuthRepo         = local_store.DBError("auth repo is nil")
+	ErrEmptyCredentials    = local_store.DBError("login or password is empty")
+	ErrWrongRecoveryPhrase = local_store.DBError("wrong recovery phrase")
+	ErrNoAccount           = local_store.DBError("there is no account on this device")
+	ErrSamePassword        = local_store.DBError("the new login and password must differ from the old ones")
+)
 
 type AuthStorer interface {
-	Run(username, password string) (err error)
+	Run(encryptionKey []byte) error
+	IsFirstRun() bool
+	IsClosed() bool
+	GetEncryptionKey() ([]byte, error)
+	ChangeEncryptionKey(oldKey, newKey []byte) error
 	Set(key local_store.DatabaseKey, value []byte) error
 	Get(key local_store.DatabaseKey) ([]byte, error)
 	NewTxn() (local_store.WarpTransactioner, error)
@@ -85,41 +97,107 @@ func (repo *AuthRepo) Authenticate(username, password string) (err error) {
 		return local_store.ErrNotRunning
 	}
 
-	err = repo.db.Run(username, password)
+	if username == "" || password == "" {
+		return ErrEmptyCredentials
+	}
+	key, err := security.DeriveDatabaseKey(username, password)
 	if err != nil {
 		return err
 	}
-
-	token, pk, err := repo.generateSecrets(username, password)
-	if err != nil {
+	if err = repo.db.Run(key); err != nil { // an opened store keeps key, so it is not wiped
 		return err
 	}
-	repo.mx.Lock()
-	defer repo.mx.Unlock()
-	if repo.privateKey != nil && !repo.privateKey.Equal(pk) {
-		return local_store.ErrWrongPassword
-	}
-	if repo.sessionToken == "" {
-		repo.sessionToken = token
-	}
-	repo.privateKey = pk
-	return nil
+	return repo.startSession(username, password)
 }
 
-func (repo *AuthRepo) generateSecrets(username, password string) (token string, pk ed25519.PrivateKey, err error) {
-	tokenSeed := make([]byte, sessionTokenSize)
-	if _, err := rand.Read(tokenSeed); err != nil {
-		return "", nil, fmt.Errorf("generate session token: %w", err)
+// RestoreAccess moves the store from the master key a recovery phrase holds
+// to the key a new login and password derive, and opens it.
+func (repo *AuthRepo) RestoreAccess(phrase, login, password string) error {
+	if repo == nil {
+		return ErrNilAuthRepo
 	}
-	token = base64.StdEncoding.EncodeToString(tokenSeed)
-
-	// no random - private key must be determined
-	privateKey, err := security.DeriveIdentityKey(username, password, repo.network)
+	if repo.db == nil {
+		return local_store.ErrNotRunning
+	}
+	if !repo.db.IsClosed() {
+		return local_store.ErrIsRunning
+	}
+	if repo.db.IsFirstRun() {
+		return ErrNoAccount
+	}
+	oldKey, err := security.DecodeMnemonic(phrase)
 	if err != nil {
-		return "", nil, fmt.Errorf("derive identity key: %w", err)
+		return err
 	}
+	defer security.Wipe(oldKey)
 
-	return token, privateKey, nil
+	err = repo.changeStoreKey(oldKey, login, password)
+	if errors.Is(err, local_store.ErrWrongPassword) {
+		return ErrWrongRecoveryPhrase
+	}
+	if err != nil {
+		return err
+	}
+	return repo.Authenticate(login, password)
+}
+
+// ChangePassword moves the store to the key a new login and password derive.
+// The store must be closed: a running node can't have it swapped underneath.
+func (repo *AuthRepo) ChangePassword(login, password, newLogin, newPassword string) error {
+	if repo == nil {
+		return ErrNilAuthRepo
+	}
+	if repo.db == nil {
+		return local_store.ErrNotRunning
+	}
+	if !repo.db.IsClosed() {
+		return local_store.ErrIsRunning
+	}
+	if repo.db.IsFirstRun() {
+		return ErrNoAccount
+	}
+	if err := repo.Authenticate(login, password); err != nil {
+		return err
+	}
+	err := repo.saveNodeKey()
+	var oldKey []byte
+	if err == nil {
+		oldKey, err = repo.db.GetEncryptionKey()
+	}
+	repo.db.Close()
+	if err != nil {
+		return err
+	}
+	defer security.Wipe(oldKey)
+	if err = repo.changeStoreKey(oldKey, newLogin, newPassword); err != nil {
+		return err
+	}
+	return repo.Authenticate(newLogin, newPassword)
+}
+
+// GetRecoveryPhrase writes the store's master key as words once the login and
+// password prove it is the owner asking.
+func (repo *AuthRepo) GetRecoveryPhrase(login, password string) (string, error) {
+	if repo == nil {
+		return "", ErrNilAuthRepo
+	}
+	masterKey, err := repo.db.GetEncryptionKey()
+	if err != nil {
+		return "", err
+	}
+	defer security.Wipe(masterKey)
+	passwordKey, err := security.DeriveDatabaseKey(login, password)
+	if err != nil {
+		return "", err
+	}
+	defer security.Wipe(passwordKey)
+	if subtle.ConstantTimeCompare(masterKey, passwordKey) != 1 {
+		return "", local_store.ErrWrongPassword
+	}
+	if err = repo.saveNodeKey(); err != nil {
+		return "", err
+	}
+	return security.EncodeMnemonic(masterKey)
 }
 
 func (repo *AuthRepo) SessionToken() string {
@@ -195,4 +273,60 @@ func (repo *AuthRepo) SetOwner(o domain.Owner) (_ domain.Owner, err error) {
 
 func (repo *AuthRepo) Logout() {
 	repo.db.Close()
+}
+
+func (repo *AuthRepo) startSession(username, password string) error {
+	tokenSeed := make([]byte, sessionTokenSize)
+	if _, err := rand.Read(tokenSeed); err != nil {
+		return fmt.Errorf("generate session token: %w", err)
+	}
+	token := base64.StdEncoding.EncodeToString(tokenSeed)
+
+	nodeKey := local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodeKeyName).Build()
+	storedKey, err := repo.db.Get(nodeKey)
+	if err != nil && !local_store.IsNotFoundError(err) {
+		return fmt.Errorf("read node key: %w", err)
+	}
+	privateKey := ed25519.PrivateKey(storedKey)
+	if len(privateKey) != ed25519.PrivateKeySize {
+		if privateKey, err = security.DeriveIdentityKey(username, password, repo.network); err != nil {
+			return fmt.Errorf("derive identity key: %w", err)
+		}
+	}
+
+	repo.mx.Lock()
+	defer repo.mx.Unlock()
+	if repo.privateKey != nil && !repo.privateKey.Equal(privateKey) {
+		return local_store.ErrWrongPassword
+	}
+	if repo.sessionToken == "" {
+		repo.sessionToken = token
+	}
+	repo.privateKey = privateKey
+	return nil
+}
+
+// saveNodeKey keeps the node key in the store: once the password changes, it
+// no longer derives this key, and the node and its wallet would change.
+func (repo *AuthRepo) saveNodeKey() error {
+	nodeKey := local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodeKeyName).Build()
+	return repo.db.Set(nodeKey, repo.PrivateKey())
+}
+
+// changeStoreKey moves the closed store from oldKey to the key the login and
+// password derive. The old pair gives the old key and keeps the old phrase
+// working, so it is refused.
+func (repo *AuthRepo) changeStoreKey(oldKey []byte, login, password string) error {
+	if login == "" || password == "" {
+		return ErrEmptyCredentials
+	}
+	newKey, err := security.DeriveDatabaseKey(login, password)
+	if err != nil {
+		return err
+	}
+	defer security.Wipe(newKey)
+	if subtle.ConstantTimeCompare(oldKey, newKey) == 1 {
+		return ErrSamePassword
+	}
+	return repo.db.ChangeEncryptionKey(oldKey, newKey)
 }

@@ -64,6 +64,7 @@ export const PRIVATE_GET_SETTINGS_WALLET = "/private/get/settings/wallet/0.0.0"
 export const PRIVATE_POST_SETTINGS_WALLET = "/private/post/settings/wallet/0.0.0"
 export const PRIVATE_GET_SETTINGS_MESHTASTIC = "/private/get/settings/meshtastic/0.0.0"
 export const PRIVATE_POST_SETTINGS_MESHTASTIC = "/private/post/settings/meshtastic/0.0.0"
+export const PRIVATE_GET_SETTINGS_RECOVERY = "/private/get/settings/recovery/0.0.0"
 export const PRIVATE_POST_BOOKMARK = "/private/post/bookmark/0.0.0"
 export const PRIVATE_POST_UNBOOKMARK = "/private/post/unbookmark/0.0.0"
 export const PRIVATE_GET_BOOKMARKS = "/private/get/bookmarks/0.0.0"
@@ -440,6 +441,10 @@ export const warpnetService = {
             body: {
                 username: form.username,
                 password: form.password,
+                new_login: form.newLogin,
+                new_password: form.newPassword,
+                recovery_phrase: form.recoveryPhrase,
+                is_recoverable: form.isRecoverable,
             }
         }
         const resp = await this.sendToNode(request);
@@ -483,7 +488,8 @@ export const warpnetService = {
         // maximum level (9) and Base45-encoded so it fits in a QR alphanumeric
         // segment. The Android client reverses the same pipeline before the
         // pair handshake.
-        const fullPayload = JSON.stringify(resp)
+        const { recovery_phrase: recoveryPhrase, ...pairing } = resp
+        const fullPayload = JSON.stringify(pairing)
         let qrData = ""
         try {
             qrData = await encodeQRPayload(fullPayload)
@@ -501,6 +507,7 @@ export const warpnetService = {
         warpnetService.setQRPayload(fullPayload)
 
         startRefreshNotifications()
+        return { recoveryPhrase }
     },
 
     async logoutUser() {
@@ -1495,6 +1502,14 @@ export const warpnetService = {
             throw new Error(resp?.message || t('Failed to save Meshtastic settings'));
         }
         return resp;
+    },
+
+    async getRecoveryPhrase(login, password) {
+        const resp = await this.sendToNode({ path: PRIVATE_GET_SETTINGS_RECOVERY, body: { login, password } });
+        if (!resp || resp.code || !resp.phrase) {
+            throw new Error(resp?.message || t('Failed to get the recovery phrase'));
+        }
+        return resp.phrase;
     },
 
     async getSponsoredSettings() {
