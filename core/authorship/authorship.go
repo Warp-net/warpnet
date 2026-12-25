@@ -103,7 +103,7 @@ func VerifyActor(
 	}
 
 	// The user may have moved to the sending node with a new login and
-	// password. Its own record carries the hand-off chain, and the store
+	// password. Its own record carries the move chain, and the store
 	// follows the move only if the chain verifies.
 	senderNodeId := s.Conn().RemotePeer().String()
 	resp, fetchErr := streamer.GenericStream(senderNodeId, event.PUBLIC_GET_USER, event.GetUserEvent{
@@ -119,7 +119,7 @@ func VerifyActor(
 	}
 	moved, moveErr := userRepo.Update(actor.Id, domain.User{
 		NodeId:        claimed.NodeId,
-		Handoffs:      claimed.Handoffs,
+		Moves:         claimed.Moves,
 		RoundTripTime: actor.RoundTripTime,
 		IsOffline:     actor.IsOffline,
 	})

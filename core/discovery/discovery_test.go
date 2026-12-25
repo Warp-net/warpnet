@@ -784,7 +784,7 @@ func TestHandleAsMember_KeepsABlockedUserBlockedOnItsNewNode(t *testing.T) {
 			if tc.isOldBlocked {
 				nodes.blocklisted[peerID2] = true
 			}
-			moved := domain.User{Id: "remote-owner", NodeId: peerID, Handoffs: []domain.NodeHandoff{{From: peerID2, To: peerID}}}
+			moved := domain.User{Id: "remote-owner", NodeId: peerID, Moves: []domain.NodeMove{{From: peerID2, To: peerID}}}
 			node.infoResp = infoJSON(t, warpnet.NodeInfo{OwnerId: "remote-owner", Reachability: warpnet.ReachabilityPublic})
 			userJSON, err := json.Marshal(moved)
 			require.NoError(t, err)
@@ -801,7 +801,7 @@ func TestHandleAsMember_KeepsABlockedUserBlockedOnItsNewNode(t *testing.T) {
 func TestHandleAsMember_AnotherNodeNeverMovesThisNodesOwner(t *testing.T) {
 	s, node, users, _ := newService(t)
 	node.infoResp = infoJSON(t, warpnet.NodeInfo{OwnerId: "self-owner"})
-	moved := domain.User{Id: "self-owner", NodeId: peerID, Handoffs: []domain.NodeHandoff{{From: selfID, To: peerID}}}
+	moved := domain.User{Id: "self-owner", NodeId: peerID, Moves: []domain.NodeMove{{From: selfID, To: peerID}}}
 	userJSON, err := json.Marshal(moved)
 	require.NoError(t, err)
 	node.userResp = userJSON

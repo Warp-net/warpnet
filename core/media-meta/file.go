@@ -89,7 +89,7 @@ func verifyForeignMedia(
 		return err
 	}
 	// Media signed before a new login and password carries an older node of
-	// the user's hand-off chain, newest tried first.
+	// the user's move chain, newest tried first.
 	for _, nodeId := range slices.Backward(u.ListNodeIds()) {
 		if err = verifyMetadata(raw, nodeId, u.Id); err == nil {
 			return nil

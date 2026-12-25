@@ -42,25 +42,25 @@ import (
 	"github.com/Warp-net/warpnet/domain"
 )
 
-const handoffContext = "warpnet/handoff/v1"
+const moveContext = "warpnet/node-move/v1"
 
 var (
-	ErrBadHandoff      = local_store.DBError("the hand-off chain does not verify")
-	ErrHandoffConflict = local_store.DBError("two hand-offs left one node: the user is frozen")
+	ErrBadMove      = local_store.DBError("the node move chain does not verify")
+	ErrMoveConflict = local_store.DBError("two moves left one node: the user is frozen")
 )
 
-// newHandoff signs the move of a user from the node of oldKey to the node of
+// newMove signs the move of a user from the node of oldKey to the node of
 // newKey, as the next link of chain.
-func newHandoff(userId string, chain []domain.NodeHandoff, oldKey, newKey ed25519.PrivateKey) (domain.NodeHandoff, error) {
+func newMove(userId string, chain []domain.NodeMove, oldKey, newKey ed25519.PrivateKey) (domain.NodeMove, error) {
 	from, err := warpnet.IDFromPublicKey(oldKey.Public().(ed25519.PublicKey))
 	if err != nil {
-		return domain.NodeHandoff{}, err
+		return domain.NodeMove{}, err
 	}
 	to, err := warpnet.IDFromPublicKey(newKey.Public().(ed25519.PublicKey))
 	if err != nil {
-		return domain.NodeHandoff{}, err
+		return domain.NodeMove{}, err
 	}
-	h := domain.NodeHandoff{
+	h := domain.NodeMove{
 		UserId:   userId,
 		From:     from.String(),
 		To:       to.String(),
@@ -68,17 +68,17 @@ func newHandoff(userId string, chain []domain.NodeHandoff, oldKey, newKey ed2551
 		IssuedAt: time.Now().UTC(),
 	}
 	if len(chain) > 0 {
-		h.Prev = hashHandoff(chain[len(chain)-1])
+		h.Prev = hashMove(chain[len(chain)-1])
 	}
-	payload := buildHandoffPayload(h)
+	payload := buildMovePayload(h)
 	h.FromSig = ed25519.Sign(oldKey, payload)
 	h.ToSig = ed25519.Sign(newKey, payload)
 	return h, nil
 }
 
-func buildHandoffPayload(h domain.NodeHandoff) []byte {
+func buildMovePayload(h domain.NodeMove) []byte {
 	return []byte(strings.Join([]string{
-		handoffContext,
+		moveContext,
 		h.UserId,
 		h.From,
 		h.To,
@@ -88,27 +88,27 @@ func buildHandoffPayload(h domain.NodeHandoff) []byte {
 	}, "\x00"))
 }
 
-func hashHandoff(h domain.NodeHandoff) []byte {
-	sum := sha256.Sum256(slices.Concat(buildHandoffPayload(h), h.FromSig, h.ToSig))
+func hashMove(h domain.NodeMove) []byte {
+	sum := sha256.Sum256(slices.Concat(buildMovePayload(h), h.FromSig, h.ToSig))
 	return sum[:]
 }
 
-// verifyHandoffs checks that chain moves userId one node at a time, from the
+// verifyMoves checks that chain moves userId one node at a time, from the
 // first node on, each link signed by both of its nodes.
-func verifyHandoffs(userId string, chain []domain.NodeHandoff) error {
+func verifyMoves(userId string, chain []domain.NodeMove) error {
 	for i, h := range chain {
 		if h.UserId != userId || h.Seq != uint64(i)+1 || h.From == h.To {
-			return ErrBadHandoff
+			return ErrBadMove
 		}
 		if i == 0 && len(h.Prev) != 0 {
-			return ErrBadHandoff
+			return ErrBadMove
 		}
-		if i > 0 && (h.From != chain[i-1].To || !bytes.Equal(h.Prev, hashHandoff(chain[i-1]))) {
-			return ErrBadHandoff
+		if i > 0 && (h.From != chain[i-1].To || !bytes.Equal(h.Prev, hashMove(chain[i-1]))) {
+			return ErrBadMove
 		}
-		payload := buildHandoffPayload(h)
+		payload := buildMovePayload(h)
 		if !verifyNodeSignature(h.From, payload, h.FromSig) || !verifyNodeSignature(h.To, payload, h.ToSig) {
-			return ErrBadHandoff
+			return ErrBadMove
 		}
 	}
 	return nil
@@ -125,56 +125,56 @@ func verifyNodeSignature(nodeId string, payload, sig []byte) bool {
 	return len(pub) == ed25519.PublicKeySize && ed25519.Verify(pub, payload, sig)
 }
 
-// acceptHandoffs decides whether incoming may replace the stored node binding
+// acceptMoves decides whether incoming may replace the stored node binding
 // and returns the chain to keep. A chain must pass through the stored node:
 // that is what stops anyone from claiming a user with a chain of their own.
-func acceptHandoffs(stored, incoming domain.User) ([]domain.NodeHandoff, error) {
+func acceptMoves(stored, incoming domain.User) ([]domain.NodeMove, error) {
 	isMove := incoming.NodeId != "" && stored.NodeId != "" && incoming.NodeId != stored.NodeId
 	if stored.IsFrozen && isMove {
-		return nil, ErrHandoffConflict
+		return nil, ErrMoveConflict
 	}
-	if len(incoming.Handoffs) == 0 {
+	if len(incoming.Moves) == 0 {
 		if isMove {
 			return nil, ErrUserOfAnotherNode
 		}
-		return stored.Handoffs, nil
+		return stored.Moves, nil
 	}
-	chain := incoming.Handoffs
+	chain := incoming.Moves
 	if chain[len(chain)-1].To != incoming.NodeId {
-		return nil, ErrBadHandoff
+		return nil, ErrBadMove
 	}
-	if err := verifyHandoffs(stored.Id, chain); err != nil {
+	if err := verifyMoves(stored.Id, chain); err != nil {
 		return nil, err
 	}
-	for i := range min(len(stored.Handoffs), len(chain)) {
-		if !bytes.Equal(hashHandoff(stored.Handoffs[i]), hashHandoff(chain[i])) {
-			return nil, ErrHandoffConflict
+	for i := range min(len(stored.Moves), len(chain)) {
+		if !bytes.Equal(hashMove(stored.Moves[i]), hashMove(chain[i])) {
+			return nil, ErrMoveConflict
 		}
 	}
-	if len(chain) <= len(stored.Handoffs) {
+	if len(chain) <= len(stored.Moves) {
 		if isMove {
 			return nil, ErrUserOfAnotherNode // an older copy
 		}
-		return stored.Handoffs, nil
+		return stored.Moves, nil
 	}
 	if stored.NodeId != "" && !slices.Contains(incoming.ListNodeIds(), stored.NodeId) {
-		return nil, ErrBadHandoff
+		return nil, ErrBadMove
 	}
 	return chain, nil
 }
 
-// applyHandoffs settles how incoming may move the stored user: it keeps the
-// accepted chain on stored and returns the update to apply. When two hand-offs
+// applyMoves settles how incoming may move the stored user: it keeps the
+// accepted chain on stored and returns the update to apply. When two moves
 // raced, stored is frozen and the update shrinks to nothing.
-func applyHandoffs(stored *domain.User, incoming domain.User) (domain.User, bool, error) {
-	chain, err := acceptHandoffs(*stored, incoming)
-	if errors.Is(err, ErrHandoffConflict) {
+func applyMoves(stored *domain.User, incoming domain.User) (domain.User, bool, error) {
+	chain, err := acceptMoves(*stored, incoming)
+	if errors.Is(err, ErrMoveConflict) {
 		stored.IsFrozen = true
 		return domain.User{RoundTripTime: stored.RoundTripTime, IsOffline: stored.IsOffline}, true, nil
 	}
 	if err != nil {
 		return incoming, false, err
 	}
-	stored.Handoffs = chain
+	stored.Moves = chain
 	return incoming, false, nil
 }

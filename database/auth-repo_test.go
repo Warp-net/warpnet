@@ -277,7 +277,7 @@ func nodeIdOf(t *testing.T, key ed25519.PrivateKey) string {
 }
 
 // requireMovedNode checks that repo moved from the node of oldKey to the node
-// the new pair derives, with a verified hand-off as the last link.
+// the new pair derives, with a verified move as the last link.
 func requireMovedNode(t *testing.T, repo *AuthRepo, oldKey ed25519.PrivateKey, login, password string) ed25519.PrivateKey {
 	t.Helper()
 	storeKey, err := security.DeriveDatabaseKey(login, password)
@@ -286,13 +286,13 @@ func requireMovedNode(t *testing.T, repo *AuthRepo, oldKey ed25519.PrivateKey, l
 	require.NoError(t, err)
 	require.Equal(t, want, repo.PrivateKey(), "the node follows the pair")
 
-	chain, err := repo.GetHandoffs()
+	chain, err := repo.GetMoves()
 	require.NoError(t, err)
 	require.NotEmpty(t, chain)
 	last := chain[len(chain)-1]
 	require.Equal(t, nodeIdOf(t, oldKey), last.From)
 	require.Equal(t, nodeIdOf(t, want), last.To)
-	require.NoError(t, verifyHandoffs(repo.GetOwner().UserId, chain))
+	require.NoError(t, verifyMoves(repo.GetOwner().UserId, chain))
 	return want
 }
 
@@ -328,7 +328,7 @@ func TestRecoveryLifecycleKeepsTheNodeTheWalletAndTheData(t *testing.T) {
 		require.NoError(t, repo.ChangePassword(restoredLogin, restoredPassword, login, password))
 		requireMovedNode(t, repo, restoredKey, login, password)
 
-		chain, err := repo.GetHandoffs()
+		chain, err := repo.GetMoves()
 		require.NoError(t, err)
 		require.Len(t, chain, 2*(round+1), "every reset and change adds one link")
 		require.Equal(t, nodeIdOf(t, firstKey), chain[0].From)
@@ -439,7 +439,7 @@ func TestGoingBackToAnOldPairRevivesItsPhrase(t *testing.T) {
 	db.Close()
 }
 
-func TestChangePasswordThatCannotWriteTheHandoffChangesNothing(t *testing.T) {
+func TestChangePasswordThatCannotWriteTheMoveChangesNothing(t *testing.T) {
 	disk, _ := newDiskAccount(t)
 	store := (&faultStore{db: disk, failOn: map[string]int{}, counts: map[string]int{}}).arm("Set", 1)
 
@@ -586,7 +586,7 @@ func TestNewAccountsTakeTheirNodeKeyFromTheStoreKey(t *testing.T) {
 }
 
 // A store from before Phase 2 has no stored node key: its node comes from the
-// v1 formula until the first change moves it to v2 with a hand-off.
+// v1 formula until the first change moves it to v2 with a signed move.
 func TestAV1AccountMovesToV2OnItsFirstChange(t *testing.T) {
 	db, _ := newDiskAccount(t)
 	require.NoError(t, db.Run(mustStoreKey(t, "alice", "Old1234$")))
@@ -623,13 +623,13 @@ func TestAChangeCutShortIsHealedByRunningItAgain(t *testing.T) {
 	retried := NewAuthRepo(db, "testnet")
 	require.NoError(t, retried.ChangePassword("alice", "Old1234$", "carol", "New1234$"))
 	requireMovedNode(t, retried, firstKey, "carol", "New1234$")
-	chain, err := retried.GetHandoffs()
+	chain, err := retried.GetMoves()
 	require.NoError(t, err)
 	require.Len(t, chain, 1, "the retry adds no second link")
 	require.Equal(t, firstKey, retried.GetWalletKey())
 }
 
-func TestARotationWithoutAUserMovesTheNodeWithoutAHandoff(t *testing.T) {
+func TestARotationWithoutAUserSignsNoMove(t *testing.T) {
 	disk, err := local_store.New(t.TempDir(), local_store.DefaultOptions())
 	require.NoError(t, err)
 	t.Cleanup(disk.Close)
@@ -639,9 +639,9 @@ func TestARotationWithoutAUserMovesTheNodeWithoutAHandoff(t *testing.T) {
 
 	changed := NewAuthRepo(disk, "testnet")
 	require.NoError(t, changed.ChangePassword("alice", "Old1234$", "carol", "New1234$"))
-	chain, err := changed.GetHandoffs()
+	chain, err := changed.GetMoves()
 	require.NoError(t, err)
-	require.Empty(t, chain, "no user yet, so nothing to hand off")
+	require.Empty(t, chain, "no user yet, so nothing to sign")
 }
 
 func mustStoreKey(t *testing.T, login, password string) []byte {

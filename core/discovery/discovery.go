@@ -386,7 +386,7 @@ func (s *discoveryService) handleAsMember(peer discoveredPeer) {
 				peer.Source, user.Id, err)
 			return
 		}
-		// A user blocked on an older node of its hand-off chain stays
+		// A user blocked on an older node of its move chain stays
 		// blocked on the node it moved to.
 		nodeIds := updated.ListNodeIds()
 		for _, oldNodeId := range nodeIds[:len(nodeIds)-1] {

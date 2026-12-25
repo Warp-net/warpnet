@@ -87,9 +87,9 @@ func (f *fakeAuthRepo) ChangePassword(username, password, newUsername, newPasswo
 	return f.authErr
 }
 
-func (f *fakeAuthRepo) GetHandoffs() ([]domain.NodeHandoff, error) { return nil, nil }
-func (f *fakeAuthRepo) GetWalletKey() ed25519.PrivateKey           { return f.privKey }
-func (f *fakeAuthRepo) ListNodeKeys() []ed25519.PrivateKey         { return []ed25519.PrivateKey{f.privKey} }
+func (f *fakeAuthRepo) GetMoves() ([]domain.NodeMove, error) { return nil, nil }
+func (f *fakeAuthRepo) GetWalletKey() ed25519.PrivateKey     { return f.privKey }
+func (f *fakeAuthRepo) ListNodeKeys() []ed25519.PrivateKey   { return []ed25519.PrivateKey{f.privKey} }
 
 func (f *fakeAuthRepo) GetRecoveryPhrase(username, password string) (string, error) {
 	f.mu.Lock()

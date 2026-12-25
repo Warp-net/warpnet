@@ -91,9 +91,9 @@ func requireOwnRecord(t *testing.T, db *local_store.DB, userId, nodeId string, l
 	own, err := database.NewUserRepo(db).Get(userId)
 	require.NoError(t, err)
 	require.Equal(t, nodeId, own.NodeId)
-	require.Len(t, own.Handoffs, links)
+	require.Len(t, own.Moves, links)
 	if links > 0 {
-		require.Equal(t, nodeId, own.Handoffs[links-1].To)
+		require.Equal(t, nodeId, own.Moves[links-1].To)
 	}
 	byNode, err := database.NewUserRepo(db).GetByNodeID(nodeId)
 	require.NoError(t, err)

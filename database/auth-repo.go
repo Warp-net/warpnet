@@ -50,7 +50,7 @@ const (
 	DefaultOwnerKey = "OWNER"
 	nodeKeyName     = "NODE_KEY"
 	oldNodeKeysName = "OLD_NODE_KEYS"
-	handoffsName    = "HANDOFFS"
+	movesName       = "NODE_MOVES"
 
 	sessionTokenSize = 32
 )
@@ -61,7 +61,7 @@ var (
 	ErrWrongRecoveryPhrase = local_store.DBError("wrong recovery phrase")
 	ErrNoAccount           = local_store.DBError("there is no account on this device")
 	ErrSamePassword        = local_store.DBError("the new login and password must differ from the old ones")
-	ErrNoNodeKey           = local_store.DBError("the store has no node key to hand off")
+	ErrNoNodeKey           = local_store.DBError("the store has no node key to move")
 )
 
 type AuthStorer interface {
@@ -378,7 +378,7 @@ func deriveNewStoreKey(oldStoreKey []byte, login, password string) ([]byte, erro
 // rotateNodeKey moves the account to the node key newStoreKey derives, while
 // the store is still open under the old store key: a change cut short is then
 // healed by running it again. The old key stays for the wallet and for the
-// sponsored copies sold before, and it signs the hand-off to the new node.
+// sponsored copies sold before, and it signs the move to the new node.
 func (repo *AuthRepo) rotateNodeKey(oldKey ed25519.PrivateKey, newStoreKey []byte) error {
 	newKey, err := security.DeriveNodeKey(newStoreKey, repo.network)
 	if err != nil {
@@ -391,12 +391,12 @@ func (repo *AuthRepo) rotateNodeKey(oldKey ed25519.PrivateKey, newStoreKey []byt
 	if err != nil {
 		return err
 	}
-	chain, err := repo.GetHandoffs()
+	chain, err := repo.GetMoves()
 	if err != nil {
 		return err
 	}
 	if userId := repo.GetOwner().UserId; userId != "" {
-		h, err := newHandoff(userId, chain, oldKey, newKey)
+		h, err := newMove(userId, chain, oldKey, newKey)
 		if err != nil {
 			return err
 		}
@@ -419,7 +419,7 @@ func (repo *AuthRepo) rotateNodeKey(oldKey ed25519.PrivateKey, newStoreKey []byt
 	if err = txn.Set(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(oldNodeKeysName).Build(), oldKeysData); err != nil {
 		return err
 	}
-	if err = txn.Set(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(handoffsName).Build(), chainData); err != nil {
+	if err = txn.Set(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(movesName).Build(), chainData); err != nil {
 		return err
 	}
 	if err = txn.Set(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodeKeyName).Build(), newKey); err != nil {
@@ -434,16 +434,16 @@ func (repo *AuthRepo) rotateNodeKey(oldKey ed25519.PrivateKey, newStoreKey []byt
 	return nil
 }
 
-// GetHandoffs returns the chain of nodes the account moved through.
-func (repo *AuthRepo) GetHandoffs() ([]domain.NodeHandoff, error) {
-	data, err := repo.db.Get(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(handoffsName).Build())
+// GetMoves returns the chain of nodes the account moved through.
+func (repo *AuthRepo) GetMoves() ([]domain.NodeMove, error) {
+	data, err := repo.db.Get(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(movesName).Build())
 	if local_store.IsNotFoundError(err) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	var chain []domain.NodeHandoff
+	var chain []domain.NodeMove
 	return chain, json.Unmarshal(data, &chain)
 }
 

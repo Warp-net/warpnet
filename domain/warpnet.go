@@ -385,16 +385,16 @@ type User struct {
 	// inbound follow lands in the follow-request queue instead of being
 	// accepted automatically.
 	Locked bool `json:"locked,omitempty"`
-	// Handoffs chain every node the user moved through, oldest first.
-	Handoffs []NodeHandoff `json:"handoffs,omitempty"`
-	// IsFrozen: two hand-offs left one node, so the binding no longer moves.
+	// Moves chain every node the user moved through, oldest first.
+	Moves []NodeMove `json:"node_moves,omitempty"`
+	// IsFrozen: two moves left one node, so the binding no longer moves.
 	IsFrozen bool `json:"is_frozen,omitempty"`
 }
 
-// NodeHandoff moves a user from one node to the next when the login and
+// NodeMove moves a user from one node to the next when the login and
 // password change. Both nodes sign it, and a NodeId carries its ed25519 key,
 // so anyone can check it.
-type NodeHandoff struct {
+type NodeMove struct {
 	UserId   string    `json:"user_id"`
 	From     string    `json:"from"`
 	To       string    `json:"to"`
@@ -407,11 +407,11 @@ type NodeHandoff struct {
 
 // ListNodeIds returns every node the user has had, the current one last.
 func (u User) ListNodeIds() []string {
-	if len(u.Handoffs) == 0 {
+	if len(u.Moves) == 0 {
 		return []string{u.NodeId}
 	}
-	ids := []string{u.Handoffs[0].From}
-	for _, h := range u.Handoffs {
+	ids := []string{u.Moves[0].From}
+	for _, h := range u.Moves {
 		ids = append(ids, h.To)
 	}
 	return ids

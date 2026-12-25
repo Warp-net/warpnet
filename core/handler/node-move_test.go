@@ -13,7 +13,7 @@ import (
 )
 
 // rotatedUser runs a real change of login and password for userId, so its
-// record carries a hand-off chain signed by both of its nodes.
+// record carries a move chain signed by both of its nodes.
 func rotatedUser(t *testing.T, userId, login string) (before, after domain.User) {
 	t.Helper()
 	db, err := local_store.New(t.TempDir(), local_store.DefaultOptions())
@@ -31,10 +31,10 @@ func rotatedUser(t *testing.T, userId, login string) (before, after domain.User)
 	require.NoError(t, moved.ChangePassword(login, "Old1234$", login+"-moved", "New1234$"))
 	to, err := warpnet.IDFromPublicKey(moved.PrivateKey().Public().(ed25519.PublicKey))
 	require.NoError(t, err)
-	chain, err := moved.GetHandoffs()
+	chain, err := moved.GetMoves()
 	require.NoError(t, err)
 	return domain.User{Id: userId, NodeId: from.String(), Username: "alice"},
-		domain.User{Id: userId, NodeId: to.String(), Username: "alice", Handoffs: chain}
+		domain.User{Id: userId, NodeId: to.String(), Username: "alice", Moves: chain}
 }
 
 func newMemoryUserRepo(t *testing.T) *database.UserRepo {
@@ -46,7 +46,7 @@ func newMemoryUserRepo(t *testing.T) *database.UserRepo {
 	return database.NewUserRepo(db)
 }
 
-func TestStoreUsersFollowsAHandoffFromAThirdPartyCopy(t *testing.T) {
+func TestStoreUsersFollowsAMoveFromAThirdPartyCopy(t *testing.T) {
 	before, after := rotatedUser(t, "alice-id", "alice")
 	users := newMemoryUserRepo(t)
 	_, err := users.Create(before)

@@ -182,8 +182,8 @@ func (*stubUserStore) Update(string, domain.User) (domain.User, error) {
 var errStubUpdate = errors.New("stub: user update not set up")
 
 // movedAccount signs up actorId on a disk store and changes its pair once, so
-// the real rotation hands it off from the first node to the second.
-func movedAccount(t *testing.T, actorId, login string) (from, to warpnet.WarpPeerID, chain []domain.NodeHandoff) {
+// the real rotation moves it from the first node to the second.
+func movedAccount(t *testing.T, actorId, login string) (from, to warpnet.WarpPeerID, chain []domain.NodeMove) {
 	t.Helper()
 	db, err := local_store.New(t.TempDir(), local_store.DefaultOptions())
 	require.NoError(t, err)
@@ -200,12 +200,12 @@ func movedAccount(t *testing.T, actorId, login string) (from, to warpnet.WarpPee
 	require.NoError(t, moved.ChangePassword(login, "Old1234$", login+"-moved", "New1234$"))
 	to, err = warpnet.IDFromPublicKey(moved.PrivateKey().Public().(ed25519.PublicKey))
 	require.NoError(t, err)
-	chain, err = moved.GetHandoffs()
+	chain, err = moved.GetMoves()
 	require.NoError(t, err)
 	return from, to, chain
 }
 
-func TestVerifyActorFollowsAVerifiedHandoff(t *testing.T) {
+func TestVerifyActorFollowsAVerifiedMove(t *testing.T) {
 	const actorId = "actor-1"
 	from, to, chain := movedAccount(t, actorId, "alice")
 	_, s := stream.NewLoopbackStream(to, to, "/test/route/0.0.0")
@@ -230,7 +230,7 @@ func TestVerifyActorFollowsAVerifiedHandoff(t *testing.T) {
 
 	t.Run("a post from the new node moves the user once the chain verifies", func(t *testing.T) {
 		users := newUsers(t)
-		actor, err := VerifyActor(users, answer(domain.User{Id: actorId, NodeId: to.String(), Handoffs: chain}), s, actorId)
+		actor, err := VerifyActor(users, answer(domain.User{Id: actorId, NodeId: to.String(), Moves: chain}), s, actorId)
 		require.NoError(t, err)
 		require.Equal(t, to.String(), actor.NodeId)
 		stored, err := users.Get(actorId)
@@ -244,7 +244,7 @@ func TestVerifyActorFollowsAVerifiedHandoff(t *testing.T) {
 		_, intruder, foreign := movedAccount(t, actorId, "mallory") // the same user id, signed by its own nodes
 		_, intruderStream := stream.NewLoopbackStream(intruder, intruder, "/test/route/0.0.0")
 		forged := stubStreamer{fn: func(string, stream.WarpRoute, any) ([]byte, error) {
-			return json.Marshal(domain.User{Id: actorId, NodeId: intruder.String(), Handoffs: foreign})
+			return json.Marshal(domain.User{Id: actorId, NodeId: intruder.String(), Moves: foreign})
 		}}
 		_, err := VerifyActor(users, forged, intruderStream, actorId)
 		require.ErrorIs(t, err, warpnet.ErrForeignAuthor)
@@ -256,7 +256,7 @@ func TestVerifyActorFollowsAVerifiedHandoff(t *testing.T) {
 	t.Run("the owner of this node stays on it", func(t *testing.T) {
 		users := newUsers(t)
 		own, _ := stream.NewLoopbackStream(from, to, "/test/route/0.0.0") // this node is the one the owner left, by a stolen pair
-		_, err := VerifyActor(users, answer(domain.User{Id: actorId, NodeId: to.String(), Handoffs: chain}), own, actorId)
+		_, err := VerifyActor(users, answer(domain.User{Id: actorId, NodeId: to.String(), Moves: chain}), own, actorId)
 		require.ErrorIs(t, err, warpnet.ErrForeignAuthor)
 		stored, err := users.Get(actorId)
 		require.NoError(t, err)
@@ -265,13 +265,13 @@ func TestVerifyActorFollowsAVerifiedHandoff(t *testing.T) {
 
 	t.Run("a record that names another node is ignored", func(t *testing.T) {
 		users := newUsers(t)
-		_, err := VerifyActor(users, answer(domain.User{Id: actorId, NodeId: from.String(), Handoffs: chain}), s, actorId)
+		_, err := VerifyActor(users, answer(domain.User{Id: actorId, NodeId: from.String(), Moves: chain}), s, actorId)
 		require.ErrorIs(t, err, warpnet.ErrForeignAuthor)
 	})
 
 	t.Run("a record of another user is ignored", func(t *testing.T) {
 		users := newUsers(t)
-		_, err := VerifyActor(users, answer(domain.User{Id: "someone-else", NodeId: to.String(), Handoffs: chain}), s, actorId)
+		_, err := VerifyActor(users, answer(domain.User{Id: "someone-else", NodeId: to.String(), Moves: chain}), s, actorId)
 		require.ErrorIs(t, err, warpnet.ErrForeignAuthor)
 	})
 

@@ -492,12 +492,12 @@ func storeUsers(userRepo UserFetcher, users []domain.User, sourceNodeId string, 
 			continue
 		}
 		local, err := userRepo.Get(user.Id)
-		if err == nil && len(user.Handoffs) > len(local.Handoffs) {
-			// A copy may carry a newer hand-off chain. Only the node and the
+		if err == nil && len(user.Moves) > len(local.Moves) {
+			// A copy may carry a newer move chain. Only the node and the
 			// chain are taken from it, and only if the chain verifies.
 			if moved, err := userRepo.Update(user.Id, domain.User{
 				NodeId:        user.NodeId,
-				Handoffs:      user.Handoffs,
+				Moves:         user.Moves,
 				RoundTripTime: local.RoundTripTime,
 				IsOffline:     local.IsOffline,
 			}); err == nil {
