@@ -96,6 +96,7 @@ const (
 	ErrInMemory      = DBError("in-memory database has no files")
 	ErrBadArchive    = DBError("not a warpnet data archive")
 	ErrNoKeyRegistry = DBError("database has no key registry")
+	ErrEmptyKey      = DBError("database: encryption key is empty")
 
 	PermanentTTL = math.MaxInt64 - 1
 )
@@ -259,7 +260,7 @@ func (db *DB) writeFirstRunFlag() {
 // runs the store before auth, and a second login must not pass with any key.
 func (db *DB) Run(encryptionKey []byte) error {
 	if len(encryptionKey) == 0 {
-		return DBError("database: encryption key is empty")
+		return ErrEmptyKey
 	}
 	if db.isRunning.Load() {
 		if subtle.ConstantTimeCompare(db.badger.Opts().EncryptionKey, encryptionKey) != 1 {
@@ -292,6 +293,9 @@ func (db *DB) ChangeEncryptionKey(oldKey, newKey []byte) error {
 	}
 	if err != nil {
 		return err
+	}
+	if len(newKey) == 0 {
+		return ErrEmptyKey // badger would write the data keys unencrypted
 	}
 	registry, err := db.readKeyRegistry(oldKey)
 	if err != nil {
@@ -1189,13 +1193,16 @@ func (db *DB) open(encryptionKey []byte) (err error) {
 			return err
 		}
 	}
-	db.badger, err = badger.Open(db.badgerOpts.WithEncryptionKey(encryptionKey))
+	// A login racing this one fails on badger's directory lock and must not
+	// clear the handle the winner just set.
+	opened, err := badger.Open(db.badgerOpts.WithEncryptionKey(encryptionKey))
 	if errors.Is(err, badger.ErrEncryptionKeyMismatch) {
 		return ErrWrongPassword
 	}
 	if err != nil {
 		return err
 	}
+	db.badger = opened
 	db.isRunning.Store(true)
 	db.stopChan = make(chan struct{}) // fresh lifecycle channel; lets Run after Close (logout→login) avoid a double-close
 
