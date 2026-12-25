@@ -34,6 +34,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 
@@ -276,8 +277,8 @@ func TestABrokenRegistryFailsWithoutPanicking(t *testing.T) {
 }
 
 func TestChangeEncryptionKeyOnAReadOnlyStoreKeepsTheOldKey(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("root writes into read-only directories")
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("windows and root write into read-only directories")
 	}
 	dir := t.TempDir()
 	db, err := New(dir, DefaultOptions())

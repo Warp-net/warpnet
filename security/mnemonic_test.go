@@ -57,9 +57,10 @@ func TestMnemonicWordlist_IsOfficialBIP39English(t *testing.T) {
 	require.Len(t, mnemonicWords, 2048)
 	assert.Equal(t, "abandon", mnemonicWords[0])
 	assert.Equal(t, "zoo", mnemonicWords[2047])
-	sum := sha256.Sum256([]byte(root.GetMnemonicWordlist()))
+	// Hash the words, not the file: a Windows checkout turns its LF into CRLF.
+	sum := sha256.Sum256([]byte(strings.Join(strings.Fields(root.GetMnemonicWordlist()), "\n") + "\n"))
 	assert.Equal(t, "2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda", hex.EncodeToString(sum[:]),
-		"the embedded file must be byte-identical to the official english.txt")
+		"the word list must be the official english.txt")
 }
 
 func TestMnemonicWordlist_KeepsTheBIP39Properties(t *testing.T) {
