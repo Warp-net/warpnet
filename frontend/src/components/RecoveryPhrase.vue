@@ -2,7 +2,7 @@
 <template>
   <div>
     <p class="text-sm text-dark mb-4">
-      {{ $t('Write these words down on paper, in this order, and keep them offline. They let you set a new password on this device if you forget yours. Anyone who has them can do the same.') }}
+      {{ $t('Write these words down on paper, in this order, and keep them offline. They let you set a new login and password on this device if you forget yours. Anyone who has them can do the same.') }}
     </p>
     <ol class="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-5" :aria-label="$t('Recovery phrase')">
       <li

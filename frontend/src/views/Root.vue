@@ -335,14 +335,14 @@ resulting from the use or misuse of this software.
                 <input class="mt-1" type="radio" :value="true" v-model="isRecoverable" />
                 <span>
                   <span class="block font-semibold">{{ $t('With a recovery phrase') }}</span>
-                  <span class="block text-sm text-dark">{{ $t('You get 24 words. If you forget your password, they let you set a new one on this device.') }}</span>
+                  <span class="block text-sm text-dark">{{ $t('You get 24 words. If you forget your login or password, they let you set new ones on this device.') }}</span>
                 </span>
               </label>
               <label class="flex items-start gap-3 cursor-pointer">
                 <input class="mt-1" type="radio" :value="false" v-model="isRecoverable" />
                 <span>
                   <span class="block font-semibold">{{ $t('Login and password only') }}</span>
-                  <span class="block text-sm text-dark">{{ $t('Most private: only your password opens the account. If you forget it, the account is lost. You can turn recovery on later in Settings.') }}</span>
+                  <span class="block text-sm text-dark">{{ $t('Most private: only your login and password open the account. If you forget them, the account is lost. You can turn recovery on later in Settings.') }}</span>
                 </span>
               </label>
             </fieldset>

@@ -101,6 +101,9 @@ export default {
   },
   methods: {
     async show() {
+      if (this.isBusy) {
+        return; // Enter still submits the form while the button is disabled
+      }
       this.isBusy = true;
       this.message = '';
       try {

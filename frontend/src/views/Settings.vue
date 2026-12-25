@@ -79,7 +79,7 @@ export default {
           : []),
         ...(this.isDemo
           ? []
-          : [{ name: 'SettingsRecovery', label: t('Recovery phrase'), hint: t('Words that let you set a new password'), icon: 'fas fa-key' }]),
+          : [{ name: 'SettingsRecovery', label: t('Recovery phrase'), hint: t('Words that let you set a new login and password'), icon: 'fas fa-key' }]),
         ...(this.isDemo
           ? []
           : [{ name: 'SettingsData', label: t('Where is my data?'), hint: warpnetService.isDesktopNode() ? t('Data folder, export and import') : t('Data folder'), icon: 'fas fa-folder-open' }]),

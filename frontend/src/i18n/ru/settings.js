@@ -8,7 +8,7 @@ export default {
   "Devices": "Устройства",
   "Phones paired with this node": "Телефоны, подключённые к этому узлу",
   "Screen lock": "Блокировка экрана",
-  "Words that let you set a new password": "Слова, по которым можно задать новый пароль",
+  "Words that let you set a new login and password": "Слова, по которым можно задать новые логин и пароль",
   "The recovery phrase is 24 words that open this account without the password. If you forget the password, they let you set a new one on this device. Anyone who has them and this device can do the same.": "Фраза восстановления — это 24 слова, которые открывают аккаунт без пароля. Если вы забудете пароль, по ним можно задать новый на этом устройстве. Любой, у кого есть эти слова и это устройство, сможет сделать то же самое.",
   "Show the recovery phrase": "Показать фразу восстановления",
   "Recovery is on: keep the words offline": "Восстановление включено: храните слова вне сети",

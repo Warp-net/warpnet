@@ -109,15 +109,15 @@ export default {
   "Current password": "Текущий пароль",
   "Your old recovery phrase no longer works. Here is the new one.": "Старая фраза восстановления больше не работает. Вот новая.",
   "Your login and password are changed.": "Логин и пароль изменены.",
-  "Write these words down on paper, in this order, and keep them offline. They let you set a new password on this device if you forget yours. Anyone who has them can do the same.": "Запишите эти слова на бумаге в этом порядке и храните их вне сети. Если вы забудете пароль, по ним можно задать новый на этом устройстве. Любой, у кого они есть, сможет сделать то же самое.",
+  "Write these words down on paper, in this order, and keep them offline. They let you set a new login and password on this device if you forget yours. Anyone who has them can do the same.": "Запишите эти слова на бумаге в этом порядке и храните их вне сети. Если вы забудете логин или пароль, по ним можно задать новые на этом устройстве. Любой, у кого они есть, сможет сделать то же самое.",
   "Check that you wrote them down": "Проверьте, что всё записано",
   "Word #{n}": "Слово №{n}",
   "I wrote them down": "Слова записаны",
   "Account recovery": "Восстановление аккаунта",
   "With a recovery phrase": "С фразой восстановления",
-  "You get 24 words. If you forget your password, they let you set a new one on this device.": "Вы получите 24 слова. Если вы забудете пароль, по ним можно задать новый на этом устройстве.",
+  "You get 24 words. If you forget your login or password, they let you set new ones on this device.": "Вы получите 24 слова. Если вы забудете логин или пароль, по ним можно задать новые на этом устройстве.",
   "Login and password only": "Только логин и пароль",
-  "Most private: only your password opens the account. If you forget it, the account is lost. You can turn recovery on later in Settings.": "Максимальная приватность: аккаунт открывается только паролем. Если вы его забудете, аккаунт будет потерян. Восстановление можно включить позже в настройках.",
+  "Most private: only your login and password open the account. If you forget them, the account is lost. You can turn recovery on later in Settings.": "Максимальная приватность: аккаунт открывают только логин и пароль. Если вы их забудете, аккаунт будет потерян. Восстановление можно включить позже в настройках.",
 
   // Password rules
   "{min}–{max} characters": "от {min} до {max} символов",

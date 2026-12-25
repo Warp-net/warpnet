@@ -186,6 +186,9 @@ export default {
       this.$nextTick(() => (mode === "restore" ? this.$refs.recoveryPhrase : this.$refs.username).focus());
     },
     async signIn() {
+      if (this.isLoading) {
+        return; // Enter still reaches the fields while the button is hidden
+      }
       this.isLoading = true;
       this.showErrorModal = false;
       try {
