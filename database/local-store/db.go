@@ -242,6 +242,10 @@ func (db *DB) IsFirstRun() bool {
 	return !db.hasFirstRunFlag
 }
 
+func (db *DB) IsInMemory() bool {
+	return db.badgerOpts.InMemory
+}
+
 func (db *DB) writeFirstRunFlag() {
 	if db.badgerOpts.InMemory {
 		return

@@ -135,30 +135,34 @@ func (s *OrderRepoTestSuite) TestIsPayerTaken() {
 	s.Require().NoError(s.repo.Save(domain.Order{TweetId: "t8", BuyerId: "p2", BuyerNodeId: "node-2", Payer: "TPayerTwo"}))
 	s.Require().NoError(s.repo.Save(domain.Order{TweetId: "t9", BuyerId: "p4", BuyerNodeId: "node-4", Payer: "TPayerOne", Confirmed: true}))
 
-	isTaken, err := s.repo.IsPayerTaken("TPayerOne", "node-1")
+	isTaken, err := s.repo.IsPayerTaken("TPayerOne", []string{"node-1"})
 	s.Require().NoError(err)
 	s.False(isTaken, "a node's own wallet is not taken from it, whatever user id it signed up with")
 
-	isTaken, err = s.repo.IsPayerTaken("TPayerOne", "node-3")
+	isTaken, err = s.repo.IsPayerTaken("TPayerOne", []string{"node-3"})
 	s.Require().NoError(err)
 	s.True(isTaken, "a wallet that paid for another node is taken")
 
-	isTaken, err = s.repo.IsPayerTaken("TPayerOne", "node-4")
+	isTaken, err = s.repo.IsPayerTaken("TPayerOne", []string{"node-4"})
 	s.Require().NoError(err)
 	s.True(isTaken, "the first node to pay with a wallet keeps it, a later order does not move it")
 
-	isTaken, err = s.repo.IsPayerTaken("TPayerTwo", "node-3")
+	isTaken, err = s.repo.IsPayerTaken("TPayerTwo", []string{"node-3"})
 	s.Require().NoError(err)
 	s.False(isTaken, "an unconfirmed order proves nothing about its payer")
 
-	isTaken, err = s.repo.IsPayerTaken("TNobody", "node-3")
+	isTaken, err = s.repo.IsPayerTaken("TNobody", []string{"node-3"})
 	s.Require().NoError(err)
 	s.False(isTaken)
 
-	_, err = s.repo.IsPayerTaken("", "node-1")
+	_, err = s.repo.IsPayerTaken("", []string{"node-1"})
 	s.Error(err)
-	_, err = s.repo.IsPayerTaken("TPayerOne", "")
+	_, err = s.repo.IsPayerTaken("TPayerOne", nil)
 	s.Error(err)
+
+	isTaken, err = s.repo.IsPayerTaken("TPayerOne", []string{"node-1b", "node-1"})
+	s.Require().NoError(err)
+	s.False(isTaken, "a buyer with a new NodeId keeps its wallet: any NodeId of its chain counts")
 }
 
 func (s *OrderRepoTestSuite) TestListByBuyer() {

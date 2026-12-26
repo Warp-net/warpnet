@@ -424,3 +424,17 @@ func TestBlockingABridgedUserLeavesTheGatewayConnected(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, peerBl.removed)
 }
+
+func TestPeerBlocklistFollowsTheNodeIdChanges(t *testing.T) {
+	moved := domain.User{Id: "victim", NodeId: "node-3", NodeIdChanges: []domain.NodeIdChange{
+		{From: "node-1", To: "node-2"}, {From: "node-2", To: "node-3"},
+	}}
+	users := stubBlockUserResolver{getFn: func(string) (domain.User, error) { return moved, nil }}
+
+	peers := &stubPeerBlocklister{}
+	escalateToPeerBlocklist(users, peers, "victim")
+	assert.Equal(t, []string{"node-1", "node-2", "node-3"}, peers.captured, "a new login can't escape a block")
+
+	removePeerBlocklist(users, peers, "victim")
+	assert.Equal(t, []string{"node-1", "node-2", "node-3"}, peers.removed)
+}

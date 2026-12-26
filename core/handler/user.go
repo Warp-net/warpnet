@@ -492,6 +492,18 @@ func storeUsers(userRepo UserFetcher, users []domain.User, sourceNodeId string, 
 			continue
 		}
 		local, err := userRepo.Get(user.Id)
+		if err == nil && len(user.NodeIdChanges) > len(local.NodeIdChanges) {
+			// A copy may carry newer NodeId changes. Only the NodeId and the
+			// changes are taken from it, and only if they verify.
+			if moved, err := userRepo.Update(user.Id, domain.User{
+				NodeId:        user.NodeId,
+				NodeIdChanges: user.NodeIdChanges,
+				RoundTripTime: local.RoundTripTime,
+				IsOffline:     local.IsOffline,
+			}); err == nil {
+				local = moved
+			}
+		}
 		if err == nil && local.IsOffline {
 			_, _ = userRepo.Update(user.Id, domain.User{IsOffline: false, RoundTripTime: local.RoundTripTime})
 		}

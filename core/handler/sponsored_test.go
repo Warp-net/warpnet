@@ -20,6 +20,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -145,9 +146,9 @@ func (o stubOrders) CountConfirmed(buyerId string, from, to time.Time) (int, err
 	return count, nil
 }
 
-func (o stubOrders) IsPayerTaken(payer, buyerNodeId string) (bool, error) {
+func (o stubOrders) IsPayerTaken(payer string, buyerNodeIds []string) (bool, error) {
 	for _, order := range o {
-		if order.BuyerNodeId != buyerNodeId && order.Confirmed && order.Payer == payer {
+		if !slices.Contains(buyerNodeIds, order.BuyerNodeId) && order.Confirmed && order.Payer == payer {
 			return true, nil
 		}
 	}
@@ -1261,7 +1262,7 @@ func TestSponsoredCopy_NamesItsBuyer(t *testing.T) {
 	assert.Equal(t, watermark, copies.copies["author-1/"+bought.ImageKeys[0]].Watermark, "the watermark names the buyer by id")
 
 	author := domain.User{Id: "author-1", NodeId: testSignerID.String()}
-	traceBuyer := StreamGetCopyBuyerHandler(stubAuth{owner: domain.Owner{UserId: "author-1"}}, testSignerKey, tweets, orders, media, copies, stubVideoEditor{})
+	traceBuyer := StreamGetCopyBuyerHandler(stubAuth{owner: domain.Owner{UserId: "author-1"}}, []ed25519.PrivateKey{testSignerKey}, tweets, orders, media, copies, stubVideoEditor{})
 	want := event.CopyBuyerResponse{
 		TweetId: "tweet-1", BuyerId: "buyer-1", OrderId: order.ID(), TxId: "tx-1", SoldAt: order.CreatedAt, DailyOrdersCount: 2,
 	}
@@ -1275,6 +1276,17 @@ func TestSponsoredCopy_NamesItsBuyer(t *testing.T) {
 	traced, err := traceBuyer(marshal(t, event.GetCopyBuyerEvent{File: copied}), nil)
 	require.NoError(t, err)
 	assert.Equal(t, want, traced)
+
+	// After a new login and password the author's node key is new: the copy
+	// sold before is still traced with the old key further down the list.
+	newKey := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
+	afterChange := StreamGetCopyBuyerHandler(stubAuth{owner: domain.Owner{UserId: "author-1"}}, []ed25519.PrivateKey{newKey, testSignerKey}, tweets, orders, media, copies, stubVideoEditor{})
+	traced, err = afterChange(marshal(t, event.GetCopyBuyerEvent{File: copied}), nil)
+	require.NoError(t, err)
+	assert.Equal(t, want, traced, "an old copy is traced after the author's NodeId changed")
+	_, err = StreamGetCopyBuyerHandler(stubAuth{owner: domain.Owner{UserId: "author-1"}}, []ed25519.PrivateKey{newKey}, tweets, orders, media, copies, stubVideoEditor{})(
+		marshal(t, event.GetCopyBuyerEvent{File: copied}), nil)
+	assert.Error(t, err, "without the old key the copy is not this node's sale")
 
 	served, err = getImage(marshal(t, event.GetImageEvent{UserId: "author-1", Key: bought.ImageKeys[0]}), fromBuyer(event.PUBLIC_GET_SPONSORED_IMAGE))
 	require.NoError(t, err)
@@ -1343,7 +1355,7 @@ func TestSponsoredVideoCopy_FramesNameTheBuyer(t *testing.T) {
 
 	stripped, _, err := media_meta.SplitVideo(rawOf(t, bought["buyer-2"]))
 	require.NoError(t, err)
-	traced, err := StreamGetCopyBuyerHandler(auth, testSignerKey, tweets, orders, media, copies, editor)(
+	traced, err := StreamGetCopyBuyerHandler(auth, []ed25519.PrivateKey{testSignerKey}, tweets, orders, media, copies, editor)(
 		marshal(t, event.GetCopyBuyerEvent{File: mp4DataURL(stripped), TweetId: "tweet-1"}), nil)
 	require.NoError(t, err)
 	resp := traced.(event.CopyBuyerResponse)
@@ -1355,7 +1367,7 @@ func TestSponsoredVideoCopy_FramesNameTheBuyer(t *testing.T) {
 	require.NoError(t, err)
 	unsold, _, err := media_meta.SplitVideo(rawOriginal)
 	require.NoError(t, err)
-	traced, err = StreamGetCopyBuyerHandler(auth, testSignerKey, tweets, orders, media, copies, editor)(
+	traced, err = StreamGetCopyBuyerHandler(auth, []ed25519.PrivateKey{testSignerKey}, tweets, orders, media, copies, editor)(
 		marshal(t, event.GetCopyBuyerEvent{File: mp4DataURL(unsold), TweetId: "tweet-1"}), nil)
 	require.NoError(t, err)
 	assert.Equal(t, event.CopyBuyerResponse{}, traced, "the original names nobody")
@@ -1442,7 +1454,7 @@ func TestGetSponsoredImage_OnTheBuyersNode(t *testing.T) {
 
 func TestStreamGetCopyBuyerHandler_UnmarkedFile(t *testing.T) {
 	image, _ := imageWithMetadata(t, "author-1")
-	h := StreamGetCopyBuyerHandler(stubAuth{}, testSignerKey, stubTweetRepo{}, stubOrders{}, newStubSponsoredMedia(), newStubSponsoredMedia(), stubVideoEditor{})
+	h := StreamGetCopyBuyerHandler(stubAuth{}, []ed25519.PrivateKey{testSignerKey}, stubTweetRepo{}, stubOrders{}, newStubSponsoredMedia(), newStubSponsoredMedia(), stubVideoEditor{})
 
 	resp, err := h(marshal(t, event.GetCopyBuyerEvent{File: image}), nil)
 	require.NoError(t, err)
@@ -1494,7 +1506,7 @@ func TestSponsoredCopy_NamesItsBuyerByPixels(t *testing.T) {
 	require.NoError(t, png.Encode(&clipboard, decoded))
 	pasted := "data:image/png;base64," + base64.StdEncoding.EncodeToString(clipboard.Bytes())
 
-	traceBuyer := StreamGetCopyBuyerHandler(auth, testSignerKey, tweets, orders, media, copies, stubVideoEditor{})
+	traceBuyer := StreamGetCopyBuyerHandler(auth, []ed25519.PrivateKey{testSignerKey}, tweets, orders, media, copies, stubVideoEditor{})
 	resp, err := traceBuyer(marshal(t, event.GetCopyBuyerEvent{File: pasted}), nil)
 	require.NoError(t, err)
 	assert.Equal(t, event.CopyBuyerResponse{}, resp, "without the tweet there is no original to compare the pixels with")
@@ -1509,6 +1521,12 @@ func TestSponsoredCopy_NamesItsBuyerByPixels(t *testing.T) {
 	assert.Equal(t, event.CopyBuyerResponse{
 		TweetId: "tweet-1", BuyerId: "buyer-2", OrderId: sold.ID(), TxId: "tx-buyer-2", SoldAt: soldAt, DailyOrdersCount: 1,
 	}, traced)
+
+	newKey := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
+	resp, err = StreamGetCopyBuyerHandler(auth, []ed25519.PrivateKey{newKey, testSignerKey}, tweets, orders, media, copies, stubVideoEditor{})(
+		marshal(t, event.GetCopyBuyerEvent{File: pasted, TweetId: "tweet-1"}), nil)
+	require.NoError(t, err)
+	assert.Equal(t, "buyer-2", resp.(event.CopyBuyerResponse).BuyerId, "pixels marked before a new login are still matched")
 
 	var screenshot bytes.Buffer
 	require.NoError(t, png.Encode(&screenshot, turnRight(decoded)))
@@ -1577,7 +1595,7 @@ func TestOrdersPaidAtOnceAreDeliveredAtTheHourlyLimitWhateverTheClaimOrder(t *te
 				i = 2*domain.OrderLimit - 1 - i
 			}
 			o := domain.Order{TweetId: "tweet-" + strconv.Itoa(i), BuyerId: "buyer-1", CreatedAt: time.Now()}
-			isAdmitted, err := admitPaidOrder(orders, &stubSponsoredWallet{}, domain.SponsoredSettings{}, o, paidAt.Add(time.Duration(i)*time.Second))
+			isAdmitted, err := admitPaidOrder(orders, &stubSponsoredWallet{}, domain.SponsoredSettings{}, o, domain.User{}, paidAt.Add(time.Duration(i)*time.Second))
 			require.NoError(t, err)
 			if isAdmitted {
 				admitted++
@@ -1597,20 +1615,20 @@ func TestAdmitPaidOrder(t *testing.T) {
 
 	t.Run("a buyer at the limit waits before its stake is looked up", func(t *testing.T) {
 		w := &stubSponsoredWallet{staked: "0"}
-		isAdmitted, err := admitPaidOrder(confirmedSales("buyer-1", domain.OrderLimit, now.Add(-30*time.Minute)), w, demanding, order, paidAt)
+		isAdmitted, err := admitPaidOrder(confirmedSales("buyer-1", domain.OrderLimit, now.Add(-30*time.Minute)), w, demanding, order, domain.User{}, paidAt)
 		require.NoError(t, err, "waiting is not an error")
 		assert.False(t, isAdmitted)
 		assert.Empty(t, w.balances)
 	})
 
 	t.Run("orders confirmed within the last hour count", func(t *testing.T) {
-		isAdmitted, err := admitPaidOrder(confirmedSales("buyer-1", domain.OrderLimit, time.Now().Add(-domain.OrderLimitWindow+time.Second)), &stubSponsoredWallet{}, domain.SponsoredSettings{}, order, paidAt)
+		isAdmitted, err := admitPaidOrder(confirmedSales("buyer-1", domain.OrderLimit, time.Now().Add(-domain.OrderLimitWindow+time.Second)), &stubSponsoredWallet{}, domain.SponsoredSettings{}, order, domain.User{}, paidAt)
 		require.NoError(t, err)
 		assert.False(t, isAdmitted)
 	})
 
 	t.Run("orders confirmed over an hour ago free the limit", func(t *testing.T) {
-		isAdmitted, err := admitPaidOrder(confirmedSales("buyer-1", domain.OrderLimit, now.Add(-domain.OrderLimitWindow-time.Second)), &stubSponsoredWallet{}, domain.SponsoredSettings{}, order, paidAt)
+		isAdmitted, err := admitPaidOrder(confirmedSales("buyer-1", domain.OrderLimit, now.Add(-domain.OrderLimitWindow-time.Second)), &stubSponsoredWallet{}, domain.SponsoredSettings{}, order, domain.User{}, paidAt)
 		require.NoError(t, err)
 		assert.True(t, isAdmitted)
 	})
@@ -1622,53 +1640,53 @@ func TestAdmitPaidOrder(t *testing.T) {
 			orders[tweetId+"/buyer-1"] = domain.Order{TweetId: tweetId, BuyerId: "buyer-1", CreatedAt: now}
 			orders[tweetId+"/buyer-2"] = domain.Order{TweetId: tweetId, BuyerId: "buyer-2", Confirmed: true, CreatedAt: now}
 		}
-		isAdmitted, err := admitPaidOrder(orders, &stubSponsoredWallet{}, domain.SponsoredSettings{}, order, paidAt)
+		isAdmitted, err := admitPaidOrder(orders, &stubSponsoredWallet{}, domain.SponsoredSettings{}, order, domain.User{}, paidAt)
 		require.NoError(t, err)
 		assert.True(t, isAdmitted)
 	})
 
 	t.Run("a buyer under the limit is held to the stake", func(t *testing.T) {
 		w := &stubSponsoredWallet{staked: "0"}
-		isAdmitted, err := admitPaidOrder(confirmedSales("buyer-1", domain.OrderLimit-1, now.Add(-30*time.Minute)), w, demanding, order, paidAt)
+		isAdmitted, err := admitPaidOrder(confirmedSales("buyer-1", domain.OrderLimit-1, now.Add(-30*time.Minute)), w, demanding, order, domain.User{}, paidAt)
 		assert.EqualError(t, err, "order: the author sells only to buyers with at least 500 TRX on deposit")
 		assert.False(t, isAdmitted)
 		assert.Equal(t, []string{testPayer}, w.balances)
 	})
 
 	t.Run("a buyer under the limit with the stake is admitted", func(t *testing.T) {
-		isAdmitted, err := admitPaidOrder(confirmedSales("buyer-1", domain.OrderLimit-1, now.Add(-30*time.Minute)), &stubSponsoredWallet{staked: "500000000"}, demanding, order, paidAt)
+		isAdmitted, err := admitPaidOrder(confirmedSales("buyer-1", domain.OrderLimit-1, now.Add(-30*time.Minute)), &stubSponsoredWallet{staked: "500000000"}, demanding, order, domain.User{}, paidAt)
 		require.NoError(t, err)
 		assert.True(t, isAdmitted)
 	})
 
 	t.Run("the stake is the one asked when the payment was made", func(t *testing.T) {
 		enabled := domain.SponsoredSettings{MinStakeTRX: 500, ChangedAt: now.Add(-time.Hour)}
-		isAdmitted, err := admitPaidOrder(stubOrders{}, &stubSponsoredWallet{staked: "0"}, enabled, order, now.Add(-2*time.Hour))
+		isAdmitted, err := admitPaidOrder(stubOrders{}, &stubSponsoredWallet{staked: "0"}, enabled, order, domain.User{}, now.Add(-2*time.Hour))
 		require.NoError(t, err, "paid before any stake was asked")
 		assert.True(t, isAdmitted)
 
-		isAdmitted, err = admitPaidOrder(stubOrders{}, &stubSponsoredWallet{staked: "0"}, enabled, order, now)
+		isAdmitted, err = admitPaidOrder(stubOrders{}, &stubSponsoredWallet{staked: "0"}, enabled, order, domain.User{}, now)
 		assert.Error(t, err, "paid once the stake rule had settled")
 		assert.False(t, isAdmitted)
 	})
 
 	t.Run("no block time is judged as paid now", func(t *testing.T) {
 		enabled := domain.SponsoredSettings{MinStakeTRX: 500, ChangedAt: now.Add(-time.Hour)}
-		isAdmitted, err := admitPaidOrder(stubOrders{}, &stubSponsoredWallet{staked: "0"}, enabled, order, time.Time{})
+		isAdmitted, err := admitPaidOrder(stubOrders{}, &stubSponsoredWallet{staked: "0"}, enabled, order, domain.User{}, time.Time{})
 		assert.Error(t, err)
 		assert.False(t, isAdmitted)
 	})
 
 	t.Run("a payer bound to another node is refused", func(t *testing.T) {
 		orders := stubOrders{"tweet-0/buyer-0": {TweetId: "tweet-0", BuyerId: "buyer-0", BuyerNodeId: "other-node", Payer: testPayer, Confirmed: true, CreatedAt: now.Add(-48 * time.Hour)}}
-		isAdmitted, err := admitPaidOrder(orders, &stubSponsoredWallet{staked: "500000000"}, demanding, order, paidAt)
+		isAdmitted, err := admitPaidOrder(orders, &stubSponsoredWallet{staked: "500000000"}, demanding, order, domain.User{}, paidAt)
 		assert.ErrorIs(t, err, ErrPayerTaken)
 		assert.False(t, isAdmitted)
 	})
 
 	t.Run("a store failure is an error", func(t *testing.T) {
 		w := &stubSponsoredWallet{staked: "500000000"}
-		isAdmitted, err := admitPaidOrder(failingOrderCount{stubOrders{}}, w, demanding, order, paidAt)
+		isAdmitted, err := admitPaidOrder(failingOrderCount{stubOrders{}}, w, demanding, order, domain.User{}, paidAt)
 		assert.EqualError(t, err, "db down")
 		assert.False(t, isAdmitted)
 		assert.Empty(t, w.balances)
@@ -1745,4 +1763,8 @@ func TestStreamGetOrdersHandler(t *testing.T) {
 			require.Equal(t, event.SponsoredOrdersResponse{Orders: c.want}, resp)
 		})
 	}
+}
+
+func (stubSponsoredUsers) Update(string, domain.User) (domain.User, error) {
+	return domain.User{}, errStubUpdate
 }

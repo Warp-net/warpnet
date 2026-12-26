@@ -15,7 +15,7 @@ export default {
   "Turn off recovery": "Выключить восстановление",
   "A phrase you wrote down stops working once you change your login or password.": "Записанная фраза перестаёт работать, как только вы смените логин или пароль.",
   "Change login and password": "Сменить логин и пароль",
-  "The login and password can only change while the account is closed. You are signed out and set new ones on the login screen.": "Логин и пароль можно сменить, только пока аккаунт закрыт. Вы выйдете и зададите новые на экране входа.",
+  "The login and password can only change while the account is closed. You are signed out and set new ones on the login screen. Your node gets a new ID with them: paired phones have to pair again, and nodes that have not updated yet will not recognize it until they do.": "Логин и пароль можно сменить, только пока аккаунт закрыт. Вы выйдете и зададите новые на экране входа. Вместе с ними у ноды появится новый ID: телефоны придётся сопрячь заново, а ноды, которые ещё не обновились, узнают её только после обновления.",
   "PIN and auto-lock when you are away": "PIN-код и автоблокировка, когда вас нет",
   "Blocked users": "Заблокированные пользователи",
   "Users you have blocked": "Пользователи, которых вы заблокировали",

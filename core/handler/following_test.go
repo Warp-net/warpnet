@@ -1169,3 +1169,7 @@ func TestStreamRejectFollowRequestHandler(t *testing.T) {
 		assert.Error(t, err)
 	})
 }
+
+func (stubFollowUserRepo) Update(string, domain.User) (domain.User, error) {
+	return domain.User{}, errStubUpdate
+}

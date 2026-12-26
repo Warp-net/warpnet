@@ -1355,3 +1355,7 @@ func TestStoredTweetIsServedFirstAndRefreshedFromItsAuthor(t *testing.T) {
 		})
 	}
 }
+
+func (stubRetweetUserRepo) Update(string, domain.User) (domain.User, error) {
+	return domain.User{}, errStubUpdate
+}

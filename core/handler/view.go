@@ -49,6 +49,7 @@ type ViewsStorer interface {
 type ViewUserFetcher interface {
 	Get(userId string) (user domain.User, err error)
 	Create(user domain.User) (domain.User, error)
+	Update(userId string, user domain.User) (domain.User, error)
 }
 
 type ViewStreamer interface {

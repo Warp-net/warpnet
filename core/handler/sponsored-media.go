@@ -68,6 +68,7 @@ type SponsoredMediaCopyStorer interface {
 type SponsoredMediaUserFetcher interface {
 	Get(userId string) (domain.User, error)
 	Create(user domain.User) (domain.User, error)
+	Update(userId string, user domain.User) (domain.User, error)
 }
 
 func StreamGetSponsoredImageHandler(

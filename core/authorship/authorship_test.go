@@ -10,6 +10,7 @@ import (
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
+	local_store "github.com/Warp-net/warpnet/database/local-store"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/json"
 	"github.com/stretchr/testify/require"
@@ -169,6 +170,115 @@ func TestVerifyActor(t *testing.T) {
 
 	t.Run("an unresolvable actor is rejected", func(t *testing.T) {
 		_, err := VerifyActor(&stubUserStore{}, stubStreamer{}, nil, actorId)
+		require.ErrorIs(t, err, warpnet.ErrForeignAuthor)
+	})
+}
+
+func (*stubUserStore) Update(string, domain.User) (domain.User, error) {
+	return domain.User{}, errStubUpdate
+}
+
+// errStubUpdate refuses a NodeId change in user stubs: a test that needs one sets it up.
+var errStubUpdate = errors.New("stub: user update not set up")
+
+// movedAccount signs up actorId on a disk store and changes its pair once, so
+// the real rotation changes its NodeId from the first one to the second.
+func movedAccount(t *testing.T, actorId, login string) (from, to warpnet.WarpPeerID, chain []domain.NodeIdChange) {
+	t.Helper()
+	db, err := local_store.New(t.TempDir(), local_store.DefaultOptions())
+	require.NoError(t, err)
+	t.Cleanup(db.Close)
+	repo := database.NewAuthRepo(db, "testnet")
+	require.NoError(t, repo.Authenticate(login, "Old1234$"))
+	_, err = repo.SetOwner(domain.Owner{UserId: actorId, Login: login})
+	require.NoError(t, err)
+	from, err = warpnet.IDFromPublicKey(repo.PrivateKey().Public().(ed25519.PublicKey))
+	require.NoError(t, err)
+	repo.Logout()
+
+	moved := database.NewAuthRepo(db, "testnet")
+	require.NoError(t, moved.ChangePassword(login, "Old1234$", login+"-moved", "New1234$"))
+	to, err = warpnet.IDFromPublicKey(moved.PrivateKey().Public().(ed25519.PublicKey))
+	require.NoError(t, err)
+	chain, err = moved.GetNodeIdChanges()
+	require.NoError(t, err)
+	return from, to, chain
+}
+
+func TestVerifyActorFollowsAVerifiedNodeIdChange(t *testing.T) {
+	const actorId = "actor-1"
+	from, to, chain := movedAccount(t, actorId, "alice")
+	_, s := stream.NewLoopbackStream(to, to, "/test/route/0.0.0")
+
+	newUsers := func(t *testing.T) *database.UserRepo {
+		db, err := local_store.New("", local_store.DefaultOptions().WithInMemory(true))
+		require.NoError(t, err)
+		key := make([]byte, 32)
+		require.NoError(t, db.Run(key))
+		t.Cleanup(db.Close)
+		users := database.NewUserRepo(db)
+		_, err = users.Create(domain.User{Id: actorId, NodeId: from.String(), Username: "alice"})
+		require.NoError(t, err)
+		return users
+	}
+	answer := func(u domain.User) stubStreamer {
+		return stubStreamer{fn: func(nodeId string, path stream.WarpRoute, _ any) ([]byte, error) {
+			require.Equal(t, to.String(), nodeId, "the record is asked from the sender only")
+			return json.Marshal(u)
+		}}
+	}
+
+	t.Run("a post from the new NodeId changes the stored one once the chain verifies", func(t *testing.T) {
+		users := newUsers(t)
+		actor, err := VerifyActor(users, answer(domain.User{Id: actorId, NodeId: to.String(), NodeIdChanges: chain}), s, actorId)
+		require.NoError(t, err)
+		require.Equal(t, to.String(), actor.NodeId)
+		stored, err := users.Get(actorId)
+		require.NoError(t, err)
+		require.Equal(t, to.String(), stored.NodeId)
+		require.Equal(t, "alice", stored.Username, "only the node and the chain change")
+	})
+
+	t.Run("a sender with a chain of its own is refused", func(t *testing.T) {
+		users := newUsers(t)
+		_, intruder, foreign := movedAccount(t, actorId, "mallory") // the same user id, signed by its own nodes
+		_, intruderStream := stream.NewLoopbackStream(intruder, intruder, "/test/route/0.0.0")
+		forged := stubStreamer{fn: func(string, stream.WarpRoute, any) ([]byte, error) {
+			return json.Marshal(domain.User{Id: actorId, NodeId: intruder.String(), NodeIdChanges: foreign})
+		}}
+		_, err := VerifyActor(users, forged, intruderStream, actorId)
+		require.ErrorIs(t, err, warpnet.ErrForeignAuthor)
+		stored, err := users.Get(actorId)
+		require.NoError(t, err)
+		require.Equal(t, from.String(), stored.NodeId)
+	})
+
+	t.Run("the owner of this node stays on it", func(t *testing.T) {
+		users := newUsers(t)
+		own, _ := stream.NewLoopbackStream(from, to, "/test/route/0.0.0") // this node is the one the owner left, by a stolen pair
+		_, err := VerifyActor(users, answer(domain.User{Id: actorId, NodeId: to.String(), NodeIdChanges: chain}), own, actorId)
+		require.ErrorIs(t, err, warpnet.ErrForeignAuthor)
+		stored, err := users.Get(actorId)
+		require.NoError(t, err)
+		require.Equal(t, from.String(), stored.NodeId, "only this node's own login changes its owner's NodeId")
+	})
+
+	t.Run("a record that names another node is ignored", func(t *testing.T) {
+		users := newUsers(t)
+		_, err := VerifyActor(users, answer(domain.User{Id: actorId, NodeId: from.String(), NodeIdChanges: chain}), s, actorId)
+		require.ErrorIs(t, err, warpnet.ErrForeignAuthor)
+	})
+
+	t.Run("a record of another user is ignored", func(t *testing.T) {
+		users := newUsers(t)
+		_, err := VerifyActor(users, answer(domain.User{Id: "someone-else", NodeId: to.String(), NodeIdChanges: chain}), s, actorId)
+		require.ErrorIs(t, err, warpnet.ErrForeignAuthor)
+	})
+
+	t.Run("a sender that does not answer changes nothing", func(t *testing.T) {
+		users := newUsers(t)
+		silent := stubStreamer{fn: func(string, stream.WarpRoute, any) ([]byte, error) { return nil, errors.New("offline") }}
+		_, err := VerifyActor(users, silent, s, actorId)
 		require.ErrorIs(t, err, warpnet.ErrForeignAuthor)
 	})
 }

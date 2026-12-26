@@ -98,6 +98,12 @@ func (repo *UserRepo) CreateWithTTL(user domain.User, ttl time.Duration) (domain
 	if user.Id == "" {
 		return user, local_store.DBError("user id is empty")
 	}
+	if len(user.NodeIdChanges) > 0 {
+		if _, err := acceptNodeIdChanges(domain.User{Id: user.Id}, user); err != nil {
+			return user, err
+		}
+	}
+	user.IsFrozen = false // only this node's own check freezes a user
 	if user.CreatedAt.IsZero() {
 		user.CreatedAt = time.Now()
 	}
@@ -205,10 +211,12 @@ func (repo *UserRepo) Update(userId string, newUser domain.User) (domain.User, e
 	if !ok || existingUser.Network == "" {
 		oldRoot = noneNamespace
 	}
-	// A user id is not bound to a key, so any node can claim one: the node a
-	// user was first bound to keeps it.
-	if newUser.NodeId != "" && existingUser.NodeId != "" && newUser.NodeId != existingUser.NodeId {
-		return existingUser, ErrUserOfAnotherNode
+	// A user id is not bound to a key: the NodeId a user was first bound to keeps
+	// it, unless a NodeId change signed by that NodeId passes it on.
+	oldNodeId := existingUser.NodeId
+	newUser, isConflict, err := applyNodeIdChanges(&existingUser, newUser)
+	if err != nil {
+		return existingUser, err
 	}
 
 	if newUser.Birthdate != "" {
@@ -314,16 +322,28 @@ func (repo *UserRepo) Update(userId string, newUser domain.User) (domain.User, e
 		return existingUser, err
 	}
 
-	if existingUser.NodeId != "" && (newUser.NodeId != "" || isMoved) {
-		nodeUserKey := local_store.NewPrefixBuilder(UsersRepoName).
-			AddSubPrefix(nodeSubNamespace).
-			AddRootID(existingUser.NodeId).
-			Build()
-		if err = txn.Set(nodeUserKey, sortableKeyBytes); err != nil {
+	if oldNodeId != "" && oldNodeId != existingUser.NodeId {
+		if err = txn.Delete(buildNodeUserKey(oldNodeId)); err != nil {
 			return existingUser, err
 		}
 	}
-	return existingUser, txn.Commit()
+	if existingUser.NodeId != "" && (newUser.NodeId != "" || isMoved) {
+		if err = txn.Set(buildNodeUserKey(existingUser.NodeId), sortableKeyBytes); err != nil {
+			return existingUser, err
+		}
+	}
+	if err = txn.Commit(); err == nil && isConflict {
+		err = ErrNodeIdChangeConflict
+	}
+	return existingUser, err
+}
+
+// buildNodeUserKey indexes the user a node speaks for.
+func buildNodeUserKey(nodeId string) local_store.DatabaseKey {
+	return local_store.NewPrefixBuilder(UsersRepoName).
+		AddSubPrefix(nodeSubNamespace).
+		AddRootID(nodeId).
+		Build()
 }
 
 // Get retrieves a user by their ID

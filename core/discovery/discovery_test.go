@@ -154,6 +154,13 @@ func newFakeNodeRepo() *fakeNodeRepo {
 
 func (f *fakeNodeRepo) BlocklistRemove(peerId string) error { return nil }
 
+func (f *fakeNodeRepo) BlocklistPermanent(peerId string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.blocklisted[peerId] = true
+	return nil
+}
+
 func (f *fakeNodeRepo) IsBlocklisted(peerId string) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -163,6 +170,11 @@ func (f *fakeNodeRepo) IsBlocklisted(peerId string) bool {
 func (f *fakeNodeRepo) BlocklistExponential(peerId string) error { return nil }
 
 func (f *fakeNodeRepo) BlocklistTerm(peerId string) (*database.BlocklistTerm, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.blocklisted[peerId] {
+		return &database.BlocklistTerm{PeerID: peerId, Level: database.PermanentBlock}, nil
+	}
 	return &database.BlocklistTerm{}, nil
 }
 
@@ -760,4 +772,46 @@ func TestRelayDiscoveryService_HasNoUserRepositories(t *testing.T) {
 	assert.Nil(t, s.userRepo, "a relay stores no users")
 	assert.Nil(t, s.nodeRepo)
 	assert.NotNil(t, s.discoveryChan)
+}
+
+func TestHandleAsMember_KeepsABlockedUserBlockedOnItsNewNode(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		isOldBlocked bool
+	}{{"blocked before the NodeId change", true}, {"never blocked", false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, node, users, nodes := newService(t)
+			if tc.isOldBlocked {
+				nodes.blocklisted[peerID2] = true
+			}
+			moved := domain.User{Id: "remote-owner", NodeId: peerID, NodeIdChanges: []domain.NodeIdChange{{From: peerID2, To: peerID}}}
+			node.infoResp = infoJSON(t, warpnet.NodeInfo{OwnerId: "remote-owner", Reachability: warpnet.ReachabilityPublic})
+			userJSON, err := json.Marshal(moved)
+			require.NoError(t, err)
+			node.userResp = userJSON
+			users.createErr = database.ErrUserAlreadyExists
+
+			s.handleAsMember(discovered(peerID))
+
+			require.Equal(t, tc.isOldBlocked, nodes.IsBlocklisted(peerID))
+		})
+	}
+}
+
+func TestHandleAsMember_AnotherNodeNeverChangesTheOwnersNodeId(t *testing.T) {
+	s, node, users, _ := newService(t)
+	node.infoResp = infoJSON(t, warpnet.NodeInfo{OwnerId: "self-owner"})
+	moved := domain.User{Id: "self-owner", NodeId: peerID, NodeIdChanges: []domain.NodeIdChange{{From: selfID, To: peerID}}}
+	userJSON, err := json.Marshal(moved)
+	require.NoError(t, err)
+	node.userResp = userJSON
+	users.createErr = database.ErrUserAlreadyExists
+
+	s.handleAsMember(discovered(peerID))
+
+	_, streamed, _ := node.snapshot()
+	assert.NotContains(t, streamed, string(event.PUBLIC_GET_USER), "the owner's record is not asked from another node")
+	created, updated := users.counts()
+	assert.Zero(t, created)
+	assert.Zero(t, updated, "only this node's own login writes its owner")
 }

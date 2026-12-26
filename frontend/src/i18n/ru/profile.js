@@ -8,6 +8,7 @@ export default {
   ", another social network connected to Warpnet. Anything you do here (post, reply, like, follow) is stored on": " — другой социальной сети, подключённой к Warpnet. Всё, что вы здесь делаете (посты, ответы, реакции, подписки), хранится на серверах",
   "'s servers, and you no longer own or control it. On the way it passes through Warpnet's bridge, which can briefly read it. Moderation there is done by that network's admins, not by Warpnet's automatic moderation.": ", и вы больше не владеете этими данными и не контролируете их. По пути они проходят через мост Warpnet, который может ненадолго их прочитать. Модерацию там ведут администраторы этой сети, а не автоматическая модерация Warpnet.",
   "Dismiss warning": "Скрыть предупреждение",
+  "Two nodes claimed this account after its login and password changed. Your node keeps the one it knew and will not follow either until it is sorted out.": "После смены логина и пароля этот аккаунт заявили две ноды. Ваша нода оставляет ту, что знала, и не переходит ни к одной, пока это не разрешится.",
   "Background image": "Фоновое изображение",
   "Set up profile": "Настроить профиль",
   "Edit profile": "Редактировать профиль",

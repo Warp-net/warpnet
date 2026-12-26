@@ -60,6 +60,7 @@ type DiscoveryInfoStorer interface {
 }
 
 type NodeStorer interface {
+	BlocklistPermanent(peerId string) error
 	BlocklistRemove(peerId string) error
 	IsBlocklisted(peerId string) bool
 	BlocklistExponential(peerId string) error
@@ -358,6 +359,12 @@ func (s *discoveryService) handleAsMember(peer discoveredPeer) {
 	if info.IsModerator() {
 		return
 	}
+	// Only this node's own login writes its owner's record: a chain from
+	// another node would give the owner that node's NodeId.
+	if ownerId := s.node.NodeInfo().OwnerId; ownerId != "" && info.OwnerId == ownerId {
+		log.Warnf("discovery: node %s claims this node's owner %s", pi.ID.String(), ownerId)
+		return
+	}
 
 	existedUser, err := s.userRepo.GetByNodeID(pi.ID.String())
 	if !errors.Is(err, database.ErrUserNotFound) && !existedUser.IsOffline {
@@ -372,11 +379,24 @@ func (s *discoveryService) handleAsMember(peer discoveredPeer) {
 
 	newUser, err := s.userRepo.Create(user)
 	if errors.Is(err, database.ErrUserAlreadyExists) {
-		if _, err := s.userRepo.Update(user.Id, user); err != nil {
+		updated, err := s.userRepo.Update(user.Id, user)
+		if err != nil {
 			log.Warnf(
 				"discovery: source '%s': update user %s of known peer: %v",
 				peer.Source, user.Id, err)
 			return
+		}
+		// A user blocked on an older NodeId stays blocked on its new one.
+		nodeIds := updated.ListNodeIds()
+		for _, oldNodeId := range nodeIds[:len(nodeIds)-1] {
+			term, err := s.nodeRepo.BlocklistTerm(oldNodeId)
+			if err == nil && term.Level == database.PermanentBlock && updated.NodeId == pi.ID.String() {
+				log.Infof("discovery: %s changed NodeId from blocked %s to %s", user.Id, oldNodeId, updated.NodeId)
+				if err := s.nodeRepo.BlocklistPermanent(updated.NodeId); err != nil {
+					log.Warnf("discovery: block new NodeId %s: %v", updated.NodeId, err)
+				}
+				break
+			}
 		}
 		return
 	}

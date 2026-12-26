@@ -22,7 +22,8 @@ func TestAStakeFirstAskedHoldsOnceThePaymentsCheckedBeforeItHaveLanded(t *testin
 	assert.Equal(t, uint64(500), gate, "the stake holds for payments made once the change settled")
 	assert.Error(t, checkPayerStake(&stubSponsoredWallet{staked: "0"}, testPayer, gate), "a wallet with no stake is refused")
 	taken := stubOrders{"sold/other-buyer": domain.Order{BuyerNodeId: "other-node", Payer: testPayer, Confirmed: true}}
-	assert.ErrorIs(t, checkBuyerPayer(taken, testPayer, "buyer-node", gate), ErrPayerTaken, "a payer bound to another node is refused")
+	assert.ErrorIs(t, checkBuyerPayer(taken, testPayer, []string{"buyer-node"}, gate), ErrPayerTaken, "a payer bound to another node is refused")
+	assert.NoError(t, checkBuyerPayer(taken, testPayer, []string{"buyer-node", "other-node"}, gate), "a node of the buyer's own chain keeps its payer")
 
 	assert.Zero(t, settings.ClaimMinStakeTRX(settings.ChangedAt.Add(-time.Hour)), "a payment made before the stake was asked owes none")
 }

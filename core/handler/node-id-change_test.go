@@ -1,0 +1,77 @@
+//nolint:all
+package handler
+
+import (
+	"crypto/ed25519"
+	"testing"
+
+	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/database"
+	local_store "github.com/Warp-net/warpnet/database/local-store"
+	"github.com/Warp-net/warpnet/domain"
+	"github.com/stretchr/testify/require"
+)
+
+// rotatedUser runs a real change of login and password for userId, so its
+// record carries a NodeId change signed by both NodeIds.
+func rotatedUser(t *testing.T, userId, login string) (before, after domain.User) {
+	t.Helper()
+	db, err := local_store.New(t.TempDir(), local_store.DefaultOptions())
+	require.NoError(t, err)
+	t.Cleanup(db.Close)
+	auth := database.NewAuthRepo(db, "testnet")
+	require.NoError(t, auth.Authenticate(login, "Old1234$"))
+	_, err = auth.SetOwner(domain.Owner{UserId: userId, Login: login})
+	require.NoError(t, err)
+	from, err := warpnet.IDFromPublicKey(auth.PrivateKey().Public().(ed25519.PublicKey))
+	require.NoError(t, err)
+	auth.Logout()
+
+	moved := database.NewAuthRepo(db, "testnet")
+	require.NoError(t, moved.ChangePassword(login, "Old1234$", login+"-moved", "New1234$"))
+	to, err := warpnet.IDFromPublicKey(moved.PrivateKey().Public().(ed25519.PublicKey))
+	require.NoError(t, err)
+	chain, err := moved.GetNodeIdChanges()
+	require.NoError(t, err)
+	return domain.User{Id: userId, NodeId: from.String(), Username: "alice"},
+		domain.User{Id: userId, NodeId: to.String(), Username: "alice", NodeIdChanges: chain}
+}
+
+func newMemoryUserRepo(t *testing.T) *database.UserRepo {
+	t.Helper()
+	db, err := local_store.New("", local_store.DefaultOptions().WithInMemory(true))
+	require.NoError(t, err)
+	require.NoError(t, db.Run(make([]byte, 32)))
+	t.Cleanup(db.Close)
+	return database.NewUserRepo(db)
+}
+
+func TestStoreUsersFollowsANodeIdChangeFromAThirdPartyCopy(t *testing.T) {
+	before, after := rotatedUser(t, "alice-id", "alice")
+	users := newMemoryUserRepo(t)
+	_, err := users.Create(before)
+	require.NoError(t, err)
+
+	stale := after
+	stale.Username = "rolled back by a stale copy"
+	storeUsers(users, []domain.User{stale}, "some-other-node", warpnet.NodeInfo{})
+
+	got, err := users.Get("alice-id")
+	require.NoError(t, err)
+	require.Equal(t, after.NodeId, got.NodeId, "a verified chain changes the NodeId even from a copy")
+	require.Equal(t, "alice", got.Username, "a copy changes the node and the chain, nothing else")
+}
+
+func TestStoreUsersIgnoresAForgedChainInACopy(t *testing.T) {
+	before, _ := rotatedUser(t, "alice-id", "alice")
+	_, forged := rotatedUser(t, "alice-id", "mallory") // the same user id, the intruder's own nodes
+	users := newMemoryUserRepo(t)
+	_, err := users.Create(before)
+	require.NoError(t, err)
+
+	storeUsers(users, []domain.User{forged}, "some-other-node", warpnet.NodeInfo{})
+
+	got, err := users.Get("alice-id")
+	require.NoError(t, err)
+	require.Equal(t, before.NodeId, got.NodeId)
+}

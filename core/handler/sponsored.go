@@ -94,7 +94,7 @@ type OrderStorer interface {
 	Get(tweetId, buyerId string) (domain.Order, error)
 	Save(o domain.Order) error
 	Delete(tweetId, buyerId string) error
-	IsPayerTaken(payer, buyerNodeId string) (bool, error)
+	IsPayerTaken(payer string, buyerNodeIds []string) (bool, error)
 	ListByBuyer(buyerId string) ([]domain.Order, error)
 }
 
@@ -110,6 +110,7 @@ type SponsoredUserFetcher interface {
 	Get(userId string) (domain.User, error)
 	Create(user domain.User) (domain.User, error)
 	GetByNodeID(nodeId string) (domain.User, error)
+	Update(userId string, user domain.User) (domain.User, error)
 }
 
 type SponsoredStreamer interface {
@@ -682,7 +683,7 @@ func StreamVerifyOrderHandler(
 			return nil, err
 		}
 		if receipt.Confirmed {
-			admitted, err := admitPaidOrder(orders, backend, sponsored, order, receipt.BlockTime)
+			admitted, err := admitPaidOrder(orders, backend, sponsored, order, buyer, receipt.BlockTime)
 			if err != nil {
 				return nil, err
 			}
@@ -704,7 +705,7 @@ func StreamVerifyOrderHandler(
 // admitPaidOrder holds a paid order to the stake rules in force when it was paid:
 // a buyer let pay is not refused for a stricter rule later. A buyer with the
 // hourly limit of confirmed orders reached waits: it answers false until the hour frees.
-func admitPaidOrder(orders OrderStorer, backend SponsoredWallet, sponsored domain.SponsoredSettings, order domain.Order, paidAt time.Time) (bool, error) {
+func admitPaidOrder(orders OrderStorer, backend SponsoredWallet, sponsored domain.SponsoredSettings, order domain.Order, buyer domain.User, paidAt time.Time) (bool, error) {
 	now := time.Now()
 	if paidAt.IsZero() {
 		paidAt = now
@@ -714,7 +715,11 @@ func admitPaidOrder(orders OrderStorer, backend SponsoredWallet, sponsored domai
 		return false, err
 	}
 	minStake := min(sponsored.ClaimMinStakeTRX(paidAt), sponsored.ClaimMinStakeTRX(now))
-	if err := checkBuyerPayer(orders, order.Payer, order.BuyerNodeId, minStake); err != nil {
+	buyerNodeIds := []string{order.BuyerNodeId}
+	if buyer.Id == order.BuyerId {
+		buyerNodeIds = append(buyerNodeIds, buyer.ListNodeIds()...)
+	}
+	if err := checkBuyerPayer(orders, order.Payer, buyerNodeIds, minStake); err != nil {
 		return false, err
 	}
 	if err := checkPayerStake(backend, order.Payer, minStake); err != nil {
@@ -938,9 +943,12 @@ func notifyOrderLimit(notifier SponsoredNotifier, orders OrderStorer, authorId s
 	})
 }
 
+// StreamGetCopyBuyerHandler finds who bought a copy. nodeKeys lists the node
+// keys the seller has had, current first: copies sold before a new login and
+// password were sealed with the key of that time.
 func StreamGetCopyBuyerHandler(
 	auth SponsoredAuthStorer,
-	identityKey ed25519.PrivateKey,
+	nodeKeys []ed25519.PrivateKey,
 	tweetRepo SponsoredTweetFetcher,
 	orders OrderStorer,
 	mediaRepo SponsoredMediaStorer,
@@ -988,7 +996,7 @@ func StreamGetCopyBuyerHandler(
 			if err != nil {
 				return nil, err
 			}
-			order, score, err := findOrderByPixelMark(identityKey, tweet, raw, orders, mediaRepo, copyRepo)
+			order, score, err := findOrderByPixelMark(nodeKeys, tweet, raw, orders, mediaRepo, copyRepo)
 			if err != nil {
 				return nil, err
 			}
@@ -1005,7 +1013,12 @@ func StreamGetCopyBuyerHandler(
 		if err != nil {
 			return nil, err
 		}
-		orderJSON, err := security.DecryptAES(encryptedOrder, identityKey)
+		var orderJSON []byte
+		for _, key := range nodeKeys {
+			if orderJSON, err = security.DecryptAES(encryptedOrder, key); err == nil {
+				break
+			}
+		}
 		if err != nil {
 			return nil, warpnet.WarpError("sponsored buyer: this node did not sell the copy")
 		}
@@ -1046,7 +1059,7 @@ func buildCopyBuyerResponse(orders OrderStorer, order domain.Order) (event.CopyB
 }
 
 func findOrderByPixelMark(
-	identityKey ed25519.PrivateKey,
+	nodeKeys []ed25519.PrivateKey,
 	tweet domain.Tweet,
 	suspect []byte,
 	orders OrderStorer,
@@ -1073,17 +1086,19 @@ func findOrderByPixelMark(
 		if err != nil {
 			return domain.Order{}, 0, err
 		}
-		seeds := make([][]byte, len(sold))
-		for i, order := range sold {
-			seeds[i] = media_meta.BuildPixelMarkSeed(identityKey, key, order.BuyerId)
-		}
-		scores, err := media_meta.ScorePixelMark(raw, suspect, seeds)
-		if err != nil {
-			return domain.Order{}, 0, err
-		}
-		for i, score := range scores {
-			if score > bestScore {
-				best, bestScore = sold[i], score
+		for _, nodeKey := range nodeKeys {
+			seeds := make([][]byte, len(sold))
+			for i, order := range sold {
+				seeds[i] = media_meta.BuildPixelMarkSeed(nodeKey, key, order.BuyerId)
+			}
+			scores, err := media_meta.ScorePixelMark(raw, suspect, seeds)
+			if err != nil {
+				return domain.Order{}, 0, err
+			}
+			for i, score := range scores {
+				if score > bestScore {
+					best, bestScore = sold[i], score
+				}
 			}
 		}
 	}
@@ -1185,7 +1200,7 @@ func listPixelMarkedOrders(tweet domain.Tweet, originalKey string, orders OrderS
 
 // checkBuyerPayer refuses, before anything is asked of the chain, a claim whose
 // payer is malformed, missing where a stake is asked, or bound to another node.
-func checkBuyerPayer(orders OrderStorer, payer, buyerNodeId string, minStakeTRX uint64) error {
+func checkBuyerPayer(orders OrderStorer, payer string, buyerNodeIds []string, minStakeTRX uint64) error {
 	if payer != "" && !wallet.IsAddress(payer) {
 		return ErrPayerAddress
 	}
@@ -1195,7 +1210,7 @@ func checkBuyerPayer(orders OrderStorer, payer, buyerNodeId string, minStakeTRX 
 	if payer == "" {
 		return stakeRefusal(minStakeTRX)
 	}
-	isTaken, err := orders.IsPayerTaken(payer, buyerNodeId)
+	isTaken, err := orders.IsPayerTaken(payer, buyerNodeIds)
 	if err != nil {
 		return err
 	}

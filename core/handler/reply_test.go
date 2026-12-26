@@ -669,3 +669,7 @@ func TestHandleNewReply_ForwardRoute(t *testing.T) {
 	})
 
 }
+
+func (stubReplyUserRepo) Update(string, domain.User) (domain.User, error) {
+	return domain.User{}, errStubUpdate
+}
