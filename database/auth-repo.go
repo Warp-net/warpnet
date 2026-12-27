@@ -62,7 +62,12 @@ var (
 	ErrNoAccount           = local_store.DBError("there is no account on this device")
 	ErrSamePassword        = local_store.DBError("the new login and password must differ from the old ones")
 	ErrNoNodePrivateKey    = local_store.DBError("the store has no node private key to change")
+	ErrNoNodeIdBuilder     = local_store.DBError("the store cannot sign a NodeId change")
 )
+
+type NodeIdBuilder interface {
+	BuildNodeId(key ed25519.PublicKey) (string, error)
+}
 
 type AuthStorer interface {
 	Run(encryptionKey []byte) error
@@ -84,10 +89,15 @@ type AuthRepo struct {
 	sessionToken string
 	network      string
 	privateKey   ed25519.PrivateKey
+	nodeIds      NodeIdBuilder
 }
 
 func NewAuthRepo(db AuthStorer, network string) *AuthRepo {
 	return &AuthRepo{db: db, privateKey: nil, network: network}
+}
+
+func (repo *AuthRepo) SetNodeIdBuilder(nodeIds NodeIdBuilder) {
+	repo.nodeIds = nodeIds
 }
 
 func (repo *AuthRepo) Authenticate(username, password string) (err error) {
@@ -395,7 +405,7 @@ func (repo *AuthRepo) rotateNodePrivateKey(oldKey ed25519.PrivateKey, newStoreKe
 		return err
 	}
 	if userId := repo.GetOwner().UserId; userId != "" {
-		h, err := newNodeIdChange(userId, chain, oldKey, newKey)
+		h, err := newNodeIdChange(repo.nodeIds, userId, chain, oldKey, newKey)
 		if err != nil {
 			return err
 		}
@@ -492,12 +502,15 @@ func (repo *AuthRepo) readOldNodePrivateKeys() ([]ed25519.PrivateKey, error) {
 
 // newNodeIdChange signs the change of a user's NodeId from oldKey's to newKey's,
 // as the next link of chain.
-func newNodeIdChange(userId string, chain []domain.NodeIdChange, oldKey, newKey ed25519.PrivateKey) (domain.NodeIdChange, error) {
-	from, err := security.BuildNodeId(oldKey.Public().(ed25519.PublicKey))
+func newNodeIdChange(nodeIds NodeIdBuilder, userId string, chain []domain.NodeIdChange, oldKey, newKey ed25519.PrivateKey) (domain.NodeIdChange, error) {
+	if nodeIds == nil {
+		return domain.NodeIdChange{}, ErrNoNodeIdBuilder
+	}
+	from, err := nodeIds.BuildNodeId(oldKey.Public().(ed25519.PublicKey))
 	if err != nil {
 		return domain.NodeIdChange{}, err
 	}
-	to, err := security.BuildNodeId(newKey.Public().(ed25519.PublicKey))
+	to, err := nodeIds.BuildNodeId(newKey.Public().(ed25519.PublicKey))
 	if err != nil {
 		return domain.NodeIdChange{}, err
 	}

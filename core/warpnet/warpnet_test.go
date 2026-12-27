@@ -36,6 +36,8 @@ import (
 	"testing"
 
 	"github.com/Warp-net/warpnet/json"
+	p2pCrypto "github.com/libp2p/go-libp2p/core/crypto"
+	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/routing"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -335,4 +337,54 @@ func TestHostStatsAreAlwaysPopulated(t *testing.T) {
 		_, _ = GetNetworkIO()
 		_ = GetMacAddr()
 	})
+}
+
+func TestNodeIdsBuildTheNodeIdOfTheKey(t *testing.T) {
+	pub, _, err := ed25519.GenerateKey(nil)
+	require.NoError(t, err)
+	nodeId, err := NodeIds{}.BuildNodeId(pub)
+	require.NoError(t, err)
+	id, err := IDFromPublicKey(pub)
+	require.NoError(t, err)
+	assert.Equal(t, id.String(), nodeId)
+
+	_, err = NodeIds{}.BuildNodeId(pub[:16])
+	assert.Error(t, err)
+}
+
+func TestNodeIdsVerifyASignatureByItsNodeId(t *testing.T) {
+	pub, priv, err := ed25519.GenerateKey(nil)
+	require.NoError(t, err)
+	nodeId, err := NodeIds{}.BuildNodeId(pub)
+	require.NoError(t, err)
+	body := []byte("warpnet/node-id-change/v1")
+	sig := ed25519.Sign(priv, body)
+	require.NoError(t, NodeIds{}.VerifyNodeIdSignature(nodeId, body, sig))
+
+	otherPub, _, err := ed25519.GenerateKey(nil)
+	require.NoError(t, err)
+	otherNodeId, err := NodeIds{}.BuildNodeId(otherPub)
+	require.NoError(t, err)
+	id, err := peer.Decode(nodeId)
+	require.NoError(t, err)
+	_, secpPub, err := p2pCrypto.GenerateSecp256k1Key(rand.Reader)
+	require.NoError(t, err)
+	secpId, err := peer.IDFromPublicKey(secpPub)
+	require.NoError(t, err)
+
+	refused := map[string]struct {
+		nodeId string
+		body   []byte
+	}{
+		"a tampered body":     {nodeId, []byte("warpnet/node-id-change/v2")},
+		"another node":        {otherNodeId, body},
+		"the NodeId as a CID": {peer.ToCid(id).String(), body},
+		"not a NodeId":        {"node", body},
+		"a non-ed25519 key":   {secpId.String(), body},
+	}
+	for name, c := range refused {
+		t.Run(name, func(t *testing.T) {
+			assert.ErrorIs(t, NodeIds{}.VerifyNodeIdSignature(c.nodeId, c.body, sig), ErrBadNodeIdSignature)
+		})
+	}
 }

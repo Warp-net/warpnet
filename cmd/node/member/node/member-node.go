@@ -165,6 +165,7 @@ func NewMemberNode(
 	}
 
 	userRepo := database.NewUserRepo(db)
+	userRepo.SetNodeIdVerifier(warpnet.NodeIds{})
 	bridge.SeedEntryUser(userRepo)
 
 	notifier := notifications.New(

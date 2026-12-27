@@ -251,6 +251,8 @@ func (wh *WarpStreamHandler) String() string {
 
 const ErrForeignAuthor = WarpError("event did not come from its author's node")
 
+const ErrBadNodeIdSignature = WarpError("the signature does not match the NodeId")
+
 func VerifyAuthorship(s WarpStream, actorNodeId string) error {
 	if actorNodeId == "" || s == nil || s.Conn() == nil {
 		return ErrForeignAuthor
@@ -474,6 +476,32 @@ func IDFromPublicKey(pk ed25519.PublicKey) (WarpPeerID, error) {
 		return "", err
 	}
 	return peer.IDFromPublicKey(pub)
+}
+
+type NodeIds struct{}
+
+func (NodeIds) BuildNodeId(key ed25519.PublicKey) (string, error) {
+	id, err := IDFromPublicKey(key)
+	if err != nil {
+		return "", err
+	}
+	return id.String(), nil
+}
+
+func (NodeIds) VerifyNodeIdSignature(nodeId string, body, sig []byte) error {
+	id, err := peer.Decode(nodeId)
+	if err != nil || id.String() != nodeId {
+		return ErrBadNodeIdSignature
+	}
+	pub, err := id.ExtractPublicKey()
+	if err != nil || pub.Type() != p2pCrypto.Ed25519 {
+		return ErrBadNodeIdSignature
+	}
+	raw, err := pub.Raw()
+	if err != nil || !ed25519.Verify(raw, body, sig) {
+		return ErrBadNodeIdSignature
+	}
+	return nil
 }
 
 func AddrInfoFromPublicKey(pk ed25519.PublicKey, addrs []string) (WarpAddrInfo, error) {

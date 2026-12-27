@@ -37,7 +37,6 @@ import (
 
 	"github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/crypto/pb"
-	"github.com/libp2p/go-libp2p/core/peer"
 )
 
 var ErrEmptySeed = errors.New("empty seed")
@@ -58,16 +57,4 @@ func GenerateKeyFromSeed(seed []byte) (ed25519.PrivateKey, error) {
 		return nil, fmt.Errorf("failed to generate private key: %w", err)
 	}
 	return privKey.Raw()
-}
-
-func BuildNodeId(key ed25519.PublicKey) (string, error) {
-	pub, err := crypto.UnmarshalEd25519PublicKey(key)
-	if err != nil {
-		return "", err
-	}
-	id, err := peer.IDFromPublicKey(pub)
-	if err != nil {
-		return "", err
-	}
-	return id.String(), nil
 }

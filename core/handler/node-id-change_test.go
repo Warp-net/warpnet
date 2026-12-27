@@ -28,6 +28,7 @@ func rotatedUser(t *testing.T, userId, login string) (before, after domain.User)
 	auth.Logout()
 
 	moved := database.NewAuthRepo(db, "testnet")
+	moved.SetNodeIdBuilder(warpnet.NodeIds{})
 	require.NoError(t, moved.ChangePassword(login, "Old1234$", login+"-moved", "New1234$"))
 	to, err := warpnet.IDFromPublicKey(moved.PrivateKey().Public().(ed25519.PublicKey))
 	require.NoError(t, err)
@@ -43,7 +44,9 @@ func newMemoryUserRepo(t *testing.T) *database.UserRepo {
 	require.NoError(t, err)
 	require.NoError(t, db.Run(make([]byte, 32)))
 	t.Cleanup(db.Close)
-	return database.NewUserRepo(db)
+	users := database.NewUserRepo(db)
+	users.SetNodeIdVerifier(warpnet.NodeIds{})
+	return users
 }
 
 func TestStoreUsersFollowsANodeIdChangeFromAThirdPartyCopy(t *testing.T) {

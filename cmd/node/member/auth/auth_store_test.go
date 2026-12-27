@@ -50,8 +50,11 @@ func bootNode(t *testing.T, db *local_store.DB) (*AuthService, *database.AuthRep
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	authRepo := database.NewAuthRepo(db, "testnet")
+	authRepo.SetNodeIdBuilder(warpnet.NodeIds{})
 	ready := make(chan domain.AuthNodeInfo)
-	as := NewAuthService(ctx, authRepo, database.NewUserRepo(db), ready)
+	userRepo := database.NewUserRepo(db)
+	userRepo.SetNodeIdVerifier(warpnet.NodeIds{})
+	as := NewAuthService(ctx, authRepo, userRepo, ready)
 	go func() {
 		for {
 			select {

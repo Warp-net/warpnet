@@ -156,7 +156,7 @@ func TestRecoveryPhraseRestoresAccessWithANewPair(t *testing.T) {
 	require.ErrorIs(t, repo.Authenticate("alice", "Guess1234$"), local_store.ErrWrongPassword, "a saved node private key must not let any password in")
 	repo.Logout()
 
-	restored := NewAuthRepo(db, "testnet")
+	restored := newTestAuthRepo(db, "testnet")
 	require.ErrorIs(t, restored.RestoreAccess(strings.Repeat("abandon ", 23)+"art", "carol", "New1234$"), ErrWrongRecoveryPhrase)
 	require.ErrorIs(t, restored.RestoreAccess("not a phrase", "carol", "New1234$"), security.ErrInvalidMnemonic)
 	require.ErrorIs(t, restored.RestoreAccess(phrase, "alice", "Old1234$"), ErrSamePassword, "the old pair would keep the old phrase")
@@ -171,7 +171,7 @@ func TestRecoveryPhraseRestoresAccessWithANewPair(t *testing.T) {
 	require.NotEqual(t, phrase, newPhrase, "a new pair gives a new phrase")
 	restored.Logout()
 
-	require.ErrorIs(t, NewAuthRepo(db, "testnet").RestoreAccess(phrase, "dave", "Other1234$"), ErrWrongRecoveryPhrase, "the old phrase stops working")
+	require.ErrorIs(t, newTestAuthRepo(db, "testnet").RestoreAccess(phrase, "dave", "Other1234$"), ErrWrongRecoveryPhrase, "the old phrase stops working")
 	relogged := NewAuthRepo(db, "testnet")
 	require.ErrorIs(t, relogged.Authenticate("alice", "Old1234$"), local_store.ErrWrongPassword)
 	require.ErrorIs(t, relogged.Authenticate("alice", "New1234$"), local_store.ErrWrongPassword)
@@ -194,12 +194,12 @@ func TestChangePasswordChangesTheNodeIdAndKeepsTheWallet(t *testing.T) {
 	require.NoError(t, err)
 	repo.Logout()
 
-	require.ErrorIs(t, NewAuthRepo(db, "testnet").ChangePassword("alice", "Wrong1234$", "carol", "New1234$"), local_store.ErrWrongPassword)
+	require.ErrorIs(t, newTestAuthRepo(db, "testnet").ChangePassword("alice", "Wrong1234$", "carol", "New1234$"), local_store.ErrWrongPassword)
 	require.True(t, db.IsClosed())
-	require.ErrorIs(t, NewAuthRepo(db, "testnet").ChangePassword("alice", "Old1234$", "alice", "Old1234$"), ErrSamePassword)
+	require.ErrorIs(t, newTestAuthRepo(db, "testnet").ChangePassword("alice", "Old1234$", "alice", "Old1234$"), ErrSamePassword)
 	require.True(t, db.IsClosed())
 
-	changed := NewAuthRepo(db, "testnet")
+	changed := newTestAuthRepo(db, "testnet")
 	require.NoError(t, changed.ChangePassword("alice", "Old1234$", "carol", "Old1234$"), "a new login alone is a new pair")
 	require.False(t, db.IsClosed())
 	newNodePrivateKey := requireNodeIdChange(t, changed, nodePrivateKey, "carol", "Old1234$")
@@ -207,7 +207,7 @@ func TestChangePasswordChangesTheNodeIdAndKeepsTheWallet(t *testing.T) {
 	require.Equal(t, "alice", changed.GetOwner().Login, "the first login keeps salting the wallet")
 	changed.Logout()
 
-	require.ErrorIs(t, NewAuthRepo(db, "testnet").RestoreAccess(oldPhrase, "dave", "Other1234$"), ErrWrongRecoveryPhrase, "a new pair turns the old phrase off")
+	require.ErrorIs(t, newTestAuthRepo(db, "testnet").RestoreAccess(oldPhrase, "dave", "Other1234$"), ErrWrongRecoveryPhrase, "a new pair turns the old phrase off")
 	relogged := NewAuthRepo(db, "testnet")
 	require.ErrorIs(t, relogged.Authenticate("alice", "Old1234$"), local_store.ErrWrongPassword)
 	require.NoError(t, relogged.Authenticate("carol", "Old1234$"))
@@ -218,7 +218,7 @@ func TestChangePasswordChangesTheNodeIdAndKeepsTheWallet(t *testing.T) {
 func TestPasswordChangesWaitForAClosedStore(t *testing.T) {
 	db, err := local_store.New(t.TempDir(), local_store.DefaultOptions())
 	require.NoError(t, err)
-	repo := NewAuthRepo(db, "testnet")
+	repo := newTestAuthRepo(db, "testnet")
 	require.NoError(t, repo.Authenticate("alice", "Old1234$"))
 	_, err = repo.SetOwner(domain.Owner{UserId: "user", Login: "alice"})
 	require.NoError(t, err)
@@ -238,8 +238,8 @@ func TestResetAndChangeNeedAnAccount(t *testing.T) {
 	db, err := local_store.New(dir, local_store.DefaultOptions())
 	require.NoError(t, err)
 
-	require.ErrorIs(t, NewAuthRepo(db, "testnet").RestoreAccess(strings.Repeat("abandon ", 23)+"art", "carol", "New1234$"), ErrNoAccount)
-	require.ErrorIs(t, NewAuthRepo(db, "testnet").ChangePassword("alice", "Old1234$", "carol", "New1234$"), ErrNoAccount)
+	require.ErrorIs(t, newTestAuthRepo(db, "testnet").RestoreAccess(strings.Repeat("abandon ", 23)+"art", "carol", "New1234$"), ErrNoAccount)
+	require.ErrorIs(t, newTestAuthRepo(db, "testnet").ChangePassword("alice", "Old1234$", "carol", "New1234$"), ErrNoAccount)
 	require.True(t, db.IsFirstRun(), "neither creates a store")
 	entries, err := os.ReadDir(dir)
 	require.NoError(t, err)
@@ -268,9 +268,15 @@ func walletSeed(t *testing.T, repo *AuthRepo) string {
 	return seed
 }
 
+func newTestAuthRepo(db AuthStorer, network string) *AuthRepo {
+	repo := NewAuthRepo(db, network)
+	repo.SetNodeIdBuilder(fakeNodeIds{})
+	return repo
+}
+
 func nodeIdOf(t *testing.T, key ed25519.PrivateKey) string {
 	t.Helper()
-	id, err := security.BuildNodeId(key.Public().(ed25519.PublicKey))
+	id, err := fakeNodeIds{}.BuildNodeId(key.Public().(ed25519.PublicKey))
 	require.NoError(t, err)
 	return id
 }
@@ -291,7 +297,7 @@ func requireNodeIdChange(t *testing.T, repo *AuthRepo, oldKey ed25519.PrivateKey
 	last := chain[len(chain)-1]
 	require.Equal(t, nodeIdOf(t, oldKey), last.From)
 	require.Equal(t, nodeIdOf(t, want), last.To)
-	require.NoError(t, verifyNodeIdChanges(repo.GetOwner().UserId, chain))
+	require.NoError(t, verifyNodeIdChanges(fakeNodeIds{}, repo.GetOwner().UserId, chain))
 	return want
 }
 
@@ -311,19 +317,19 @@ func TestRecoveryLifecycleKeepsTheNodeTheWalletAndTheData(t *testing.T) {
 		require.NoError(t, err)
 		repo.Logout()
 		for _, dead := range deadPhrases {
-			require.ErrorIs(t, NewAuthRepo(db, "testnet").RestoreAccess(dead, "mallory", "Evil1234$"), ErrWrongRecoveryPhrase, "round %d", round)
+			require.ErrorIs(t, newTestAuthRepo(db, "testnet").RestoreAccess(dead, "mallory", "Evil1234$"), ErrWrongRecoveryPhrase, "round %d", round)
 		}
 
 		restoredLogin, restoredPassword := fmt.Sprintf("reset%d", round), fmt.Sprintf("Reset%d234$", round)
 		previousKey := repo.PrivateKey()
-		repo = NewAuthRepo(db, "testnet")
+		repo = newTestAuthRepo(db, "testnet")
 		require.NoError(t, repo.RestoreAccess(phrase, restoredLogin, restoredPassword))
 		restoredKey := requireNodeIdChange(t, repo, previousKey, restoredLogin, restoredPassword)
 		deadPhrases = append(deadPhrases, phrase)
 		repo.Logout()
 
 		login, password = fmt.Sprintf("changed%d", round), fmt.Sprintf("Changed%d234$", round)
-		repo = NewAuthRepo(db, "testnet")
+		repo = newTestAuthRepo(db, "testnet")
 		require.NoError(t, repo.ChangePassword(restoredLogin, restoredPassword, login, password))
 		requireNodeIdChange(t, repo, restoredKey, login, password)
 
@@ -359,7 +365,7 @@ func TestRecoveryPairsAreExactSecrets(t *testing.T) {
 	for _, pair := range pairs {
 		t.Run(pair.name, func(t *testing.T) {
 			db, _ := newDiskAccount(t)
-			repo := NewAuthRepo(db, "testnet")
+			repo := newTestAuthRepo(db, "testnet")
 			require.NoError(t, repo.ChangePassword("alice", "Old1234$", pair.login, pair.password))
 			phrase, err := repo.GetRecoveryPhrase(pair.login, pair.password)
 			require.NoError(t, err)
@@ -379,7 +385,7 @@ func TestRecoveryPairsAreExactSecrets(t *testing.T) {
 			require.NoError(t, NewAuthRepo(db, "testnet").Authenticate(pair.login, pair.password))
 			db.Close()
 
-			require.NoError(t, NewAuthRepo(db, "testnet").RestoreAccess(phrase, pair.password, pair.login), "the halves may even swap places")
+			require.NoError(t, newTestAuthRepo(db, "testnet").RestoreAccess(phrase, pair.password, pair.login), "the halves may even swap places")
 			db.Close()
 		})
 	}
@@ -394,7 +400,7 @@ func TestRestoreAccessTakesThePhraseTheWayPeopleTypeIt(t *testing.T) {
 	repo.Logout()
 
 	typed := "\n  " + strings.ToUpper(strings.ReplaceAll(phrase, " ", "\u00a0\t\r\n")) + "  \n"
-	require.NoError(t, NewAuthRepo(db, "testnet").RestoreAccess(typed, "carol", "New1234$"))
+	require.NoError(t, newTestAuthRepo(db, "testnet").RestoreAccess(typed, "carol", "New1234$"))
 	db.Close()
 }
 
@@ -412,7 +418,7 @@ func TestAPhraseFromAnotherAccountOpensNothing(t *testing.T) {
 	require.NoError(t, NewAuthRepo(second, "testnet").Authenticate("bob", "Bob1234$"))
 	second.Close()
 
-	require.ErrorIs(t, NewAuthRepo(second, "testnet").RestoreAccess(foreign, "mallory", "Evil1234$"), ErrWrongRecoveryPhrase)
+	require.ErrorIs(t, newTestAuthRepo(second, "testnet").RestoreAccess(foreign, "mallory", "Evil1234$"), ErrWrongRecoveryPhrase)
 	require.True(t, second.IsClosed())
 	require.NoError(t, NewAuthRepo(second, "testnet").Authenticate("bob", "Bob1234$"), "the other account is untouched")
 	second.Close()
@@ -428,13 +434,13 @@ func TestGoingBackToAnOldPairRevivesItsPhrase(t *testing.T) {
 	require.NoError(t, err)
 	repo.Logout()
 
-	require.NoError(t, NewAuthRepo(db, "testnet").ChangePassword("alice", "Old1234$", "carol", "New1234$"))
+	require.NoError(t, newTestAuthRepo(db, "testnet").ChangePassword("alice", "Old1234$", "carol", "New1234$"))
 	db.Close()
-	require.ErrorIs(t, NewAuthRepo(db, "testnet").RestoreAccess(oldPhrase, "dave", "Dave1234$"), ErrWrongRecoveryPhrase)
+	require.ErrorIs(t, newTestAuthRepo(db, "testnet").RestoreAccess(oldPhrase, "dave", "Dave1234$"), ErrWrongRecoveryPhrase)
 
-	require.NoError(t, NewAuthRepo(db, "testnet").ChangePassword("carol", "New1234$", "alice", "Old1234$"))
+	require.NoError(t, newTestAuthRepo(db, "testnet").ChangePassword("carol", "New1234$", "alice", "Old1234$"))
 	db.Close()
-	require.NoError(t, NewAuthRepo(db, "testnet").RestoreAccess(oldPhrase, "dave", "Dave1234$"))
+	require.NoError(t, newTestAuthRepo(db, "testnet").RestoreAccess(oldPhrase, "dave", "Dave1234$"))
 	db.Close()
 }
 
@@ -442,8 +448,17 @@ func TestChangePasswordThatCannotWriteTheNodeIdChangeKeepsTheOldPair(t *testing.
 	disk, _ := newDiskAccount(t)
 	store := (&faultStore{db: disk, failOn: map[string]int{}, counts: map[string]int{}}).arm("Set", 1)
 
-	require.ErrorIs(t, NewAuthRepo(store, "testnet").ChangePassword("alice", "Old1234$", "carol", "New1234$"), errFault)
+	require.ErrorIs(t, newTestAuthRepo(store, "testnet").ChangePassword("alice", "Old1234$", "carol", "New1234$"), errFault)
 	require.True(t, disk.IsClosed())
+	require.ErrorIs(t, NewAuthRepo(disk, "testnet").Authenticate("carol", "New1234$"), local_store.ErrWrongPassword)
+	require.NoError(t, NewAuthRepo(disk, "testnet").Authenticate("alice", "Old1234$"))
+	disk.Close()
+}
+
+func TestChangePasswordWithoutANodeIdBuilderKeepsTheOldPair(t *testing.T) {
+	disk, _ := newDiskAccount(t)
+
+	require.ErrorIs(t, NewAuthRepo(disk, "testnet").ChangePassword("alice", "Old1234$", "carol", "New1234$"), ErrNoNodeIdBuilder)
 	require.ErrorIs(t, NewAuthRepo(disk, "testnet").Authenticate("carol", "New1234$"), local_store.ErrWrongPassword)
 	require.NoError(t, NewAuthRepo(disk, "testnet").Authenticate("alice", "Old1234$"))
 	disk.Close()
@@ -467,16 +482,16 @@ func TestRestoreThatFailsAfterTheNewNodeIdLeavesTheNewPairWorking(t *testing.T) 
 	probe, _ := newDiskAccount(t)
 	probePhrase, _ := phraseOf(probe)
 	counting := &faultStore{db: probe, failOn: map[string]int{}, counts: map[string]int{}}
-	require.NoError(t, NewAuthRepo(counting, "testnet").RestoreAccess(probePhrase, "carol", "New1234$"))
+	require.NoError(t, newTestAuthRepo(counting, "testnet").RestoreAccess(probePhrase, "carol", "New1234$"))
 	reads := counting.counts["db.Get"]
 
 	disk, _ := newDiskAccount(t)
 	phrase, nodePrivateKey := phraseOf(disk)
 	store := (&faultStore{db: disk, failOn: map[string]int{}, counts: map[string]int{}}).arm("db.Get", reads)
-	require.ErrorIs(t, NewAuthRepo(store, "testnet").RestoreAccess(phrase, "carol", "New1234$"), errFault)
+	require.ErrorIs(t, newTestAuthRepo(store, "testnet").RestoreAccess(phrase, "carol", "New1234$"), errFault)
 	disk.Close()
 
-	require.ErrorIs(t, NewAuthRepo(disk, "testnet").RestoreAccess(phrase, "dave", "Dave1234$"), ErrWrongRecoveryPhrase)
+	require.ErrorIs(t, newTestAuthRepo(disk, "testnet").RestoreAccess(phrase, "dave", "Dave1234$"), ErrWrongRecoveryPhrase)
 	relogged := NewAuthRepo(disk, "testnet")
 	require.NoError(t, relogged.Authenticate("carol", "New1234$"))
 	requireNodeIdChange(t, relogged, nodePrivateKey, "carol", "New1234$")
@@ -492,10 +507,10 @@ func TestRestoreThatFailsBeforeTheNewNodeIdChangesNothing(t *testing.T) {
 	repo.Logout()
 
 	store := (&faultStore{db: disk, failOn: map[string]int{}, counts: map[string]int{}}).arm("db.Get", 1)
-	require.ErrorIs(t, NewAuthRepo(store, "testnet").RestoreAccess(phrase, "carol", "New1234$"), errFault)
+	require.ErrorIs(t, newTestAuthRepo(store, "testnet").RestoreAccess(phrase, "carol", "New1234$"), errFault)
 	require.True(t, disk.IsClosed())
 	require.ErrorIs(t, NewAuthRepo(disk, "testnet").Authenticate("carol", "New1234$"), local_store.ErrWrongPassword)
-	require.NoError(t, NewAuthRepo(disk, "testnet").RestoreAccess(phrase, "carol", "New1234$"), "the phrase still works")
+	require.NoError(t, newTestAuthRepo(disk, "testnet").RestoreAccess(phrase, "carol", "New1234$"), "the phrase still works")
 	disk.Close()
 }
 
@@ -507,7 +522,7 @@ func TestRestoreSubmittedTwiceRunsOnce(t *testing.T) {
 	require.NoError(t, err)
 	repo.Logout()
 
-	restored := NewAuthRepo(db, "testnet")
+	restored := newTestAuthRepo(db, "testnet")
 	require.NoError(t, restored.RestoreAccess(phrase, "carol", "New1234$"))
 	require.ErrorIs(t, restored.RestoreAccess(phrase, "carol", "New1234$"), local_store.ErrIsRunning)
 	restored.Logout()
@@ -551,9 +566,9 @@ func TestRecoveryCallsOnAClosedOrMissingStoreDoNotPanic(t *testing.T) {
 	require.NotPanics(t, func() {
 		_, err := NewAuthRepo(db, "testnet").GetRecoveryPhrase("alice", "Old1234$")
 		require.ErrorIs(t, err, local_store.ErrNotRunning)
-		require.ErrorIs(t, NewAuthRepo(db, "testnet").RestoreAccess(strings.Repeat("abandon ", 23)+"art", "carol", ""), ErrEmptyCredentials)
-		require.ErrorIs(t, NewAuthRepo(nil, "testnet").RestoreAccess("x", "y", "z"), local_store.ErrNotRunning)
-		require.ErrorIs(t, NewAuthRepo(nil, "testnet").ChangePassword("a", "b", "c", "d"), local_store.ErrNotRunning)
+		require.ErrorIs(t, newTestAuthRepo(db, "testnet").RestoreAccess(strings.Repeat("abandon ", 23)+"art", "carol", ""), ErrEmptyCredentials)
+		require.ErrorIs(t, newTestAuthRepo(nil, "testnet").RestoreAccess("x", "y", "z"), local_store.ErrNotRunning)
+		require.ErrorIs(t, newTestAuthRepo(nil, "testnet").ChangePassword("a", "b", "c", "d"), local_store.ErrNotRunning)
 		var nilRepo *AuthRepo
 		require.ErrorIs(t, nilRepo.RestoreAccess("x", "y", "z"), ErrNilAuthRepo)
 		require.ErrorIs(t, nilRepo.ChangePassword("a", "b", "c", "d"), ErrNilAuthRepo)
@@ -599,7 +614,7 @@ func TestAV1AccountMovesToV2OnItsFirstChange(t *testing.T) {
 	require.Equal(t, v1, v1Repo.PrivateKey())
 	v1Repo.Logout()
 
-	changed := NewAuthRepo(db, "testnet")
+	changed := newTestAuthRepo(db, "testnet")
 	require.NoError(t, changed.ChangePassword("alice", "Old1234$", "carol", "New1234$"))
 	requireNodeIdChange(t, changed, v1, "carol", "New1234$")
 	require.Equal(t, v1, changed.GetFirstNodePrivateKey(), "the v1 wallet stays")
@@ -609,7 +624,7 @@ func TestAV1AccountMovesToV2OnItsFirstChange(t *testing.T) {
 // If the change stops right after that, running it again finishes it with one link.
 func TestAChangeCutShortIsHealedByRunningItAgain(t *testing.T) {
 	db, _ := newDiskAccount(t)
-	repo := NewAuthRepo(db, "testnet")
+	repo := newTestAuthRepo(db, "testnet")
 	require.NoError(t, repo.Authenticate("alice", "Old1234$"))
 	firstKey := repo.PrivateKey()
 	require.NoError(t, repo.rotateNodePrivateKey(firstKey, mustStoreKey(t, "carol", "New1234$")))
@@ -619,7 +634,7 @@ func TestAChangeCutShortIsHealedByRunningItAgain(t *testing.T) {
 	require.NoError(t, halfway.Authenticate("alice", "Old1234$"), "the old pair still opens the store")
 	halfway.Logout()
 
-	retried := NewAuthRepo(db, "testnet")
+	retried := newTestAuthRepo(db, "testnet")
 	require.NoError(t, retried.ChangePassword("alice", "Old1234$", "carol", "New1234$"))
 	requireNodeIdChange(t, retried, firstKey, "carol", "New1234$")
 	chain, err := retried.GetNodeIdChanges()
@@ -636,7 +651,7 @@ func TestARotationWithoutAUserSignsNoNodeIdChange(t *testing.T) {
 	require.NoError(t, repo.Authenticate("alice", "Old1234$"))
 	repo.Logout()
 
-	changed := NewAuthRepo(disk, "testnet")
+	changed := newTestAuthRepo(disk, "testnet")
 	require.NoError(t, changed.ChangePassword("alice", "Old1234$", "carol", "New1234$"))
 	chain, err := changed.GetNodeIdChanges()
 	require.NoError(t, err)
