@@ -186,10 +186,14 @@ func (i *Identity) applyNodeIdChanges(stored, incoming domain.User) (domain.User
 		return stored, err
 	}
 	for n := range min(len(known), len(chain)) {
-		if !bytes.Equal(known.hash(n), chain.hash(n)) {
-			stored.IsFrozen = true
-			return stored, ErrNodeIdChangeConflict
+		if bytes.Equal(known.hash(n), chain.hash(n)) {
+			continue
 		}
+		if known[n].From != chain[n].From {
+			return stored, ErrBadNodeIdChange
+		}
+		stored.IsFrozen = true
+		return stored, ErrNodeIdChangeConflict
 	}
 	if len(chain) <= len(known) {
 		if isNodeIdChanged {

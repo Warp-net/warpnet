@@ -193,6 +193,10 @@ func TestUpdateNodeIdOnlyThroughTheKnownNode(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, kept.NodeIdChanges, 2, "an update without a chain keeps the stored one")
 
+	stranger, err := (&Identity{}).applyNodeIdChanges(atN2, domain.User{NodeId: nodeIdOf(t, ky), NodeIdChanges: signChain(t, kx, ky)})
+	require.ErrorIs(t, err, ErrBadNodeIdChange, "a chain of one's own keys is another history, not a fork")
+	require.False(t, stranger.IsFrozen, "nobody freezes a user without a key the user had")
+
 	fork := signChain(t, k0, newNodeKey(t))
 	frozen, err := (&Identity{}).applyNodeIdChanges(domain.User{Id: "user", NodeId: n1, NodeIdChanges: toN1}, domain.User{NodeId: fork[0].To, NodeIdChanges: fork})
 	require.ErrorIs(t, err, ErrNodeIdChangeConflict, "two NodeId changes left one NodeId")
