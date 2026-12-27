@@ -32,15 +32,14 @@ func newRepoTable(t *testing.T) *repoTable {
 	require.NoError(t, database.NewAuthRepo(db, "test").Authenticate("test", "test"))
 	t.Cleanup(db.Close)
 	repo := database.NewNodeRepo(db)
-	peerRecords := warpnet.HideBlocklistedPeers(repo)
 
 	ctx, cancel := context.WithCancel(context.Background())
-	store, err := warpnet.NewPeerstore(ctx, peerRecords)
+	store, err := warpnet.NewPeerstore(ctx, repo)
 	require.NoError(t, err)
 	admitted := &admissions{peers: map[peer.ID]bool{}}
 	d := NewDHTable(ctx,
 		Network("testnet"),
-		RoutingStore(peerRecords),
+		RoutingStore(repo),
 		AddPeerCallbacks(admitted.add),
 	)
 	h, err := libp2p.New(

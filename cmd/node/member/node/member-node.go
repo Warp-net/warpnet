@@ -111,8 +111,7 @@ func NewMemberNode(
 		return nil, node.ErrPrivateKeyRequired
 	}
 	nodeRepo := database.NewNodeRepo(db)
-	peerRecords := warpnet.HideBlocklistedPeers(nodeRepo)
-	store, err := warpnet.NewPeerstore(ctx, peerRecords)
+	store, err := warpnet.NewPeerstore(ctx, nodeRepo)
 	if err != nil {
 		return nil, err
 	}
@@ -198,7 +197,7 @@ func NewMemberNode(
 
 	dHashTable := dht.NewDHTable(
 		ctx,
-		dht.RoutingStore(peerRecords),
+		dht.RoutingStore(nodeRepo),
 		dht.Ratings(ratings),
 		dht.AddPeerCallbacks(discService.DiscoveryHandlerDHT),
 		dht.KnockCallbacks(holePuncher.HolePunchHandler),

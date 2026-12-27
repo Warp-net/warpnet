@@ -30,6 +30,7 @@ package database
 
 import (
 	"context"
+	"encoding/base32"
 	"strings"
 	"testing"
 	"time"
@@ -37,6 +38,7 @@ import (
 	local_store "github.com/Warp-net/warpnet/database/local-store"
 	"github.com/ipfs/go-datastore"
 	"github.com/ipfs/go-datastore/query"
+	"github.com/mr-tron/base58"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 )
@@ -770,6 +772,58 @@ func (s *NodeRepoDatastoreTestSuite) TestPutOverwritesAndDeleteIsFinal() {
 	s.ErrorIs(err, datastore.ErrNotFound)
 
 	s.NoError(s.repo.Delete(s.ctx, key))
+}
+
+func peerAddrsKey(peerId []byte) datastore.Key {
+	return datastore.NewKey("/peers/addrs/" + base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(peerId))
+}
+
+func providerKey(peerId []byte) datastore.Key {
+	return datastore.NewKey("/providers/CIQA/" + base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(peerId))
+}
+
+func (s *NodeRepoDatastoreTestSuite) TestBlocklistedPeerKeysAreHidden() {
+	const blockedId = "12D3KooWD3eckifWpRn9wQpMG9R9hX3sD158z7EqHWmweQAJU5SA"
+	blocked, err := base58.Decode(blockedId)
+	s.Require().NoError(err)
+	allowed, err := base58.Decode("12D3KooWH5YPwJiptN44YWhwePX1jHrnCLfXzEqQTMnto6fgKcHz")
+	s.Require().NoError(err)
+	s.Require().NoError(s.repo.Put(s.ctx, peerAddrsKey(blocked), []byte("addrs")))
+	s.Require().NoError(s.repo.Put(s.ctx, peerAddrsKey(allowed), []byte("addrs")))
+	s.Require().NoError(s.repo.Put(s.ctx, providerKey(blocked), []byte("provider")))
+	s.Require().NoError(s.repo.BlocklistPermanent(blockedId))
+	defer func() {
+		_ = s.repo.BlocklistRemove(blockedId)
+		_ = s.repo.Delete(s.ctx, peerAddrsKey(blocked))
+		_ = s.repo.Delete(s.ctx, peerAddrsKey(allowed))
+		_ = s.repo.Delete(s.ctx, providerKey(blocked))
+	}()
+
+	_, err = s.repo.Get(s.ctx, peerAddrsKey(blocked))
+	s.ErrorIs(err, datastore.ErrNotFound)
+	_, err = s.repo.Get(s.ctx, providerKey(blocked))
+	s.ErrorIs(err, datastore.ErrNotFound, "a blocklisted peer's provider records are hidden too")
+	has, err := s.repo.Has(s.ctx, peerAddrsKey(blocked))
+	s.Require().NoError(err)
+	s.False(has)
+	_, err = s.repo.GetSize(s.ctx, peerAddrsKey(blocked))
+	s.ErrorIs(err, datastore.ErrNotFound)
+
+	results, err := s.repo.Query(s.ctx, query.Query{Prefix: "/peers/addrs"})
+	s.Require().NoError(err)
+	entries, err := results.Rest()
+	s.Require().NoError(err)
+	keys := make([]string, 0, len(entries))
+	for _, e := range entries {
+		keys = append(keys, e.Key)
+	}
+	s.Contains(keys, peerAddrsKey(allowed).String())
+	s.NotContains(keys, peerAddrsKey(blocked).String())
+
+	s.Require().NoError(s.repo.BlocklistRemove(blockedId))
+	value, err := s.repo.Get(s.ctx, peerAddrsKey(blocked))
+	s.Require().NoError(err, "an unblocked peer's keys are back")
+	s.Equal([]byte("addrs"), value)
 }
 
 func (s *NodeRepoDatastoreTestSuite) TestSyncAndDiskUsageOnLiveDB() {

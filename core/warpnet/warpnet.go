@@ -30,7 +30,6 @@ package warpnet
 import (
 	"context"
 	"crypto/ed25519"
-	"encoding/base32"
 	"errors"
 	"fmt"
 	"github.com/libp2p/go-libp2p/x/rate"
@@ -574,62 +573,6 @@ func AddrInfosFromStrings(addrs []string) ([]WarpAddrInfo, error) {
 func NewPeerstore(ctx context.Context, db WarpBatching) (WarpPeerstore, error) {
 	store, err := pstoreds.NewPeerstore(ctx, db, pstoreds.DefaultOpts())
 	return WarpPeerstore(store), err
-}
-
-type BlocklistStore interface {
-	WarpBatching
-	IsBlocklisted(peerId string) bool
-}
-
-func HideBlocklistedPeers(store BlocklistStore) WarpBatching {
-	return blocklistHidingStore{store}
-}
-
-type blocklistHidingStore struct {
-	BlocklistStore
-}
-
-func (s blocklistHidingStore) Get(ctx context.Context, key datastore.Key) ([]byte, error) {
-	if s.isBlocklistedKey(key) {
-		return nil, datastore.ErrNotFound
-	}
-	return s.BlocklistStore.Get(ctx, key)
-}
-
-func (s blocklistHidingStore) Has(ctx context.Context, key datastore.Key) (bool, error) {
-	if s.isBlocklistedKey(key) {
-		return false, nil
-	}
-	return s.BlocklistStore.Has(ctx, key)
-}
-
-func (s blocklistHidingStore) GetSize(ctx context.Context, key datastore.Key) (int, error) {
-	if s.isBlocklistedKey(key) {
-		return 0, datastore.ErrNotFound
-	}
-	return s.BlocklistStore.GetSize(ctx, key)
-}
-
-func (s blocklistHidingStore) Query(ctx context.Context, q datastore.Query) (datastore.Results, error) {
-	q.Filters = append(slices.Clip(q.Filters), s)
-	return s.BlocklistStore.Query(ctx, q)
-}
-
-func (s blocklistHidingStore) Filter(e datastore.DsEntry) bool {
-	return !s.isBlocklistedKey(datastore.NewKey(e.Key))
-}
-
-func (s blocklistHidingStore) isBlocklistedKey(key datastore.Key) bool {
-	namespaces := key.Namespaces()
-	if len(namespaces) < 3 {
-		return false
-	}
-	peerIdBytes, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(namespaces[2])
-	if err != nil {
-		return false
-	}
-	id := FromBytesToPeerID(peerIdBytes)
-	return id != "" && s.IsBlocklisted(id.String())
 }
 
 // MultiAddressIP is the IP a multiaddress points at: the peer's own for a direct
