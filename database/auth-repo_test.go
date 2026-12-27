@@ -37,7 +37,6 @@ import (
 	"testing"
 
 	"github.com/Warp-net/warpnet/core/wallet"
-	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database/local-store"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/security"
@@ -271,9 +270,9 @@ func walletSeed(t *testing.T, repo *AuthRepo) string {
 
 func nodeIdOf(t *testing.T, key ed25519.PrivateKey) string {
 	t.Helper()
-	id, err := warpnet.IDFromPublicKey(key.Public().(ed25519.PublicKey))
+	id, err := security.BuildNodeId(key.Public().(ed25519.PublicKey))
 	require.NoError(t, err)
-	return id.String()
+	return id
 }
 
 // requireNodeIdChange checks that repo changed the NodeId of oldKey to the one

@@ -29,7 +29,6 @@ package database
 
 import (
 	"bytes"
-	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -49,6 +48,7 @@ import (
 
 	"github.com/Warp-net/warpnet/database/local-store"
 	"github.com/Warp-net/warpnet/json"
+	"github.com/Warp-net/warpnet/security"
 )
 
 var networkNamespaces = map[string]string{
@@ -762,22 +762,11 @@ func verifyNodeIdChanges(userId string, chain []domain.NodeIdChange) error {
 			return ErrBadNodeIdChange
 		}
 		payload := buildNodeIdChangePayload(h)
-		if !verifyNodeSignature(h.From, payload, h.FromSig) || !verifyNodeSignature(h.To, payload, h.ToSig) {
+		if security.VerifyNodeIdSignature(h.From, payload, h.FromSig) != nil || security.VerifyNodeIdSignature(h.To, payload, h.ToSig) != nil {
 			return ErrBadNodeIdChange
 		}
 	}
 	return nil
-}
-
-// verifyNodeSignature checks sig against the ed25519 key inside the NodeId. The
-// NodeId must be in its canonical form, or one node could pass for two.
-func verifyNodeSignature(nodeId string, payload, sig []byte) bool {
-	id := warpnet.FromStringToPeerID(nodeId)
-	if id == "" || id.String() != nodeId {
-		return false
-	}
-	pub := warpnet.FromIDToPubKey(id)
-	return len(pub) == ed25519.PublicKeySize && ed25519.Verify(pub, payload, sig)
 }
 
 // acceptNodeIdChanges decides whether incoming may replace the stored NodeId and

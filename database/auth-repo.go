@@ -39,7 +39,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database/local-store"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/json"
@@ -494,18 +493,18 @@ func (repo *AuthRepo) readOldNodePrivateKeys() ([]ed25519.PrivateKey, error) {
 // newNodeIdChange signs the change of a user's NodeId from oldKey's to newKey's,
 // as the next link of chain.
 func newNodeIdChange(userId string, chain []domain.NodeIdChange, oldKey, newKey ed25519.PrivateKey) (domain.NodeIdChange, error) {
-	from, err := warpnet.IDFromPublicKey(oldKey.Public().(ed25519.PublicKey))
+	from, err := security.BuildNodeId(oldKey.Public().(ed25519.PublicKey))
 	if err != nil {
 		return domain.NodeIdChange{}, err
 	}
-	to, err := warpnet.IDFromPublicKey(newKey.Public().(ed25519.PublicKey))
+	to, err := security.BuildNodeId(newKey.Public().(ed25519.PublicKey))
 	if err != nil {
 		return domain.NodeIdChange{}, err
 	}
 	h := domain.NodeIdChange{
 		UserId:   userId,
-		From:     from.String(),
-		To:       to.String(),
+		From:     from,
+		To:       to,
 		Seq:      uint64(len(chain)) + 1,
 		IssuedAt: time.Now().UTC(),
 	}

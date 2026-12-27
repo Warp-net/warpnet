@@ -34,7 +34,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/json"
 	"github.com/libp2p/go-libp2p/core/peer"
@@ -86,7 +85,9 @@ func TestNodeIdChangesSurviveAJSONRoundTrip(t *testing.T) {
 func TestTamperedNodeIdChangesAreRefused(t *testing.T) {
 	k0, k1, k2, intruder := newNodePrivateKey(t), newNodePrivateKey(t), newNodePrivateKey(t), newNodePrivateKey(t)
 	valid := buildChain(t, "user", k0, k1, k2)
-	cid := peer.ToCid(warpnet.FromStringToPeerID(valid[0].From)).String()
+	fromId, err := peer.Decode(valid[0].From)
+	require.NoError(t, err)
+	cid := peer.ToCid(fromId).String()
 
 	mutations := map[string]func(c []domain.NodeIdChange) []domain.NodeIdChange{
 		"another user":      func(c []domain.NodeIdChange) []domain.NodeIdChange { c[0].UserId = "mallory"; return c },

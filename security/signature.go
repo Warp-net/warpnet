@@ -31,6 +31,9 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"errors"
+
+	"github.com/libp2p/go-libp2p/core/crypto"
+	"github.com/libp2p/go-libp2p/core/peer"
 )
 
 var ErrSignatureVerificationFailed = errors.New("signature verification failed")
@@ -45,6 +48,22 @@ func VerifySignature(pubKey, body []byte, signatureStr string) error {
 		return err
 	}
 	if !ed25519.Verify(pubKey, body, signature) {
+		return ErrSignatureVerificationFailed
+	}
+	return nil
+}
+
+func VerifyNodeIdSignature(nodeId string, body, sig []byte) error {
+	id, err := peer.Decode(nodeId)
+	if err != nil || id.String() != nodeId {
+		return ErrSignatureVerificationFailed
+	}
+	pub, err := id.ExtractPublicKey()
+	if err != nil || pub.Type() != crypto.Ed25519 {
+		return ErrSignatureVerificationFailed
+	}
+	raw, err := pub.Raw()
+	if err != nil || !ed25519.Verify(raw, body, sig) {
 		return ErrSignatureVerificationFailed
 	}
 	return nil
