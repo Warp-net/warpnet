@@ -77,3 +77,27 @@ func TestStoreUsersIgnoresAForgedChainInACopy(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, before.NodeId, got.NodeId)
 }
+
+func TestStoreUsersNeverBindsANodeIdFromAThirdPartyCopy(t *testing.T) {
+	users := newMemoryUserRepo(t)
+	_, err := users.Create(domain.User{Id: "alice-id", Username: "alice"})
+	require.NoError(t, err)
+
+	storeUsers(users, []domain.User{{Id: "alice-id", NodeId: "evil-node"}}, "some-other-node", warpnet.NodeInfo{})
+
+	got, err := users.Get("alice-id")
+	require.NoError(t, err)
+	require.Empty(t, got.NodeId, "only the user's own node or a signed chain gives it a NodeId")
+}
+
+func TestStoreUsersKeepsTheChainOfAUserItMeetsAfterTheChange(t *testing.T) {
+	_, after := rotatedUser(t, "alice-id", "alice")
+	users := newMemoryUserRepo(t)
+
+	storeUsers(users, []domain.User{after}, after.NodeId, warpnet.NodeInfo{})
+
+	got, err := users.Get("alice-id")
+	require.NoError(t, err)
+	require.Equal(t, after.NodeId, got.NodeId)
+	require.Len(t, got.NodeIdChanges, 1, "a user met after the change keeps its old NodeIds")
+}

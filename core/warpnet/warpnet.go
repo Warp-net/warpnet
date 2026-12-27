@@ -82,6 +82,7 @@ import (
 	"github.com/libp2p/go-libp2p/p2p/net/swarm"
 	"github.com/libp2p/go-libp2p/p2p/security/noise"
 	"github.com/libp2p/go-libp2p/p2p/transport/tcp"
+	mbase32 "github.com/multiformats/go-base32"
 	"github.com/multiformats/go-multiaddr"
 	"github.com/shirou/gopsutil/v3/cpu"
 	"github.com/shirou/gopsutil/v3/net"
@@ -529,10 +530,9 @@ func NewPeerstore(ctx context.Context, db WarpBatching) (WarpPeerstore, error) {
 
 func init() {
 	id := FromStringToPeerID("12D3KooWK99VoVxNE7XzyBwXEzW7xhK7Gpv85r9F3V3fyKSUKPH5")
-	encoding := base32.StdEncoding.WithPadding(base32.NoPadding)
-	decoded, err := encoding.DecodeString(encoding.EncodeToString([]byte(id)))
-	if err != nil || FromBytesToPeerID(decoded) != id {
-		panic("warpnet: a peer id does not survive unpadded base32")
+	decoded, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(mbase32.RawStdEncoding.EncodeToString([]byte(id)))
+	if id == "" || err != nil || FromBytesToPeerID(decoded) != id {
+		panic("warpnet: libp2p no longer keys peers by unpadded base32 of the peer id")
 	}
 }
 

@@ -833,6 +833,23 @@ func TestHandleAsMember_KeepsABlockedUserBlockedOnItsNewNode(t *testing.T) {
 	}
 }
 
+func TestHandleAsMember_KeepsTheChainOfANewUser(t *testing.T) {
+	s, node, users, _ := newService(t)
+	_, to, change := signedNodeIdChange(t, "remote-owner")
+	moved := domain.User{Id: "remote-owner", NodeId: to, NodeIdChanges: []domain.NodeIdChange{change}}
+	node.infoResp = infoJSON(t, warpnet.NodeInfo{OwnerId: "remote-owner", Reachability: warpnet.ReachabilityPublic})
+	userJSON, err := json.Marshal(moved)
+	require.NoError(t, err)
+	node.userResp = userJSON
+
+	s.handleAsMember(discovered(to))
+
+	stored, err := users.Get("remote-owner")
+	require.NoError(t, err)
+	assert.Equal(t, to, stored.NodeId)
+	assert.Len(t, stored.NodeIdChanges, 1, "a user met after the change keeps its old NodeIds")
+}
+
 func TestHandleAsMember_NeverFollowsAnUnsignedNodeIdChange(t *testing.T) {
 	s, node, users, _ := newService(t)
 	from, to, change := signedNodeIdChange(t, "remote-owner")

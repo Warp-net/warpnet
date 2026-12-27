@@ -419,6 +419,9 @@ func (s *discoveryService) handleAsMember(peer discoveredPeer) {
 			peer.Source, user.Id, err)
 		return
 	}
+	if _, err := s.identity.UpdateNodeId(user); err != nil {
+		log.Warnf("discovery: source '%s': NodeId changes of new user %s: %v", peer.Source, user.Id, err)
+	}
 	log.Infoln()
 	log.Infof(
 		"discovery: new user added: id: %s, name: %s, node_id: %s, created_at: %s, RTT: %d, source: %s",

@@ -257,3 +257,15 @@ func TestUpdateNodeIdStoresOnlyWhatChanges(t *testing.T) {
 	require.ErrorIs(t, err, ErrNodeIdChangeConflict, "a frozen user no longer changes its NodeId")
 	require.Len(t, users.saved, 2, "a refused record stores nothing")
 }
+
+func TestUpdateNodeIdKeepsAChainThatArrivesOnTheSameNode(t *testing.T) {
+	k0, k1 := newNodeKey(t), newNodeKey(t)
+	n1 := nodeIdOf(t, k1)
+	users := &fakeUsers{stored: domain.User{Id: "user", NodeId: n1}}
+
+	kept, err := NewIdentity(users).UpdateNodeId(domain.User{Id: "user", NodeId: n1, NodeIdChanges: signChain(t, k0, k1)})
+	require.NoError(t, err)
+	require.Equal(t, n1, kept.NodeId)
+	require.Len(t, kept.NodeIdChanges, 1, "a node that met the user after the change learns its old NodeIds")
+	require.Len(t, users.saved, 1)
+}

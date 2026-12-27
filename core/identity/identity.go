@@ -152,7 +152,9 @@ func (i *Identity) UpdateNodeId(user domain.User) (domain.User, error) {
 		return stored, err
 	}
 	updated, err := i.applyNodeIdChanges(stored, user)
-	if updated.NodeId == stored.NodeId && updated.IsFrozen == stored.IsFrozen {
+	isChanged := updated.NodeId != stored.NodeId || updated.IsFrozen != stored.IsFrozen ||
+		len(updated.NodeIdChanges) != len(stored.NodeIdChanges)
+	if !isChanged {
 		return stored, err
 	}
 	saved, saveErr := i.users.UpdateNodeId(user.Id, stored.NodeId, updated)
