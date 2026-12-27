@@ -358,6 +358,7 @@ type LoginEvent struct {
 	NewPassword    string `json:"new_password,omitempty"` //nolint:gosec
 	RecoveryPhrase string `json:"recovery_phrase,omitempty"`
 	IsRecoverable  bool   `json:"is_recoverable,omitempty"`
+	IsRestore      bool   `json:"is_restore,omitempty"`
 }
 
 // LoginResponse defines model for LoginResponse.

@@ -41,6 +41,7 @@ import (
 	"time"
 
 	"github.com/Warp-net/warpnet/core/identity"
+	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/oklog/ulid/v2"
@@ -132,7 +133,7 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 	}
 
 	login := message.Username
-	isRestore := message.RecoveryPhrase != ""
+	isRestore := message.RecoveryPhrase != "" || message.IsRestore
 	switch {
 	case isRestore:
 		err = as.authPersistence.RestoreAccess(message.RecoveryPhrase, login, message.Password)
@@ -156,7 +157,14 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 	chain, signErr := as.authPersistence.GetNodeIdChanges()
 	history := as.authPersistence.ListNodePrivateKeys()
 	slices.Reverse(history)
-	for i := len(chain); signErr == nil && owner.UserId != "" && i < len(history)-1; i++ {
+	start := 0
+	if len(chain) > 0 {
+		start = slices.IndexFunc(history, func(key ed25519.PrivateKey) bool {
+			id, err := warpnet.IDFromPublicKey(key.Public().(ed25519.PublicKey))
+			return err == nil && id.String() == chain[len(chain)-1].To
+		})
+	}
+	for i := start; signErr == nil && owner.UserId != "" && i >= 0 && i < len(history)-1; i++ {
 		var extended identity.Chain
 		if extended, signErr = identity.Chain(chain).Extend(owner.UserId, history[i], history[i+1]); signErr == nil {
 			chain = extended
@@ -168,7 +176,8 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 	}
 
 	var user domain.User
-	isSignUp := owner.UserId == ""
+	isRestoring := owner.UserId == "" && (isRestore || owner.Login != "")
+	isSignUp := owner.UserId == "" && !isRestoring
 	if isSignUp {
 		id := ulid.Make().String()
 		log.Infoln("creating new user:", id)
@@ -202,7 +211,7 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 	}
 
 	var phrase string
-	if isRestore || (isSignUp && message.IsRecoverable) {
+	if message.RecoveryPhrase != "" || (isSignUp && message.IsRecoverable) {
 		if phrase, err = as.authPersistence.GetRecoveryPhrase(login, message.Password); err != nil {
 			return authInfo, fmt.Errorf("get recovery phrase: %w", err)
 		}
@@ -248,6 +257,12 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 
 	if _, err = as.authPersistence.SetOwner(owner); err != nil {
 		log.Errorf("owner update failed: %v", err)
+	}
+	if isRestoring {
+		log.Infoln("auth: restoring: the node looks for its account on peers")
+		as.isAuthenticated.Store(true)
+		authInfo.RecoveryPhrase = phrase
+		return event.LoginResponse(authInfo), nil
 	}
 	if _, err := as.identity.UpdateNodeId(user); err != nil {
 		log.Errorf("auth: update own NodeId: %v", err)
