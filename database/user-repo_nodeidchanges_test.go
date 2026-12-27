@@ -123,3 +123,20 @@ func TestUserRepoCreateKeepsNoNodeIdChangesAndNeverTrustsAFreeze(t *testing.T) {
 	require.False(t, got.IsFrozen, "a peer can't freeze a user in this store")
 	require.Empty(t, got.NodeIdChanges, "only a node that knew the user follows its NodeId changes")
 }
+
+func TestUserRepoSearchFindsAUserByAnOldNodeId(t *testing.T) {
+	repo := NewUserRepo(newTestDB(t), "testnet")
+	k0, k1 := newNodePrivateKey(t), newNodePrivateKey(t)
+	n0, n1 := nodeIdOf(t, k0), nodeIdOf(t, k1)
+	_, err := repo.Create(domain.User{Id: "user", NodeId: n0, Username: "alice"})
+	require.NoError(t, err)
+	_, err = repo.UpdateNodeId("user", n0, domain.User{NodeId: n1, NodeIdChanges: buildChain(t, "user", k0, k1)})
+	require.NoError(t, err)
+
+	for _, nodeId := range []string{n0, n1} {
+		found, _, err := repo.Search(nodeId, nil, nil)
+		require.NoError(t, err)
+		require.Len(t, found, 1, "a restore with an old secret learns the user moved on")
+		require.Equal(t, n1, found[0].NodeId)
+	}
+}

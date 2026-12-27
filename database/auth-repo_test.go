@@ -234,17 +234,79 @@ func TestPasswordChangesWaitForAClosedStore(t *testing.T) {
 	db.Close()
 }
 
-func TestResetAndChangeNeedAnAccount(t *testing.T) {
+func TestChangeNeedsAnAccount(t *testing.T) {
 	dir := t.TempDir()
 	db, err := local_store.New(dir, local_store.DefaultOptions())
 	require.NoError(t, err)
 
-	require.ErrorIs(t, NewAuthRepo(db, "testnet").RestoreAccess(strings.Repeat("abandon ", 23)+"art", "carol", "New1234$"), ErrNoAccount)
 	require.ErrorIs(t, NewAuthRepo(db, "testnet").ChangePassword("alice", "Old1234$", "carol", "New1234$"), ErrNoAccount)
-	require.True(t, db.IsFirstRun(), "neither creates a store")
+	require.True(t, db.IsFirstRun(), "a change creates no store")
 	entries, err := os.ReadDir(dir)
 	require.NoError(t, err)
 	require.Empty(t, entries)
+
+	memory, err := local_store.New("", local_store.DefaultOptions().WithInMemory(true))
+	require.NoError(t, err)
+	t.Cleanup(memory.Close)
+	require.ErrorIs(t, NewAuthRepo(memory, "testnet").RestoreAccess("", "alice", "Old1234$"), ErrNoAccount, "demo and echo nodes restore nothing")
+}
+
+func TestRestoreByPhraseCreatesTheStoreOnAnEmptyDevice(t *testing.T) {
+	oldStoreKey := mustStoreKey(t, "alice", "Old1234$")
+	phrase, err := security.EncodeMnemonic(oldStoreKey)
+	require.NoError(t, err)
+	phraseKey, err := security.DeriveNodePrivateKey(oldStoreKey, "testnet")
+	require.NoError(t, err)
+
+	db, err := local_store.New(t.TempDir(), local_store.DefaultOptions())
+	require.NoError(t, err)
+	t.Cleanup(db.Close)
+	repo := NewAuthRepo(db, "testnet")
+	require.NoError(t, repo.RestoreAccess(phrase, "carol", "New1234$"))
+	requireNodeIdChange(t, repo, phraseKey, "carol", "New1234$")
+	repo.Logout()
+
+	require.ErrorIs(t, NewAuthRepo(db, "testnet").Authenticate("alice", "Old1234$"), local_store.ErrWrongPassword, "the forgotten pair opens nothing")
+	relogged := NewAuthRepo(db, "testnet")
+	require.NoError(t, relogged.Authenticate("carol", "New1234$"))
+	require.Len(t, relogged.ListNodePrivateKeys(), 2, "the phrase's key stays to sign the change")
+	relogged.Logout()
+}
+
+func TestRestoreByPairKeepsBothNodePrivateKeysOpen(t *testing.T) {
+	db, err := local_store.New(t.TempDir(), local_store.DefaultOptions())
+	require.NoError(t, err)
+	t.Cleanup(db.Close)
+	repo := NewAuthRepo(db, "testnet")
+	require.NoError(t, repo.RestoreAccess("", "alice", "Old1234$"))
+
+	v1, err := security.DeriveIdentityKey("alice", "Old1234$", "testnet")
+	require.NoError(t, err)
+	v2, err := security.DeriveNodePrivateKey(mustStoreKey(t, "alice", "Old1234$"), "testnet")
+	require.NoError(t, err)
+	require.Equal(t, v1, repo.PrivateKey(), "no key is stored before peers answer")
+	derived, err := repo.DeriveNodePrivateKey()
+	require.NoError(t, err)
+	require.Equal(t, v2, derived)
+
+	require.NoError(t, repo.SetNodePrivateKey(v2))
+	require.Equal(t, v2, repo.PrivateKey())
+	repo.Logout()
+	relogged := NewAuthRepo(db, "testnet")
+	require.NoError(t, relogged.Authenticate("alice", "Old1234$"))
+	require.Equal(t, v2, relogged.PrivateKey(), "the key peers know stays")
+	relogged.Logout()
+
+	require.ErrorIs(t, NewAuthRepo(db, "testnet").RestoreAccess("", "alice", "Old1234$"), ErrAccountExists)
+	require.ErrorIs(t, repo.SetNodePrivateKey(nil), ErrNoNodePrivateKey)
+}
+
+func TestRestoreByPairNeedsBothHalves(t *testing.T) {
+	db, err := local_store.New(t.TempDir(), local_store.DefaultOptions())
+	require.NoError(t, err)
+	t.Cleanup(db.Close)
+	require.ErrorIs(t, NewAuthRepo(db, "testnet").RestoreAccess("", "alice", ""), ErrEmptyCredentials)
+	require.True(t, db.IsFirstRun())
 }
 
 // newDiskAccount signs alice up on an on-disk store and leaves it closed.

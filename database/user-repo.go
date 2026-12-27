@@ -633,10 +633,9 @@ func matchesUserQuery(u domain.User, q string) bool {
 	if strings.Contains(strings.ToLower(u.Bio), q) {
 		return true
 	}
-	if strings.Contains(strings.ToLower(u.NodeId), q) {
-		return true
-	}
-	return false
+	return slices.ContainsFunc(u.ListNodeIds(), func(nodeId string) bool {
+		return strings.Contains(strings.ToLower(nodeId), q)
+	})
 }
 
 // Bounds one recommendation scan, so a large bridged import cannot turn it into
