@@ -47,6 +47,9 @@ const (
 	ErrBadNodeIdChange      = warpnet.WarpError("the NodeId changes do not verify")
 	ErrNodeIdChangeConflict = warpnet.WarpError("two NodeId changes left one NodeId: the user is frozen")
 	ErrUserOfAnotherNode    = warpnet.WarpError("user is bound to another node")
+	ErrUnknownNodeId        = warpnet.WarpError("no peer knows a user on this NodeId")
+	ErrUserConflict         = warpnet.WarpError("peers name different users on this NodeId")
+	ErrOldNodeId            = warpnet.WarpError("the login and password or the phrase are old ones: the user has moved to another NodeId")
 )
 
 // Chain is a user's history of NodeIds, one change signed by both NodeIds per step.
@@ -110,6 +113,63 @@ func (c Chain) Extend(userId string, oldKey, newKey ed25519.PrivateKey) (Chain, 
 	extended[len(c)].FromSig = ed25519.Sign(oldKey, payload)
 	extended[len(c)].ToSig = ed25519.Sign(newKey, payload)
 	return extended, nil
+}
+
+// ChooseUser picks the user that copies from peers put on one of nodeIds, the
+// NodeIds whose keys this node holds. A copy whose chain ends there was signed
+// by that key, so it outweighs copies with no chain, which must all agree. The
+// profile comes from the copy updated last, the chain from the longest one.
+func ChooseUser(nodeIds []string, copies []domain.User) (domain.User, error) {
+	var proven, claimed []domain.User
+	for _, u := range copies {
+		chain := Chain(u.NodeIdChanges)
+		if len(chain) > 0 && (chain[len(chain)-1].To != u.NodeId || chain.Verify(u.Id) != nil) {
+			continue
+		}
+		if !slices.Contains(nodeIds, u.NodeId) {
+			isPassingOurs := slices.ContainsFunc(u.ListNodeIds(), func(id string) bool { return slices.Contains(nodeIds, id) })
+			if len(chain) > 0 && isPassingOurs {
+				return domain.User{}, ErrOldNodeId
+			}
+			continue
+		}
+		if len(chain) > 0 {
+			proven = append(proven, u)
+			continue
+		}
+		claimed = append(claimed, u)
+	}
+
+	witnesses := proven
+	if len(witnesses) == 0 {
+		witnesses = claimed
+	}
+	if len(witnesses) == 0 {
+		return domain.User{}, ErrUnknownNodeId
+	}
+	userId := witnesses[0].Id
+	if slices.ContainsFunc(witnesses, func(u domain.User) bool { return u.Id != userId }) {
+		return domain.User{}, ErrUserConflict
+	}
+
+	var chosen, longest domain.User
+	isFrozen := false
+	for _, u := range slices.Concat(proven, claimed) {
+		if u.Id != userId {
+			continue
+		}
+		isFrozen = isFrozen || u.IsFrozen
+		if chosen.Id == "" || (u.UpdatedAt != nil && (chosen.UpdatedAt == nil || u.UpdatedAt.After(*chosen.UpdatedAt))) {
+			chosen = u
+		}
+		if longest.Id == "" || len(u.NodeIdChanges) > len(longest.NodeIdChanges) {
+			longest = u
+		}
+	}
+	chosen.NodeId = longest.NodeId
+	chosen.NodeIdChanges = longest.NodeIdChanges
+	chosen.IsFrozen = isFrozen
+	return chosen, nil
 }
 
 func (c Chain) buildPayload(i int) []byte {

@@ -273,3 +273,58 @@ func TestUpdateNodeIdKeepsAChainThatArrivesOnTheSameNode(t *testing.T) {
 	require.Len(t, kept.NodeIdChanges, 1, "a node that met the user after the change learns its old NodeIds")
 	require.Len(t, users.saved, 1)
 }
+
+func TestChooseUserTrustsTheSignedCopy(t *testing.T) {
+	k0, k1 := newNodeKey(t), newNodeKey(t)
+	n0, n1 := nodeIdOf(t, k0), nodeIdOf(t, k1)
+	toN1 := signChain(t, k0, k1)
+	older, newer := time.Now().Add(-time.Hour), time.Now()
+
+	signed := domain.User{Id: "user", NodeId: n1, NodeIdChanges: toN1, Username: "old name", UpdatedAt: &older}
+	fresh := domain.User{Id: "user", NodeId: n1, Username: "alice", UpdatedAt: &newer}
+	liar := domain.User{Id: "mallory", NodeId: n1, UpdatedAt: &newer}
+
+	chosen, err := ChooseUser([]string{n1}, []domain.User{liar, fresh, signed})
+	require.NoError(t, err, "a signed copy outweighs copies with no chain")
+	require.Equal(t, "user", chosen.Id)
+	require.Equal(t, "alice", chosen.Username, "the profile comes from the copy updated last")
+	require.Len(t, chosen.NodeIdChanges, 1, "the chain comes from the longest copy")
+	require.Equal(t, n1, chosen.NodeId)
+
+	other := signChain(t, k0, k1)
+	other[0].UserId = "mallory"
+	_, err = ChooseUser([]string{n1}, []domain.User{signed, {Id: "mallory", NodeId: n1, NodeIdChanges: other}})
+	require.NoError(t, err, "a chain that does not verify for its user is dropped")
+
+	_, err = ChooseUser([]string{n0}, []domain.User{{Id: "user", NodeId: n0, NodeIdChanges: toN1}})
+	require.ErrorIs(t, err, ErrUnknownNodeId, "a chain must end at the copy's NodeId")
+}
+
+func TestChooseUserNeedsCopiesWithNoChainToAgree(t *testing.T) {
+	n0 := nodeIdOf(t, newNodeKey(t))
+
+	chosen, err := ChooseUser([]string{n0}, []domain.User{{Id: "user", NodeId: n0}, {Id: "user", NodeId: n0}})
+	require.NoError(t, err)
+	require.Equal(t, "user", chosen.Id)
+
+	_, err = ChooseUser([]string{n0}, []domain.User{{Id: "user", NodeId: n0}, {Id: "mallory", NodeId: n0}})
+	require.ErrorIs(t, err, ErrUserConflict)
+
+	_, err = ChooseUser([]string{n0}, []domain.User{{Id: "user", NodeId: nodeIdOf(t, newNodeKey(t))}})
+	require.ErrorIs(t, err, ErrUnknownNodeId, "a copy on another NodeId says nothing")
+	_, err = ChooseUser([]string{n0}, nil)
+	require.ErrorIs(t, err, ErrUnknownNodeId)
+}
+
+func TestChooseUserRefusesAnOldNodeId(t *testing.T) {
+	k0, k1, k2 := newNodeKey(t), newNodeKey(t), newNodeKey(t)
+	n0, n1, n2 := nodeIdOf(t, k0), nodeIdOf(t, k1), nodeIdOf(t, k2)
+	toN2 := signChain(t, k0, k1, k2)
+
+	_, err := ChooseUser([]string{n1}, []domain.User{{Id: "user", NodeId: n1}, {Id: "user", NodeId: n2, NodeIdChanges: toN2}})
+	require.ErrorIs(t, err, ErrOldNodeId, "a chain that goes on from our NodeId means we are an old one")
+
+	frozen, err := ChooseUser([]string{n0, n2}, []domain.User{{Id: "user", NodeId: n2, NodeIdChanges: toN2, IsFrozen: true}})
+	require.NoError(t, err, "a NodeId of ours earlier in the chain is fine when the chain ends at ours")
+	require.True(t, frozen.IsFrozen)
+}
