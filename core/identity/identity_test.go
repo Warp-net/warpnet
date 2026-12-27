@@ -74,6 +74,14 @@ func signChain(t *testing.T, keys ...ed25519.PrivateKey) Chain {
 	return chain
 }
 
+// sameNodeTwice signs a change that leaves the NodeId where it was.
+func sameNodeTwice(t *testing.T, key ed25519.PrivateKey) []domain.NodeIdChange {
+	t.Helper()
+	chain, err := Chain(nil).Extend("user", key, key)
+	require.NoError(t, err)
+	return chain
+}
+
 func TestSignedNodeIdChangesVerifyAndListEveryNode(t *testing.T) {
 	keys := []ed25519.PrivateKey{newNodeKey(t), newNodeKey(t), newNodeKey(t), newNodeKey(t)}
 	chain := signChain(t, keys...)
@@ -203,14 +211,6 @@ func TestUpdateNodeIdOnlyThroughTheKnownNode(t *testing.T) {
 	bound, err := (&Identity{}).applyNodeIdChanges(domain.User{Id: "user"}, domain.User{NodeId: n0})
 	require.NoError(t, err)
 	require.Equal(t, n0, bound.NodeId, "a user with no NodeId takes the first one")
-}
-
-// sameNodeTwice signs a change that leaves the NodeId where it was.
-func sameNodeTwice(t *testing.T, key ed25519.PrivateKey) []domain.NodeIdChange {
-	t.Helper()
-	chain, err := Chain(nil).Extend("user", key, key)
-	require.NoError(t, err)
-	return chain
 }
 
 type fakeUsers struct {

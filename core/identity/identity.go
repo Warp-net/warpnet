@@ -52,39 +52,6 @@ const (
 // Chain is a user's history of NodeIds, one change signed by both NodeIds per step.
 type Chain []domain.NodeIdChange
 
-type UserStorer interface {
-	Get(userId string) (domain.User, error)
-	UpdateNodeId(userId, oldNodeId string, user domain.User) (domain.User, error)
-}
-
-type Identity struct {
-	users UserStorer
-}
-
-func NewIdentity(users UserStorer) *Identity {
-	return &Identity{users: users}
-}
-
-// UpdateNodeId moves the stored user to the NodeId of user when its chain
-// passes through the NodeId the store knows, and freezes it when two chains
-// fork. It returns the user as stored; an error means user is not the stored
-// one's record.
-func (i *Identity) UpdateNodeId(user domain.User) (domain.User, error) {
-	stored, err := i.users.Get(user.Id)
-	if err != nil {
-		return stored, err
-	}
-	updated, err := i.applyNodeIdChanges(stored, user)
-	if updated.NodeId == stored.NodeId && updated.IsFrozen == stored.IsFrozen {
-		return stored, err
-	}
-	saved, saveErr := i.users.UpdateNodeId(user.Id, stored.NodeId, updated)
-	if saveErr != nil {
-		return stored, saveErr
-	}
-	return saved, err
-}
-
 // Verify checks that the chain changes the NodeId of userId one step at a time
 // and that both NodeIds of every change signed it.
 func (c Chain) Verify(userId string) error {
@@ -145,6 +112,56 @@ func (c Chain) Extend(userId string, oldKey, newKey ed25519.PrivateKey) (Chain, 
 	return extended, nil
 }
 
+func (c Chain) buildPayload(i int) []byte {
+	return []byte(strings.Join([]string{
+		nodeIdChangeContext,
+		c[i].UserId,
+		c[i].From,
+		c[i].To,
+		strconv.FormatUint(c[i].Seq, 10),
+		hex.EncodeToString(c[i].Prev),
+		strconv.FormatInt(c[i].IssuedAt.UnixNano(), 10),
+	}, "\x00"))
+}
+
+func (c Chain) hash(i int) []byte {
+	sum := sha256.Sum256(slices.Concat(c.buildPayload(i), c[i].FromSig, c[i].ToSig))
+	return sum[:]
+}
+
+type UserStorer interface {
+	Get(userId string) (domain.User, error)
+	UpdateNodeId(userId, oldNodeId string, user domain.User) (domain.User, error)
+}
+
+type Identity struct {
+	users UserStorer
+}
+
+func NewIdentity(users UserStorer) *Identity {
+	return &Identity{users: users}
+}
+
+// UpdateNodeId moves the stored user to the NodeId of user when its chain
+// passes through the NodeId the store knows, and freezes it when two chains
+// fork. It returns the user as stored; an error means user is not the stored
+// one's record.
+func (i *Identity) UpdateNodeId(user domain.User) (domain.User, error) {
+	stored, err := i.users.Get(user.Id)
+	if err != nil {
+		return stored, err
+	}
+	updated, err := i.applyNodeIdChanges(stored, user)
+	if updated.NodeId == stored.NodeId && updated.IsFrozen == stored.IsFrozen {
+		return stored, err
+	}
+	saved, saveErr := i.users.UpdateNodeId(user.Id, stored.NodeId, updated)
+	if saveErr != nil {
+		return stored, saveErr
+	}
+	return saved, err
+}
+
 func (i *Identity) applyNodeIdChanges(stored, incoming domain.User) (domain.User, error) {
 	isNodeIdChanged := incoming.NodeId != "" && stored.NodeId != "" && incoming.NodeId != stored.NodeId
 	if stored.IsFrozen && isNodeIdChanged {
@@ -184,21 +201,4 @@ func (i *Identity) applyNodeIdChanges(stored, incoming domain.User) (domain.User
 	stored.NodeId = incoming.NodeId
 	stored.NodeIdChanges = chain
 	return stored, nil
-}
-
-func (c Chain) buildPayload(i int) []byte {
-	return []byte(strings.Join([]string{
-		nodeIdChangeContext,
-		c[i].UserId,
-		c[i].From,
-		c[i].To,
-		strconv.FormatUint(c[i].Seq, 10),
-		hex.EncodeToString(c[i].Prev),
-		strconv.FormatInt(c[i].IssuedAt.UnixNano(), 10),
-	}, "\x00"))
-}
-
-func (c Chain) hash(i int) []byte {
-	sum := sha256.Sum256(slices.Concat(c.buildPayload(i), c[i].FromSig, c[i].ToSig))
-	return sum[:]
 }
