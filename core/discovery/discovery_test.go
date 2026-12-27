@@ -802,9 +802,9 @@ func signedNodeIdChange(t *testing.T, userId string) (from, to string, change do
 	require.NoError(t, err)
 	_, newKey, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
-	change, err = identity.SignNodeIdChange(userId, nil, oldKey, newKey)
+	chain, err := identity.Chain(nil).Extend(userId, oldKey, newKey)
 	require.NoError(t, err)
-	return change.From, change.To, change
+	return chain[0].From, chain[0].To, chain[0]
 }
 
 func TestHandleAsMember_KeepsABlockedUserBlockedOnItsNewNode(t *testing.T) {

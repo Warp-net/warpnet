@@ -469,6 +469,7 @@ func requestUsers(
 func storeUsers(userRepo UserFetcher, users []domain.User, sourceNodeId string, ownNodeInfo warpnet.NodeInfo) {
 	selfNodeID := ownNodeInfo.ID.String()
 	selfOwnerID := ownNodeInfo.OwnerId
+	userIdentity := identity.NewIdentity(userRepo)
 	for _, user := range users {
 		if user.IsOffline {
 			continue
@@ -487,17 +488,9 @@ func storeUsers(userRepo UserFetcher, users []domain.User, sourceNodeId string, 
 			continue
 		}
 		_, _ = userRepo.Create(user)
-		local, err := userRepo.Get(user.Id)
-		if err != nil {
-			continue
-		}
 		// A copy may carry newer NodeId changes: only the NodeId and the
 		// changes are taken from it.
-		if followed, _ := identity.FollowNodeIdChanges(local, user); followed.NodeId != local.NodeId || followed.IsFrozen != local.IsFrozen {
-			if moved, err := userRepo.UpdateNodeId(user.Id, local.NodeId, followed); err == nil {
-				local = moved
-			}
-		}
+		local, _ := userIdentity.Follow(user)
 		// Only the node's own owner is first-hand; its copies of others may be
 		// stale and would roll back a profile this node already refreshed.
 		if user.NodeId == sourceNodeId {

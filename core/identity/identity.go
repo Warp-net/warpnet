@@ -49,43 +49,55 @@ const (
 	ErrUserOfAnotherNode    = warpnet.WarpError("user is bound to another node")
 )
 
-func SignNodeIdChange(userId string, chain []domain.NodeIdChange, oldKey, newKey ed25519.PrivateKey) (domain.NodeIdChange, error) {
-	from, err := warpnet.IDFromPublicKey(oldKey.Public().(ed25519.PublicKey))
-	if err != nil {
-		return domain.NodeIdChange{}, err
-	}
-	to, err := warpnet.IDFromPublicKey(newKey.Public().(ed25519.PublicKey))
-	if err != nil {
-		return domain.NodeIdChange{}, err
-	}
-	change := domain.NodeIdChange{
-		UserId:   userId,
-		From:     from.String(),
-		To:       to.String(),
-		Seq:      uint64(len(chain)) + 1,
-		IssuedAt: time.Now().UTC(),
-	}
-	if len(chain) > 0 {
-		change.Prev = hashNodeIdChange(chain[len(chain)-1])
-	}
-	payload := buildPayload(change)
-	change.FromSig = ed25519.Sign(oldKey, payload)
-	change.ToSig = ed25519.Sign(newKey, payload)
-	return change, nil
+// Chain is a user's history of NodeIds, one change signed by both NodeIds per step.
+type Chain []domain.NodeIdChange
+
+type UserStorer interface {
+	Get(userId string) (domain.User, error)
+	UpdateNodeId(userId, oldNodeId string, user domain.User) (domain.User, error)
 }
 
-func VerifyNodeIdChanges(userId string, chain []domain.NodeIdChange) error {
-	for i, change := range chain {
+type Identity struct {
+	users UserStorer
+}
+
+func NewIdentity(users UserStorer) *Identity {
+	return &Identity{users: users}
+}
+
+// Follow keeps the stored user on the NodeId of user when its chain passes
+// through the NodeId the store knows, and freezes it when two chains fork. It
+// returns the user as stored; an error means user is not the stored one's record.
+func (i *Identity) Follow(user domain.User) (domain.User, error) {
+	stored, err := i.users.Get(user.Id)
+	if err != nil {
+		return stored, err
+	}
+	followed, err := i.follow(stored, user)
+	if followed.NodeId == stored.NodeId && followed.IsFrozen == stored.IsFrozen {
+		return stored, err
+	}
+	saved, saveErr := i.users.UpdateNodeId(user.Id, stored.NodeId, followed)
+	if saveErr != nil {
+		return stored, saveErr
+	}
+	return saved, err
+}
+
+// Verify checks that the chain changes the NodeId of userId one step at a time
+// and that both NodeIds of every change signed it.
+func (c Chain) Verify(userId string) error {
+	for i, change := range c {
 		if change.UserId != userId || change.Seq != uint64(i)+1 || change.From == change.To {
 			return ErrBadNodeIdChange
 		}
 		if i == 0 && len(change.Prev) != 0 {
 			return ErrBadNodeIdChange
 		}
-		if i > 0 && (change.From != chain[i-1].To || !bytes.Equal(change.Prev, hashNodeIdChange(chain[i-1]))) {
+		if i > 0 && (change.From != c[i-1].To || !bytes.Equal(change.Prev, c.hash(i-1))) {
 			return ErrBadNodeIdChange
 		}
-		payload := buildPayload(change)
+		payload := c.buildPayload(i)
 		signed := [2]struct {
 			nodeId string
 			sig    []byte
@@ -104,7 +116,35 @@ func VerifyNodeIdChanges(userId string, chain []domain.NodeIdChange) error {
 	return nil
 }
 
-func FollowNodeIdChanges(stored, incoming domain.User) (domain.User, error) {
+// Extend returns the chain with the change of userId's NodeId from oldKey's to
+// newKey's, signed by both keys.
+func (c Chain) Extend(userId string, oldKey, newKey ed25519.PrivateKey) (Chain, error) {
+	from, err := warpnet.IDFromPublicKey(oldKey.Public().(ed25519.PublicKey))
+	if err != nil {
+		return c, err
+	}
+	to, err := warpnet.IDFromPublicKey(newKey.Public().(ed25519.PublicKey))
+	if err != nil {
+		return c, err
+	}
+	change := domain.NodeIdChange{
+		UserId:   userId,
+		From:     from.String(),
+		To:       to.String(),
+		Seq:      uint64(len(c)) + 1,
+		IssuedAt: time.Now().UTC(),
+	}
+	if len(c) > 0 {
+		change.Prev = c.hash(len(c) - 1)
+	}
+	extended := append(slices.Clip(c), change)
+	payload := extended.buildPayload(len(c))
+	extended[len(c)].FromSig = ed25519.Sign(oldKey, payload)
+	extended[len(c)].ToSig = ed25519.Sign(newKey, payload)
+	return extended, nil
+}
+
+func (i *Identity) follow(stored, incoming domain.User) (domain.User, error) {
 	isNodeIdChanged := incoming.NodeId != "" && stored.NodeId != "" && incoming.NodeId != stored.NodeId
 	if stored.IsFrozen && isNodeIdChanged {
 		return stored, ErrNodeIdChangeConflict
@@ -118,20 +158,20 @@ func FollowNodeIdChanges(stored, incoming domain.User) (domain.User, error) {
 		}
 		return stored, nil
 	}
-	chain := incoming.NodeIdChanges
+	chain, known := Chain(incoming.NodeIdChanges), Chain(stored.NodeIdChanges)
 	if chain[len(chain)-1].To != incoming.NodeId {
 		return stored, ErrBadNodeIdChange
 	}
-	if err := VerifyNodeIdChanges(stored.Id, chain); err != nil {
+	if err := chain.Verify(stored.Id); err != nil {
 		return stored, err
 	}
-	for i := range min(len(stored.NodeIdChanges), len(chain)) {
-		if !bytes.Equal(hashNodeIdChange(stored.NodeIdChanges[i]), hashNodeIdChange(chain[i])) {
+	for n := range min(len(known), len(chain)) {
+		if !bytes.Equal(known.hash(n), chain.hash(n)) {
 			stored.IsFrozen = true
 			return stored, ErrNodeIdChangeConflict
 		}
 	}
-	if len(chain) <= len(stored.NodeIdChanges) {
+	if len(chain) <= len(known) {
 		if isNodeIdChanged {
 			return stored, ErrUserOfAnotherNode
 		}
@@ -145,19 +185,19 @@ func FollowNodeIdChanges(stored, incoming domain.User) (domain.User, error) {
 	return stored, nil
 }
 
-func buildPayload(change domain.NodeIdChange) []byte {
+func (c Chain) buildPayload(i int) []byte {
 	return []byte(strings.Join([]string{
 		nodeIdChangeContext,
-		change.UserId,
-		change.From,
-		change.To,
-		strconv.FormatUint(change.Seq, 10),
-		hex.EncodeToString(change.Prev),
-		strconv.FormatInt(change.IssuedAt.UnixNano(), 10),
+		c[i].UserId,
+		c[i].From,
+		c[i].To,
+		strconv.FormatUint(c[i].Seq, 10),
+		hex.EncodeToString(c[i].Prev),
+		strconv.FormatInt(c[i].IssuedAt.UnixNano(), 10),
 	}, "\x00"))
 }
 
-func hashNodeIdChange(change domain.NodeIdChange) []byte {
-	sum := sha256.Sum256(slices.Concat(buildPayload(change), change.FromSig, change.ToSig))
+func (c Chain) hash(i int) []byte {
+	sum := sha256.Sum256(slices.Concat(c.buildPayload(i), c[i].FromSig, c[i].ToSig))
 	return sum[:]
 }

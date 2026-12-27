@@ -80,12 +80,17 @@ type AuthPersistencyLayer interface {
 	Logout()
 }
 
+type UserIdentity interface {
+	Follow(user domain.User) (domain.User, error)
+}
+
 type AuthService struct {
 	ctx             context.Context
 	isAuthenticated *atomic.Bool
 	userPersistence UserPersistencyLayer
 	authPersistence AuthPersistencyLayer
 	authReady       chan domain.AuthNodeInfo
+	identity        UserIdentity
 }
 
 func NewAuthService(
@@ -100,6 +105,7 @@ func NewAuthService(
 		userRepo,
 		authRepo,
 		authReady,
+		identity.NewIdentity(userRepo),
 	}
 }
 
@@ -151,10 +157,9 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 	history := as.authPersistence.ListNodePrivateKeys()
 	slices.Reverse(history)
 	for i := len(chain); signErr == nil && owner.UserId != "" && i < len(history)-1; i++ {
-		var change domain.NodeIdChange
-		change, signErr = identity.SignNodeIdChange(owner.UserId, chain, history[i], history[i+1])
-		if signErr == nil {
-			chain = append(chain, change)
+		var extended identity.Chain
+		if extended, signErr = identity.Chain(chain).Extend(owner.UserId, history[i], history[i+1]); signErr == nil {
+			chain = extended
 			signErr = as.authPersistence.SetNodeIdChanges(chain)
 		}
 	}
@@ -244,18 +249,8 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 	if _, err = as.authPersistence.SetOwner(owner); err != nil {
 		log.Errorf("owner update failed: %v", err)
 	}
-	stored, err := as.userPersistence.Get(user.Id)
-	if err != nil {
-		log.Errorf("auth: read own user: %v", err)
-	}
-	followed, followErr := identity.FollowNodeIdChanges(stored, user)
-	if followed.NodeId != stored.NodeId || followed.IsFrozen != stored.IsFrozen {
-		if _, err := as.userPersistence.UpdateNodeId(user.Id, stored.NodeId, followed); err != nil {
-			log.Errorf("auth: move own user to node %s: %v", followed.NodeId, err)
-		}
-	}
-	if followErr != nil {
-		log.Errorf("auth: follow own NodeId changes: %v", followErr)
+	if _, err := as.identity.Follow(user); err != nil {
+		log.Errorf("auth: follow own NodeId changes: %v", err)
 	}
 	updatedUser, err := as.userPersistence.Update(user.Id, user)
 	if err != nil {

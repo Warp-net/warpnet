@@ -32,6 +32,7 @@ import (
 	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
+	"errors"
 	"testing"
 	"time"
 
@@ -62,13 +63,13 @@ func nodeIdOf(t *testing.T, key ed25519.PrivateKey) string {
 	return id.String()
 }
 
-func signChain(t *testing.T, keys ...ed25519.PrivateKey) []domain.NodeIdChange {
+func signChain(t *testing.T, keys ...ed25519.PrivateKey) Chain {
 	t.Helper()
-	var chain []domain.NodeIdChange
+	var chain Chain
 	for i := 1; i < len(keys); i++ {
-		change, err := SignNodeIdChange("user", chain, keys[i-1], keys[i])
+		extended, err := chain.Extend("user", keys[i-1], keys[i])
 		require.NoError(t, err)
-		chain = append(chain, change)
+		chain = extended
 	}
 	return chain
 }
@@ -76,15 +77,15 @@ func signChain(t *testing.T, keys ...ed25519.PrivateKey) []domain.NodeIdChange {
 func TestSignedNodeIdChangesVerifyAndListEveryNode(t *testing.T) {
 	keys := []ed25519.PrivateKey{newNodeKey(t), newNodeKey(t), newNodeKey(t), newNodeKey(t)}
 	chain := signChain(t, keys...)
-	require.NoError(t, VerifyNodeIdChanges("user", chain))
+	require.NoError(t, Chain(chain).Verify("user"))
 	for i, change := range chain {
 		require.Equal(t, nodeIdOf(t, keys[i]), change.From)
 		require.Equal(t, nodeIdOf(t, keys[i+1]), change.To)
 		require.Equal(t, uint64(i+1), change.Seq)
 	}
 	require.Empty(t, chain[0].Prev)
-	require.Equal(t, hashNodeIdChange(chain[0]), chain[1].Prev)
-	require.NoError(t, VerifyNodeIdChanges("user", nil))
+	require.Equal(t, chain.hash(0), chain[1].Prev)
+	require.NoError(t, Chain(nil).Verify("user"))
 
 	ids := domain.User{Id: "user", NodeId: nodeIdOf(t, keys[3]), NodeIdChanges: chain}.ListNodeIds()
 	require.Len(t, ids, 4)
@@ -99,13 +100,13 @@ func TestNodeIdChangesSurviveAJSONRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	var back domain.User
 	require.NoError(t, json.Unmarshal(data, &back))
-	require.NoError(t, VerifyNodeIdChanges("user", back.NodeIdChanges), "nanoseconds and bytes must come back intact")
+	require.NoError(t, Chain(back.NodeIdChanges).Verify("user"), "nanoseconds and bytes must come back intact")
 }
 
 func TestBadNodeIdChangesAreRefused(t *testing.T) {
 	k0 := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{1}, ed25519.SeedSize))
 	k1, k2, intruder := newNodeKey(t), newNodeKey(t), newNodeKey(t)
-	valid := signChain(t, k0, k1, k2)
+	valid := []domain.NodeIdChange(signChain(t, k0, k1, k2))
 	require.Equal(t, seededNodeId, valid[0].From)
 
 	mutations := map[string]func(c []domain.NodeIdChange) []domain.NodeIdChange{
@@ -126,7 +127,7 @@ func TestBadNodeIdChangesAreRefused(t *testing.T) {
 		"swapped links":       func(c []domain.NodeIdChange) []domain.NodeIdChange { return []domain.NodeIdChange{c[1], c[0]} },
 		"first link dropped":  func(c []domain.NodeIdChange) []domain.NodeIdChange { return c[1:] },
 		"link repeated":       func(c []domain.NodeIdChange) []domain.NodeIdChange { return append(c, c[1]) },
-		"same node twice":     func(c []domain.NodeIdChange) []domain.NodeIdChange { return signChain(t, k0, k0) },
+		"same node twice":     func(c []domain.NodeIdChange) []domain.NodeIdChange { return sameNodeTwice(t, k0) },
 		"a nanosecond later": func(c []domain.NodeIdChange) []domain.NodeIdChange {
 			c[1].IssuedAt = c[1].IssuedAt.Add(time.Nanosecond)
 			return c
@@ -136,10 +137,10 @@ func TestBadNodeIdChangesAreRefused(t *testing.T) {
 			return c
 		},
 		"signed by an intruder": func(c []domain.NodeIdChange) []domain.NodeIdChange {
-			forged, err := SignNodeIdChange("user", nil, intruder, k1)
+			forged, err := Chain(nil).Extend("user", intruder, k1)
 			require.NoError(t, err)
-			forged.From = c[0].From
-			c[0] = forged
+			forged[0].From = c[0].From
+			c[0] = forged[0]
 			return c
 		},
 	}
@@ -149,57 +150,110 @@ func TestBadNodeIdChangesAreRefused(t *testing.T) {
 			data, err := json.Marshal(valid)
 			require.NoError(t, err)
 			require.NoError(t, json.Unmarshal(data, &copied))
-			require.ErrorIs(t, VerifyNodeIdChanges("user", mutate(copied)), ErrBadNodeIdChange)
+			require.ErrorIs(t, Chain(mutate(copied)).Verify("user"), ErrBadNodeIdChange)
 		})
 	}
-	require.NoError(t, VerifyNodeIdChanges("user", valid), "the original stays valid")
+	require.NoError(t, Chain(valid).Verify("user"), "the original stays valid")
 }
 
-func TestFollowNodeIdChangesOnlyThroughTheKnownNode(t *testing.T) {
+func TestFollowOnlyThroughTheKnownNode(t *testing.T) {
 	k0, k1, k2, kx, ky := newNodeKey(t), newNodeKey(t), newNodeKey(t), newNodeKey(t), newNodeKey(t)
 	n0, n1, n2 := nodeIdOf(t, k0), nodeIdOf(t, k1), nodeIdOf(t, k2)
 	toN2 := signChain(t, k0, k1, k2)
 	toN1 := toN2[:1] // the same first link, as an older copy carries it
 
 	stored := domain.User{Id: "user", NodeId: n0}
-	followed, err := FollowNodeIdChanges(stored, domain.User{NodeId: n1, NodeIdChanges: toN1})
+	followed, err := (&Identity{}).follow(stored, domain.User{NodeId: n1, NodeIdChanges: toN1})
 	require.NoError(t, err)
 	require.Equal(t, n1, followed.NodeId)
 	require.Len(t, followed.NodeIdChanges, 1)
 
-	_, err = FollowNodeIdChanges(stored, domain.User{NodeId: nodeIdOf(t, ky), NodeIdChanges: signChain(t, kx, ky)})
+	_, err = (&Identity{}).follow(stored, domain.User{NodeId: nodeIdOf(t, ky), NodeIdChanges: signChain(t, kx, ky)})
 	require.ErrorIs(t, err, ErrBadNodeIdChange, "a chain of one's own must not claim the user")
 
-	_, err = FollowNodeIdChanges(stored, domain.User{NodeId: n2, NodeIdChanges: toN1})
+	_, err = (&Identity{}).follow(stored, domain.User{NodeId: n2, NodeIdChanges: toN1})
 	require.ErrorIs(t, err, ErrBadNodeIdChange, "the chain must end at the claimed node")
 
-	_, err = FollowNodeIdChanges(stored, domain.User{NodeId: n1})
+	_, err = (&Identity{}).follow(stored, domain.User{NodeId: n1})
 	require.ErrorIs(t, err, ErrUserOfAnotherNode, "no chain, no NodeId change")
 
 	atN2 := domain.User{Id: "user", NodeId: n2, NodeIdChanges: toN2}
-	_, err = FollowNodeIdChanges(atN2, domain.User{NodeId: n1, NodeIdChanges: toN1})
+	_, err = (&Identity{}).follow(atN2, domain.User{NodeId: n1, NodeIdChanges: toN1})
 	require.ErrorIs(t, err, ErrUserOfAnotherNode, "an older copy never brings an old NodeId back")
 
-	kept, err := FollowNodeIdChanges(atN2, domain.User{NodeId: n2})
+	kept, err := (&Identity{}).follow(atN2, domain.User{NodeId: n2})
 	require.NoError(t, err)
 	require.Len(t, kept.NodeIdChanges, 2, "an update without a chain keeps the stored one")
 
 	fork := signChain(t, k0, newNodeKey(t))
-	frozen, err := FollowNodeIdChanges(domain.User{Id: "user", NodeId: n1, NodeIdChanges: toN1}, domain.User{NodeId: fork[0].To, NodeIdChanges: fork})
+	frozen, err := (&Identity{}).follow(domain.User{Id: "user", NodeId: n1, NodeIdChanges: toN1}, domain.User{NodeId: fork[0].To, NodeIdChanges: fork})
 	require.ErrorIs(t, err, ErrNodeIdChangeConflict, "two NodeId changes left one NodeId")
 	require.True(t, frozen.IsFrozen)
 	require.Equal(t, n1, frozen.NodeId, "a frozen user stays where it was")
 
-	_, err = FollowNodeIdChanges(frozen, domain.User{NodeId: n2, NodeIdChanges: toN2})
+	_, err = (&Identity{}).follow(frozen, domain.User{NodeId: n2, NodeIdChanges: toN2})
 	require.ErrorIs(t, err, ErrNodeIdChangeConflict, "a frozen user no longer changes its NodeId")
-	_, err = FollowNodeIdChanges(frozen, domain.User{NodeId: n1})
+	_, err = (&Identity{}).follow(frozen, domain.User{NodeId: n1})
 	require.NoError(t, err, "a frozen user still takes updates from the node it is on")
 
-	caughtUp, err := FollowNodeIdChanges(domain.User{Id: "user", NodeId: n0}, domain.User{NodeId: n2, NodeIdChanges: toN2})
+	caughtUp, err := (&Identity{}).follow(domain.User{Id: "user", NodeId: n0}, domain.User{NodeId: n2, NodeIdChanges: toN2})
 	require.NoError(t, err, "a node that missed a step catches up along the chain")
 	require.Equal(t, n2, caughtUp.NodeId)
 
-	bound, err := FollowNodeIdChanges(domain.User{Id: "user"}, domain.User{NodeId: n0})
+	bound, err := (&Identity{}).follow(domain.User{Id: "user"}, domain.User{NodeId: n0})
 	require.NoError(t, err)
 	require.Equal(t, n0, bound.NodeId, "a user with no NodeId takes the first one")
+}
+
+// sameNodeTwice signs a change that leaves the NodeId where it was.
+func sameNodeTwice(t *testing.T, key ed25519.PrivateKey) []domain.NodeIdChange {
+	t.Helper()
+	chain, err := Chain(nil).Extend("user", key, key)
+	require.NoError(t, err)
+	return chain
+}
+
+type fakeUsers struct {
+	stored domain.User
+	saved  []domain.User
+}
+
+func (f *fakeUsers) Get(string) (domain.User, error) { return f.stored, nil }
+
+func (f *fakeUsers) UpdateNodeId(_, oldNodeId string, user domain.User) (domain.User, error) {
+	if oldNodeId != f.stored.NodeId {
+		return f.stored, errors.New("moved meanwhile")
+	}
+	f.stored.NodeId, f.stored.NodeIdChanges, f.stored.IsFrozen = user.NodeId, user.NodeIdChanges, user.IsFrozen
+	f.saved = append(f.saved, f.stored)
+	return f.stored, nil
+}
+
+func TestIdentityFollowStoresOnlyWhatChanges(t *testing.T) {
+	k0, k1 := newNodeKey(t), newNodeKey(t)
+	n0, n1 := nodeIdOf(t, k0), nodeIdOf(t, k1)
+	toN1 := signChain(t, k0, k1)
+
+	users := &fakeUsers{stored: domain.User{Id: "user", NodeId: n0, Username: "alice"}}
+	same, err := NewIdentity(users).Follow(domain.User{Id: "user", NodeId: n0})
+	require.NoError(t, err)
+	require.Equal(t, n0, same.NodeId)
+	require.Empty(t, users.saved, "a record from the same node changes nothing")
+
+	moved, err := NewIdentity(users).Follow(domain.User{Id: "user", NodeId: n1, NodeIdChanges: toN1})
+	require.NoError(t, err)
+	require.Equal(t, n1, moved.NodeId)
+	require.Equal(t, "alice", moved.Username, "only the node and the chain change")
+	require.Len(t, users.saved, 1)
+
+	fork := signChain(t, k0, newNodeKey(t))
+	frozen, err := NewIdentity(users).Follow(domain.User{Id: "user", NodeId: fork[0].To, NodeIdChanges: fork})
+	require.ErrorIs(t, err, ErrNodeIdChangeConflict)
+	require.True(t, frozen.IsFrozen, "the freeze is stored")
+	require.Equal(t, n1, frozen.NodeId)
+	require.Len(t, users.saved, 2)
+
+	_, err = NewIdentity(users).Follow(domain.User{Id: "user", NodeId: n0})
+	require.ErrorIs(t, err, ErrNodeIdChangeConflict, "a frozen user no longer changes its NodeId")
+	require.Len(t, users.saved, 2, "a refused record stores nothing")
 }

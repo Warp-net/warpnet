@@ -82,6 +82,10 @@ type UserStorer interface {
 	GetByNodeID(nodeID string) (user domain.User, err error)
 }
 
+type UserIdentity interface {
+	Follow(user domain.User) (domain.User, error)
+}
+
 type Notifier interface {
 	Add(n domain.Notification) error
 }
@@ -106,6 +110,7 @@ type discoveryService struct {
 	ctx      context.Context
 	node     DiscoveryInfoStorer
 	userRepo UserStorer
+	identity UserIdentity
 	nodeRepo NodeStorer
 	notifier Notifier
 
@@ -141,6 +146,7 @@ func NewDiscoveryService(
 	return &discoveryService{
 		ctx:             ctx,
 		userRepo:        userRepo,
+		identity:        identity.NewIdentity(userRepo),
 		nodeRepo:        nodeRepo,
 		notifier:        notifier,
 		limiter:         limiter,
@@ -382,19 +388,7 @@ func (s *discoveryService) handleAsMember(peer discoveredPeer) {
 	newUser, err := s.userRepo.Create(user)
 	switch {
 	case errors.Is(err, database.ErrUserAlreadyExists):
-		stored, err := s.userRepo.Get(user.Id)
-		if err != nil {
-			log.Warnf("discovery: source '%s': get user %s of known peer: %v", peer.Source, user.Id, err)
-			return
-		}
-		followed, err := identity.FollowNodeIdChanges(stored, user)
-		if followed.NodeId != stored.NodeId || followed.IsFrozen != stored.IsFrozen {
-			if _, err := s.userRepo.UpdateNodeId(user.Id, stored.NodeId, followed); err != nil {
-				log.Warnf("discovery: source '%s': move user %s to node %s: %v", peer.Source, user.Id, followed.NodeId, err)
-				return
-			}
-		}
-		if err != nil {
+		if _, err := s.identity.Follow(user); err != nil {
 			log.Warnf("discovery: source '%s': user %s of node %s: %v", peer.Source, user.Id, pi.ID.String(), err)
 			return
 		}
