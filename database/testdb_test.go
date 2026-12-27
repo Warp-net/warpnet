@@ -4,6 +4,9 @@
 package database
 
 import (
+	"crypto/ed25519"
+	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"sync"
@@ -98,4 +101,25 @@ func emptyDB(t *testing.T, db *local_store.DB) {
 		}
 		return nil
 	}))
+}
+
+type fakeNodeIds struct{}
+
+func (fakeNodeIds) BuildNodeId(key ed25519.PublicKey) (string, error) {
+	if len(key) != ed25519.PublicKeySize {
+		return "", errors.New("fake node ids: not an ed25519 key")
+	}
+	return hex.EncodeToString(key), nil
+}
+
+func (fakeNodeIds) VerifyNodeIdSignature(nodeId string, body, sig []byte) error {
+	key, err := hex.DecodeString(nodeId)
+	if err != nil || hex.EncodeToString(key) != nodeId || len(key) != ed25519.PublicKeySize || !ed25519.Verify(key, body, sig) {
+		return errors.New("fake node ids: bad signature")
+	}
+	return nil
+}
+
+func (fakeNodeIds) ReadNodeId(b []byte) (string, error) {
+	return hex.EncodeToString(b), nil
 }

@@ -32,6 +32,7 @@ func newRepoTable(t *testing.T) *repoTable {
 	require.NoError(t, database.NewAuthRepo(db, "test").Authenticate("test", "test"))
 	t.Cleanup(db.Close)
 	repo := database.NewNodeRepo(db)
+	repo.SetNodeIdReader(warpnet.NodeIds{})
 
 	ctx, cancel := context.WithCancel(context.Background())
 	store, err := warpnet.NewPeerstore(ctx, repo)

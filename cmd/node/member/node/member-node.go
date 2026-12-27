@@ -111,6 +111,7 @@ func NewMemberNode(
 		return nil, node.ErrPrivateKeyRequired
 	}
 	nodeRepo := database.NewNodeRepo(db)
+	nodeRepo.SetNodeIdReader(warpnet.NodeIds{})
 	store, err := warpnet.NewPeerstore(ctx, nodeRepo)
 	if err != nil {
 		return nil, err

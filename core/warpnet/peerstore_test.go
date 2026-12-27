@@ -21,6 +21,7 @@ func TestPeerstoreSeesNoProtocolsOfBlocklistedPeer(t *testing.T) {
 	require.NoError(t, database.NewAuthRepo(db, "test").Authenticate("test", "test"))
 	t.Cleanup(db.Close)
 	repo := database.NewNodeRepo(db)
+	repo.SetNodeIdReader(warpnet.NodeIds{})
 	peerId := warpnet.FromStringToPeerID("12D3KooWJWoaqZhDaoEFshF7Rh1bpY9ohihFhzcW6d69Lr2NASuq")
 
 	store, err := warpnet.NewPeerstore(context.Background(), repo)

@@ -41,7 +41,6 @@ import (
 	"github.com/Warp-net/warpnet/database/datastore"
 	"github.com/Warp-net/warpnet/database/local-store"
 	"github.com/Warp-net/warpnet/json"
-	"github.com/libp2p/go-libp2p/core/peer"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -54,6 +53,10 @@ const (
 )
 
 var _ datastore.Batching = (*NodeRepo)(nil)
+
+type NodeIdReader interface {
+	ReadNodeId(b []byte) (string, error)
+}
 
 type NodeStorer interface {
 	NewTxn() (local_store.WarpTransactioner, error)
@@ -73,6 +76,7 @@ type NodeRepo struct {
 	prefix    string
 	stopChan  chan struct{}
 	closeOnce sync.Once
+	nodeIds   NodeIdReader
 
 	RelaySelfHashHex string
 }
@@ -88,6 +92,10 @@ func NewNodeRepo(db NodeStorer) *NodeRepo {
 		stopChan: make(chan struct{}),
 	}
 	return nr
+}
+
+func (d *NodeRepo) SetNodeIdReader(nodeIds NodeIdReader) {
+	d.nodeIds = nodeIds
 }
 
 func (d *NodeRepo) Put(ctx context.Context, key datastore.Key, value []byte) error {
@@ -853,11 +861,14 @@ func (d *NodeRepo) isBlocklistedPeerKey(key datastore.Key) bool {
 	if err != nil {
 		return false
 	}
-	peerId, err := peer.IDFromBytes(peerIdBytes)
+	if d.nodeIds == nil {
+		return false
+	}
+	nodeId, err := d.nodeIds.ReadNodeId(peerIdBytes)
 	if err != nil {
 		return false
 	}
-	return d.IsBlocklisted(peerId.String())
+	return d.IsBlocklisted(nodeId)
 }
 
 type blocklistedPeerFilter struct {

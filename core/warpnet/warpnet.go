@@ -488,6 +488,14 @@ func (NodeIds) BuildNodeId(key ed25519.PublicKey) (string, error) {
 	return id.String(), nil
 }
 
+func (NodeIds) ReadNodeId(b []byte) (string, error) {
+	id, err := peer.IDFromBytes(b)
+	if err != nil {
+		return "", err
+	}
+	return id.String(), nil
+}
+
 func (NodeIds) VerifyNodeIdSignature(nodeId string, body, sig []byte) error {
 	id, err := peer.Decode(nodeId)
 	if err != nil || id.String() != nodeId {

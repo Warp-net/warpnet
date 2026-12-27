@@ -31,6 +31,7 @@ package database
 import (
 	"context"
 	"encoding/base32"
+	"encoding/hex"
 	"strings"
 	"testing"
 	"time"
@@ -38,7 +39,6 @@ import (
 	local_store "github.com/Warp-net/warpnet/database/local-store"
 	"github.com/ipfs/go-datastore"
 	"github.com/ipfs/go-datastore/query"
-	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 )
@@ -55,6 +55,7 @@ func (s *NodeRepoTestSuite) SetupSuite() {
 	s.ctx = context.Background()
 	s.db = newTestDB(s.T())
 	s.repo = NewNodeRepo(s.db)
+	s.repo.SetNodeIdReader(fakeNodeIds{})
 }
 
 func (s *NodeRepoTestSuite) TestPutGetHasDelete() {
@@ -202,6 +203,7 @@ func (s *NodeRepoDatastoreTestSuite) SetupSuite() {
 	s.ctx = context.Background()
 	s.db = newTestDB(s.T())
 	s.repo = NewNodeRepo(s.db)
+	s.repo.SetNodeIdReader(fakeNodeIds{})
 }
 
 // The desktop app stops the node twice - logout stops it, then the wails
@@ -774,31 +776,29 @@ func (s *NodeRepoDatastoreTestSuite) TestPutOverwritesAndDeleteIsFinal() {
 	s.NoError(s.repo.Delete(s.ctx, key))
 }
 
-func peerAddrsKey(peerId peer.ID) datastore.Key {
-	return datastore.NewKey("/peers/addrs/" + base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString([]byte(peerId)))
+func peerAddrsKey(peerId []byte) datastore.Key {
+	return datastore.NewKey("/peers/addrs/" + base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(peerId))
 }
 
-func providerKey(peerId peer.ID) datastore.Key {
-	return datastore.NewKey("/providers/CIQA/" + base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString([]byte(peerId)))
+func providerKey(peerId []byte) datastore.Key {
+	return datastore.NewKey("/providers/CIQA/" + base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(peerId))
 }
 
 func (s *NodeRepoDatastoreTestSuite) TestBlocklistedPeerKeysAreHidden() {
-	blocked, err := peer.Decode("12D3KooWD3eckifWpRn9wQpMG9R9hX3sD158z7EqHWmweQAJU5SA")
-	s.Require().NoError(err)
-	allowed, err := peer.Decode("12D3KooWH5YPwJiptN44YWhwePX1jHrnCLfXzEqQTMnto6fgKcHz")
-	s.Require().NoError(err)
+	blocked, allowed := []byte("blocked-peer"), []byte("allowed-peer")
+	blockedId := hex.EncodeToString(blocked)
 	s.Require().NoError(s.repo.Put(s.ctx, peerAddrsKey(blocked), []byte("addrs")))
 	s.Require().NoError(s.repo.Put(s.ctx, peerAddrsKey(allowed), []byte("addrs")))
 	s.Require().NoError(s.repo.Put(s.ctx, providerKey(blocked), []byte("provider")))
-	s.Require().NoError(s.repo.BlocklistPermanent(blocked.String()))
+	s.Require().NoError(s.repo.BlocklistPermanent(blockedId))
 	defer func() {
-		_ = s.repo.BlocklistRemove(blocked.String())
+		_ = s.repo.BlocklistRemove(blockedId)
 		_ = s.repo.Delete(s.ctx, peerAddrsKey(blocked))
 		_ = s.repo.Delete(s.ctx, peerAddrsKey(allowed))
 		_ = s.repo.Delete(s.ctx, providerKey(blocked))
 	}()
 
-	_, err = s.repo.Get(s.ctx, peerAddrsKey(blocked))
+	_, err := s.repo.Get(s.ctx, peerAddrsKey(blocked))
 	s.ErrorIs(err, datastore.ErrNotFound)
 	_, err = s.repo.Get(s.ctx, providerKey(blocked))
 	s.ErrorIs(err, datastore.ErrNotFound, "a blocklisted peer's provider records are hidden too")
@@ -819,7 +819,7 @@ func (s *NodeRepoDatastoreTestSuite) TestBlocklistedPeerKeysAreHidden() {
 	s.Contains(keys, peerAddrsKey(allowed).String())
 	s.NotContains(keys, peerAddrsKey(blocked).String())
 
-	s.Require().NoError(s.repo.BlocklistRemove(blocked.String()))
+	s.Require().NoError(s.repo.BlocklistRemove(blockedId))
 	value, err := s.repo.Get(s.ctx, peerAddrsKey(blocked))
 	s.Require().NoError(err, "an unblocked peer's keys are back")
 	s.Equal([]byte("addrs"), value)

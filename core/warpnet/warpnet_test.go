@@ -350,6 +350,12 @@ func TestNodeIdsBuildTheNodeIdOfTheKey(t *testing.T) {
 
 	_, err = NodeIds{}.BuildNodeId(pub[:16])
 	assert.Error(t, err)
+
+	read, err := NodeIds{}.ReadNodeId([]byte(id))
+	require.NoError(t, err)
+	assert.Equal(t, nodeId, read)
+	_, err = NodeIds{}.ReadNodeId([]byte("not a peer id"))
+	assert.Error(t, err)
 }
 
 func TestNodeIdsVerifyASignatureByItsNodeId(t *testing.T) {
