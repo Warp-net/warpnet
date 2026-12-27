@@ -386,17 +386,18 @@ func (s *discoveryService) handleAsMember(peer discoveredPeer) {
 				peer.Source, user.Id, err)
 			return
 		}
-		// A user blocked on an older NodeId stays blocked on its new one.
-		nodeIds := updated.ListNodeIds()
-		for _, oldNodeId := range nodeIds[:len(nodeIds)-1] {
-			term, err := s.nodeRepo.BlocklistTerm(oldNodeId)
-			if err == nil && term.Level == database.PermanentBlock && updated.NodeId == pi.ID.String() {
-				log.Infof("discovery: %s changed NodeId from blocked %s to %s", user.Id, oldNodeId, updated.NodeId)
-				if err := s.nodeRepo.BlocklistPermanent(updated.NodeId); err != nil {
-					log.Warnf("discovery: block new NodeId %s: %v", updated.NodeId, err)
-				}
-				break
+		if updated.NodeId != pi.ID.String() {
+			return
+		}
+		for _, nodeId := range updated.ListNodeIds() {
+			term, err := s.nodeRepo.BlocklistTerm(nodeId)
+			if err != nil || term.Level != database.PermanentBlock {
+				continue
 			}
+			if err := s.nodeRepo.BlocklistPermanent(updated.NodeId); err != nil {
+				log.Warnf("discovery: block new NodeId %s: %v", updated.NodeId, err)
+			}
+			return
 		}
 		return
 	}
