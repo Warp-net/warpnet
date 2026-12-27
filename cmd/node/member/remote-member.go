@@ -90,7 +90,7 @@ func main() {
 	defer db.Close()
 
 	readyChan := make(chan domain.AuthNodeInfo, 1)
-	userRepo := database.NewUserRepo(db)
+	userRepo := database.NewUserRepo(db, network)
 	authRepo := database.NewAuthRepo(db, network)
 	authService := auth.NewAuthService(ctx, authRepo, userRepo, readyChan)
 

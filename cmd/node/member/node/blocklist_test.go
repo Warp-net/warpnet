@@ -40,7 +40,7 @@ func TestABlockedUserLosesEveryWayIntoTheMemberNode(t *testing.T) {
 	}
 
 	m, db, _ := newTestMemberNode(t)
-	userRepo := database.NewUserRepo(db)
+	userRepo := database.NewUserRepo(db, "testnet")
 	m.opts = append(m.opts, libp2p.NoListenAddrs, libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
 	require.NoError(t, m.Start())
 

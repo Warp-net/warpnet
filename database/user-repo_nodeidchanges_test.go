@@ -63,7 +63,7 @@ func buildChain(t *testing.T, userId string, keys ...ed25519.PrivateKey) []domai
 }
 
 func TestUserRepoUpdateNodeIdMovesTheUserAndItsNodeIndex(t *testing.T) {
-	repo := NewUserRepo(newTestDB(t))
+	repo := NewUserRepo(newTestDB(t), "testnet")
 	k0, k1 := newNodePrivateKey(t), newNodePrivateKey(t)
 	n0, n1 := nodeIdOf(t, k0), nodeIdOf(t, k1)
 	_, err := repo.Create(domain.User{Id: "user", NodeId: n0, Username: "alice"})
@@ -83,7 +83,7 @@ func TestUserRepoUpdateNodeIdMovesTheUserAndItsNodeIndex(t *testing.T) {
 }
 
 func TestUserRepoUpdateNodeIdRefusesAUserThatMovedMeanwhile(t *testing.T) {
-	repo := NewUserRepo(newTestDB(t))
+	repo := NewUserRepo(newTestDB(t), "testnet")
 	k0, k1 := newNodePrivateKey(t), newNodePrivateKey(t)
 	_, err := repo.Create(domain.User{Id: "user", NodeId: nodeIdOf(t, k0)})
 	require.NoError(t, err)
@@ -96,7 +96,7 @@ func TestUserRepoUpdateNodeIdRefusesAUserThatMovedMeanwhile(t *testing.T) {
 }
 
 func TestUserRepoKeepsAFreezeAndNeverChangesTheNodeIdOnUpdate(t *testing.T) {
-	repo := NewUserRepo(newTestDB(t))
+	repo := NewUserRepo(newTestDB(t), "testnet")
 	k0, k1 := newNodePrivateKey(t), newNodePrivateKey(t)
 	n0 := nodeIdOf(t, k0)
 	_, err := repo.Create(domain.User{Id: "user", NodeId: n0, Username: "alice"})
@@ -114,7 +114,7 @@ func TestUserRepoKeepsAFreezeAndNeverChangesTheNodeIdOnUpdate(t *testing.T) {
 }
 
 func TestUserRepoCreateKeepsNoNodeIdChangesAndNeverTrustsAFreeze(t *testing.T) {
-	repo := NewUserRepo(newTestDB(t))
+	repo := NewUserRepo(newTestDB(t), "testnet")
 	k0, k1 := newNodePrivateKey(t), newNodePrivateKey(t)
 	_, err := repo.Create(domain.User{Id: "user", NodeId: nodeIdOf(t, k1), NodeIdChanges: buildChain(t, "user", k0, k1), IsFrozen: true})
 	require.NoError(t, err)

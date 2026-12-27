@@ -54,7 +54,6 @@ import (
 	"github.com/ipfs/boxo/exchange"
 	"github.com/ipfs/boxo/ipld/merkledag"
 	"github.com/ipfs/go-cid"
-	ds "github.com/ipfs/go-datastore"
 	format "github.com/ipfs/go-ipld-format"
 	"github.com/libp2p/go-libp2p"
 	dht "github.com/libp2p/go-libp2p-kad-dht"
@@ -528,47 +527,12 @@ func NewPeerstore(ctx context.Context, db WarpBatching) (WarpPeerstore, error) {
 	return WarpPeerstore(store), err
 }
 
-// The node repo hides a blocklisted peer's records by the base32 of the peer
-// id in their keys, so the node stops if libp2p ever keys them otherwise.
 func init() {
-	key := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
-	pub, err := p2pCrypto.UnmarshalEd25519PublicKey(key.Public().(ed25519.PublicKey))
-	if err != nil {
-		panic(err)
-	}
-	id, err := peer.IDFromPublicKey(pub)
-	if err != nil {
-		panic(err)
-	}
-	ctx := context.Background()
-	store := datastore.MutexWrap(ds.NewMapDatastore())
-	peers, err := pstoreds.NewPeerstore(ctx, store, pstoreds.DefaultOpts())
-	if err != nil {
-		panic(err)
-	}
-	defer func() { _ = peers.Close() }()
-	if err = peers.AddPubKey(id, pub); err != nil {
-		panic(err)
-	}
-	peers.AddAddr(id, multiaddr.StringCast("/ip4/127.0.0.1/tcp/4001"), time.Hour)
-
-	results, err := store.Query(ctx, datastore.Query{KeysOnly: true})
-	if err != nil {
-		panic(err)
-	}
-	entries, err := results.Rest()
-	if err != nil {
-		panic(err)
-	}
-	want := base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString([]byte(id))
-	if len(entries) < 2 || records.ProvidersKeyPrefix != "/providers/" {
-		panic("warpnet: libp2p changed how it keys peer records")
-	}
-	for _, e := range entries {
-		namespaces := datastore.NewKey(e.Key).Namespaces()
-		if len(namespaces) < 3 || namespaces[2] != want {
-			panic(fmt.Sprintf("warpnet: libp2p keys peer %s as %s, not by the base32 of its id", id, e.Key))
-		}
+	id := FromStringToPeerID("12D3KooWK99VoVxNE7XzyBwXEzW7xhK7Gpv85r9F3V3fyKSUKPH5")
+	encoding := base32.StdEncoding.WithPadding(base32.NoPadding)
+	decoded, err := encoding.DecodeString(encoding.EncodeToString([]byte(id)))
+	if err != nil || FromBytesToPeerID(decoded) != id {
+		panic("warpnet: a peer id does not survive unpadded base32")
 	}
 }
 

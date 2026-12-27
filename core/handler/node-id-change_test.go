@@ -45,7 +45,7 @@ func newMemoryUserRepo(t *testing.T) *database.UserRepo {
 	require.NoError(t, err)
 	require.NoError(t, db.Run(make([]byte, 32)))
 	t.Cleanup(db.Close)
-	return database.NewUserRepo(db)
+	return database.NewUserRepo(db, "testnet")
 }
 
 func TestStoreUsersFollowsANodeIdChangeFromAThirdPartyCopy(t *testing.T) {

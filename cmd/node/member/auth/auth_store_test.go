@@ -52,7 +52,7 @@ func bootNode(t *testing.T, db *local_store.DB) (*AuthService, *database.AuthRep
 	t.Cleanup(cancel)
 	authRepo := database.NewAuthRepo(db, "testnet")
 	ready := make(chan domain.AuthNodeInfo)
-	as := NewAuthService(ctx, authRepo, database.NewUserRepo(db), ready)
+	as := NewAuthService(ctx, authRepo, database.NewUserRepo(db, "testnet"), ready)
 	go func() {
 		for {
 			select {
@@ -89,7 +89,7 @@ func restart(db *local_store.DB) { db.Close() }
 // a chain of the given length that lets peers follow it.
 func requireOwnRecord(t *testing.T, db *local_store.DB, userId, nodeId string, links int) {
 	t.Helper()
-	own, err := database.NewUserRepo(db).Get(userId)
+	own, err := database.NewUserRepo(db, "testnet").Get(userId)
 	require.NoError(t, err)
 	require.Equal(t, nodeId, own.NodeId)
 	require.Len(t, own.NodeIdChanges, links)
@@ -97,7 +97,7 @@ func requireOwnRecord(t *testing.T, db *local_store.DB, userId, nodeId string, l
 	if links > 0 {
 		require.Equal(t, nodeId, own.NodeIdChanges[links-1].To)
 	}
-	byNode, err := database.NewUserRepo(db).GetByNodeID(nodeId)
+	byNode, err := database.NewUserRepo(db, "testnet").GetByNodeID(nodeId)
 	require.NoError(t, err)
 	require.Equal(t, userId, byNode.Id)
 }

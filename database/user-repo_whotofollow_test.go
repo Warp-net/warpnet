@@ -65,7 +65,7 @@ func pageAll(t *testing.T, repo *UserRepo, network string, limit uint64) []strin
 		users, next, err := repo.WhoToFollow(network, &limit, &cursor)
 		require.NoError(t, err)
 		for _, u := range users {
-			require.Equal(t, network, resolveNetwork(u), u.Id)
+			require.Equal(t, network, resolveNetwork(u, "testnet"), u.Id)
 			require.NotContains(t, seen, u.Id, "returned twice")
 			seen[u.Id] = struct{}{}
 			ids = append(ids, u.Id)
@@ -102,9 +102,11 @@ func TestResolveNetwork(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			require.Equal(t, tc.want, resolveNetwork(tc.user))
+			require.Equal(t, tc.want, resolveNetwork(tc.user, "testnet"))
 		})
 	}
+	require.Equal(t, DefaultWarpnetUserNetwork, resolveNetwork(domain.User{Id: "x", Network: "private-net"}, "private-net"), "this node's own network is native")
+	require.Equal(t, "private-net", resolveNetwork(domain.User{Id: "x", Network: "private-net"}, "testnet"), "another network is bridged")
 }
 
 func TestWhoToFollowLimits(t *testing.T) {

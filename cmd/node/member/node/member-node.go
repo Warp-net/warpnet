@@ -164,7 +164,7 @@ func NewMemberNode(
 		meshtasticSettings.Channel = config.Config().Node.MeshRelay.Channel
 	}
 
-	userRepo := database.NewUserRepo(db)
+	userRepo := database.NewUserRepo(db, config.Config().Node.Network)
 	bridge.SeedEntryUser(userRepo)
 
 	notifier := notifications.New(

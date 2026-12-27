@@ -51,7 +51,7 @@ type UserRepoTestSuite struct {
 
 func (s *UserRepoTestSuite) SetupSuite() {
 	s.db = newTestDB(s.T())
-	s.repo = NewUserRepo(s.db)
+	s.repo = NewUserRepo(s.db, "testnet")
 }
 
 func (s *UserRepoTestSuite) TestCreateAndGetUser() {
@@ -330,7 +330,7 @@ func (s *UserRepoTestSuite) TestUpdateRefreshesCounts() {
 // every other test, which would decide which ones get picked.
 func newWhoToFollowRepo(t *testing.T) *UserRepo {
 	t.Helper()
-	return NewUserRepo(newTestDB(t))
+	return NewUserRepo(newTestDB(t), "testnet")
 }
 
 // idPrefix decides where the accounts land in the keyspace, which is scan order.
@@ -352,7 +352,7 @@ func seedNetwork(t *testing.T, repo *UserRepo, network, idPrefix, host string, n
 func networkCounts(users []domain.User) map[string]int {
 	out := map[string]int{}
 	for _, u := range users {
-		out[resolveNetwork(u)]++
+		out[resolveNetwork(u, "testnet")]++
 	}
 	return out
 }
