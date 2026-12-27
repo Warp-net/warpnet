@@ -156,51 +156,51 @@ func TestBadNodeIdChangesAreRefused(t *testing.T) {
 	require.NoError(t, Chain(valid).Verify("user"), "the original stays valid")
 }
 
-func TestFollowOnlyThroughTheKnownNode(t *testing.T) {
+func TestUpdateNodeIdOnlyThroughTheKnownNode(t *testing.T) {
 	k0, k1, k2, kx, ky := newNodeKey(t), newNodeKey(t), newNodeKey(t), newNodeKey(t), newNodeKey(t)
 	n0, n1, n2 := nodeIdOf(t, k0), nodeIdOf(t, k1), nodeIdOf(t, k2)
 	toN2 := signChain(t, k0, k1, k2)
 	toN1 := toN2[:1] // the same first link, as an older copy carries it
 
 	stored := domain.User{Id: "user", NodeId: n0}
-	followed, err := (&Identity{}).follow(stored, domain.User{NodeId: n1, NodeIdChanges: toN1})
+	followed, err := (&Identity{}).applyNodeIdChanges(stored, domain.User{NodeId: n1, NodeIdChanges: toN1})
 	require.NoError(t, err)
 	require.Equal(t, n1, followed.NodeId)
 	require.Len(t, followed.NodeIdChanges, 1)
 
-	_, err = (&Identity{}).follow(stored, domain.User{NodeId: nodeIdOf(t, ky), NodeIdChanges: signChain(t, kx, ky)})
+	_, err = (&Identity{}).applyNodeIdChanges(stored, domain.User{NodeId: nodeIdOf(t, ky), NodeIdChanges: signChain(t, kx, ky)})
 	require.ErrorIs(t, err, ErrBadNodeIdChange, "a chain of one's own must not claim the user")
 
-	_, err = (&Identity{}).follow(stored, domain.User{NodeId: n2, NodeIdChanges: toN1})
+	_, err = (&Identity{}).applyNodeIdChanges(stored, domain.User{NodeId: n2, NodeIdChanges: toN1})
 	require.ErrorIs(t, err, ErrBadNodeIdChange, "the chain must end at the claimed node")
 
-	_, err = (&Identity{}).follow(stored, domain.User{NodeId: n1})
+	_, err = (&Identity{}).applyNodeIdChanges(stored, domain.User{NodeId: n1})
 	require.ErrorIs(t, err, ErrUserOfAnotherNode, "no chain, no NodeId change")
 
 	atN2 := domain.User{Id: "user", NodeId: n2, NodeIdChanges: toN2}
-	_, err = (&Identity{}).follow(atN2, domain.User{NodeId: n1, NodeIdChanges: toN1})
+	_, err = (&Identity{}).applyNodeIdChanges(atN2, domain.User{NodeId: n1, NodeIdChanges: toN1})
 	require.ErrorIs(t, err, ErrUserOfAnotherNode, "an older copy never brings an old NodeId back")
 
-	kept, err := (&Identity{}).follow(atN2, domain.User{NodeId: n2})
+	kept, err := (&Identity{}).applyNodeIdChanges(atN2, domain.User{NodeId: n2})
 	require.NoError(t, err)
 	require.Len(t, kept.NodeIdChanges, 2, "an update without a chain keeps the stored one")
 
 	fork := signChain(t, k0, newNodeKey(t))
-	frozen, err := (&Identity{}).follow(domain.User{Id: "user", NodeId: n1, NodeIdChanges: toN1}, domain.User{NodeId: fork[0].To, NodeIdChanges: fork})
+	frozen, err := (&Identity{}).applyNodeIdChanges(domain.User{Id: "user", NodeId: n1, NodeIdChanges: toN1}, domain.User{NodeId: fork[0].To, NodeIdChanges: fork})
 	require.ErrorIs(t, err, ErrNodeIdChangeConflict, "two NodeId changes left one NodeId")
 	require.True(t, frozen.IsFrozen)
 	require.Equal(t, n1, frozen.NodeId, "a frozen user stays where it was")
 
-	_, err = (&Identity{}).follow(frozen, domain.User{NodeId: n2, NodeIdChanges: toN2})
+	_, err = (&Identity{}).applyNodeIdChanges(frozen, domain.User{NodeId: n2, NodeIdChanges: toN2})
 	require.ErrorIs(t, err, ErrNodeIdChangeConflict, "a frozen user no longer changes its NodeId")
-	_, err = (&Identity{}).follow(frozen, domain.User{NodeId: n1})
+	_, err = (&Identity{}).applyNodeIdChanges(frozen, domain.User{NodeId: n1})
 	require.NoError(t, err, "a frozen user still takes updates from the node it is on")
 
-	caughtUp, err := (&Identity{}).follow(domain.User{Id: "user", NodeId: n0}, domain.User{NodeId: n2, NodeIdChanges: toN2})
+	caughtUp, err := (&Identity{}).applyNodeIdChanges(domain.User{Id: "user", NodeId: n0}, domain.User{NodeId: n2, NodeIdChanges: toN2})
 	require.NoError(t, err, "a node that missed a step catches up along the chain")
 	require.Equal(t, n2, caughtUp.NodeId)
 
-	bound, err := (&Identity{}).follow(domain.User{Id: "user"}, domain.User{NodeId: n0})
+	bound, err := (&Identity{}).applyNodeIdChanges(domain.User{Id: "user"}, domain.User{NodeId: n0})
 	require.NoError(t, err)
 	require.Equal(t, n0, bound.NodeId, "a user with no NodeId takes the first one")
 }
@@ -229,31 +229,31 @@ func (f *fakeUsers) UpdateNodeId(_, oldNodeId string, user domain.User) (domain.
 	return f.stored, nil
 }
 
-func TestIdentityFollowStoresOnlyWhatChanges(t *testing.T) {
+func TestUpdateNodeIdStoresOnlyWhatChanges(t *testing.T) {
 	k0, k1 := newNodeKey(t), newNodeKey(t)
 	n0, n1 := nodeIdOf(t, k0), nodeIdOf(t, k1)
 	toN1 := signChain(t, k0, k1)
 
 	users := &fakeUsers{stored: domain.User{Id: "user", NodeId: n0, Username: "alice"}}
-	same, err := NewIdentity(users).Follow(domain.User{Id: "user", NodeId: n0})
+	same, err := NewIdentity(users).UpdateNodeId(domain.User{Id: "user", NodeId: n0})
 	require.NoError(t, err)
 	require.Equal(t, n0, same.NodeId)
 	require.Empty(t, users.saved, "a record from the same node changes nothing")
 
-	moved, err := NewIdentity(users).Follow(domain.User{Id: "user", NodeId: n1, NodeIdChanges: toN1})
+	moved, err := NewIdentity(users).UpdateNodeId(domain.User{Id: "user", NodeId: n1, NodeIdChanges: toN1})
 	require.NoError(t, err)
 	require.Equal(t, n1, moved.NodeId)
 	require.Equal(t, "alice", moved.Username, "only the node and the chain change")
 	require.Len(t, users.saved, 1)
 
 	fork := signChain(t, k0, newNodeKey(t))
-	frozen, err := NewIdentity(users).Follow(domain.User{Id: "user", NodeId: fork[0].To, NodeIdChanges: fork})
+	frozen, err := NewIdentity(users).UpdateNodeId(domain.User{Id: "user", NodeId: fork[0].To, NodeIdChanges: fork})
 	require.ErrorIs(t, err, ErrNodeIdChangeConflict)
 	require.True(t, frozen.IsFrozen, "the freeze is stored")
 	require.Equal(t, n1, frozen.NodeId)
 	require.Len(t, users.saved, 2)
 
-	_, err = NewIdentity(users).Follow(domain.User{Id: "user", NodeId: n0})
+	_, err = NewIdentity(users).UpdateNodeId(domain.User{Id: "user", NodeId: n0})
 	require.ErrorIs(t, err, ErrNodeIdChangeConflict, "a frozen user no longer changes its NodeId")
 	require.Len(t, users.saved, 2, "a refused record stores nothing")
 }

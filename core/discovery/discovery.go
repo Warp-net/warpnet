@@ -83,7 +83,7 @@ type UserStorer interface {
 }
 
 type UserIdentity interface {
-	Follow(user domain.User) (domain.User, error)
+	UpdateNodeId(user domain.User) (domain.User, error)
 }
 
 type Notifier interface {
@@ -388,7 +388,7 @@ func (s *discoveryService) handleAsMember(peer discoveredPeer) {
 	newUser, err := s.userRepo.Create(user)
 	switch {
 	case errors.Is(err, database.ErrUserAlreadyExists):
-		if _, err := s.identity.Follow(user); err != nil {
+		if _, err := s.identity.UpdateNodeId(user); err != nil {
 			log.Warnf("discovery: source '%s': user %s of node %s: %v", peer.Source, user.Id, pi.ID.String(), err)
 			return
 		}

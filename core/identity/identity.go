@@ -65,19 +65,20 @@ func NewIdentity(users UserStorer) *Identity {
 	return &Identity{users: users}
 }
 
-// Follow keeps the stored user on the NodeId of user when its chain passes
-// through the NodeId the store knows, and freezes it when two chains fork. It
-// returns the user as stored; an error means user is not the stored one's record.
-func (i *Identity) Follow(user domain.User) (domain.User, error) {
+// UpdateNodeId moves the stored user to the NodeId of user when its chain
+// passes through the NodeId the store knows, and freezes it when two chains
+// fork. It returns the user as stored; an error means user is not the stored
+// one's record.
+func (i *Identity) UpdateNodeId(user domain.User) (domain.User, error) {
 	stored, err := i.users.Get(user.Id)
 	if err != nil {
 		return stored, err
 	}
-	followed, err := i.follow(stored, user)
-	if followed.NodeId == stored.NodeId && followed.IsFrozen == stored.IsFrozen {
+	updated, err := i.applyNodeIdChanges(stored, user)
+	if updated.NodeId == stored.NodeId && updated.IsFrozen == stored.IsFrozen {
 		return stored, err
 	}
-	saved, saveErr := i.users.UpdateNodeId(user.Id, stored.NodeId, followed)
+	saved, saveErr := i.users.UpdateNodeId(user.Id, stored.NodeId, updated)
 	if saveErr != nil {
 		return stored, saveErr
 	}
@@ -144,7 +145,7 @@ func (c Chain) Extend(userId string, oldKey, newKey ed25519.PrivateKey) (Chain, 
 	return extended, nil
 }
 
-func (i *Identity) follow(stored, incoming domain.User) (domain.User, error) {
+func (i *Identity) applyNodeIdChanges(stored, incoming domain.User) (domain.User, error) {
 	isNodeIdChanged := incoming.NodeId != "" && stored.NodeId != "" && incoming.NodeId != stored.NodeId
 	if stored.IsFrozen && isNodeIdChanged {
 		return stored, ErrNodeIdChangeConflict

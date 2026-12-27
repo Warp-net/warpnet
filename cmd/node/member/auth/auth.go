@@ -81,7 +81,7 @@ type AuthPersistencyLayer interface {
 }
 
 type UserIdentity interface {
-	Follow(user domain.User) (domain.User, error)
+	UpdateNodeId(user domain.User) (domain.User, error)
 }
 
 type AuthService struct {
@@ -249,8 +249,8 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 	if _, err = as.authPersistence.SetOwner(owner); err != nil {
 		log.Errorf("owner update failed: %v", err)
 	}
-	if _, err := as.identity.Follow(user); err != nil {
-		log.Errorf("auth: follow own NodeId changes: %v", err)
+	if _, err := as.identity.UpdateNodeId(user); err != nil {
+		log.Errorf("auth: update own NodeId: %v", err)
 	}
 	updatedUser, err := as.userPersistence.Update(user.Id, user)
 	if err != nil {

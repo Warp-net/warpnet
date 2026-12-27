@@ -490,7 +490,7 @@ func storeUsers(userRepo UserFetcher, users []domain.User, sourceNodeId string, 
 		_, _ = userRepo.Create(user)
 		// A copy may carry newer NodeId changes: only the NodeId and the
 		// changes are taken from it.
-		local, _ := userIdentity.Follow(user)
+		local, _ := userIdentity.UpdateNodeId(user)
 		// Only the node's own owner is first-hand; its copies of others may be
 		// stale and would roll back a profile this node already refreshed.
 		if user.NodeId == sourceNodeId {

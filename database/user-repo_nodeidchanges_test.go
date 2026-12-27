@@ -46,7 +46,7 @@ func newNodePrivateKey(t *testing.T) ed25519.PrivateKey {
 }
 
 // buildChain gives userId the NodeId of each key in turn, one change per step.
-// The changes are not signed: the repo only stores what core/identity followed.
+// The changes are not signed: the repo only stores what core/identity accepted.
 func buildChain(t *testing.T, userId string, keys ...ed25519.PrivateKey) []domain.NodeIdChange {
 	t.Helper()
 	var chain []domain.NodeIdChange
