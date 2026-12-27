@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/Warp-net/warpnet/core/bridge"
-	"github.com/Warp-net/warpnet/core/warpnet"
 	local_store "github.com/Warp-net/warpnet/database/local-store"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/json"
@@ -79,7 +78,7 @@ func requireOnlyNetwork(t *testing.T, network string, users []domain.User) {
 }
 
 func TestUserRootNamespaces(t *testing.T) {
-	for _, network := range []string{warpnet.WarpnetName, bridge.MastodonNetwork, bridge.ThreadsNetwork, bridge.NostrNetwork} {
+	for _, network := range []string{DefaultWarpnetUserNetwork, bridge.MastodonNetwork, bridge.ThreadsNetwork, bridge.NostrNetwork} {
 		require.Contains(t, networkNamespaces, network, "every recommended network needs a root")
 	}
 	roots := []string{noneNamespace}
@@ -104,8 +103,8 @@ func TestCreatePicksTheRoot(t *testing.T) {
 	}{
 		{"untagged ULID", "", native(), noneRoot},
 		{"untagged handle", "", "u1@nonet.example", noneRoot},
-		{"warpnet tag", warpnet.WarpnetName, native(), warpnetRoot},
-		{"warpnet tag on a handle", warpnet.WarpnetName, "u2@nonet.example", warpnetRoot},
+		{"warpnet tag", DefaultWarpnetUserNetwork, native(), warpnetRoot},
+		{"warpnet tag on a handle", DefaultWarpnetUserNetwork, "u2@nonet.example", warpnetRoot},
 		{"testnet tag", "testnet", native(), warpnetRoot},
 		{"mainnet tag", "mainnet", native(), warpnetRoot},
 		{"mastodon", bridge.MastodonNetwork, "a@mastodon.social", mastodonRoot},
@@ -278,7 +277,7 @@ func TestListAndSearchCoverEveryRoot(t *testing.T) {
 		bridged(bridge.ThreadsNetwork, "c@threads.net"),
 		bridged(bridge.NostrNetwork, "npub1d@nostr.com"),
 		bridged("bluesky", "e@bsky.social"),
-		{Id: native, Username: "native", NodeId: "warp-node", Network: warpnet.WarpnetName},
+		{Id: native, Username: "native", NodeId: "warp-node", Network: DefaultWarpnetUserNetwork},
 		{Id: "f@nonet.example", Username: "untagged", NodeId: "none-node"},
 	}
 	createAll(t, repo, all...)
@@ -415,11 +414,11 @@ func TestWhoToFollowAcrossRoots(t *testing.T) {
 			requireOnlyNetwork(t, network, users)
 		}
 
-		warp, _, err := repo.WhoToFollow(warpnet.WarpnetName, nil, nil)
+		warp, _, err := repo.WhoToFollow(DefaultWarpnetUserNetwork, nil, nil)
 		require.NoError(t, err)
 		require.Len(t, warp, 2)
 		require.Equal(t, native, warp[0].Id, "the tagged native row comes from the warpnet root first")
-		requireOnlyNetwork(t, warpnet.WarpnetName, warp)
+		requireOnlyNetwork(t, DefaultWarpnetUserNetwork, warp)
 	})
 
 	t.Run("networks that are not real still never leak", func(t *testing.T) {
@@ -684,7 +683,7 @@ func TestWhoToFollowBudgetAcrossRoots(t *testing.T) {
 
 func TestRootsUnderConcurrentWritesAndReads(t *testing.T) {
 	repo := newWhoToFollowRepo(t)
-	networks := []string{warpnet.WarpnetName, bridge.MastodonNetwork, bridge.ThreadsNetwork, bridge.NostrNetwork, "bluesky", ""}
+	networks := []string{DefaultWarpnetUserNetwork, bridge.MastodonNetwork, bridge.ThreadsNetwork, bridge.NostrNetwork, "bluesky", ""}
 	const perNetwork = 30
 
 	var wg sync.WaitGroup
@@ -694,7 +693,7 @@ func TestRootsUnderConcurrentWritesAndReads(t *testing.T) {
 			defer wg.Done()
 			for i := range perNetwork {
 				id := fmt.Sprintf("%s-%02d@c.example", network, i)
-				if network == warpnet.WarpnetName {
+				if network == DefaultWarpnetUserNetwork {
 					id = ulid.Make().String()
 				}
 				if _, err := repo.Create(domain.User{Id: id, NodeId: "n-" + id, Network: network}); err != nil {
@@ -742,7 +741,7 @@ func TestRootsUnderConcurrentWritesAndReads(t *testing.T) {
 func TestUpdateThatChangesTheNetwork(t *testing.T) {
 	for _, tc := range []struct{ name, from, to string }{
 		{"from one bridged network to another", bridge.MastodonNetwork, bridge.ThreadsNetwork},
-		{"from a bridged network to Warpnet", bridge.NostrNetwork, warpnet.WarpnetName},
+		{"from a bridged network to Warpnet", bridge.NostrNetwork, DefaultWarpnetUserNetwork},
 		{"from a bridged network to one without a root", bridge.ThreadsNetwork, "bluesky"},
 		{"from no network to a bridged one", "", bridge.MastodonNetwork},
 		{"from a network without a root to a bridged one", "bluesky", bridge.NostrNetwork},
@@ -791,7 +790,7 @@ func TestUpdateMovesARowOnlyWhenItsRootChanges(t *testing.T) {
 		native := ulid.Make().String()
 		createAll(t, repo, domain.User{Id: native, NodeId: "n1", Network: "testnet"})
 		before := storedKeyOf(t, repo, native)
-		_, err := repo.Update(native, domain.User{Network: warpnet.WarpnetName, RoundTripTime: 9})
+		_, err := repo.Update(native, domain.User{Network: DefaultWarpnetUserNetwork, RoundTripTime: 9})
 		require.NoError(t, err)
 		require.Equal(t, before, storedKeyOf(t, repo, native))
 	})
@@ -832,7 +831,7 @@ func TestUpdateMovesARowOnlyWhenItsRootChanges(t *testing.T) {
 	t.Run("moving back and forth leaves one row", func(t *testing.T) {
 		repo := newWhoToFollowRepo(t)
 		createAll(t, repo, bridged(bridge.MastodonNetwork, "pingpong@x.example"))
-		for _, network := range []string{bridge.ThreadsNetwork, bridge.NostrNetwork, "", bridge.MastodonNetwork, "bluesky", warpnet.WarpnetName, bridge.MastodonNetwork} {
+		for _, network := range []string{bridge.ThreadsNetwork, bridge.NostrNetwork, "", bridge.MastodonNetwork, "bluesky", DefaultWarpnetUserNetwork, bridge.MastodonNetwork} {
 			_, err := repo.Update("pingpong@x.example", domain.User{Network: network})
 			require.NoError(t, err)
 		}

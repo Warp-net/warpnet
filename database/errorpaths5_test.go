@@ -32,7 +32,6 @@ import (
 	"github.com/Warp-net/warpnet/core/bridge"
 	"testing"
 
-	"github.com/Warp-net/warpnet/core/warpnet"
 	local_store "github.com/Warp-net/warpnet/database/local-store"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/oklog/ulid/v2"
@@ -114,7 +113,7 @@ func TestUserRepoErrorPaths(t *testing.T) {
 			name: "WhoToFollow",
 			seed: seedUser,
 			run: func(s *faultStore) error {
-				_, _, err := NewUserRepo(s).WhoToFollow(warpnet.WarpnetName, nil, nil)
+				_, _, err := NewUserRepo(s).WhoToFollow(DefaultWarpnetUserNetwork, nil, nil)
 				return err
 			},
 			ops: []faultOp{op("List")},
@@ -217,7 +216,7 @@ func TestUserRepoErrorPaths(t *testing.T) {
 		require.Error(t, err)
 		_, _, err = repo.Search("alice", nil, nil)
 		require.Error(t, err)
-		_, _, err = repo.WhoToFollow(warpnet.WarpnetName, nil, nil)
+		_, _, err = repo.WhoToFollow(DefaultWarpnetUserNetwork, nil, nil)
 		require.Error(t, err)
 		_, err = repo.GetBatch(userId)
 		require.Error(t, err)
@@ -318,7 +317,7 @@ func TestUserRepoErrorPaths(t *testing.T) {
 		require.NoError(t, err)
 
 		limit := uint64(10)
-		recommended, cur, err := repo.WhoToFollow(warpnet.WarpnetName, &limit, nil)
+		recommended, cur, err := repo.WhoToFollow(DefaultWarpnetUserNetwork, &limit, nil)
 		require.NoError(t, err)
 		require.Equal(t, local_store.EndCursor, cur)
 		require.Len(t, recommended, 1)

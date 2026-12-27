@@ -34,7 +34,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Warp-net/warpnet/core/warpnet"
 	local_store "github.com/Warp-net/warpnet/database/local-store"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/google/uuid"
@@ -277,7 +276,7 @@ func (s *UserRepoTestSuite) TestWhoToFollow_SurfacesBuriedNativePeer() {
 	s.Require().NoError(err)
 
 	limit := uint64(20)
-	recs, _, err := s.repo.WhoToFollow(warpnet.WarpnetName, &limit, nil)
+	recs, _, err := s.repo.WhoToFollow(DefaultWarpnetUserNetwork, &limit, nil)
 	s.Require().NoError(err)
 
 	got := map[string]bool{}
@@ -453,7 +452,7 @@ func TestWhoToFollowFoldsNativeTagsIntoWarpnet(t *testing.T) {
 	seedNetwork(t, repo, "threads", "zzz", "threads.net", 1)
 
 	limit := uint64(10)
-	users, _, err := repo.WhoToFollow(warpnet.WarpnetName, &limit, nil)
+	users, _, err := repo.WhoToFollow(DefaultWarpnetUserNetwork, &limit, nil)
 	require.NoError(t, err)
 	require.Len(t, users, 4)
 }

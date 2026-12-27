@@ -7,7 +7,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/Warp-net/warpnet/core/warpnet"
 	local_store "github.com/Warp-net/warpnet/database/local-store"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/json"
@@ -88,16 +87,16 @@ func TestResolveNetwork(t *testing.T) {
 		user domain.User
 		want string
 	}{
-		{"untagged ULID", domain.User{Id: native}, warpnet.WarpnetName},
+		{"untagged ULID", domain.User{Id: native}, DefaultWarpnetUserNetwork},
 		{"untagged handle", domain.User{Id: "bob@nonet.example"}, ""},
 		{"untagged empty id", domain.User{}, ""},
 		{"untagged ULID one char short", domain.User{Id: native[:25]}, ""},
 		{"untagged ULID one char long", domain.User{Id: native + "0"}, ""},
 		{"untagged ULID with a letter Crockford forbids", domain.User{Id: "U" + native[1:]}, ""},
 		{"untagged ULID that overflows 128 bits", domain.User{Id: "8" + native[1:]}, ""},
-		{"warpnet tag on a handle", domain.User{Id: "bob@nonet.example", Network: warpnet.WarpnetName}, warpnet.WarpnetName},
-		{"testnet tag", domain.User{Id: "x", Network: "testnet"}, warpnet.WarpnetName},
-		{"mainnet tag", domain.User{Id: "x", Network: "mainnet"}, warpnet.WarpnetName},
+		{"warpnet tag on a handle", domain.User{Id: "bob@nonet.example", Network: DefaultWarpnetUserNetwork}, DefaultWarpnetUserNetwork},
+		{"testnet tag", domain.User{Id: "x", Network: "testnet"}, DefaultWarpnetUserNetwork},
+		{"mainnet tag", domain.User{Id: "x", Network: "mainnet"}, DefaultWarpnetUserNetwork},
 		{"bridged tag beats a ULID id", domain.User{Id: native, Network: "mastodon"}, "mastodon"},
 		{"a network nobody knows yet", domain.User{Id: "x@y", Network: "bluesky"}, "bluesky"},
 	}
@@ -178,7 +177,7 @@ func TestWhoToFollowCursorEdges(t *testing.T) {
 	})
 
 	t.Run("an empty store ends at once", func(t *testing.T) {
-		users, next, err := newWhoToFollowRepo(t).WhoToFollow(warpnet.WarpnetName, nil, nil)
+		users, next, err := newWhoToFollowRepo(t).WhoToFollow(DefaultWarpnetUserNetwork, nil, nil)
 		require.NoError(t, err)
 		require.Empty(t, users)
 		require.Equal(t, local_store.EndCursor, next)
@@ -286,7 +285,7 @@ func TestWhoToFollowCorruptRows(t *testing.T) {
 			repo := newWhoToFollowRepo(t)
 			putUsers(t, repo, domain.User{Id: "a@m.example", Network: "mastodon"})
 			putRows(t, repo, map[string][]byte{"broken": value})
-			for _, network := range []string{"mastodon", "threads", warpnet.WarpnetName} {
+			for _, network := range []string{"mastodon", "threads", DefaultWarpnetUserNetwork} {
 				_, _, err := repo.WhoToFollow(network, nil, nil)
 				require.Error(t, err, network)
 			}
@@ -370,14 +369,14 @@ func TestWhoToFollowWhileTheStoreChanges(t *testing.T) {
 
 func TestWhoToFollowConcurrentReaders(t *testing.T) {
 	repo := newWhoToFollowRepo(t)
-	want := map[string]int{"mastodon": 37, "threads": 11, "nostr": 23, warpnet.WarpnetName: 0}
+	want := map[string]int{"mastodon": 37, "threads": 11, "nostr": 23, DefaultWarpnetUserNetwork: 0}
 	for network, n := range want {
 		putUsers(t, repo, bulkUsers(network, network[:3], n)...)
 	}
 	for i := range 9 {
 		putUsers(t, repo, domain.User{Id: ulid.Make().String(), NodeId: fmt.Sprintf("node-%d", i)})
 	}
-	want[warpnet.WarpnetName] = 9
+	want[DefaultWarpnetUserNetwork] = 9
 
 	var wg sync.WaitGroup
 	for network, n := range want {

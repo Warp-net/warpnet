@@ -38,10 +38,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database/datastore"
 	"github.com/Warp-net/warpnet/database/local-store"
 	"github.com/Warp-net/warpnet/json"
+	"github.com/libp2p/go-libp2p/core/peer"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -853,7 +853,11 @@ func (d *NodeRepo) isBlocklistedPeerKey(key datastore.Key) bool {
 	if err != nil {
 		return false
 	}
-	return d.IsBlocklisted(warpnet.FromBytesToPeerID(peerIdBytes).String())
+	peerId, err := peer.IDFromBytes(peerIdBytes)
+	if err != nil {
+		return false
+	}
+	return d.IsBlocklisted(peerId.String())
 }
 
 type blocklistedPeerFilter struct {

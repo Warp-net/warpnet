@@ -34,7 +34,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/Warp-net/warpnet/core/bridge"
-	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/oklog/ulid/v2"
 	"maps"
 	"math"
@@ -52,10 +51,10 @@ import (
 )
 
 var networkNamespaces = map[string]string{
-	warpnet.WarpnetName:    warpnetNamespace,
-	bridge.MastodonNetwork: mastodonNamespace,
-	bridge.ThreadsNetwork:  threadsNamespace,
-	bridge.NostrNetwork:    nostrNamespace,
+	DefaultWarpnetUserNetwork: warpnetNamespace,
+	bridge.MastodonNetwork:    mastodonNamespace,
+	bridge.ThreadsNetwork:     threadsNamespace,
+	bridge.NostrNetwork:       nostrNamespace,
 }
 
 var (
@@ -73,7 +72,7 @@ const (
 	nodeSubNamespace = "NODE"
 
 	noneNamespace     = "None"
-	warpnetNamespace  = warpnet.WarpnetName + "/"
+	warpnetNamespace  = DefaultWarpnetUserNetwork + "/"
 	mastodonNamespace = bridge.MastodonNetwork + "/"
 	threadsNamespace  = bridge.ThreadsNetwork + "/"
 	nostrNamespace    = bridge.NostrNetwork + "/"
@@ -607,7 +606,7 @@ func resolveNetwork(u domain.User) string {
 		return u.Network
 	}
 	if u.Network != "" || isULID(u.Id) {
-		return warpnet.WarpnetName
+		return DefaultWarpnetUserNetwork
 	}
 	return ""
 }
