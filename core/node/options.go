@@ -75,7 +75,7 @@ func newBlocklistOption(blocklist Blocklister, sweepInterval time.Duration) warp
 func NewAutoRelayOption(static []warpnet.WarpAddrInfo, currentNodeID warpnet.WarpPeerID) warpnet.WarpOption {
 	s := &relaySource{static: static}
 	return warpnet.NewChainOption(
-		warpnet.NewSwarmInvokeOption(s.setPeerstore),
+		warpnet.NewNodeInvokeOption(s.setNode),
 		warpnet.EnableAutoRelayWithPeerSource(s.peers, static, currentNodeID),
 	)
 }
@@ -169,26 +169,68 @@ func findRelayNodeId(addr warpnet.WarpAddress) (warpnet.WarpPeerID, bool) {
 }
 
 type relaySource struct {
-	static    []warpnet.WarpAddrInfo
-	peerstore warpnet.WarpPeerstore
+	static []warpnet.WarpAddrInfo
+	node   warpnet.P2PNode
+	// isStaticTried is set once a query found no slot on the static relays
+	isStaticTried bool
 }
 
-func (s *relaySource) setPeerstore(_ warpnet.WarpLifecycle, sw *warpnet.Swarm) {
-	s.peerstore = sw.Peerstore()
+func (s *relaySource) setNode(n warpnet.P2PNode) {
+	s.node = n
 }
 
+// peers offers the static relays alone while the node holds a slot on one of
+// them and on the first query after it lost the last. Autorelay never trades a
+// slot for a better one: when the network changes, LAN peers stay connected and
+// would take every slot, though nobody outside the LAN can use them.
 func (s *relaySource) peers(context.Context, int) <-chan warpnet.WarpAddrInfo {
 	known := slices.Clone(s.static)
-	for _, id := range s.peerstore.PeersWithAddrs() {
-		protos, err := s.peerstore.GetProtocols(id)
-		if err == nil && warpnet.IsRelay(protos) {
-			known = append(known, s.peerstore.PeerInfo(id))
-		}
+	isReserved := slices.ContainsFunc(s.node.Addrs(), s.isStaticCircuit)
+	if !isReserved && s.isStaticTried {
+		known = append(known, s.publicRelays()...)
 	}
+	s.isStaticTried = !isReserved
+
 	relays := make(chan warpnet.WarpAddrInfo, len(known))
 	for _, info := range known {
 		relays <- info
 	}
 	close(relays)
+	return relays
+}
+
+func (s *relaySource) isStaticCircuit(addr warpnet.WarpAddress) bool {
+	id, ok := findRelayNodeId(addr)
+	return ok && slices.ContainsFunc(s.static, func(info warpnet.WarpAddrInfo) bool { return info.ID == id })
+}
+
+// isKnownNotPublic reads the priority discovery gave a connected peer for the
+// reachability it reports: a node behind a NAT advertises a public address too.
+func (s *relaySource) isKnownNotPublic(id warpnet.WarpPeerID) bool {
+	info := s.node.ConnManager().GetTagInfo(id)
+	if info == nil {
+		return false
+	}
+	priority, ok := info.Tags[reachabilityTag]
+	return ok && priority < publicPriority
+}
+
+func (s *relaySource) publicRelays() (relays []warpnet.WarpAddrInfo) {
+	ps := s.node.Peerstore()
+	for _, id := range ps.PeersWithAddrs() {
+		protos, err := ps.GetProtocols(id)
+		if err != nil || !warpnet.IsRelay(protos) {
+			continue
+		}
+		if s.isKnownNotPublic(id) {
+			continue
+		}
+		info := ps.PeerInfo(id)
+		if slices.ContainsFunc(info.Addrs, func(a warpnet.WarpAddress) bool {
+			return warpnet.IsPublicMultiAddress(a) && !warpnet.IsRelayMultiaddress(a)
+		}) {
+			relays = append(relays, info)
+		}
+	}
 	return relays
 }

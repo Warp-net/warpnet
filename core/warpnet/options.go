@@ -106,6 +106,10 @@ func NewEventBusInvokeOption(invoke func(WarpEventBus)) WarpOption {
 	return libp2p.WithFxOption(fx.Invoke(invoke))
 }
 
+func NewNodeInvokeOption(invoke func(P2PNode)) WarpOption {
+	return libp2p.WithFxOption(fx.Invoke(invoke))
+}
+
 func NewChainOption(opts ...WarpOption) WarpOption {
 	return libp2p.ChainOptions(opts...)
 }
