@@ -191,10 +191,14 @@ type RatingStorer interface {
 
 type AuthProvider interface {
 	GetOwner() domain.Owner
+	SetOwner(o domain.Owner) (domain.Owner, error)
 	SessionToken() string
 	GetRecoveryPhrase(login, password string) (string, error)
 	GetFirstNodePrivateKey() ed25519.PrivateKey
 	ListNodePrivateKeys() []ed25519.PrivateKey
+	DeriveNodePrivateKey() (ed25519.PrivateKey, error)
+	SetNodePrivateKey(key ed25519.PrivateKey) error
+	SetNodeIdChanges(chain []domain.NodeIdChange) error
 }
 
 type OrderProvider interface {

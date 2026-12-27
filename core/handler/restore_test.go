@@ -1,0 +1,244 @@
+/*
+
+Warpnet - Decentralized Social Network
+Copyright (C) 2025 Vadim Filin, https://github.com/Warp-net,
+<github.com.mecdy@passmail.net>
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+WarpNet is provided “as is” without warranty of any kind, either expressed or implied.
+Use at your own risk. The maintainers shall not be liable for any damages or data loss
+resulting from the use or misuse of this software.
+*/
+
+// Copyright 2025 Vadim Filin
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//nolint:all
+package handler
+
+import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"testing"
+	"time"
+
+	"github.com/Warp-net/warpnet/core/bridge"
+	"github.com/Warp-net/warpnet/core/identity"
+	"github.com/Warp-net/warpnet/core/stream"
+	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/domain"
+	"github.com/Warp-net/warpnet/event"
+	"github.com/Warp-net/warpnet/json"
+	"github.com/stretchr/testify/require"
+)
+
+type restoreAuthDouble struct {
+	owner   domain.Owner
+	keys    []ed25519.PrivateKey
+	derived ed25519.PrivateKey
+	pinned  ed25519.PrivateKey
+	chain   []domain.NodeIdChange
+	writes  *[]string
+}
+
+func (a *restoreAuthDouble) GetOwner() domain.Owner { return a.owner }
+func (a *restoreAuthDouble) SetOwner(o domain.Owner) (domain.Owner, error) {
+	*a.writes = append(*a.writes, "owner")
+	a.owner = o
+	return o, nil
+}
+func (a *restoreAuthDouble) SetNodeIdChanges(chain []domain.NodeIdChange) error {
+	*a.writes = append(*a.writes, "chain")
+	a.chain = chain
+	return nil
+}
+func (a *restoreAuthDouble) ListNodePrivateKeys() []ed25519.PrivateKey { return a.keys }
+func (a *restoreAuthDouble) DeriveNodePrivateKey() (ed25519.PrivateKey, error) {
+	return a.derived, nil
+}
+func (a *restoreAuthDouble) SetNodePrivateKey(key ed25519.PrivateKey) error {
+	*a.writes = append(*a.writes, "key")
+	a.pinned = key
+	return nil
+}
+
+type restoreUsersDouble struct {
+	members []domain.User
+	created []domain.User
+	writes  *[]string
+}
+
+func (u *restoreUsersDouble) Create(user domain.User) (domain.User, error) {
+	*u.writes = append(*u.writes, "user")
+	u.created = append(u.created, user)
+	return user, nil
+}
+func (u *restoreUsersDouble) List(_ *uint64, _ *string) ([]domain.User, string, error) {
+	return u.members, event.EndCursor, nil
+}
+
+type restoreTweetsDouble struct {
+	created []domain.Tweet
+	writes  *[]string
+}
+
+func (r *restoreTweetsDouble) Create(_ string, tweet domain.Tweet) (domain.Tweet, error) {
+	*r.writes = append(*r.writes, "tweet")
+	r.created = append(r.created, tweet)
+	return tweet, nil
+}
+
+type restoreMediaDouble struct{ images []string }
+
+func (m *restoreMediaDouble) SetImage(_ string, img domain.Base64Image) (domain.ImageKey, error) {
+	m.images = append(m.images, string(img))
+	return domain.ImageKey(contentKeyOf(string(img))), nil
+}
+
+type restorePeersDouble struct {
+	users  map[string][]domain.User
+	tweets map[string][]domain.Tweet
+	images map[string]map[string]string
+}
+
+func (p restorePeersDouble) GenericStream(peer string, path stream.WarpRoute, data any) ([]byte, error) {
+	switch path {
+	case event.PUBLIC_GET_USERS_SEARCH:
+		return json.Marshal(event.SearchUsersResponse{Users: p.users[peer], Cursor: event.EndCursor})
+	case event.PUBLIC_GET_TWEETS:
+		return json.Marshal(event.TweetsResponse{Tweets: p.tweets[peer], Cursor: event.EndCursor})
+	case event.PUBLIC_GET_IMAGE:
+		return json.Marshal(event.GetImageResponse{File: p.images[peer][data.(event.GetImageEvent).Key]})
+	}
+	return nil, warpnet.ErrNodeIsOffline
+}
+
+func newRestoreKey(t *testing.T) (ed25519.PrivateKey, string) {
+	t.Helper()
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	id, err := warpnet.IDFromPublicKey(key.Public().(ed25519.PublicKey))
+	require.NoError(t, err)
+	return key, id.String()
+}
+
+func runRestore(t *testing.T, auth *restoreAuthDouble, members []domain.User, peers restorePeersDouble) (any, error, *restoreUsersDouble, *restoreTweetsDouble, *restoreMediaDouble) {
+	t.Helper()
+	users := &restoreUsersDouble{members: members, writes: auth.writes}
+	tweets := &restoreTweetsDouble{writes: auth.writes}
+	media := &restoreMediaDouble{}
+	resp, err := StreamRestoreHandler(auth, users, tweets, media, peers)([]byte("{}"), nil)
+	return resp, err, users, tweets, media
+}
+
+func TestRestoreTakesTheAccountFromPeersThatAgree(t *testing.T) {
+	_, strangerNodeId := newRestoreKey(t)
+	derived, _ := newRestoreKey(t)
+	_, p1 := newRestoreKey(t)
+	_, p2 := newRestoreKey(t)
+	avatar, avatarKey := imageWithMetadata(t, "user")
+	forged := testImagePNG
+
+	writes := []string{}
+	auth := &restoreAuthDouble{keys: []ed25519.PrivateKey{testSignerKey}, derived: derived, writes: &writes}
+	members := []domain.User{
+		{Id: "p1", NodeId: p1},
+		{Id: "p2", NodeId: p2},
+		{Id: "gw", NodeId: bridge.GatewayNodeID()},
+		{Id: "masto", NodeId: strangerNodeId, Network: "mastodon"},
+		{Id: "gone", NodeId: strangerNodeId, IsOffline: true},
+	}
+	at := time.Now().UTC()
+	account := domain.User{Id: "user", NodeId: testSignerID.String(), Username: "alice", AvatarKey: avatarKey, CreatedAt: at.Add(-time.Hour)}
+	peers := restorePeersDouble{
+		users: map[string][]domain.User{p1: {account}, p2: {account}},
+		tweets: map[string][]domain.Tweet{
+			p1: {{Id: "t1", UserId: "user", Text: "one", CreatedAt: at}, {Id: "t2", UserId: "user", Text: "two", CreatedAt: at}},
+			p2: {{Id: "t1", UserId: "user", Text: "one", CreatedAt: at}, {Id: "t2", UserId: "user", Text: "forged", CreatedAt: at}, {Id: "t3", UserId: "user", Text: "three", CreatedAt: at}, {Id: "x", UserId: "mallory", Text: "not ours", CreatedAt: at}},
+		},
+		images: map[string]map[string]string{p1: {avatarKey: forged}, p2: {avatarKey: avatar}},
+	}
+
+	resp, err, users, tweets, media := runRestore(t, auth, members, peers)
+	require.NoError(t, err)
+	restored := resp.(event.RestoreResponse)
+	require.Equal(t, "user", restored.User.Id)
+	require.Equal(t, 2, restored.TweetsCount, "a tweet two peers tell apart is dropped")
+	ids := []string{tweets.created[0].Id, tweets.created[1].Id}
+	require.ElementsMatch(t, []string{"t1", "t3"}, ids)
+	require.Equal(t, []string{avatar}, media.images, "only an image signed by the user's NodeId is kept")
+	require.Len(t, users.created, 1)
+	require.Equal(t, "alice", users.created[0].Username)
+	require.Equal(t, testSignerKey, auth.pinned, "the key peers know stays the node's key")
+	require.Equal(t, "user", auth.owner.UserId)
+	require.Equal(t, account.CreatedAt, auth.owner.CreatedAt)
+	require.Equal(t, "owner", writes[len(writes)-1], "the owner is written last: until then a login goes on restoring")
+}
+
+func TestRestoreByPhraseKeepsTheNewKeyAndTheChain(t *testing.T) {
+	first, _ := newRestoreKey(t)
+	oldKey, oldNodeId := newRestoreKey(t)
+	newKey, _ := newRestoreKey(t)
+	_, p1 := newRestoreKey(t)
+	chain, err := identity.Chain(nil).Extend("user", first, oldKey)
+	require.NoError(t, err)
+
+	writes := []string{}
+	auth := &restoreAuthDouble{keys: []ed25519.PrivateKey{newKey, oldKey}, derived: newKey, writes: &writes}
+	peers := restorePeersDouble{users: map[string][]domain.User{p1: {{Id: "user", NodeId: oldNodeId, NodeIdChanges: chain}}}}
+
+	_, err, _, _, _ = runRestore(t, auth, []domain.User{{Id: "p1", NodeId: p1}}, peers)
+	require.NoError(t, err, "one signed copy is enough")
+	require.Nil(t, auth.pinned, "the phrase's key is an old one: the next login signs the change from it")
+	require.Len(t, auth.chain, 1)
+	require.Equal(t, "user", auth.owner.UserId)
+
+	frozen := &restoreAuthDouble{keys: []ed25519.PrivateKey{newKey, oldKey}, derived: newKey, writes: &[]string{}}
+	peers.users[p1][0].IsFrozen = true
+	_, err, _, _, _ = runRestore(t, frozen, []domain.User{{Id: "p1", NodeId: p1}}, peers)
+	require.ErrorIs(t, err, identity.ErrNodeIdChangeConflict, "a frozen user's NodeId no longer changes")
+	require.Empty(t, frozen.owner.UserId)
+}
+
+func TestRestoreRefusesWhatPeersDisagreeOn(t *testing.T) {
+	derived, _ := newRestoreKey(t)
+	_, p1 := newRestoreKey(t)
+	_, p2 := newRestoreKey(t)
+	members := []domain.User{{Id: "p1", NodeId: p1}, {Id: "p2", NodeId: p2}}
+	at := testSignerID.String()
+
+	writes := []string{}
+	auth := &restoreAuthDouble{keys: []ed25519.PrivateKey{testSignerKey}, derived: derived, writes: &writes}
+	_, err, _, _, _ := runRestore(t, auth, members, restorePeersDouble{users: map[string][]domain.User{
+		p1: {{Id: "user", NodeId: at}},
+		p2: {{Id: "mallory", NodeId: at}},
+	}})
+	require.ErrorIs(t, err, identity.ErrUserConflict)
+	require.Empty(t, writes, "a refused restore writes nothing")
+
+	next, nextNodeId := newRestoreKey(t)
+	moved, err := identity.Chain(nil).Extend("user", testSignerKey, next)
+	require.NoError(t, err)
+	_, err, _, _, _ = runRestore(t, auth, members, restorePeersDouble{users: map[string][]domain.User{
+		p1: {{Id: "user", NodeId: at}},
+		p2: {{Id: "user", NodeId: nextNodeId, NodeIdChanges: moved}},
+	}})
+	require.ErrorIs(t, err, identity.ErrOldNodeId)
+	require.Empty(t, writes)
+
+	auth.owner.UserId = "user"
+	_, err, _, _, _ = runRestore(t, auth, members, restorePeersDouble{})
+	require.ErrorIs(t, err, errAccountRestored)
+}

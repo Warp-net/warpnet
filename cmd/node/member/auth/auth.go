@@ -74,6 +74,8 @@ type AuthPersistencyLayer interface {
 	SetNodeIdChanges(chain []domain.NodeIdChange) error
 	GetFirstNodePrivateKey() ed25519.PrivateKey
 	ListNodePrivateKeys() []ed25519.PrivateKey
+	DeriveNodePrivateKey() (ed25519.PrivateKey, error)
+	SetNodePrivateKey(key ed25519.PrivateKey) error
 	SessionToken() string
 	GetOwner() domain.Owner
 	SetOwner(domain.Owner) (domain.Owner, error)
