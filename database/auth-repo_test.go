@@ -264,6 +264,8 @@ func TestRestoreByPhraseCreatesTheStoreOnAnEmptyDevice(t *testing.T) {
 	repo := NewAuthRepo(db, "testnet")
 	require.NoError(t, repo.RestoreAccess(phrase, "carol", "New1234$"))
 	requireNodeIdChange(t, repo, phraseKey, "carol", "New1234$")
+	require.Equal(t, "carol", repo.GetOwner().Login)
+	require.Empty(t, repo.GetOwner().UserId)
 	repo.Logout()
 
 	require.ErrorIs(t, NewAuthRepo(db, "testnet").Authenticate("alice", "Old1234$"), local_store.ErrWrongPassword, "the forgotten pair opens nothing")
@@ -285,6 +287,8 @@ func TestRestoreByPairKeepsBothNodePrivateKeysOpen(t *testing.T) {
 	v2, err := security.DeriveNodePrivateKey(mustStoreKey(t, "alice", "Old1234$"), "testnet")
 	require.NoError(t, err)
 	require.Equal(t, v1, repo.PrivateKey(), "no key is stored before peers answer")
+	require.Equal(t, "alice", repo.GetOwner().Login, "the store is marked as a restore before anything else")
+	require.Empty(t, repo.GetOwner().UserId)
 	derived, err := repo.DeriveNodePrivateKey()
 	require.NoError(t, err)
 	require.Equal(t, v2, derived)

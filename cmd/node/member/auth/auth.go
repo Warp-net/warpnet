@@ -178,7 +178,7 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 	}
 
 	var user domain.User
-	isRestoring := owner.UserId == "" && (isRestore || owner.Login != "")
+	isRestoring := owner.UserId == "" && owner.Login != ""
 	isSignUp := owner.UserId == "" && !isRestoring
 	if isSignUp {
 		id := ulid.Make().String()

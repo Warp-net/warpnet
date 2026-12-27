@@ -134,7 +134,8 @@ func (repo *AuthRepo) Authenticate(username, password string) (err error) {
 // opens the store. On an empty device it first creates the store: from the
 // phrase, or with no phrase from the login and password the account has now,
 // whose v1 and v2 node private keys both stay possible until peers tell which
-// one they know.
+// one they know. Such a store gets an owner with no UserId at once, so a login
+// into it goes on restoring and never signs up.
 func (repo *AuthRepo) RestoreAccess(phrase, login, password string) error {
 	if repo == nil {
 		return ErrNilAuthRepo
@@ -149,18 +150,22 @@ func (repo *AuthRepo) RestoreAccess(phrase, login, password string) error {
 		return ErrNoAccount
 	}
 	isEmpty := repo.db.IsFirstRun()
+	if phrase == "" && !isEmpty {
+		return ErrAccountExists
+	}
+	if phrase == "" && (login == "" || password == "") {
+		return ErrEmptyCredentials
+	}
 	if phrase == "" {
-		if !isEmpty {
-			return ErrAccountExists
-		}
-		if login == "" || password == "" {
-			return ErrEmptyCredentials
-		}
 		storeKey, err := security.DeriveDatabaseKey(login, password)
+		if err == nil {
+			err = repo.db.Run(storeKey)
+		}
 		if err != nil {
 			return err
 		}
-		if err = repo.db.Run(storeKey); err != nil {
+		if _, err = repo.SetOwner(domain.Owner{Login: login}); err != nil {
+			repo.db.Close()
 			return err
 		}
 		return repo.startSession(login, password)
@@ -187,6 +192,9 @@ func (repo *AuthRepo) RestoreAccess(phrase, login, password string) error {
 		phraseKey, err := security.DeriveNodePrivateKey(oldStoreKey, repo.network)
 		if err == nil {
 			err = repo.db.Set(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodePrivateKeyName).Build(), phraseKey)
+		}
+		if err == nil {
+			_, err = repo.SetOwner(domain.Owner{Login: login})
 		}
 		if err != nil {
 			repo.db.Close()

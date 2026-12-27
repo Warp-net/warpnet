@@ -171,7 +171,7 @@ func main() {
 			log.Infoln("remote: database authentication passed")
 		}
 
-		if n != nil && n.NodeInfo().OwnerId != info.UserId {
+		if n != nil && info.UserId != "" && n.NodeInfo().OwnerId != info.UserId {
 			log.Infoln("remote: the restore found the owner, starting the node under it")
 			bridgeHandler.AttachNode(nil)
 			n.Stop()

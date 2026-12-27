@@ -120,7 +120,10 @@ func NewMemberNode(
 	ratingRepo := database.NewRatingRepo(db)
 	followRepo := database.NewFollowRepo(db)
 	aliasesRepo := database.NewAliasesRepo(db)
-	owner := authRepo.GetOwner()
+	ownerId := authRepo.GetOwner().UserId
+	if ownerId == "" {
+		ownerId = ownNodeId.String()
+	}
 
 	// Apply the owner's configured ActivityPub gateway id (empty falls back to
 	// the built-in default) before seeding the entry user and starting discovery.
@@ -181,7 +184,7 @@ func NewMemberNode(
 	)
 
 	pubsubService, err := memberPubSub.NewPubSub(
-		ctx, ratings, nodeRepo, owner.UserId, followRepo, userRepo,
+		ctx, ratings, nodeRepo, ownerId, followRepo, userRepo,
 		memberPubSub.NewMemberDiscoveryTopicHandler(discService.DiscoveryHandlerPubSub),
 	)
 	if err != nil {
@@ -253,7 +256,7 @@ func NewMemberNode(
 		walletClient:  walletClient,
 		walletRepo:    walletRepo,
 		videoEditor:   video.NewFFmpeg(ratelimit.NewSemaphore(1)),
-		ownerId:       owner.UserId,
+		ownerId:       ownerId,
 		network:       warpNetwork,
 		rateLimits:    rateLimits,
 	}

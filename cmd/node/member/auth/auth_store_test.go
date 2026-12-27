@@ -335,6 +335,17 @@ func TestARestoreByPhraseSignsTheChangeAfterThePeersChain(t *testing.T) {
 	requireOwnRecord(t, db, signUp.UserId, restored.ID, 2)
 }
 
+func TestALoginAfterARestoreCutShortNeverSignsUp(t *testing.T) {
+	db := newDiskStore(t)
+	require.NoError(t, database.NewAuthRepo(db, "testnet").RestoreAccess("", "alice", "Old1234$"), "the node dies before the auth service goes on")
+	restart(db)
+
+	as, _ := bootNode(t, db)
+	resumed, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Old1234$"}, security.PSK{})
+	require.NoError(t, err)
+	require.Empty(t, resumed.UserId)
+}
+
 func TestARestoreByPairIsRefusedOnADeviceWithAnAccount(t *testing.T) {
 	db := newDiskStore(t)
 	as, _ := bootNode(t, db)
