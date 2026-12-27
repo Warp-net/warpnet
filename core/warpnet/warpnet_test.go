@@ -34,12 +34,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/json"
-	p2pCrypto "github.com/libp2p/go-libp2p/core/crypto"
-	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/routing"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -339,95 +335,4 @@ func TestHostStatsAreAlwaysPopulated(t *testing.T) {
 		_, _ = GetNetworkIO()
 		_ = GetMacAddr()
 	})
-}
-
-func signChain(t *testing.T, userId string, keys ...ed25519.PrivateKey) []domain.NodeIdChange {
-	t.Helper()
-	var chain []domain.NodeIdChange
-	for i := 1; i < len(keys); i++ {
-		change, err := SignNodeIdChange(userId, chain, keys[i-1], keys[i])
-		require.NoError(t, err)
-		chain = append(chain, change)
-	}
-	return chain
-}
-
-func newNodeKey(t *testing.T) ed25519.PrivateKey {
-	t.Helper()
-	_, key, err := ed25519.GenerateKey(rand.Reader)
-	require.NoError(t, err)
-	return key
-}
-
-func nodeIdOf(t *testing.T, key ed25519.PrivateKey) string {
-	t.Helper()
-	id, err := IDFromPublicKey(key.Public().(ed25519.PublicKey))
-	require.NoError(t, err)
-	return id.String()
-}
-
-func TestSignedNodeIdChangesVerify(t *testing.T) {
-	keys := []ed25519.PrivateKey{newNodeKey(t), newNodeKey(t), newNodeKey(t)}
-	chain := signChain(t, "user", keys...)
-	require.NoError(t, VerifyNodeIdChanges(chain))
-	for i, change := range chain {
-		assert.Equal(t, nodeIdOf(t, keys[i]), change.From)
-		assert.Equal(t, nodeIdOf(t, keys[i+1]), change.To)
-		assert.Equal(t, uint64(i+1), change.Seq)
-	}
-	assert.Empty(t, chain[0].Prev)
-	assert.Equal(t, chain[0].Hash(), chain[1].Prev)
-	require.NoError(t, VerifyNodeIdChanges(nil))
-}
-
-func TestNodeIdChangesWithBadSignaturesAreRefused(t *testing.T) {
-	k0, k1, k2, intruder := newNodeKey(t), newNodeKey(t), newNodeKey(t), newNodeKey(t)
-	valid := signChain(t, "user", k0, k1, k2)
-	firstId := FromStringToPeerID(valid[0].From)
-	_, secpPub, err := p2pCrypto.GenerateSecp256k1Key(rand.Reader)
-	require.NoError(t, err)
-	secpId, err := peer.IDFromPublicKey(secpPub)
-	require.NoError(t, err)
-
-	mutations := map[string]func(c []domain.NodeIdChange) []domain.NodeIdChange{
-		"another user":    func(c []domain.NodeIdChange) []domain.NodeIdChange { c[0].UserId = "mallory"; return c },
-		"another from":    func(c []domain.NodeIdChange) []domain.NodeIdChange { c[0].From = nodeIdOf(t, intruder); return c },
-		"another to":      func(c []domain.NodeIdChange) []domain.NodeIdChange { c[1].To = nodeIdOf(t, intruder); return c },
-		"another seq":     func(c []domain.NodeIdChange) []domain.NodeIdChange { c[1].Seq = 7; return c },
-		"another prev":    func(c []domain.NodeIdChange) []domain.NodeIdChange { c[1].Prev[0] ^= 1; return c },
-		"from signature":  func(c []domain.NodeIdChange) []domain.NodeIdChange { c[0].FromSig[0] ^= 1; return c },
-		"to signature":    func(c []domain.NodeIdChange) []domain.NodeIdChange { c[1].ToSig[0] ^= 1; return c },
-		"no to signature": func(c []domain.NodeIdChange) []domain.NodeIdChange { c[1].ToSig = nil; return c },
-		"the NodeId as a CID": func(c []domain.NodeIdChange) []domain.NodeIdChange {
-			c[0].From = peer.ToCid(firstId).String()
-			return c
-		},
-		"not a NodeId":      func(c []domain.NodeIdChange) []domain.NodeIdChange { c[0].From = "node"; return c },
-		"a non-ed25519 key": func(c []domain.NodeIdChange) []domain.NodeIdChange { c[0].From = secpId.String(); return c },
-		"a nanosecond later": func(c []domain.NodeIdChange) []domain.NodeIdChange {
-			c[1].IssuedAt = c[1].IssuedAt.Add(time.Nanosecond)
-			return c
-		},
-		"swapped signatures": func(c []domain.NodeIdChange) []domain.NodeIdChange {
-			c[0].FromSig, c[0].ToSig = c[0].ToSig, c[0].FromSig
-			return c
-		},
-		"signed by an intruder": func(c []domain.NodeIdChange) []domain.NodeIdChange {
-			forged, err := SignNodeIdChange("user", nil, intruder, k1)
-			require.NoError(t, err)
-			forged.From = c[0].From
-			c[0] = forged
-			return c
-		},
-	}
-	for name, mutate := range mutations {
-		t.Run(name, func(t *testing.T) {
-			var copied []domain.NodeIdChange
-			data, err := json.Marshal(valid)
-			require.NoError(t, err)
-			require.NoError(t, json.Unmarshal(data, &copied))
-			assert.ErrorIs(t, VerifyNodeIdChanges(mutate(copied)), ErrBadNodeIdChange)
-		})
-	}
-	require.NoError(t, VerifyNodeIdChanges(valid), "the original stays valid")
 }

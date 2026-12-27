@@ -33,12 +33,12 @@ func TestPeerstoreSeesNoProtocolsOfBlocklistedPeer(t *testing.T) {
 	defer store.Close()
 	require.NoError(t, store.SetProtocols(peerId, dhtProtocol))
 
-	require.NoError(t, repo.BlocklistPermanent(peerId.String()))
+	require.NoError(t, repo.BlocklistPermanent([]byte(peerId)))
 	supported, err := store.FirstSupportedProtocol(peerId, dhtProtocol)
 	require.NoError(t, err)
 	require.Empty(t, supported, "the DHT takes in only peers that speak its protocol")
 
-	require.NoError(t, repo.BlocklistRemove(peerId.String()))
+	require.NoError(t, repo.BlocklistRemove([]byte(peerId)))
 	supported, err = store.FirstSupportedProtocol(peerId, dhtProtocol)
 	require.NoError(t, err)
 	require.Equal(t, warpnet.WarpProtocolID(dhtProtocol), supported)

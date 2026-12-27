@@ -71,8 +71,8 @@ type BlockUserFetcher interface {
 // straight to BlocklistPermanent (no exponential escalation) on
 // Block, and BlocklistRemove on Unblock.
 type PeerBlocklister interface {
-	BlocklistPermanent(peerId string) error
-	BlocklistRemove(peerId string) error
+	BlocklistPermanent(peerId []byte) error
+	BlocklistRemove(peerId []byte) error
 }
 
 func StreamBlockHandler(repo BlocksStorer, userRepo BlockUserFetcher, nodeRepo PeerBlocklister) warpnet.WarpHandlerFunc {
@@ -226,7 +226,7 @@ func escalateToPeerBlocklist(userRepo BlockUserFetcher, nodeRepo PeerBlocklister
 		return
 	}
 	for _, nodeId := range u.ListNodeIds() { // every node the user had, so a new login can't escape it
-		if err := nodeRepo.BlocklistPermanent(nodeId); err != nil {
+		if err := nodeRepo.BlocklistPermanent([]byte(warpnet.FromStringToPeerID(nodeId))); err != nil {
 			log.Warnf("block: peer blocklist for %s (%s): %v", blockeeId, nodeId, err)
 		}
 	}
@@ -249,7 +249,7 @@ func removePeerBlocklist(userRepo BlockUserFetcher, nodeRepo PeerBlocklister, bl
 		return
 	}
 	for _, nodeId := range u.ListNodeIds() {
-		if err := nodeRepo.BlocklistRemove(nodeId); err != nil {
+		if err := nodeRepo.BlocklistRemove([]byte(warpnet.FromStringToPeerID(nodeId))); err != nil {
 			log.Warnf("unblock: peer blocklist remove for %s (%s): %v", blockeeId, nodeId, err)
 		}
 	}

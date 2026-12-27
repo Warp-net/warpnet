@@ -35,6 +35,7 @@ import (
 	"time"
 
 	"github.com/Warp-net/warpnet/core/bridge"
+	"github.com/Warp-net/warpnet/core/identity"
 	"github.com/Warp-net/warpnet/core/linked-account"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
@@ -77,6 +78,7 @@ type UserFetcher interface {
 	Search(query string, limit *uint64, cursor *string) ([]domain.User, string, error)
 	WhoToFollow(network string, limit *uint64, cursor *string) ([]domain.User, string, error)
 	Update(userId string, newUser domain.User) (updatedUser domain.User, err error)
+	UpdateNodeId(userId, oldNodeId string, user domain.User) (domain.User, error)
 	CreateWithTTL(user domain.User, ttl time.Duration) (domain.User, error)
 }
 
@@ -468,7 +470,7 @@ func storeUsers(userRepo UserFetcher, users []domain.User, sourceNodeId string, 
 	selfNodeID := ownNodeInfo.ID.String()
 	selfOwnerID := ownNodeInfo.OwnerId
 	for _, user := range users {
-		if user.IsOffline || warpnet.VerifyNodeIdChanges(user.NodeIdChanges) != nil {
+		if user.IsOffline {
 			continue
 		}
 		// Skip records pointing back to this node — persisting them would
@@ -485,26 +487,24 @@ func storeUsers(userRepo UserFetcher, users []domain.User, sourceNodeId string, 
 			continue
 		}
 		_, _ = userRepo.Create(user)
+		local, err := userRepo.Get(user.Id)
+		if err != nil {
+			continue
+		}
+		// A copy may carry newer NodeId changes: only the NodeId and the
+		// changes are taken from it.
+		if followed, _ := identity.FollowNodeIdChanges(local, user); followed.NodeId != local.NodeId || followed.IsFrozen != local.IsFrozen {
+			if moved, err := userRepo.UpdateNodeId(user.Id, local.NodeId, followed); err == nil {
+				local = moved
+			}
+		}
 		// Only the node's own owner is first-hand; its copies of others may be
 		// stale and would roll back a profile this node already refreshed.
 		if user.NodeId == sourceNodeId {
 			_, _ = userRepo.Update(user.Id, user)
 			continue
 		}
-		local, err := userRepo.Get(user.Id)
-		if err == nil && len(user.NodeIdChanges) > len(local.NodeIdChanges) {
-			// A copy may carry newer NodeId changes. Only the NodeId and the
-			// changes are taken from it.
-			if moved, err := userRepo.Update(user.Id, domain.User{
-				NodeId:        user.NodeId,
-				NodeIdChanges: user.NodeIdChanges,
-				RoundTripTime: local.RoundTripTime,
-				IsOffline:     local.IsOffline,
-			}); err == nil {
-				local = moved
-			}
-		}
-		if err == nil && local.IsOffline {
+		if local.IsOffline {
 			_, _ = userRepo.Update(user.Id, domain.User{IsOffline: false, RoundTripTime: local.RoundTripTime})
 		}
 	}

@@ -43,7 +43,6 @@ import (
 
 	"github.com/Masterminds/semver/v3"
 	"github.com/Warp-net/warpnet/database/datastore"
-	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/json"
 	"github.com/docker/go-units"
 	"github.com/ipfs/boxo/bitswap"
@@ -251,8 +250,6 @@ func (wh *WarpStreamHandler) String() string {
 }
 
 const ErrForeignAuthor = WarpError("event did not come from its author's node")
-
-const ErrBadNodeIdChange = WarpError("the NodeId changes do not verify")
 
 func VerifyAuthorship(s WarpStream, actorNodeId string) error {
 	if actorNodeId == "" || s == nil || s.Conn() == nil {
@@ -477,52 +474,6 @@ func IDFromPublicKey(pk ed25519.PublicKey) (WarpPeerID, error) {
 		return "", err
 	}
 	return peer.IDFromPublicKey(pub)
-}
-
-func SignNodeIdChange(userId string, chain []domain.NodeIdChange, oldKey, newKey ed25519.PrivateKey) (domain.NodeIdChange, error) {
-	from, err := IDFromPublicKey(oldKey.Public().(ed25519.PublicKey))
-	if err != nil {
-		return domain.NodeIdChange{}, err
-	}
-	to, err := IDFromPublicKey(newKey.Public().(ed25519.PublicKey))
-	if err != nil {
-		return domain.NodeIdChange{}, err
-	}
-	change := domain.NodeIdChange{
-		UserId:   userId,
-		From:     from.String(),
-		To:       to.String(),
-		Seq:      uint64(len(chain)) + 1,
-		IssuedAt: time.Now().UTC(),
-	}
-	if len(chain) > 0 {
-		change.Prev = chain[len(chain)-1].Hash()
-	}
-	payload := change.BuildPayload()
-	change.FromSig = ed25519.Sign(oldKey, payload)
-	change.ToSig = ed25519.Sign(newKey, payload)
-	return change, nil
-}
-
-func VerifyNodeIdChanges(chain []domain.NodeIdChange) error {
-	for _, change := range chain {
-		payload := change.BuildPayload()
-		signed := [2]struct {
-			nodeId string
-			sig    []byte
-		}{{change.From, change.FromSig}, {change.To, change.ToSig}}
-		for _, s := range signed {
-			id := FromStringToPeerID(s.nodeId)
-			if id == "" || id.String() != s.nodeId {
-				return ErrBadNodeIdChange
-			}
-			pub := FromIDToPubKey(id)
-			if len(pub) != ed25519.PublicKeySize || !ed25519.Verify(pub, payload, s.sig) {
-				return ErrBadNodeIdChange
-			}
-		}
-	}
-	return nil
 }
 
 func AddrInfoFromPublicKey(pk ed25519.PublicKey, addrs []string) (WarpAddrInfo, error) {

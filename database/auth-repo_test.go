@@ -629,7 +629,7 @@ func TestNodeIdChangesAreKeptInTheStore(t *testing.T) {
 	require.NoError(t, relogged.Authenticate("alice", "Old1234$"))
 	kept, err := relogged.GetNodeIdChanges()
 	require.NoError(t, err)
-	require.Equal(t, chain[0].Hash(), kept[0].Hash())
+	require.Equal(t, chain, kept)
 	relogged.Logout()
 }
 

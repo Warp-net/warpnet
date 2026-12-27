@@ -154,6 +154,12 @@ func (f *fakeUserRepo) Update(userId string, newUser domain.User) (domain.User, 
 	return newUser, f.updateErr
 }
 
+func (f *fakeUserRepo) Get(userId string) (domain.User, error) { return domain.User{Id: userId}, nil }
+
+func (f *fakeUserRepo) UpdateNodeId(_, _ string, user domain.User) (domain.User, error) {
+	return user, nil
+}
+
 func (f *fakeUserRepo) snapshot() ([]domain.User, []domain.User) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

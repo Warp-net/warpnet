@@ -40,7 +40,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/core/identity"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/oklog/ulid/v2"
@@ -59,7 +59,9 @@ const defaultUsername = "Anonymous"
 
 type UserPersistencyLayer interface {
 	Create(user domain.User) (domain.User, error)
+	Get(userId string) (domain.User, error)
 	Update(userId string, newUser domain.User) (domain.User, error)
+	UpdateNodeId(userId, oldNodeId string, user domain.User) (domain.User, error)
 }
 
 type AuthPersistencyLayer interface {
@@ -150,7 +152,7 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 	slices.Reverse(history)
 	for i := len(chain); signErr == nil && owner.UserId != "" && i < len(history)-1; i++ {
 		var change domain.NodeIdChange
-		change, signErr = warpnet.SignNodeIdChange(owner.UserId, chain, history[i], history[i+1])
+		change, signErr = identity.SignNodeIdChange(owner.UserId, chain, history[i], history[i+1])
 		if signErr == nil {
 			chain = append(chain, change)
 			signErr = as.authPersistence.SetNodeIdChanges(chain)
@@ -241,6 +243,19 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 
 	if _, err = as.authPersistence.SetOwner(owner); err != nil {
 		log.Errorf("owner update failed: %v", err)
+	}
+	stored, err := as.userPersistence.Get(user.Id)
+	if err != nil {
+		log.Errorf("auth: read own user: %v", err)
+	}
+	followed, followErr := identity.FollowNodeIdChanges(stored, user)
+	if followed.NodeId != stored.NodeId || followed.IsFrozen != stored.IsFrozen {
+		if _, err := as.userPersistence.UpdateNodeId(user.Id, stored.NodeId, followed); err != nil {
+			log.Errorf("auth: move own user to node %s: %v", followed.NodeId, err)
+		}
+	}
+	if followErr != nil {
+		log.Errorf("auth: follow own NodeId changes: %v", followErr)
 	}
 	updatedUser, err := as.userPersistence.Update(user.Id, user)
 	if err != nil {

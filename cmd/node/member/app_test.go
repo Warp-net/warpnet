@@ -498,6 +498,10 @@ type fakeUserStore struct{}
 
 func (fakeUserStore) Create(u domain.User) (domain.User, error)           { return u, nil }
 func (fakeUserStore) Update(_ string, u domain.User) (domain.User, error) { return u, nil }
+func (fakeUserStore) Get(id string) (domain.User, error)                  { return domain.User{Id: id}, nil }
+func (fakeUserStore) UpdateNodeId(_, _ string, u domain.User) (domain.User, error) {
+	return u, nil
+}
 
 func TestAppSignsInAgainAfterLogout(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())

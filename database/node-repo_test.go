@@ -38,7 +38,6 @@ import (
 	local_store "github.com/Warp-net/warpnet/database/local-store"
 	"github.com/ipfs/go-datastore"
 	"github.com/ipfs/go-datastore/query"
-	"github.com/mr-tron/base58"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 )
@@ -219,17 +218,17 @@ func (s *NodeRepoDatastoreTestSuite) TestBlocklistEscalationLadderSaturates() {
 
 	expected := []BlockLevel{InitialBlock, MediumBlock, AdvancedBlock, PermanentBlock}
 	for i, want := range expected {
-		s.Require().NoError(s.repo.BlocklistExponential(peer), "strike %d", i+1)
+		s.Require().NoError(s.repo.BlocklistExponential([]byte(peer)), "strike %d", i+1)
 
-		term, err := s.repo.BlocklistTerm(peer)
+		term, err := s.repo.BlocklistTerm([]byte(peer))
 		s.Require().NoError(err)
 		s.Equal(want, term.Level, "strike %d should reach level %d", i+1, want)
-		s.True(s.repo.IsBlocklisted(peer), "peer must be blocked after strike %d", i+1)
+		s.True(s.repo.IsBlocklisted([]byte(peer)), "peer must be blocked after strike %d", i+1)
 	}
 
 	for i := 0; i < 5; i++ {
-		s.Require().NoError(s.repo.BlocklistExponential(peer))
-		term, err := s.repo.BlocklistTerm(peer)
+		s.Require().NoError(s.repo.BlocklistExponential([]byte(peer)))
+		term, err := s.repo.BlocklistTerm([]byte(peer))
 		s.Require().NoError(err)
 		s.Equal(PermanentBlock, term.Level, "extra strike %d must stay permanent", i+1)
 	}
@@ -246,21 +245,21 @@ func (s *NodeRepoDatastoreTestSuite) TestBlockLevelNextSaturates() {
 func (s *NodeRepoDatastoreTestSuite) TestBlocklistRemoveResetsEscalation() {
 	peer := "12D3KooWRehab"
 
-	s.Require().NoError(s.repo.BlocklistExponential(peer))
-	s.Require().NoError(s.repo.BlocklistExponential(peer))
-	term, err := s.repo.BlocklistTerm(peer)
+	s.Require().NoError(s.repo.BlocklistExponential([]byte(peer)))
+	s.Require().NoError(s.repo.BlocklistExponential([]byte(peer)))
+	term, err := s.repo.BlocklistTerm([]byte(peer))
 	s.Require().NoError(err)
 	s.Equal(MediumBlock, term.Level)
 
-	s.Require().NoError(s.repo.BlocklistRemove(peer))
-	s.False(s.repo.IsBlocklisted(peer), "unblock must lift the ban immediately")
+	s.Require().NoError(s.repo.BlocklistRemove([]byte(peer)))
+	s.False(s.repo.IsBlocklisted([]byte(peer)), "unblock must lift the ban immediately")
 
-	term, err = s.repo.BlocklistTerm(peer)
+	term, err = s.repo.BlocklistTerm([]byte(peer))
 	s.Require().NoError(err)
 	s.Equal(BlockLevel(0), term.Level, "unblock must clear the accumulated term")
 
-	s.Require().NoError(s.repo.BlocklistExponential(peer))
-	term, err = s.repo.BlocklistTerm(peer)
+	s.Require().NoError(s.repo.BlocklistExponential([]byte(peer)))
+	term, err = s.repo.BlocklistTerm([]byte(peer))
 	s.Require().NoError(err)
 	s.Equal(InitialBlock, term.Level, "a rehabilitated peer restarts at the mildest ban")
 }
@@ -268,51 +267,51 @@ func (s *NodeRepoDatastoreTestSuite) TestBlocklistRemoveResetsEscalation() {
 func (s *NodeRepoDatastoreTestSuite) TestBlocklistPermanentIsNotAnEscalationStep() {
 	peer := "12D3KooWSocialBlock"
 
-	s.Require().NoError(s.repo.BlocklistPermanent(peer))
-	s.True(s.repo.IsBlocklisted(peer))
+	s.Require().NoError(s.repo.BlocklistPermanent([]byte(peer)))
+	s.True(s.repo.IsBlocklisted([]byte(peer)))
 
-	term, err := s.repo.BlocklistTerm(peer)
+	term, err := s.repo.BlocklistTerm([]byte(peer))
 	s.Require().NoError(err)
 	s.Equal(PermanentBlock, term.Level)
-	s.Equal(peer, term.PeerID)
+	s.Equal(peerIdEncoding.EncodeToString([]byte(peer)), term.PeerID)
 
-	s.Require().NoError(s.repo.BlocklistPermanent(peer))
-	term, err = s.repo.BlocklistTerm(peer)
+	s.Require().NoError(s.repo.BlocklistPermanent([]byte(peer)))
+	term, err = s.repo.BlocklistTerm([]byte(peer))
 	s.Require().NoError(err)
 	s.Equal(PermanentBlock, term.Level)
 
-	s.Require().NoError(s.repo.BlocklistRemove(peer))
-	s.False(s.repo.IsBlocklisted(peer))
+	s.Require().NoError(s.repo.BlocklistRemove([]byte(peer)))
+	s.False(s.repo.IsBlocklisted([]byte(peer)))
 }
 
 func (s *NodeRepoDatastoreTestSuite) TestEscalatedPeerCanBeSociallyBlocked() {
 	peer := "12D3KooWUpgrade"
 
-	s.Require().NoError(s.repo.BlocklistExponential(peer))
-	s.Require().NoError(s.repo.BlocklistPermanent(peer))
+	s.Require().NoError(s.repo.BlocklistExponential([]byte(peer)))
+	s.Require().NoError(s.repo.BlocklistPermanent([]byte(peer)))
 
-	term, err := s.repo.BlocklistTerm(peer)
+	term, err := s.repo.BlocklistTerm([]byte(peer))
 	s.Require().NoError(err)
 	s.Equal(PermanentBlock, term.Level)
-	s.True(s.repo.IsBlocklisted(peer))
+	s.True(s.repo.IsBlocklisted([]byte(peer)))
 }
 
 func (s *NodeRepoDatastoreTestSuite) TestBlocklistRejectsEmptyPeerAndUnknownIsFree() {
-	s.Error(s.repo.BlocklistExponential(""))
-	s.Error(s.repo.BlocklistPermanent(""))
+	s.Error(s.repo.BlocklistExponential([]byte("")))
+	s.Error(s.repo.BlocklistPermanent([]byte("")))
 
-	_, err := s.repo.BlocklistTerm("")
+	_, err := s.repo.BlocklistTerm([]byte(""))
 	s.Error(err)
 
-	s.False(s.repo.IsBlocklisted(""), "empty peer ID must never read as blocked")
-	s.False(s.repo.IsBlocklisted("12D3KooWTotallyUnknownStranger"))
+	s.False(s.repo.IsBlocklisted([]byte("")), "empty peer ID must never read as blocked")
+	s.False(s.repo.IsBlocklisted([]byte("12D3KooWTotallyUnknownStranger")))
 
-	s.NoError(s.repo.BlocklistRemove(""))
-	s.NoError(s.repo.BlocklistRemove("12D3KooWNeverBlocked"))
+	s.NoError(s.repo.BlocklistRemove([]byte("")))
+	s.NoError(s.repo.BlocklistRemove([]byte("12D3KooWNeverBlocked")))
 }
 
 func (s *NodeRepoDatastoreTestSuite) TestBlocklistTermOfUnknownPeerIsZeroValue() {
-	term, err := s.repo.BlocklistTerm("12D3KooWFreshFace")
+	term, err := s.repo.BlocklistTerm([]byte("12D3KooWFreshFace"))
 	s.Require().NoError(err)
 	s.Require().NotNil(term)
 	s.Equal(BlockLevel(0), term.Level)
@@ -323,9 +322,9 @@ func (s *NodeRepoDatastoreTestSuite) TestBlocklistDoesNotLeakAcrossPrefixSibling
 	victim := "12D3KooWPrefix"
 	sibling := "12D3KooWPrefixSibling"
 
-	s.Require().NoError(s.repo.BlocklistPermanent(victim))
-	s.True(s.repo.IsBlocklisted(victim))
-	s.False(s.repo.IsBlocklisted(sibling), "prefix sibling must stay unblocked")
+	s.Require().NoError(s.repo.BlocklistPermanent([]byte(victim)))
+	s.True(s.repo.IsBlocklisted([]byte(victim)))
+	s.False(s.repo.IsBlocklisted([]byte(sibling)), "prefix sibling must stay unblocked")
 }
 
 func (s *NodeRepoDatastoreTestSuite) TestNilRepoNeverPanics() {
@@ -353,12 +352,12 @@ func (s *NodeRepoDatastoreTestSuite) TestNilRepoNeverPanics() {
 	_, err = repo.Batch(s.ctx)
 	s.ErrorIs(err, ErrNilNodeRepo)
 
-	s.ErrorIs(repo.BlocklistExponential("p"), ErrNilNodeRepo)
-	s.ErrorIs(repo.BlocklistPermanent("p"), ErrNilNodeRepo)
-	_, err = repo.BlocklistTerm("p")
+	s.ErrorIs(repo.BlocklistExponential([]byte("p")), ErrNilNodeRepo)
+	s.ErrorIs(repo.BlocklistPermanent([]byte("p")), ErrNilNodeRepo)
+	_, err = repo.BlocklistTerm([]byte("p"))
 	s.ErrorIs(err, ErrNilNodeRepo)
-	s.False(repo.IsBlocklisted("p"))
-	s.NoError(repo.BlocklistRemove("p"))
+	s.False(repo.IsBlocklisted([]byte("p")))
+	s.NoError(repo.BlocklistRemove([]byte("p")))
 	s.NoError(repo.Close())
 }
 
@@ -783,23 +782,19 @@ func providerKey(peerId []byte) datastore.Key {
 }
 
 func (s *NodeRepoDatastoreTestSuite) TestBlocklistedPeerKeysAreHidden() {
-	const blockedId = "12D3KooWD3eckifWpRn9wQpMG9R9hX3sD158z7EqHWmweQAJU5SA"
-	blocked, err := base58.Decode(blockedId)
-	s.Require().NoError(err)
-	allowed, err := base58.Decode("12D3KooWH5YPwJiptN44YWhwePX1jHrnCLfXzEqQTMnto6fgKcHz")
-	s.Require().NoError(err)
+	blocked, allowed := []byte("blocked-peer"), []byte("allowed-peer")
 	s.Require().NoError(s.repo.Put(s.ctx, peerAddrsKey(blocked), []byte("addrs")))
 	s.Require().NoError(s.repo.Put(s.ctx, peerAddrsKey(allowed), []byte("addrs")))
 	s.Require().NoError(s.repo.Put(s.ctx, providerKey(blocked), []byte("provider")))
-	s.Require().NoError(s.repo.BlocklistPermanent(blockedId))
+	s.Require().NoError(s.repo.BlocklistPermanent(blocked))
 	defer func() {
-		_ = s.repo.BlocklistRemove(blockedId)
+		_ = s.repo.BlocklistRemove(blocked)
 		_ = s.repo.Delete(s.ctx, peerAddrsKey(blocked))
 		_ = s.repo.Delete(s.ctx, peerAddrsKey(allowed))
 		_ = s.repo.Delete(s.ctx, providerKey(blocked))
 	}()
 
-	_, err = s.repo.Get(s.ctx, peerAddrsKey(blocked))
+	_, err := s.repo.Get(s.ctx, peerAddrsKey(blocked))
 	s.ErrorIs(err, datastore.ErrNotFound)
 	_, err = s.repo.Get(s.ctx, providerKey(blocked))
 	s.ErrorIs(err, datastore.ErrNotFound, "a blocklisted peer's provider records are hidden too")
@@ -820,7 +815,7 @@ func (s *NodeRepoDatastoreTestSuite) TestBlocklistedPeerKeysAreHidden() {
 	s.Contains(keys, peerAddrsKey(allowed).String())
 	s.NotContains(keys, peerAddrsKey(blocked).String())
 
-	s.Require().NoError(s.repo.BlocklistRemove(blockedId))
+	s.Require().NoError(s.repo.BlocklistRemove(blocked))
 	value, err := s.repo.Get(s.ctx, peerAddrsKey(blocked))
 	s.Require().NoError(err, "an unblocked peer's keys are back")
 	s.Equal([]byte("addrs"), value)

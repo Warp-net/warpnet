@@ -65,7 +65,7 @@ func TestABlocklistedPeerNeverGetsIntoTheRoutingTable(t *testing.T) {
 	skipWithoutHosts(t)
 
 	node, blocked, other := newRepoTable(t), newRatedTable(t), newRatedTable(t)
-	require.NoError(t, node.repo.BlocklistPermanent(blocked.host.ID().String()))
+	require.NoError(t, node.repo.BlocklistPermanent([]byte(blocked.host.ID())))
 	connectHosts(t, node.host, blocked.host)
 	connectHosts(t, node.host, other.host)
 
@@ -86,7 +86,7 @@ func TestAPeerBlocklistedInsideTheRoutingTableIsDroppedOnReconnect(t *testing.T)
 		return node.holds(blocked.host.ID()) && node.holds(other.host.ID())
 	}, admitTimeout, pollTick)
 
-	require.NoError(t, node.repo.BlocklistPermanent(blocked.host.ID().String()))
+	require.NoError(t, node.repo.BlocklistPermanent([]byte(blocked.host.ID())))
 	require.NoError(t, node.host.Network().ClosePeer(blocked.host.ID()))
 	connectHosts(t, node.host, blocked.host)
 

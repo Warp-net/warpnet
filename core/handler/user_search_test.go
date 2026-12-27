@@ -104,3 +104,7 @@ func TestStreamSearchUsersHandler(t *testing.T) {
 		}
 	})
 }
+
+func (stubSearchUserFetcher) UpdateNodeId(_, _ string, user domain.User) (domain.User, error) {
+	return user, nil
+}

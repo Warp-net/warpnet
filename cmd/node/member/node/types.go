@@ -91,9 +91,9 @@ type DistributedHashTableCloser interface {
 
 type NodeProvider interface {
 	datastore.Datastore
-	BlocklistExponential(peerId string) error
-	BlocklistPermanent(peerId string) error
-	BlocklistRemove(peerId string) error
+	BlocklistExponential(peerId []byte) error
+	BlocklistPermanent(peerId []byte) error
+	BlocklistRemove(peerId []byte) error
 }
 
 type StatsProvider interface {
@@ -213,6 +213,7 @@ type UserProvider interface {
 	List(limit *uint64, cursor *string) ([]domain.User, string, error)
 	Search(query string, limit *uint64, cursor *string) ([]domain.User, string, error)
 	Update(userId string, newUser domain.User) (updatedUser domain.User, err error)
+	UpdateNodeId(userId, oldNodeId string, user domain.User) (domain.User, error)
 	GetBatch(userIds ...string) (users []domain.User, err error)
 	CreateWithTTL(user domain.User, ttl time.Duration) (domain.User, error)
 	WhoToFollow(network string, limit *uint64, cursor *string) ([]domain.User, string, error)

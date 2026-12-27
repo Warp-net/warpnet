@@ -161,7 +161,7 @@ func TestABlockedAuthorIsNotReadThroughAnotherPeer(t *testing.T) {
 	require.Eventually(t, func() bool { publish(authorTopic, "before"); return isRead("before") },
 		30*time.Second, 200*time.Millisecond, "the relayed author is read before the block")
 
-	require.NoError(t, m.nodeRepo.BlocklistPermanent(author.ID().String()))
+	require.NoError(t, m.nodeRepo.BlocklistPermanent([]byte(author.ID())))
 	require.Never(t, func() bool { publish(authorTopic, "after"); return isRead("after") },
 		3*time.Second, 200*time.Millisecond, "a blocked author is dropped whoever relays it")
 	require.Eventually(t, func() bool { publish(relayTopic, "relay"); return isRead("relay") },

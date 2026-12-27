@@ -38,6 +38,7 @@ import (
 	"time"
 
 	"github.com/Warp-net/warpnet/core/backoff"
+	"github.com/Warp-net/warpnet/core/identity"
 	"github.com/Warp-net/warpnet/core/ratelimit"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
@@ -154,28 +155,28 @@ func newFakeNodeRepo() *fakeNodeRepo {
 	return &fakeNodeRepo{blocklisted: map[string]bool{}}
 }
 
-func (f *fakeNodeRepo) BlocklistRemove(peerId string) error { return nil }
+func (f *fakeNodeRepo) BlocklistRemove(peerId []byte) error { return nil }
 
-func (f *fakeNodeRepo) BlocklistPermanent(peerId string) error {
+func (f *fakeNodeRepo) BlocklistPermanent(peerId []byte) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.blocklisted[peerId] = true
+	f.blocklisted[string(peerId)] = true
 	return nil
 }
 
-func (f *fakeNodeRepo) IsBlocklisted(peerId string) bool {
+func (f *fakeNodeRepo) IsBlocklisted(peerId []byte) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.blocklisted[peerId]
+	return f.blocklisted[string(peerId)]
 }
 
-func (f *fakeNodeRepo) BlocklistExponential(peerId string) error { return nil }
+func (f *fakeNodeRepo) BlocklistExponential(peerId []byte) error { return nil }
 
-func (f *fakeNodeRepo) BlocklistTerm(peerId string) (*database.BlocklistTerm, error) {
+func (f *fakeNodeRepo) BlocklistTerm(peerId []byte) (*database.BlocklistTerm, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.blocklisted[peerId] {
-		return &database.BlocklistTerm{PeerID: peerId, Level: database.PermanentBlock}, nil
+	if f.blocklisted[string(peerId)] {
+		return &database.BlocklistTerm{PeerID: string(peerId), Level: database.PermanentBlock}, nil
 	}
 	return &database.BlocklistTerm{}, nil
 }
@@ -184,6 +185,7 @@ type fakeUserRepo struct {
 	mu sync.Mutex
 
 	existing   map[string]domain.User
+	users      map[string]domain.User
 	getErr     error
 	createErr  error
 	created    []domain.User
@@ -193,7 +195,7 @@ type fakeUserRepo struct {
 }
 
 func newFakeUserRepo() *fakeUserRepo {
-	return &fakeUserRepo{existing: map[string]domain.User{}, getErr: database.ErrUserNotFound}
+	return &fakeUserRepo{existing: map[string]domain.User{}, users: map[string]domain.User{}, getErr: database.ErrUserNotFound}
 }
 
 func (f *fakeUserRepo) Create(user domain.User) (domain.User, error) {
@@ -211,6 +213,24 @@ func (f *fakeUserRepo) Update(userId string, newUser domain.User) (domain.User, 
 	defer f.mu.Unlock()
 	f.updated = append(f.updated, newUser)
 	return newUser, f.updateErr
+}
+
+func (f *fakeUserRepo) Get(userId string) (domain.User, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if u, ok := f.users[userId]; ok {
+		return u, nil
+	}
+	return domain.User{Id: userId}, nil
+}
+
+func (f *fakeUserRepo) UpdateNodeId(userId, _ string, user domain.User) (domain.User, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	stored := f.users[userId]
+	stored.Id, stored.NodeId, stored.NodeIdChanges, stored.IsFrozen = userId, user.NodeId, user.NodeIdChanges, user.IsFrozen
+	f.users[userId] = stored
+	return stored, nil
 }
 
 func (f *fakeUserRepo) GetByNodeID(nodeID string) (domain.User, error) {
@@ -368,7 +388,7 @@ func TestEnqueue_NilServiceIsInert(t *testing.T) {
 
 func TestHandleAsMember_BlocklistedPeerIsNeverDialled(t *testing.T) {
 	s, node, users, nodes := newService(t)
-	nodes.blocklisted[peerID] = true
+	nodes.blocklisted[string(warpnet.FromStringToPeerID(peerID))] = true
 
 	s.handleAsMember(discovered(peerID))
 
@@ -782,7 +802,7 @@ func signedNodeIdChange(t *testing.T, userId string) (from, to string, change do
 	require.NoError(t, err)
 	_, newKey, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
-	change, err = warpnet.SignNodeIdChange(userId, nil, oldKey, newKey)
+	change, err = identity.SignNodeIdChange(userId, nil, oldKey, newKey)
 	require.NoError(t, err)
 	return change.From, change.To, change
 }
@@ -796,7 +816,7 @@ func TestHandleAsMember_KeepsABlockedUserBlockedOnItsNewNode(t *testing.T) {
 			s, node, users, nodes := newService(t)
 			from, to, change := signedNodeIdChange(t, "remote-owner")
 			if tc.isOldBlocked {
-				nodes.blocklisted[from] = true
+				nodes.blocklisted[string(warpnet.FromStringToPeerID(from))] = true
 			}
 			moved := domain.User{Id: "remote-owner", NodeId: to, NodeIdChanges: []domain.NodeIdChange{change}}
 			node.infoResp = infoJSON(t, warpnet.NodeInfo{OwnerId: "remote-owner", Reachability: warpnet.ReachabilityPublic})
@@ -804,15 +824,16 @@ func TestHandleAsMember_KeepsABlockedUserBlockedOnItsNewNode(t *testing.T) {
 			require.NoError(t, err)
 			node.userResp = userJSON
 			users.createErr = database.ErrUserAlreadyExists
+			users.users["remote-owner"] = domain.User{Id: "remote-owner", NodeId: from}
 
 			s.handleAsMember(discovered(to))
 
-			require.Equal(t, tc.isOldBlocked, nodes.IsBlocklisted(to))
+			require.Equal(t, tc.isOldBlocked, nodes.IsBlocklisted([]byte(warpnet.FromStringToPeerID(to))))
 		})
 	}
 }
 
-func TestHandleAsMember_StoresNoUserWithAnUnsignedNodeIdChange(t *testing.T) {
+func TestHandleAsMember_NeverFollowsAnUnsignedNodeIdChange(t *testing.T) {
 	s, node, users, _ := newService(t)
 	from, to, change := signedNodeIdChange(t, "remote-owner")
 	change.ToSig = nil
@@ -821,12 +842,16 @@ func TestHandleAsMember_StoresNoUserWithAnUnsignedNodeIdChange(t *testing.T) {
 	userJSON, err := json.Marshal(moved)
 	require.NoError(t, err)
 	node.userResp = userJSON
+	users.createErr = database.ErrUserAlreadyExists
+	users.users["remote-owner"] = domain.User{Id: "remote-owner", NodeId: from}
 
 	s.handleAsMember(discovered(to))
 
-	created, updated := users.counts()
-	assert.Zero(t, created)
-	assert.Zero(t, updated, "a NodeId change from %s that %s did not sign is not stored", from, to)
+	stored, err := users.Get("remote-owner")
+	require.NoError(t, err)
+	assert.Equal(t, from, stored.NodeId, "a change %s did not sign leaves the user on %s", to, from)
+	_, updated := users.counts()
+	assert.Zero(t, updated)
 }
 
 func TestHandleAsMember_AnotherNodeNeverChangesTheOwnersNodeId(t *testing.T) {

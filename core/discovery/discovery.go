@@ -38,6 +38,7 @@ import (
 
 	"github.com/Warp-net/warpnet/core/backoff"
 	"github.com/Warp-net/warpnet/core/bridge"
+	"github.com/Warp-net/warpnet/core/identity"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
@@ -60,11 +61,11 @@ type DiscoveryInfoStorer interface {
 }
 
 type NodeStorer interface {
-	BlocklistPermanent(peerId string) error
-	BlocklistRemove(peerId string) error
-	IsBlocklisted(peerId string) bool
-	BlocklistExponential(peerId string) error
-	BlocklistTerm(peerId string) (*database.BlocklistTerm, error)
+	BlocklistPermanent(peerId []byte) error
+	BlocklistRemove(peerId []byte) error
+	IsBlocklisted(peerId []byte) bool
+	BlocklistExponential(peerId []byte) error
+	BlocklistTerm(peerId []byte) (*database.BlocklistTerm, error)
 }
 
 // IPLimiter answers whether the IP a peer is announced at may still be heard.
@@ -75,7 +76,9 @@ type IPLimiter interface {
 
 type UserStorer interface {
 	Create(user domain.User) (domain.User, error)
+	Get(userId string) (domain.User, error)
 	Update(userId string, newUser domain.User) (domain.User, error)
+	UpdateNodeId(userId, oldNodeId string, user domain.User) (domain.User, error)
 	GetByNodeID(nodeID string) (user domain.User, err error)
 }
 
@@ -300,7 +303,7 @@ func (s *discoveryService) handleAsMember(peer discoveredPeer) {
 		return
 	}
 
-	if s.nodeRepo.IsBlocklisted(peer.ID.String()) {
+	if s.nodeRepo.IsBlocklisted([]byte(peer.ID)) {
 		log.Infof("discovery: source '%s': found blocklisted peer: %s", peer.Source, peer.ID.String())
 		return
 	}
@@ -376,13 +379,25 @@ func (s *discoveryService) handleAsMember(peer discoveredPeer) {
 		log.Errorf("discovery: source '%s': request node user: %s", peer.Source, err.Error())
 		return
 	}
-	if err := warpnet.VerifyNodeIdChanges(user.NodeIdChanges); err != nil {
-		log.Warnf("discovery: source '%s': user %s of node %s: %v", peer.Source, user.Id, pi.ID.String(), err)
-		return
-	}
-
 	newUser, err := s.userRepo.Create(user)
-	if errors.Is(err, database.ErrUserAlreadyExists) {
+	switch {
+	case errors.Is(err, database.ErrUserAlreadyExists):
+		stored, err := s.userRepo.Get(user.Id)
+		if err != nil {
+			log.Warnf("discovery: source '%s': get user %s of known peer: %v", peer.Source, user.Id, err)
+			return
+		}
+		followed, err := identity.FollowNodeIdChanges(stored, user)
+		if followed.NodeId != stored.NodeId || followed.IsFrozen != stored.IsFrozen {
+			if _, err := s.userRepo.UpdateNodeId(user.Id, stored.NodeId, followed); err != nil {
+				log.Warnf("discovery: source '%s': move user %s to node %s: %v", peer.Source, user.Id, followed.NodeId, err)
+				return
+			}
+		}
+		if err != nil {
+			log.Warnf("discovery: source '%s': user %s of node %s: %v", peer.Source, user.Id, pi.ID.String(), err)
+			return
+		}
 		updated, err := s.userRepo.Update(user.Id, user)
 		if err != nil {
 			log.Warnf(
@@ -394,18 +409,17 @@ func (s *discoveryService) handleAsMember(peer discoveredPeer) {
 			return
 		}
 		for _, nodeId := range updated.ListNodeIds() {
-			term, err := s.nodeRepo.BlocklistTerm(nodeId)
+			term, err := s.nodeRepo.BlocklistTerm([]byte(warpnet.FromStringToPeerID(nodeId)))
 			if err != nil || term.Level != database.PermanentBlock {
 				continue
 			}
-			if err := s.nodeRepo.BlocklistPermanent(updated.NodeId); err != nil {
+			if err := s.nodeRepo.BlocklistPermanent([]byte(pi.ID)); err != nil {
 				log.Warnf("discovery: block new NodeId %s: %v", updated.NodeId, err)
 			}
 			return
 		}
 		return
-	}
-	if err != nil {
+	case err != nil:
 		log.Errorf(
 			"discovery: source '%s': create user %s from new peer: %v, ",
 			peer.Source, user.Id, err)

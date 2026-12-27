@@ -34,6 +34,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Warp-net/warpnet/core/identity"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
 	local_store "github.com/Warp-net/warpnet/database/local-store"
@@ -92,7 +93,7 @@ func requireOwnRecord(t *testing.T, db *local_store.DB, userId, nodeId string, l
 	require.NoError(t, err)
 	require.Equal(t, nodeId, own.NodeId)
 	require.Len(t, own.NodeIdChanges, links)
-	require.NoError(t, warpnet.VerifyNodeIdChanges(own.NodeIdChanges), "both keys sign every change")
+	require.NoError(t, identity.VerifyNodeIdChanges(userId, own.NodeIdChanges), "both keys sign every change")
 	if links > 0 {
 		require.Equal(t, nodeId, own.NodeIdChanges[links-1].To)
 	}

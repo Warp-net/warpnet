@@ -1,0 +1,205 @@
+/*
+
+Warpnet - Decentralized Social Network
+Copyright (C) 2025 Vadim Filin, https://github.com/Warp-net,
+<github.com.mecdy@passmail.net>
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+WarpNet is provided “as is” without warranty of any kind, either expressed or implied.
+Use at your own risk. The maintainers shall not be liable for any damages or data loss
+resulting from the use or misuse of this software.
+*/
+
+// Copyright 2025 Vadim Filin
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//nolint:all
+package identity
+
+import (
+	"bytes"
+	"crypto/ed25519"
+	"crypto/rand"
+	"testing"
+	"time"
+
+	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/domain"
+	"github.com/Warp-net/warpnet/json"
+	"github.com/stretchr/testify/require"
+)
+
+// seededNodeId and its CID form come from the key with an all-ones seed.
+const (
+	seededNodeId    = "12D3KooWK99VoVxNE7XzyBwXEzW7xhK7Gpv85r9F3V3fyKSUKPH5"
+	seededNodeIdCID = "bafzaajaiaejcbcui4poxicprsx6vfwznhs5f24wkm4e36hmucin7g5eiag2a6324"
+	secp256k1NodeId = "16Uiu2HAkzdQ5Y9SYT91K1ue5SxXwgmajXntfScGnLYeip5hHyWmT"
+)
+
+func newNodeKey(t *testing.T) ed25519.PrivateKey {
+	t.Helper()
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	return key
+}
+
+func nodeIdOf(t *testing.T, key ed25519.PrivateKey) string {
+	t.Helper()
+	id, err := warpnet.IDFromPublicKey(key.Public().(ed25519.PublicKey))
+	require.NoError(t, err)
+	return id.String()
+}
+
+func signChain(t *testing.T, keys ...ed25519.PrivateKey) []domain.NodeIdChange {
+	t.Helper()
+	var chain []domain.NodeIdChange
+	for i := 1; i < len(keys); i++ {
+		change, err := SignNodeIdChange("user", chain, keys[i-1], keys[i])
+		require.NoError(t, err)
+		chain = append(chain, change)
+	}
+	return chain
+}
+
+func TestSignedNodeIdChangesVerifyAndListEveryNode(t *testing.T) {
+	keys := []ed25519.PrivateKey{newNodeKey(t), newNodeKey(t), newNodeKey(t), newNodeKey(t)}
+	chain := signChain(t, keys...)
+	require.NoError(t, VerifyNodeIdChanges("user", chain))
+	for i, change := range chain {
+		require.Equal(t, nodeIdOf(t, keys[i]), change.From)
+		require.Equal(t, nodeIdOf(t, keys[i+1]), change.To)
+		require.Equal(t, uint64(i+1), change.Seq)
+	}
+	require.Empty(t, chain[0].Prev)
+	require.Equal(t, hashNodeIdChange(chain[0]), chain[1].Prev)
+	require.NoError(t, VerifyNodeIdChanges("user", nil))
+
+	ids := domain.User{Id: "user", NodeId: nodeIdOf(t, keys[3]), NodeIdChanges: chain}.ListNodeIds()
+	require.Len(t, ids, 4)
+	for i, key := range keys {
+		require.Equal(t, nodeIdOf(t, key), ids[i])
+	}
+}
+
+func TestNodeIdChangesSurviveAJSONRoundTrip(t *testing.T) {
+	chain := signChain(t, newNodeKey(t), newNodeKey(t), newNodeKey(t))
+	data, err := json.Marshal(domain.User{NodeIdChanges: chain})
+	require.NoError(t, err)
+	var back domain.User
+	require.NoError(t, json.Unmarshal(data, &back))
+	require.NoError(t, VerifyNodeIdChanges("user", back.NodeIdChanges), "nanoseconds and bytes must come back intact")
+}
+
+func TestBadNodeIdChangesAreRefused(t *testing.T) {
+	k0 := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{1}, ed25519.SeedSize))
+	k1, k2, intruder := newNodeKey(t), newNodeKey(t), newNodeKey(t)
+	valid := signChain(t, k0, k1, k2)
+	require.Equal(t, seededNodeId, valid[0].From)
+
+	mutations := map[string]func(c []domain.NodeIdChange) []domain.NodeIdChange{
+		"another user":        func(c []domain.NodeIdChange) []domain.NodeIdChange { c[0].UserId = "mallory"; return c },
+		"another from":        func(c []domain.NodeIdChange) []domain.NodeIdChange { c[0].From = nodeIdOf(t, intruder); return c },
+		"another to":          func(c []domain.NodeIdChange) []domain.NodeIdChange { c[1].To = nodeIdOf(t, intruder); return c },
+		"a break":             func(c []domain.NodeIdChange) []domain.NodeIdChange { c[1].From = nodeIdOf(t, intruder); return c },
+		"skipped seq":         func(c []domain.NodeIdChange) []domain.NodeIdChange { c[1].Seq = 3; return c },
+		"zero seq":            func(c []domain.NodeIdChange) []domain.NodeIdChange { c[0].Seq = 0; return c },
+		"wrong prev":          func(c []domain.NodeIdChange) []domain.NodeIdChange { c[1].Prev[0] ^= 1; return c },
+		"prev on the first":   func(c []domain.NodeIdChange) []domain.NodeIdChange { c[0].Prev = []byte{1}; return c },
+		"from signature":      func(c []domain.NodeIdChange) []domain.NodeIdChange { c[0].FromSig[0] ^= 1; return c },
+		"to signature":        func(c []domain.NodeIdChange) []domain.NodeIdChange { c[1].ToSig[0] ^= 1; return c },
+		"no to signature":     func(c []domain.NodeIdChange) []domain.NodeIdChange { c[1].ToSig = nil; return c },
+		"the NodeId as a CID": func(c []domain.NodeIdChange) []domain.NodeIdChange { c[0].From = seededNodeIdCID; return c },
+		"not a NodeId":        func(c []domain.NodeIdChange) []domain.NodeIdChange { c[0].From = "node"; return c },
+		"a non-ed25519 key":   func(c []domain.NodeIdChange) []domain.NodeIdChange { c[0].From = secp256k1NodeId; return c },
+		"swapped links":       func(c []domain.NodeIdChange) []domain.NodeIdChange { return []domain.NodeIdChange{c[1], c[0]} },
+		"first link dropped":  func(c []domain.NodeIdChange) []domain.NodeIdChange { return c[1:] },
+		"link repeated":       func(c []domain.NodeIdChange) []domain.NodeIdChange { return append(c, c[1]) },
+		"same node twice":     func(c []domain.NodeIdChange) []domain.NodeIdChange { return signChain(t, k0, k0) },
+		"a nanosecond later": func(c []domain.NodeIdChange) []domain.NodeIdChange {
+			c[1].IssuedAt = c[1].IssuedAt.Add(time.Nanosecond)
+			return c
+		},
+		"swapped signatures": func(c []domain.NodeIdChange) []domain.NodeIdChange {
+			c[0].FromSig, c[0].ToSig = c[0].ToSig, c[0].FromSig
+			return c
+		},
+		"signed by an intruder": func(c []domain.NodeIdChange) []domain.NodeIdChange {
+			forged, err := SignNodeIdChange("user", nil, intruder, k1)
+			require.NoError(t, err)
+			forged.From = c[0].From
+			c[0] = forged
+			return c
+		},
+	}
+	for name, mutate := range mutations {
+		t.Run(name, func(t *testing.T) {
+			var copied []domain.NodeIdChange
+			data, err := json.Marshal(valid)
+			require.NoError(t, err)
+			require.NoError(t, json.Unmarshal(data, &copied))
+			require.ErrorIs(t, VerifyNodeIdChanges("user", mutate(copied)), ErrBadNodeIdChange)
+		})
+	}
+	require.NoError(t, VerifyNodeIdChanges("user", valid), "the original stays valid")
+}
+
+func TestFollowNodeIdChangesOnlyThroughTheKnownNode(t *testing.T) {
+	k0, k1, k2, kx, ky := newNodeKey(t), newNodeKey(t), newNodeKey(t), newNodeKey(t), newNodeKey(t)
+	n0, n1, n2 := nodeIdOf(t, k0), nodeIdOf(t, k1), nodeIdOf(t, k2)
+	toN2 := signChain(t, k0, k1, k2)
+	toN1 := toN2[:1] // the same first link, as an older copy carries it
+
+	stored := domain.User{Id: "user", NodeId: n0}
+	followed, err := FollowNodeIdChanges(stored, domain.User{NodeId: n1, NodeIdChanges: toN1})
+	require.NoError(t, err)
+	require.Equal(t, n1, followed.NodeId)
+	require.Len(t, followed.NodeIdChanges, 1)
+
+	_, err = FollowNodeIdChanges(stored, domain.User{NodeId: nodeIdOf(t, ky), NodeIdChanges: signChain(t, kx, ky)})
+	require.ErrorIs(t, err, ErrBadNodeIdChange, "a chain of one's own must not claim the user")
+
+	_, err = FollowNodeIdChanges(stored, domain.User{NodeId: n2, NodeIdChanges: toN1})
+	require.ErrorIs(t, err, ErrBadNodeIdChange, "the chain must end at the claimed node")
+
+	_, err = FollowNodeIdChanges(stored, domain.User{NodeId: n1})
+	require.ErrorIs(t, err, ErrUserOfAnotherNode, "no chain, no NodeId change")
+
+	atN2 := domain.User{Id: "user", NodeId: n2, NodeIdChanges: toN2}
+	_, err = FollowNodeIdChanges(atN2, domain.User{NodeId: n1, NodeIdChanges: toN1})
+	require.ErrorIs(t, err, ErrUserOfAnotherNode, "an older copy never brings an old NodeId back")
+
+	kept, err := FollowNodeIdChanges(atN2, domain.User{NodeId: n2})
+	require.NoError(t, err)
+	require.Len(t, kept.NodeIdChanges, 2, "an update without a chain keeps the stored one")
+
+	fork := signChain(t, k0, newNodeKey(t))
+	frozen, err := FollowNodeIdChanges(domain.User{Id: "user", NodeId: n1, NodeIdChanges: toN1}, domain.User{NodeId: fork[0].To, NodeIdChanges: fork})
+	require.ErrorIs(t, err, ErrNodeIdChangeConflict, "two NodeId changes left one NodeId")
+	require.True(t, frozen.IsFrozen)
+	require.Equal(t, n1, frozen.NodeId, "a frozen user stays where it was")
+
+	_, err = FollowNodeIdChanges(frozen, domain.User{NodeId: n2, NodeIdChanges: toN2})
+	require.ErrorIs(t, err, ErrNodeIdChangeConflict, "a frozen user no longer changes its NodeId")
+	_, err = FollowNodeIdChanges(frozen, domain.User{NodeId: n1})
+	require.NoError(t, err, "a frozen user still takes updates from the node it is on")
+
+	caughtUp, err := FollowNodeIdChanges(domain.User{Id: "user", NodeId: n0}, domain.User{NodeId: n2, NodeIdChanges: toN2})
+	require.NoError(t, err, "a node that missed a step catches up along the chain")
+	require.Equal(t, n2, caughtUp.NodeId)
+
+	bound, err := FollowNodeIdChanges(domain.User{Id: "user"}, domain.User{NodeId: n0})
+	require.NoError(t, err)
+	require.Equal(t, n0, bound.NodeId, "a user with no NodeId takes the first one")
+}

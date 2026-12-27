@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"testing"
 
+	"github.com/Warp-net/warpnet/core/identity"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
 	local_store "github.com/Warp-net/warpnet/database/local-store"
@@ -32,7 +33,7 @@ func rotatedUser(t *testing.T, userId, login string) (before, after domain.User)
 	require.NoError(t, moved.ChangePassword(login, "Old1234$", login+"-moved", "New1234$"))
 	to, err := warpnet.IDFromPublicKey(moved.PrivateKey().Public().(ed25519.PublicKey))
 	require.NoError(t, err)
-	change, err := warpnet.SignNodeIdChange(userId, nil, oldKey, moved.PrivateKey())
+	change, err := identity.SignNodeIdChange(userId, nil, oldKey, moved.PrivateKey())
 	require.NoError(t, err)
 	return domain.User{Id: userId, NodeId: from.String(), Username: "alice"},
 		domain.User{Id: userId, NodeId: to.String(), Username: "alice", NodeIdChanges: []domain.NodeIdChange{change}}

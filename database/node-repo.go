@@ -41,7 +41,6 @@ import (
 	"github.com/Warp-net/warpnet/database/datastore"
 	"github.com/Warp-net/warpnet/database/local-store"
 	"github.com/Warp-net/warpnet/json"
-	"github.com/mr-tron/base58"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -716,16 +715,18 @@ var blockDurationMapping = map[BlockLevel]time.Duration{
 	PermanentBlock: noExpiryBlockDuration,
 }
 
+var peerIdEncoding = base32.StdEncoding.WithPadding(base32.NoPadding)
+
 type BlocklistTerm struct {
 	PeerID string
 	Level  BlockLevel
 }
 
-func (d *NodeRepo) BlocklistExponential(peerId string) error {
+func (d *NodeRepo) BlocklistExponential(peerId []byte) error {
 	if d == nil {
 		return ErrNilNodeRepo
 	}
-	if peerId == "" {
+	if len(peerId) == 0 {
 		return local_store.DBError("empty peer ID")
 	}
 
@@ -738,7 +739,7 @@ func (d *NodeRepo) BlocklistExponential(peerId string) error {
 	blocklistTermKey := local_store.NewPrefixBuilder(d.prefix).
 		AddSubPrefix(BlocklistSubNamespace).
 		AddSubPrefix(BlocklistTermSubNamespace).
-		AddRootID(peerId).
+		AddRootID(peerIdEncoding.EncodeToString(peerId)).
 		Build()
 
 	bt, err := txn.Get(blocklistTermKey)
@@ -764,7 +765,7 @@ func (d *NodeRepo) BlocklistExponential(peerId string) error {
 	blocklistUserKey := local_store.NewPrefixBuilder(d.prefix).
 		AddSubPrefix(BlocklistSubNamespace).
 		AddSubPrefix(BlocklistUserSubNamespace).
-		AddRootID(peerId).
+		AddRootID(peerIdEncoding.EncodeToString(peerId)).
 		Build()
 
 	if err := txn.SetWithTTL(blocklistUserKey, []byte{}, dur); err != nil {
@@ -787,11 +788,11 @@ func (d *NodeRepo) BlocklistExponential(peerId string) error {
 // BlockLevel and writes the matching expiring entry), this is what
 // social blocks resolve to: the user explicitly decided to block,
 // and the ban stays until they unblock.
-func (d *NodeRepo) BlocklistPermanent(peerId string) error {
+func (d *NodeRepo) BlocklistPermanent(peerId []byte) error {
 	if d == nil {
 		return ErrNilNodeRepo
 	}
-	if peerId == "" {
+	if len(peerId) == 0 {
 		return local_store.DBError("empty peer ID")
 	}
 
@@ -804,7 +805,7 @@ func (d *NodeRepo) BlocklistPermanent(peerId string) error {
 	blocklistUserKey := local_store.NewPrefixBuilder(d.prefix).
 		AddSubPrefix(BlocklistSubNamespace).
 		AddSubPrefix(BlocklistUserSubNamespace).
-		AddRootID(peerId).
+		AddRootID(peerIdEncoding.EncodeToString(peerId)).
 		Build()
 
 	if err := txn.SetWithTTL(blocklistUserKey, []byte{}, noExpiryBlockDuration); err != nil {
@@ -814,9 +815,9 @@ func (d *NodeRepo) BlocklistPermanent(peerId string) error {
 	blocklistTermKey := local_store.NewPrefixBuilder(d.prefix).
 		AddSubPrefix(BlocklistSubNamespace).
 		AddSubPrefix(BlocklistTermSubNamespace).
-		AddRootID(peerId).
+		AddRootID(peerIdEncoding.EncodeToString(peerId)).
 		Build()
-	term := BlocklistTerm{PeerID: peerId, Level: PermanentBlock}
+	term := BlocklistTerm{PeerID: peerIdEncoding.EncodeToString(peerId), Level: PermanentBlock}
 	bt, err := json.Marshal(term)
 	if err != nil {
 		return err
@@ -827,18 +828,18 @@ func (d *NodeRepo) BlocklistPermanent(peerId string) error {
 	return txn.Commit()
 }
 
-func (d *NodeRepo) IsBlocklisted(peerId string) bool {
+func (d *NodeRepo) IsBlocklisted(peerId []byte) bool {
 	if d == nil {
 		return false
 	}
-	if peerId == "" {
+	if len(peerId) == 0 {
 		return false
 	}
 
 	blocklistUserKey := local_store.NewPrefixBuilder(d.prefix).
 		AddSubPrefix(BlocklistSubNamespace).
 		AddSubPrefix(BlocklistUserSubNamespace).
-		AddRootID(peerId).
+		AddRootID(peerIdEncoding.EncodeToString(peerId)).
 		Build()
 	_, err := d.db.Get(blocklistUserKey)
 	return err == nil
@@ -849,11 +850,11 @@ func (d *NodeRepo) isBlocklistedPeerKey(key datastore.Key) bool {
 	if len(namespaces) < 3 {
 		return false
 	}
-	peerIdBytes, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(namespaces[2])
+	peerIdBytes, err := peerIdEncoding.DecodeString(namespaces[2])
 	if err != nil {
 		return false
 	}
-	return d.IsBlocklisted(base58.Encode(peerIdBytes))
+	return d.IsBlocklisted(peerIdBytes)
 }
 
 type blocklistedPeerFilter struct {
@@ -864,11 +865,11 @@ func (f blocklistedPeerFilter) Filter(e datastore.DsEntry) bool {
 	return !f.repo.isBlocklistedPeerKey(datastore.NewKey(e.Key))
 }
 
-func (d *NodeRepo) BlocklistTerm(peerId string) (*BlocklistTerm, error) {
+func (d *NodeRepo) BlocklistTerm(peerId []byte) (*BlocklistTerm, error) {
 	if d == nil {
 		return nil, ErrNilNodeRepo
 	}
-	if peerId == "" {
+	if len(peerId) == 0 {
 		return nil, local_store.DBError("empty peer ID")
 	}
 	var term BlocklistTerm
@@ -876,7 +877,7 @@ func (d *NodeRepo) BlocklistTerm(peerId string) (*BlocklistTerm, error) {
 	blocklistTermKey := local_store.NewPrefixBuilder(d.prefix).
 		AddSubPrefix(BlocklistSubNamespace).
 		AddSubPrefix(BlocklistTermSubNamespace).
-		AddRootID(peerId).
+		AddRootID(peerIdEncoding.EncodeToString(peerId)).
 		Build()
 	bt, err := d.db.Get(blocklistTermKey)
 	if local_store.IsNotFoundError(err) {
@@ -892,11 +893,11 @@ func (d *NodeRepo) BlocklistTerm(peerId string) (*BlocklistTerm, error) {
 	return &term, nil
 }
 
-func (d *NodeRepo) BlocklistRemove(peerId string) error {
+func (d *NodeRepo) BlocklistRemove(peerId []byte) error {
 	if d == nil {
 		return nil
 	}
-	if peerId == "" {
+	if len(peerId) == 0 {
 		return nil
 	}
 	txn, err := d.db.NewTxn()
@@ -908,16 +909,16 @@ func (d *NodeRepo) BlocklistRemove(peerId string) error {
 	blocklistUserKey := local_store.NewPrefixBuilder(d.prefix).
 		AddSubPrefix(BlocklistSubNamespace).
 		AddSubPrefix(BlocklistUserSubNamespace).
-		AddRootID(peerId).
+		AddRootID(peerIdEncoding.EncodeToString(peerId)).
 		Build()
 	_ = txn.Delete(blocklistUserKey)
 
 	blocklistTermKey := local_store.NewPrefixBuilder(d.prefix).
 		AddSubPrefix(BlocklistSubNamespace).
 		AddSubPrefix(BlocklistTermSubNamespace).
-		AddRootID(peerId).
+		AddRootID(peerIdEncoding.EncodeToString(peerId)).
 		Build()
-	term := BlocklistTerm{PeerID: peerId, Level: 0}
+	term := BlocklistTerm{PeerID: peerIdEncoding.EncodeToString(peerId), Level: 0}
 	bt, err := json.Marshal(term)
 	if err != nil {
 		return err
