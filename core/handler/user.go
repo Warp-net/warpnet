@@ -468,7 +468,7 @@ func storeUsers(userRepo UserFetcher, users []domain.User, sourceNodeId string, 
 	selfNodeID := ownNodeInfo.ID.String()
 	selfOwnerID := ownNodeInfo.OwnerId
 	for _, user := range users {
-		if user.IsOffline {
+		if user.IsOffline || warpnet.VerifyNodeIdChanges(user.NodeIdChanges) != nil {
 			continue
 		}
 		// Skip records pointing back to this node — persisting them would
@@ -494,7 +494,7 @@ func storeUsers(userRepo UserFetcher, users []domain.User, sourceNodeId string, 
 		local, err := userRepo.Get(user.Id)
 		if err == nil && len(user.NodeIdChanges) > len(local.NodeIdChanges) {
 			// A copy may carry newer NodeId changes. Only the NodeId and the
-			// changes are taken from it, and only if they verify.
+			// changes are taken from it.
 			if moved, err := userRepo.Update(user.Id, domain.User{
 				NodeId:        user.NodeId,
 				NodeIdChanges: user.NodeIdChanges,

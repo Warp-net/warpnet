@@ -50,11 +50,8 @@ func bootNode(t *testing.T, db *local_store.DB) (*AuthService, *database.AuthRep
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	authRepo := database.NewAuthRepo(db, "testnet")
-	authRepo.SetNodeIdBuilder(warpnet.NodeIds{})
 	ready := make(chan domain.AuthNodeInfo)
-	userRepo := database.NewUserRepo(db)
-	userRepo.SetNodeIdVerifier(warpnet.NodeIds{})
-	as := NewAuthService(ctx, authRepo, userRepo, ready)
+	as := NewAuthService(ctx, authRepo, database.NewUserRepo(db), ready)
 	go func() {
 		for {
 			select {
@@ -95,12 +92,32 @@ func requireOwnRecord(t *testing.T, db *local_store.DB, userId, nodeId string, l
 	require.NoError(t, err)
 	require.Equal(t, nodeId, own.NodeId)
 	require.Len(t, own.NodeIdChanges, links)
+	require.NoError(t, warpnet.VerifyNodeIdChanges(own.NodeIdChanges), "both keys sign every change")
 	if links > 0 {
 		require.Equal(t, nodeId, own.NodeIdChanges[links-1].To)
 	}
 	byNode, err := database.NewUserRepo(db).GetByNodeID(nodeId)
 	require.NoError(t, err)
 	require.Equal(t, userId, byNode.Id)
+}
+
+func TestAChangeLeftUnsignedIsSignedAtTheNextLogin(t *testing.T) {
+	db := newDiskStore(t)
+
+	as, _ := bootNode(t, db)
+	signUp, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Old1234$"}, security.PSK{})
+	require.NoError(t, err)
+	restart(db)
+
+	require.NoError(t, database.NewAuthRepo(db, "testnet").ChangePassword("alice", "Old1234$", "carol", "New1234$"), "the process stops before the auth service signs")
+	restart(db)
+
+	as, _ = bootNode(t, db)
+	relogged, err := as.AuthLogin(event.LoginEvent{Username: "carol", Password: "New1234$"}, security.PSK{})
+	require.NoError(t, err)
+	require.NotEqual(t, signUp.ID, relogged.ID)
+	requireOwnRecord(t, db, signUp.UserId, relogged.ID, 1)
+	restart(db)
 }
 
 func TestRecoveryEndToEndOnARealStore(t *testing.T) {

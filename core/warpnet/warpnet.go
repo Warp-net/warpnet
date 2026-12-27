@@ -30,6 +30,7 @@ package warpnet
 import (
 	"context"
 	"crypto/ed25519"
+	"encoding/base32"
 	"errors"
 	"fmt"
 	"github.com/libp2p/go-libp2p/x/rate"
@@ -43,6 +44,7 @@ import (
 
 	"github.com/Masterminds/semver/v3"
 	"github.com/Warp-net/warpnet/database/datastore"
+	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/json"
 	"github.com/docker/go-units"
 	"github.com/ipfs/boxo/bitswap"
@@ -251,7 +253,7 @@ func (wh *WarpStreamHandler) String() string {
 
 const ErrForeignAuthor = WarpError("event did not come from its author's node")
 
-const ErrBadNodeIdSignature = WarpError("the signature does not match the NodeId")
+const ErrBadNodeIdChange = WarpError("the NodeId changes do not verify")
 
 func VerifyAuthorship(s WarpStream, actorNodeId string) error {
 	if actorNodeId == "" || s == nil || s.Conn() == nil {
@@ -478,36 +480,48 @@ func IDFromPublicKey(pk ed25519.PublicKey) (WarpPeerID, error) {
 	return peer.IDFromPublicKey(pub)
 }
 
-type NodeIds struct{}
-
-func (NodeIds) BuildNodeId(key ed25519.PublicKey) (string, error) {
-	id, err := IDFromPublicKey(key)
+func SignNodeIdChange(userId string, chain []domain.NodeIdChange, oldKey, newKey ed25519.PrivateKey) (domain.NodeIdChange, error) {
+	from, err := IDFromPublicKey(oldKey.Public().(ed25519.PublicKey))
 	if err != nil {
-		return "", err
+		return domain.NodeIdChange{}, err
 	}
-	return id.String(), nil
+	to, err := IDFromPublicKey(newKey.Public().(ed25519.PublicKey))
+	if err != nil {
+		return domain.NodeIdChange{}, err
+	}
+	change := domain.NodeIdChange{
+		UserId:   userId,
+		From:     from.String(),
+		To:       to.String(),
+		Seq:      uint64(len(chain)) + 1,
+		IssuedAt: time.Now().UTC(),
+	}
+	if len(chain) > 0 {
+		change.Prev = chain[len(chain)-1].Hash()
+	}
+	payload := change.BuildPayload()
+	change.FromSig = ed25519.Sign(oldKey, payload)
+	change.ToSig = ed25519.Sign(newKey, payload)
+	return change, nil
 }
 
-func (NodeIds) ReadNodeId(b []byte) (string, error) {
-	id, err := peer.IDFromBytes(b)
-	if err != nil {
-		return "", err
-	}
-	return id.String(), nil
-}
-
-func (NodeIds) VerifyNodeIdSignature(nodeId string, body, sig []byte) error {
-	id, err := peer.Decode(nodeId)
-	if err != nil || id.String() != nodeId {
-		return ErrBadNodeIdSignature
-	}
-	pub, err := id.ExtractPublicKey()
-	if err != nil || pub.Type() != p2pCrypto.Ed25519 {
-		return ErrBadNodeIdSignature
-	}
-	raw, err := pub.Raw()
-	if err != nil || !ed25519.Verify(raw, body, sig) {
-		return ErrBadNodeIdSignature
+func VerifyNodeIdChanges(chain []domain.NodeIdChange) error {
+	for _, change := range chain {
+		payload := change.BuildPayload()
+		signed := [2]struct {
+			nodeId string
+			sig    []byte
+		}{{change.From, change.FromSig}, {change.To, change.ToSig}}
+		for _, s := range signed {
+			id := FromStringToPeerID(s.nodeId)
+			if id == "" || id.String() != s.nodeId {
+				return ErrBadNodeIdChange
+			}
+			pub := FromIDToPubKey(id)
+			if len(pub) != ed25519.PublicKeySize || !ed25519.Verify(pub, payload, s.sig) {
+				return ErrBadNodeIdChange
+			}
+		}
 	}
 	return nil
 }
@@ -560,6 +574,62 @@ func AddrInfosFromStrings(addrs []string) ([]WarpAddrInfo, error) {
 func NewPeerstore(ctx context.Context, db WarpBatching) (WarpPeerstore, error) {
 	store, err := pstoreds.NewPeerstore(ctx, db, pstoreds.DefaultOpts())
 	return WarpPeerstore(store), err
+}
+
+type BlocklistStore interface {
+	WarpBatching
+	IsBlocklisted(peerId string) bool
+}
+
+func HideBlocklistedPeers(store BlocklistStore) WarpBatching {
+	return blocklistHidingStore{store}
+}
+
+type blocklistHidingStore struct {
+	BlocklistStore
+}
+
+func (s blocklistHidingStore) Get(ctx context.Context, key datastore.Key) ([]byte, error) {
+	if s.isBlocklistedKey(key) {
+		return nil, datastore.ErrNotFound
+	}
+	return s.BlocklistStore.Get(ctx, key)
+}
+
+func (s blocklistHidingStore) Has(ctx context.Context, key datastore.Key) (bool, error) {
+	if s.isBlocklistedKey(key) {
+		return false, nil
+	}
+	return s.BlocklistStore.Has(ctx, key)
+}
+
+func (s blocklistHidingStore) GetSize(ctx context.Context, key datastore.Key) (int, error) {
+	if s.isBlocklistedKey(key) {
+		return 0, datastore.ErrNotFound
+	}
+	return s.BlocklistStore.GetSize(ctx, key)
+}
+
+func (s blocklistHidingStore) Query(ctx context.Context, q datastore.Query) (datastore.Results, error) {
+	q.Filters = append(slices.Clip(q.Filters), s)
+	return s.BlocklistStore.Query(ctx, q)
+}
+
+func (s blocklistHidingStore) Filter(e datastore.DsEntry) bool {
+	return !s.isBlocklistedKey(datastore.NewKey(e.Key))
+}
+
+func (s blocklistHidingStore) isBlocklistedKey(key datastore.Key) bool {
+	namespaces := key.Namespaces()
+	if len(namespaces) < 3 {
+		return false
+	}
+	peerIdBytes, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(namespaces[2])
+	if err != nil {
+		return false
+	}
+	id := FromBytesToPeerID(peerIdBytes)
+	return id != "" && s.IsBlocklisted(id.String())
 }
 
 // MultiAddressIP is the IP a multiaddress points at: the peer's own for a direct

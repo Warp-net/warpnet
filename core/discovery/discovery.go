@@ -376,6 +376,10 @@ func (s *discoveryService) handleAsMember(peer discoveredPeer) {
 		log.Errorf("discovery: source '%s': request node user: %s", peer.Source, err.Error())
 		return
 	}
+	if err := warpnet.VerifyNodeIdChanges(user.NodeIdChanges); err != nil {
+		log.Warnf("discovery: source '%s': user %s of node %s: %v", peer.Source, user.Id, pi.ID.String(), err)
+		return
+	}
 
 	newUser, err := s.userRepo.Create(user)
 	if errors.Is(err, database.ErrUserAlreadyExists) {

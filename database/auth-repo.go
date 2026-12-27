@@ -62,12 +62,7 @@ var (
 	ErrNoAccount           = local_store.DBError("there is no account on this device")
 	ErrSamePassword        = local_store.DBError("the new login and password must differ from the old ones")
 	ErrNoNodePrivateKey    = local_store.DBError("the store has no node private key to change")
-	ErrNoNodeIdBuilder     = local_store.DBError("the store cannot sign a NodeId change")
 )
-
-type NodeIdBuilder interface {
-	BuildNodeId(key ed25519.PublicKey) (string, error)
-}
 
 type AuthStorer interface {
 	Run(encryptionKey []byte) error
@@ -89,15 +84,10 @@ type AuthRepo struct {
 	sessionToken string
 	network      string
 	privateKey   ed25519.PrivateKey
-	nodeIds      NodeIdBuilder
 }
 
 func NewAuthRepo(db AuthStorer, network string) *AuthRepo {
 	return &AuthRepo{db: db, privateKey: nil, network: network}
-}
-
-func (repo *AuthRepo) SetNodeIdBuilder(nodeIds NodeIdBuilder) {
-	repo.nodeIds = nodeIds
 }
 
 func (repo *AuthRepo) Authenticate(username, password string) (err error) {
@@ -385,8 +375,8 @@ func deriveNewStoreKey(oldStoreKey []byte, login, password string) ([]byte, erro
 
 // rotateNodePrivateKey gives the account the node private key newStoreKey
 // derives, while the store is still open under the old store key: a change cut
-// short is then healed by running it again. The old key stays for the wallet
-// and for the sponsored copies sold before, and it signs the change to the new
+// short is then healed by running it again. The old key stays for the wallet,
+// for the sponsored copies sold before, and for signing the change to the new
 // NodeId.
 func (repo *AuthRepo) rotateNodePrivateKey(oldKey ed25519.PrivateKey, newStoreKey []byte) error {
 	newKey, err := security.DeriveNodePrivateKey(newStoreKey, repo.network)
@@ -400,22 +390,7 @@ func (repo *AuthRepo) rotateNodePrivateKey(oldKey ed25519.PrivateKey, newStoreKe
 	if err != nil {
 		return err
 	}
-	chain, err := repo.GetNodeIdChanges()
-	if err != nil {
-		return err
-	}
-	if userId := repo.GetOwner().UserId; userId != "" {
-		h, err := newNodeIdChange(repo.nodeIds, userId, chain, oldKey, newKey)
-		if err != nil {
-			return err
-		}
-		chain = append(chain, h)
-	}
 	oldKeysData, err := json.Marshal(append(oldKeys, oldKey))
-	if err != nil {
-		return err
-	}
-	chainData, err := json.Marshal(chain)
 	if err != nil {
 		return err
 	}
@@ -428,9 +403,6 @@ func (repo *AuthRepo) rotateNodePrivateKey(oldKey ed25519.PrivateKey, newStoreKe
 	if err = txn.Set(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(oldNodePrivateKeysName).Build(), oldKeysData); err != nil {
 		return err
 	}
-	if err = txn.Set(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodeIdChangesName).Build(), chainData); err != nil {
-		return err
-	}
 	if err = txn.Set(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodePrivateKeyName).Build(), newKey); err != nil {
 		return err
 	}
@@ -441,6 +413,15 @@ func (repo *AuthRepo) rotateNodePrivateKey(oldKey ed25519.PrivateKey, newStoreKe
 	repo.privateKey = newKey
 	repo.mx.Unlock()
 	return nil
+}
+
+// SetNodeIdChanges keeps the signed changes of the account's NodeId.
+func (repo *AuthRepo) SetNodeIdChanges(chain []domain.NodeIdChange) error {
+	data, err := json.Marshal(chain)
+	if err != nil {
+		return err
+	}
+	return repo.db.Set(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodeIdChangesName).Build(), data)
 }
 
 // GetNodeIdChanges returns every change of the account's NodeId, oldest first.
@@ -498,34 +479,4 @@ func (repo *AuthRepo) readOldNodePrivateKeys() ([]ed25519.PrivateKey, error) {
 	}
 	var oldKeys []ed25519.PrivateKey
 	return oldKeys, json.Unmarshal(data, &oldKeys)
-}
-
-// newNodeIdChange signs the change of a user's NodeId from oldKey's to newKey's,
-// as the next link of chain.
-func newNodeIdChange(nodeIds NodeIdBuilder, userId string, chain []domain.NodeIdChange, oldKey, newKey ed25519.PrivateKey) (domain.NodeIdChange, error) {
-	if nodeIds == nil {
-		return domain.NodeIdChange{}, ErrNoNodeIdBuilder
-	}
-	from, err := nodeIds.BuildNodeId(oldKey.Public().(ed25519.PublicKey))
-	if err != nil {
-		return domain.NodeIdChange{}, err
-	}
-	to, err := nodeIds.BuildNodeId(newKey.Public().(ed25519.PublicKey))
-	if err != nil {
-		return domain.NodeIdChange{}, err
-	}
-	h := domain.NodeIdChange{
-		UserId:   userId,
-		From:     from,
-		To:       to,
-		Seq:      uint64(len(chain)) + 1,
-		IssuedAt: time.Now().UTC(),
-	}
-	if len(chain) > 0 {
-		h.Prev = hashNodeIdChange(chain[len(chain)-1])
-	}
-	payload := buildNodeIdChangePayload(h)
-	h.FromSig = ed25519.Sign(oldKey, payload)
-	h.ToSig = ed25519.Sign(newKey, payload)
-	return h, nil
 }

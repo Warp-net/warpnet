@@ -111,8 +111,8 @@ func NewMemberNode(
 		return nil, node.ErrPrivateKeyRequired
 	}
 	nodeRepo := database.NewNodeRepo(db)
-	nodeRepo.SetNodeIdReader(warpnet.NodeIds{})
-	store, err := warpnet.NewPeerstore(ctx, nodeRepo)
+	peerRecords := warpnet.HideBlocklistedPeers(nodeRepo)
+	store, err := warpnet.NewPeerstore(ctx, peerRecords)
 	if err != nil {
 		return nil, err
 	}
@@ -166,7 +166,6 @@ func NewMemberNode(
 	}
 
 	userRepo := database.NewUserRepo(db)
-	userRepo.SetNodeIdVerifier(warpnet.NodeIds{})
 	bridge.SeedEntryUser(userRepo)
 
 	notifier := notifications.New(
@@ -199,7 +198,7 @@ func NewMemberNode(
 
 	dHashTable := dht.NewDHTable(
 		ctx,
-		dht.RoutingStore(nodeRepo),
+		dht.RoutingStore(peerRecords),
 		dht.Ratings(ratings),
 		dht.AddPeerCallbacks(discService.DiscoveryHandlerDHT),
 		dht.KnockCallbacks(holePuncher.HolePunchHandler),

@@ -35,10 +35,12 @@ import (
 	"github.com/Warp-net/warpnet/security"
 	"math"
 	"regexp"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
 
+	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/oklog/ulid/v2"
@@ -66,6 +68,7 @@ type AuthPersistencyLayer interface {
 	ChangePassword(login, password, newLogin, newPassword string) error
 	GetRecoveryPhrase(login, password string) (string, error)
 	GetNodeIdChanges() ([]domain.NodeIdChange, error)
+	SetNodeIdChanges(chain []domain.NodeIdChange) error
 	GetFirstNodePrivateKey() ed25519.PrivateKey
 	ListNodePrivateKeys() []ed25519.PrivateKey
 	SessionToken() string
@@ -141,6 +144,21 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 	hexPSK := hex.EncodeToString(psk)
 	token := as.authPersistence.SessionToken()
 	owner := as.authPersistence.GetOwner()
+
+	chain, signErr := as.authPersistence.GetNodeIdChanges()
+	history := as.authPersistence.ListNodePrivateKeys()
+	slices.Reverse(history)
+	for i := len(chain); signErr == nil && owner.UserId != "" && i < len(history)-1; i++ {
+		var change domain.NodeIdChange
+		change, signErr = warpnet.SignNodeIdChange(owner.UserId, chain, history[i], history[i+1])
+		if signErr == nil {
+			chain = append(chain, change)
+			signErr = as.authPersistence.SetNodeIdChanges(chain)
+		}
+	}
+	if signErr != nil {
+		log.Errorf("auth: sign NodeId changes: %v", signErr)
+	}
 
 	var user domain.User
 	isSignUp := owner.UserId == ""

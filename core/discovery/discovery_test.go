@@ -30,6 +30,8 @@ package discovery
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"errors"
 	"sync"
 	"testing"
@@ -774,6 +776,17 @@ func TestRelayDiscoveryService_HasNoUserRepositories(t *testing.T) {
 	assert.NotNil(t, s.discoveryChan)
 }
 
+func signedNodeIdChange(t *testing.T, userId string) (from, to string, change domain.NodeIdChange) {
+	t.Helper()
+	_, oldKey, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	_, newKey, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	change, err = warpnet.SignNodeIdChange(userId, nil, oldKey, newKey)
+	require.NoError(t, err)
+	return change.From, change.To, change
+}
+
 func TestHandleAsMember_KeepsABlockedUserBlockedOnItsNewNode(t *testing.T) {
 	for _, tc := range []struct {
 		name         string
@@ -781,21 +794,39 @@ func TestHandleAsMember_KeepsABlockedUserBlockedOnItsNewNode(t *testing.T) {
 	}{{"blocked before the NodeId change", true}, {"never blocked", false}} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, node, users, nodes := newService(t)
+			from, to, change := signedNodeIdChange(t, "remote-owner")
 			if tc.isOldBlocked {
-				nodes.blocklisted[peerID2] = true
+				nodes.blocklisted[from] = true
 			}
-			moved := domain.User{Id: "remote-owner", NodeId: peerID, NodeIdChanges: []domain.NodeIdChange{{From: peerID2, To: peerID}}}
+			moved := domain.User{Id: "remote-owner", NodeId: to, NodeIdChanges: []domain.NodeIdChange{change}}
 			node.infoResp = infoJSON(t, warpnet.NodeInfo{OwnerId: "remote-owner", Reachability: warpnet.ReachabilityPublic})
 			userJSON, err := json.Marshal(moved)
 			require.NoError(t, err)
 			node.userResp = userJSON
 			users.createErr = database.ErrUserAlreadyExists
 
-			s.handleAsMember(discovered(peerID))
+			s.handleAsMember(discovered(to))
 
-			require.Equal(t, tc.isOldBlocked, nodes.IsBlocklisted(peerID))
+			require.Equal(t, tc.isOldBlocked, nodes.IsBlocklisted(to))
 		})
 	}
+}
+
+func TestHandleAsMember_StoresNoUserWithAnUnsignedNodeIdChange(t *testing.T) {
+	s, node, users, _ := newService(t)
+	from, to, change := signedNodeIdChange(t, "remote-owner")
+	change.ToSig = nil
+	moved := domain.User{Id: "remote-owner", NodeId: to, NodeIdChanges: []domain.NodeIdChange{change}}
+	node.infoResp = infoJSON(t, warpnet.NodeInfo{OwnerId: "remote-owner", Reachability: warpnet.ReachabilityPublic})
+	userJSON, err := json.Marshal(moved)
+	require.NoError(t, err)
+	node.userResp = userJSON
+
+	s.handleAsMember(discovered(to))
+
+	created, updated := users.counts()
+	assert.Zero(t, created)
+	assert.Zero(t, updated, "a NodeId change from %s that %s did not sign is not stored", from, to)
 }
 
 func TestHandleAsMember_AnotherNodeNeverChangesTheOwnersNodeId(t *testing.T) {

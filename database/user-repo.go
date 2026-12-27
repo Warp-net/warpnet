@@ -29,8 +29,6 @@ package database
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"github.com/Warp-net/warpnet/core/bridge"
@@ -38,7 +36,6 @@ import (
 	"maps"
 	"math"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -79,13 +76,7 @@ const (
 	defaultAverageRTT int64 = 125000
 
 	DefaultWarpnetUserNetwork = "warpnet"
-
-	nodeIdChangeContext = "warpnet/node-id-change/v1"
 )
-
-type NodeIdVerifier interface {
-	VerifyNodeIdSignature(nodeId string, body, sig []byte) error
-}
 
 type UserStorer interface {
 	NewTxn() (local_store.WarpTransactioner, error)
@@ -95,16 +86,11 @@ type UserStorer interface {
 }
 
 type UserRepo struct {
-	db      UserStorer
-	nodeIds NodeIdVerifier
+	db UserStorer
 }
 
 func NewUserRepo(db UserStorer) *UserRepo {
 	return &UserRepo{db: db}
-}
-
-func (repo *UserRepo) SetNodeIdVerifier(nodeIds NodeIdVerifier) {
-	repo.nodeIds = nodeIds
 }
 
 // Create adds a new user to the database
@@ -116,12 +102,8 @@ func (repo *UserRepo) CreateWithTTL(user domain.User, ttl time.Duration) (domain
 	if user.Id == "" {
 		return user, local_store.DBError("user id is empty")
 	}
-	if len(user.NodeIdChanges) > 0 {
-		if _, err := acceptNodeIdChanges(repo.nodeIds, domain.User{Id: user.Id}, user); err != nil {
-			return user, err
-		}
-	}
-	user.IsFrozen = false // only this node's own check freezes a user
+	user.NodeIdChanges = nil // only a node that knows the user follows its NodeId changes
+	user.IsFrozen = false    // only this node's own check freezes a user
 	if user.CreatedAt.IsZero() {
 		user.CreatedAt = time.Now()
 	}
@@ -232,7 +214,7 @@ func (repo *UserRepo) Update(userId string, newUser domain.User) (domain.User, e
 	// A user id is not bound to a key: the NodeId a user was first bound to keeps
 	// it, unless a NodeId change signed by that NodeId passes it on.
 	oldNodeId := existingUser.NodeId
-	newUser, isConflict, err := applyNodeIdChanges(repo.nodeIds, &existingUser, newUser)
+	newUser, isConflict, err := applyNodeIdChanges(&existingUser, newUser)
 	if err != nil {
 		return existingUser, err
 	}
@@ -738,29 +720,9 @@ func isULID(id string) bool {
 	return err == nil
 }
 
-func buildNodeIdChangePayload(h domain.NodeIdChange) []byte {
-	return []byte(strings.Join([]string{
-		nodeIdChangeContext,
-		h.UserId,
-		h.From,
-		h.To,
-		strconv.FormatUint(h.Seq, 10),
-		hex.EncodeToString(h.Prev),
-		strconv.FormatInt(h.IssuedAt.UnixNano(), 10),
-	}, "\x00"))
-}
-
-func hashNodeIdChange(h domain.NodeIdChange) []byte {
-	sum := sha256.Sum256(slices.Concat(buildNodeIdChangePayload(h), h.FromSig, h.ToSig))
-	return sum[:]
-}
-
 // verifyNodeIdChanges checks that chain changes the NodeId of userId one at a
-// time, from the first on, each link signed by both of its NodeIds.
-func verifyNodeIdChanges(nodeIds NodeIdVerifier, userId string, chain []domain.NodeIdChange) error {
-	if nodeIds == nil && len(chain) > 0 {
-		return ErrBadNodeIdChange
-	}
+// time, from the first on. warpnet.VerifyNodeIdChanges checks the signatures.
+func verifyNodeIdChanges(userId string, chain []domain.NodeIdChange) error {
 	for i, h := range chain {
 		if h.UserId != userId || h.Seq != uint64(i)+1 || h.From == h.To {
 			return ErrBadNodeIdChange
@@ -768,11 +730,7 @@ func verifyNodeIdChanges(nodeIds NodeIdVerifier, userId string, chain []domain.N
 		if i == 0 && len(h.Prev) != 0 {
 			return ErrBadNodeIdChange
 		}
-		if i > 0 && (h.From != chain[i-1].To || !bytes.Equal(h.Prev, hashNodeIdChange(chain[i-1]))) {
-			return ErrBadNodeIdChange
-		}
-		payload := buildNodeIdChangePayload(h)
-		if nodeIds.VerifyNodeIdSignature(h.From, payload, h.FromSig) != nil || nodeIds.VerifyNodeIdSignature(h.To, payload, h.ToSig) != nil {
+		if i > 0 && (h.From != chain[i-1].To || !bytes.Equal(h.Prev, chain[i-1].Hash())) {
 			return ErrBadNodeIdChange
 		}
 	}
@@ -782,7 +740,7 @@ func verifyNodeIdChanges(nodeIds NodeIdVerifier, userId string, chain []domain.N
 // acceptNodeIdChanges decides whether incoming may replace the stored NodeId and
 // returns the chain to keep. A chain must pass through the stored NodeId:
 // that is what stops anyone from claiming a user with a chain of their own.
-func acceptNodeIdChanges(nodeIds NodeIdVerifier, stored, incoming domain.User) ([]domain.NodeIdChange, error) {
+func acceptNodeIdChanges(stored, incoming domain.User) ([]domain.NodeIdChange, error) {
 	isNodeIdChanged := incoming.NodeId != "" && stored.NodeId != "" && incoming.NodeId != stored.NodeId
 	if stored.IsFrozen && isNodeIdChanged {
 		return nil, ErrNodeIdChangeConflict
@@ -797,11 +755,11 @@ func acceptNodeIdChanges(nodeIds NodeIdVerifier, stored, incoming domain.User) (
 	if chain[len(chain)-1].To != incoming.NodeId {
 		return nil, ErrBadNodeIdChange
 	}
-	if err := verifyNodeIdChanges(nodeIds, stored.Id, chain); err != nil {
+	if err := verifyNodeIdChanges(stored.Id, chain); err != nil {
 		return nil, err
 	}
 	for i := range min(len(stored.NodeIdChanges), len(chain)) {
-		if !bytes.Equal(hashNodeIdChange(stored.NodeIdChanges[i]), hashNodeIdChange(chain[i])) {
+		if !bytes.Equal(stored.NodeIdChanges[i].Hash(), chain[i].Hash()) {
 			return nil, ErrNodeIdChangeConflict
 		}
 	}
@@ -820,8 +778,8 @@ func acceptNodeIdChanges(nodeIds NodeIdVerifier, stored, incoming domain.User) (
 // applyNodeIdChanges settles whether incoming may change the stored user's
 // NodeId: it keeps the accepted chain on stored and returns the update to
 // apply. When two NodeId changes raced, stored is frozen and the update shrinks to nothing.
-func applyNodeIdChanges(nodeIds NodeIdVerifier, stored *domain.User, incoming domain.User) (domain.User, bool, error) {
-	chain, err := acceptNodeIdChanges(nodeIds, *stored, incoming)
+func applyNodeIdChanges(stored *domain.User, incoming domain.User) (domain.User, bool, error) {
+	chain, err := acceptNodeIdChanges(*stored, incoming)
 	if errors.Is(err, ErrNodeIdChangeConflict) {
 		stored.IsFrozen = true
 		return domain.User{RoundTripTime: stored.RoundTripTime, IsOffline: stored.IsOffline}, true, nil

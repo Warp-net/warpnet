@@ -29,11 +29,9 @@ package database
 
 import (
 	"context"
-	"encoding/base32"
 	"fmt"
 	"math"
 	"runtime"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -54,10 +52,6 @@ const (
 
 var _ datastore.Batching = (*NodeRepo)(nil)
 
-type NodeIdReader interface {
-	ReadNodeId(b []byte) (string, error)
-}
-
 type NodeStorer interface {
 	NewTxn() (local_store.WarpTransactioner, error)
 	Get(key local_store.DatabaseKey) ([]byte, error)
@@ -76,7 +70,6 @@ type NodeRepo struct {
 	prefix    string
 	stopChan  chan struct{}
 	closeOnce sync.Once
-	nodeIds   NodeIdReader
 
 	RelaySelfHashHex string
 }
@@ -92,10 +85,6 @@ func NewNodeRepo(db NodeStorer) *NodeRepo {
 		stopChan: make(chan struct{}),
 	}
 	return nr
-}
-
-func (d *NodeRepo) SetNodeIdReader(nodeIds NodeIdReader) {
-	d.nodeIds = nodeIds
 }
 
 func (d *NodeRepo) Put(ctx context.Context, key datastore.Key, value []byte) error {
@@ -179,10 +168,6 @@ func (d *NodeRepo) GetExpiration(ctx context.Context, key datastore.Key) (t time
 	if d.db.IsClosed() {
 		return t, local_store.ErrNotRunning
 	}
-	if d.isBlocklistedPeerKey(key) {
-		return t, datastore.ErrNotFound
-	}
-
 	rootKey := buildRootKey(key)
 
 	prefix := local_store.NewPrefixBuilder(d.prefix).
@@ -215,10 +200,6 @@ func (d *NodeRepo) Get(ctx context.Context, key datastore.Key) (value []byte, er
 	if d.db.IsClosed() {
 		return nil, local_store.ErrNotRunning
 	}
-	if d.isBlocklistedPeerKey(key) {
-		return nil, datastore.ErrNotFound
-	}
-
 	rootKey := buildRootKey(key)
 
 	prefix := local_store.NewPrefixBuilder(d.prefix).
@@ -246,10 +227,6 @@ func (d *NodeRepo) Has(ctx context.Context, key datastore.Key) (_ bool, err erro
 	if d.db.IsClosed() {
 		return false, local_store.ErrNotRunning
 	}
-	if d.isBlocklistedPeerKey(key) {
-		return false, nil
-	}
-
 	rootKey := buildRootKey(key)
 
 	prefix := local_store.NewPrefixBuilder(d.prefix).
@@ -278,10 +255,6 @@ func (d *NodeRepo) GetSize(ctx context.Context, key datastore.Key) (_ int, err e
 	if d.db.IsClosed() {
 		return size, local_store.ErrNotRunning
 	}
-	if d.isBlocklistedPeerKey(key) {
-		return 0, datastore.ErrNotFound
-	}
-
 	rootKey := buildRootKey(key)
 
 	prefix := local_store.NewPrefixBuilder(d.prefix).
@@ -349,8 +322,6 @@ func (d *NodeRepo) Query(ctx context.Context, q datastore.Query) (datastore.Resu
 	if d.db.IsClosed() {
 		return nil, local_store.ErrNotRunning
 	}
-
-	q.Filters = append(slices.Clip(q.Filters), blocklistedPeerFilter{repo: d})
 
 	tx := d.db.InnerDB().NewTransaction(true)
 	return d.query(tx, q)
@@ -850,33 +821,6 @@ func (d *NodeRepo) IsBlocklisted(peerId string) bool {
 		Build()
 	_, err := d.db.Get(blocklistUserKey)
 	return err == nil
-}
-
-func (d *NodeRepo) isBlocklistedPeerKey(key datastore.Key) bool {
-	namespaces := key.Namespaces()
-	if len(namespaces) < 3 {
-		return false
-	}
-	peerIdBytes, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(namespaces[2])
-	if err != nil {
-		return false
-	}
-	if d.nodeIds == nil {
-		return false
-	}
-	nodeId, err := d.nodeIds.ReadNodeId(peerIdBytes)
-	if err != nil {
-		return false
-	}
-	return d.IsBlocklisted(nodeId)
-}
-
-type blocklistedPeerFilter struct {
-	repo *NodeRepo
-}
-
-func (f blocklistedPeerFilter) Filter(e datastore.DsEntry) bool {
-	return !f.repo.isBlocklistedPeerKey(datastore.NewKey(e.Key))
 }
 
 func (d *NodeRepo) BlocklistTerm(peerId string) (*BlocklistTerm, error) {

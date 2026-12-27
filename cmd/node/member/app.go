@@ -285,9 +285,7 @@ func (a *App) startup(ctx context.Context) {
 	}
 
 	authRepo := database.NewAuthRepo(db, network)
-	authRepo.SetNodeIdBuilder(warpnet.NodeIds{})
 	userRepo := database.NewUserRepo(db)
-	userRepo.SetNodeIdVerifier(warpnet.NodeIds{})
 	a.db = db
 	a.readyChan = make(chan domain.AuthNodeInfo, 1)
 	a.auth = auth.NewAuthService(ctx, authRepo, userRepo, a.readyChan)

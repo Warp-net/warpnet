@@ -31,6 +31,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"math/big"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -403,6 +405,27 @@ type NodeIdChange struct {
 	IssuedAt time.Time `json:"issued_at"`
 	FromSig  []byte    `json:"from_sig"`
 	ToSig    []byte    `json:"to_sig"`
+}
+
+const nodeIdChangeContext = "warpnet/node-id-change/v1"
+
+// BuildPayload gives the bytes both NodeIds of the change sign.
+func (c NodeIdChange) BuildPayload() []byte {
+	return []byte(strings.Join([]string{
+		nodeIdChangeContext,
+		c.UserId,
+		c.From,
+		c.To,
+		strconv.FormatUint(c.Seq, 10),
+		hex.EncodeToString(c.Prev),
+		strconv.FormatInt(c.IssuedAt.UnixNano(), 10),
+	}, "\x00"))
+}
+
+// Hash gives the Prev of the change that follows this one.
+func (c NodeIdChange) Hash() []byte {
+	sum := sha256.Sum256(slices.Concat(c.BuildPayload(), c.FromSig, c.ToSig))
+	return sum[:]
 }
 
 // ListNodeIds returns every node the user has had, the current one last.

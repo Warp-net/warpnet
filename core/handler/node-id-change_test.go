@@ -12,8 +12,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// rotatedUser runs a real change of login and password for userId, so its
-// record carries a NodeId change signed by both NodeIds.
+// rotatedUser runs a real change of login and password for userId and signs
+// the NodeId change with both keys, as the auth service does after it.
 func rotatedUser(t *testing.T, userId, login string) (before, after domain.User) {
 	t.Helper()
 	db, err := local_store.New(t.TempDir(), local_store.DefaultOptions())
@@ -23,19 +23,19 @@ func rotatedUser(t *testing.T, userId, login string) (before, after domain.User)
 	require.NoError(t, auth.Authenticate(login, "Old1234$"))
 	_, err = auth.SetOwner(domain.Owner{UserId: userId, Login: login})
 	require.NoError(t, err)
-	from, err := warpnet.IDFromPublicKey(auth.PrivateKey().Public().(ed25519.PublicKey))
+	oldKey := auth.PrivateKey()
+	from, err := warpnet.IDFromPublicKey(oldKey.Public().(ed25519.PublicKey))
 	require.NoError(t, err)
 	auth.Logout()
 
 	moved := database.NewAuthRepo(db, "testnet")
-	moved.SetNodeIdBuilder(warpnet.NodeIds{})
 	require.NoError(t, moved.ChangePassword(login, "Old1234$", login+"-moved", "New1234$"))
 	to, err := warpnet.IDFromPublicKey(moved.PrivateKey().Public().(ed25519.PublicKey))
 	require.NoError(t, err)
-	chain, err := moved.GetNodeIdChanges()
+	change, err := warpnet.SignNodeIdChange(userId, nil, oldKey, moved.PrivateKey())
 	require.NoError(t, err)
 	return domain.User{Id: userId, NodeId: from.String(), Username: "alice"},
-		domain.User{Id: userId, NodeId: to.String(), Username: "alice", NodeIdChanges: chain}
+		domain.User{Id: userId, NodeId: to.String(), Username: "alice", NodeIdChanges: []domain.NodeIdChange{change}}
 }
 
 func newMemoryUserRepo(t *testing.T) *database.UserRepo {
@@ -44,9 +44,7 @@ func newMemoryUserRepo(t *testing.T) *database.UserRepo {
 	require.NoError(t, err)
 	require.NoError(t, db.Run(make([]byte, 32)))
 	t.Cleanup(db.Close)
-	users := database.NewUserRepo(db)
-	users.SetNodeIdVerifier(warpnet.NodeIds{})
-	return users
+	return database.NewUserRepo(db)
 }
 
 func TestStoreUsersFollowsANodeIdChangeFromAThirdPartyCopy(t *testing.T) {

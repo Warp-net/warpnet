@@ -115,7 +115,6 @@ func main() {
 	readyChan := make(chan domain.AuthNodeInfo, 10)
 
 	authRepo := database.NewAuthRepo(db, network)
-	authRepo.SetNodeIdBuilder(warpnet.NodeIds{})
 	authRepo.SetOwner(domain.Owner{
 		CreatedAt:       time.Now(),
 		UserId:          echoOwnerID,
@@ -124,7 +123,6 @@ func main() {
 	})
 
 	userRepo := database.NewUserRepo(db)
-	userRepo.SetNodeIdVerifier(warpnet.NodeIds{})
 	if _, err := userRepo.Create(domain.User{
 		CreatedAt:     time.Now(),
 		Id:            echoOwnerID,

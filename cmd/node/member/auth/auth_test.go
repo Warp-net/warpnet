@@ -88,6 +88,7 @@ func (f *fakeAuthRepo) ChangePassword(username, password, newUsername, newPasswo
 }
 
 func (f *fakeAuthRepo) GetNodeIdChanges() ([]domain.NodeIdChange, error) { return nil, nil }
+func (f *fakeAuthRepo) SetNodeIdChanges([]domain.NodeIdChange) error     { return nil }
 func (f *fakeAuthRepo) GetFirstNodePrivateKey() ed25519.PrivateKey       { return f.privKey }
 func (f *fakeAuthRepo) ListNodePrivateKeys() []ed25519.PrivateKey {
 	return []ed25519.PrivateKey{f.privKey}

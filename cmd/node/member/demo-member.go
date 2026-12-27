@@ -96,9 +96,7 @@ func main() {
 
 	readyChan := make(chan domain.AuthNodeInfo, 1)
 	userRepo := database.NewUserRepo(db)
-	userRepo.SetNodeIdVerifier(warpnet.NodeIds{})
 	authRepo := database.NewAuthRepo(db, network)
-	authRepo.SetNodeIdBuilder(warpnet.NodeIds{})
 
 	staticHandler, err := remote.NewStaticHandler()
 	if err != nil {
