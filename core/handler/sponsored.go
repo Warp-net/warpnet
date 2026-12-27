@@ -110,7 +110,6 @@ type SponsoredUserFetcher interface {
 	Get(userId string) (domain.User, error)
 	Create(user domain.User) (domain.User, error)
 	GetByNodeID(nodeId string) (domain.User, error)
-	Update(userId string, user domain.User) (domain.User, error)
 }
 
 type SponsoredStreamer interface {

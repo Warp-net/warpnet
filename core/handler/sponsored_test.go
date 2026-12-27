@@ -1764,7 +1764,3 @@ func TestStreamGetOrdersHandler(t *testing.T) {
 		})
 	}
 }
-
-func (stubSponsoredUsers) Update(string, domain.User) (domain.User, error) {
-	return domain.User{}, errStubUpdate
-}

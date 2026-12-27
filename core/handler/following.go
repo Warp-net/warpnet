@@ -56,7 +56,6 @@ type FollowingUserStorer interface {
 	Get(userId string) (user domain.User, err error)
 	List(limit *uint64, cursor *string) ([]domain.User, string, error)
 	Create(user domain.User) (domain.User, error)
-	Update(userId string, user domain.User) (domain.User, error)
 }
 
 type FollowingBroadcaster interface {

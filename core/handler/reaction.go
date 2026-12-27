@@ -54,7 +54,6 @@ type ReactedUserFetcher interface {
 	GetBatch(userIds ...string) (users []domain.User, err error)
 	Get(userId string) (users domain.User, err error)
 	Create(user domain.User) (domain.User, error)
-	Update(userId string, user domain.User) (domain.User, error)
 }
 
 type ReactionStreamer interface {
