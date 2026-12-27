@@ -30,9 +30,12 @@ package auth
 
 import (
 	"context"
+	"crypto/ed25519"
 	"strings"
 	"testing"
 
+	"github.com/Warp-net/warpnet/core/identity"
+	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
 	local_store "github.com/Warp-net/warpnet/database/local-store"
 	"github.com/Warp-net/warpnet/domain"
@@ -49,14 +52,18 @@ func bootNode(t *testing.T, db *local_store.DB) (*AuthService, *database.AuthRep
 	t.Cleanup(cancel)
 	authRepo := database.NewAuthRepo(db, "testnet")
 	ready := make(chan domain.AuthNodeInfo)
-	as := NewAuthService(ctx, authRepo, database.NewUserRepo(db), ready)
+	as := NewAuthService(ctx, authRepo, database.NewUserRepo(db, "testnet"), ready)
 	go func() {
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case info := <-ready:
-				info.ID = testNodeID
+				id, err := warpnet.IDFromPublicKey(authRepo.PrivateKey().Public().(ed25519.PublicKey))
+				if err != nil {
+					return
+				}
+				info.ID = id.String() // the node comes up on the key the login left
 				select {
 				case <-ctx.Done():
 					return
@@ -78,6 +85,42 @@ func newDiskStore(t *testing.T) *local_store.DB {
 
 func restart(db *local_store.DB) { db.Close() }
 
+// requireOwnRecord checks that the node's own user record sits on nodeId with
+// a chain of the given length that lets peers follow it.
+func requireOwnRecord(t *testing.T, db *local_store.DB, userId, nodeId string, links int) {
+	t.Helper()
+	own, err := database.NewUserRepo(db, "testnet").Get(userId)
+	require.NoError(t, err)
+	require.Equal(t, nodeId, own.NodeId)
+	require.Len(t, own.NodeIdChanges, links)
+	require.NoError(t, identity.Chain(own.NodeIdChanges).Verify(userId), "both keys sign every change")
+	if links > 0 {
+		require.Equal(t, nodeId, own.NodeIdChanges[links-1].To)
+	}
+	byNode, err := database.NewUserRepo(db, "testnet").GetByNodeID(nodeId)
+	require.NoError(t, err)
+	require.Equal(t, userId, byNode.Id)
+}
+
+func TestAChangeLeftUnsignedIsSignedAtTheNextLogin(t *testing.T) {
+	db := newDiskStore(t)
+
+	as, _ := bootNode(t, db)
+	signUp, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Old1234$"}, security.PSK{})
+	require.NoError(t, err)
+	restart(db)
+
+	require.NoError(t, database.NewAuthRepo(db, "testnet").ChangePassword("alice", "Old1234$", "carol", "New1234$"), "the process stops before the auth service signs")
+	restart(db)
+
+	as, _ = bootNode(t, db)
+	relogged, err := as.AuthLogin(event.LoginEvent{Username: "carol", Password: "New1234$"}, security.PSK{})
+	require.NoError(t, err)
+	require.NotEqual(t, signUp.ID, relogged.ID)
+	requireOwnRecord(t, db, signUp.UserId, relogged.ID, 1)
+	restart(db)
+}
+
 func TestRecoveryEndToEndOnARealStore(t *testing.T) {
 	db := newDiskStore(t)
 
@@ -85,7 +128,8 @@ func TestRecoveryEndToEndOnARealStore(t *testing.T) {
 	signUp, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Old1234$", IsRecoverable: true}, security.PSK{})
 	require.NoError(t, err)
 	require.Len(t, strings.Fields(signUp.RecoveryPhrase), 24)
-	userId, nodeKey := signUp.UserId, repo.PrivateKey()
+	userId, nodePrivateKey := signUp.UserId, repo.PrivateKey()
+	requireOwnRecord(t, db, userId, signUp.ID, 0)
 	restart(db)
 
 	as, repo = bootNode(t, db)
@@ -94,14 +138,19 @@ func TestRecoveryEndToEndOnARealStore(t *testing.T) {
 	require.Equal(t, userId, restored.UserId, "the reset keeps the account")
 	require.Len(t, strings.Fields(restored.RecoveryPhrase), 24)
 	require.NotEqual(t, signUp.RecoveryPhrase, restored.RecoveryPhrase)
-	require.Equal(t, nodeKey, repo.PrivateKey())
+	require.NotEqual(t, signUp.ID, restored.ID, "the reset gives a new NodeId")
+	requireOwnRecord(t, db, userId, restored.ID, 1)
+	require.Equal(t, nodePrivateKey, repo.GetFirstNodePrivateKey(), "the wallet stays")
 	restart(db)
 
-	as, _ = bootNode(t, db)
+	as, repo = bootNode(t, db)
 	changed, err := as.AuthLogin(event.LoginEvent{Username: "carol", Password: "New1234$", NewLogin: "dave", NewPassword: " Dave1234$ "}, security.PSK{})
 	require.NoError(t, err)
 	require.Equal(t, userId, changed.UserId)
 	require.Empty(t, changed.RecoveryPhrase)
+	require.NotEqual(t, restored.ID, changed.ID, "the change gives another NodeId")
+	requireOwnRecord(t, db, userId, changed.ID, 2)
+	changedKey := repo.PrivateKey()
 	restart(db)
 
 	for _, dead := range []event.LoginEvent{
@@ -121,7 +170,9 @@ func TestRecoveryEndToEndOnARealStore(t *testing.T) {
 	final, err := as.AuthLogin(event.LoginEvent{Username: "dave", Password: "Dave1234$"}, security.PSK{})
 	require.NoError(t, err)
 	require.Equal(t, userId, final.UserId)
-	require.Equal(t, nodeKey, repo.PrivateKey())
+	require.Equal(t, changed.ID, final.ID)
+	require.Equal(t, changedKey, repo.PrivateKey())
+	require.Equal(t, nodePrivateKey, repo.GetFirstNodePrivateKey())
 	require.Equal(t, "alice", repo.GetOwner().Login, "the first login keeps salting the wallet")
 }
 

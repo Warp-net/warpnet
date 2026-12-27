@@ -140,8 +140,8 @@ func TestBlockMuteHandlerBranches(t *testing.T) {
 // handler's "log and carry on" branch runs.
 type failingBlocklistRemover struct{ called bool }
 
-func (f *failingBlocklistRemover) BlocklistPermanent(string) error { return nil }
-func (f *failingBlocklistRemover) BlocklistRemove(string) error {
+func (f *failingBlocklistRemover) BlocklistPermanent([]byte) error { return nil }
+func (f *failingBlocklistRemover) BlocklistRemove([]byte) error {
 	f.called = true
 	return errors.New("peer blocklist down")
 }

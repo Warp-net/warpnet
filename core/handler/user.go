@@ -35,6 +35,7 @@ import (
 	"time"
 
 	"github.com/Warp-net/warpnet/core/bridge"
+	"github.com/Warp-net/warpnet/core/identity"
 	"github.com/Warp-net/warpnet/core/linked-account"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
@@ -77,6 +78,7 @@ type UserFetcher interface {
 	Search(query string, limit *uint64, cursor *string) ([]domain.User, string, error)
 	WhoToFollow(network string, limit *uint64, cursor *string) ([]domain.User, string, error)
 	Update(userId string, newUser domain.User) (updatedUser domain.User, err error)
+	UpdateNodeId(userId, oldNodeId string, user domain.User) (domain.User, error)
 	CreateWithTTL(user domain.User, ttl time.Duration) (domain.User, error)
 }
 
@@ -467,6 +469,7 @@ func requestUsers(
 func storeUsers(userRepo UserFetcher, users []domain.User, sourceNodeId string, ownNodeInfo warpnet.NodeInfo) {
 	selfNodeID := ownNodeInfo.ID.String()
 	selfOwnerID := ownNodeInfo.OwnerId
+	userIdentity := identity.NewIdentity(userRepo)
 	for _, user := range users {
 		if user.IsOffline {
 			continue
@@ -485,14 +488,24 @@ func storeUsers(userRepo UserFetcher, users []domain.User, sourceNodeId string, 
 			continue
 		}
 		_, _ = userRepo.Create(user)
+		local, err := userRepo.Get(user.Id)
+		if err != nil {
+			continue
+		}
+		// Only a signed chain or the user's own node moves its NodeId: a copy
+		// gives the NodeId and the changes, nothing else.
+		if len(user.NodeIdChanges) > 0 || user.NodeId == sourceNodeId {
+			if updated, err := userIdentity.UpdateNodeId(user); err == nil {
+				local = updated
+			}
+		}
 		// Only the node's own owner is first-hand; its copies of others may be
 		// stale and would roll back a profile this node already refreshed.
 		if user.NodeId == sourceNodeId {
 			_, _ = userRepo.Update(user.Id, user)
 			continue
 		}
-		local, err := userRepo.Get(user.Id)
-		if err == nil && local.IsOffline {
+		if local.IsOffline {
 			_, _ = userRepo.Update(user.Id, domain.User{IsOffline: false, RoundTripTime: local.RoundTripTime})
 		}
 	}

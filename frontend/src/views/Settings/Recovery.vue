@@ -65,7 +65,7 @@
     <ConfirmDialog
       :show="isConfirmingChange"
       :title="$t('Change login and password')"
-      :message="$t('The login and password can only change while the account is closed. You are signed out and set new ones on the login screen.')"
+      :message="$t('The login and password can only change while the account is closed. You are signed out and set new ones on the login screen. Your node gets a new ID with them: paired phones have to pair again, and nodes that have not updated yet will not recognize it until they do.')"
       :confirm-label="$t('Sign out')"
       destructive
       @confirm="changePassword"

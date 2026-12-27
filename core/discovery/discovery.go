@@ -38,6 +38,7 @@ import (
 
 	"github.com/Warp-net/warpnet/core/backoff"
 	"github.com/Warp-net/warpnet/core/bridge"
+	"github.com/Warp-net/warpnet/core/identity"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
@@ -60,10 +61,11 @@ type DiscoveryInfoStorer interface {
 }
 
 type NodeStorer interface {
-	BlocklistRemove(peerId string) error
-	IsBlocklisted(peerId string) bool
-	BlocklistExponential(peerId string) error
-	BlocklistTerm(peerId string) (*database.BlocklistTerm, error)
+	BlocklistPermanent(peerId []byte) error
+	BlocklistRemove(peerId []byte) error
+	IsBlocklisted(peerId []byte) bool
+	BlocklistExponential(peerId []byte) error
+	BlocklistTerm(peerId []byte) (*database.BlocklistTerm, error)
 }
 
 // IPLimiter answers whether the IP a peer is announced at may still be heard.
@@ -74,8 +76,14 @@ type IPLimiter interface {
 
 type UserStorer interface {
 	Create(user domain.User) (domain.User, error)
+	Get(userId string) (domain.User, error)
 	Update(userId string, newUser domain.User) (domain.User, error)
+	UpdateNodeId(userId, oldNodeId string, user domain.User) (domain.User, error)
 	GetByNodeID(nodeID string) (user domain.User, err error)
+}
+
+type UserIdentity interface {
+	UpdateNodeId(user domain.User) (domain.User, error)
 }
 
 type Notifier interface {
@@ -102,6 +110,7 @@ type discoveryService struct {
 	ctx      context.Context
 	node     DiscoveryInfoStorer
 	userRepo UserStorer
+	identity UserIdentity
 	nodeRepo NodeStorer
 	notifier Notifier
 
@@ -137,6 +146,7 @@ func NewDiscoveryService(
 	return &discoveryService{
 		ctx:             ctx,
 		userRepo:        userRepo,
+		identity:        identity.NewIdentity(userRepo),
 		nodeRepo:        nodeRepo,
 		notifier:        notifier,
 		limiter:         limiter,
@@ -299,7 +309,7 @@ func (s *discoveryService) handleAsMember(peer discoveredPeer) {
 		return
 	}
 
-	if s.nodeRepo.IsBlocklisted(peer.ID.String()) {
+	if s.nodeRepo.IsBlocklisted([]byte(peer.ID)) {
 		log.Infof("discovery: source '%s': found blocklisted peer: %s", peer.Source, peer.ID.String())
 		return
 	}
@@ -358,6 +368,12 @@ func (s *discoveryService) handleAsMember(peer discoveredPeer) {
 	if info.IsModerator() {
 		return
 	}
+	// Only this node's own login writes its owner's record: a chain from
+	// another node would give the owner that node's NodeId.
+	if ownerId := s.node.NodeInfo().OwnerId; ownerId != "" && info.OwnerId == ownerId {
+		log.Warnf("discovery: node %s claims this node's owner %s", pi.ID.String(), ownerId)
+		return
+	}
 
 	existedUser, err := s.userRepo.GetByNodeID(pi.ID.String())
 	if !errors.Is(err, database.ErrUserNotFound) && !existedUser.IsOffline {
@@ -369,22 +385,42 @@ func (s *discoveryService) handleAsMember(peer discoveredPeer) {
 		log.Errorf("discovery: source '%s': request node user: %s", peer.Source, err.Error())
 		return
 	}
-
 	newUser, err := s.userRepo.Create(user)
-	if errors.Is(err, database.ErrUserAlreadyExists) {
-		if _, err := s.userRepo.Update(user.Id, user); err != nil {
+	switch {
+	case errors.Is(err, database.ErrUserAlreadyExists):
+		if _, err := s.identity.UpdateNodeId(user); err != nil {
+			log.Warnf("discovery: source '%s': user %s of node %s: %v", peer.Source, user.Id, pi.ID.String(), err)
+			return
+		}
+		updated, err := s.userRepo.Update(user.Id, user)
+		if err != nil {
 			log.Warnf(
 				"discovery: source '%s': update user %s of known peer: %v",
 				peer.Source, user.Id, err)
 			return
 		}
+		if updated.NodeId != pi.ID.String() {
+			return
+		}
+		for _, nodeId := range updated.ListNodeIds() {
+			term, err := s.nodeRepo.BlocklistTerm([]byte(warpnet.FromStringToPeerID(nodeId)))
+			if err != nil || term.Level != database.PermanentBlock {
+				continue
+			}
+			if err := s.nodeRepo.BlocklistPermanent([]byte(pi.ID)); err != nil {
+				log.Warnf("discovery: block new NodeId %s: %v", updated.NodeId, err)
+			}
+			return
+		}
 		return
-	}
-	if err != nil {
+	case err != nil:
 		log.Errorf(
 			"discovery: source '%s': create user %s from new peer: %v, ",
 			peer.Source, user.Id, err)
 		return
+	}
+	if _, err := s.identity.UpdateNodeId(user); err != nil {
+		log.Warnf("discovery: source '%s': NodeId changes of new user %s: %v", peer.Source, user.Id, err)
 	}
 	log.Infoln()
 	log.Infof(

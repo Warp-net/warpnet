@@ -404,3 +404,19 @@ describe('Profile.vue linked accounts', () => {
     expect(screen.queryByTitle(/Confirmed account/)).toBeNull();
   });
 });
+
+describe('Profile.vue disputed account', () => {
+  it('warns when two nodes claimed the account after a login change', async () => {
+    warpnetService.getProfile.mockResolvedValue({
+      id: 'bob', user_id: 'bob', username: 'Bob', created_at: '2025-12-01T10:00:00Z', is_frozen: true,
+    });
+    renderProfile('bob');
+    expect(await screen.findByText(/Two nodes claimed this account/, undefined, { timeout: 3000 })).toBeInTheDocument();
+  });
+
+  it('says nothing for an ordinary account', async () => {
+    renderProfile();
+    await screen.findByText('plain tweet', undefined, { timeout: 3000 });
+    expect(screen.queryByText(/Two nodes claimed this account/)).not.toBeInTheDocument();
+  });
+});

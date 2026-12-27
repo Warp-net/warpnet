@@ -482,6 +482,12 @@ func (f *fakeAuthStore) ChangePassword(_, _, _, _ string) error {
 	return nil
 }
 func (f *fakeAuthStore) GetRecoveryPhrase(string, string) (string, error) { return "", nil }
+func (f *fakeAuthStore) GetNodeIdChanges() ([]domain.NodeIdChange, error) { return nil, nil }
+func (f *fakeAuthStore) SetNodeIdChanges([]domain.NodeIdChange) error     { return nil }
+func (f *fakeAuthStore) GetFirstNodePrivateKey() ed25519.PrivateKey       { return f.key }
+func (f *fakeAuthStore) ListNodePrivateKeys() []ed25519.PrivateKey {
+	return []ed25519.PrivateKey{f.key}
+}
 
 func (f *fakeAuthStore) SetOwner(o domain.Owner) (domain.Owner, error) {
 	f.owner = o
@@ -492,6 +498,10 @@ type fakeUserStore struct{}
 
 func (fakeUserStore) Create(u domain.User) (domain.User, error)           { return u, nil }
 func (fakeUserStore) Update(_ string, u domain.User) (domain.User, error) { return u, nil }
+func (fakeUserStore) Get(id string) (domain.User, error)                  { return domain.User{Id: id}, nil }
+func (fakeUserStore) UpdateNodeId(_, _ string, u domain.User) (domain.User, error) {
+	return u, nil
+}
 
 func TestAppSignsInAgainAfterLogout(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())

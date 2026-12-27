@@ -330,7 +330,7 @@ type WalletStreamer interface {
 
 type WalletOrderStorer interface {
 	CountConfirmed(buyerId string, from, to time.Time) (int, error)
-	IsPayerTaken(payer, buyerNodeId string) (bool, error)
+	IsPayerTaken(payer string, buyerNodeIds []string) (bool, error)
 }
 
 type WalletSettingsFetcher interface {
@@ -368,7 +368,7 @@ func StreamGetWalletAddressHandler(
 		}
 		owner := auth.GetOwner()
 		if ev.Payer != "" {
-			if err := verifyPeerPayer(s, orders, settings, backend, ev.Payer); err != nil {
+			if err := verifyPeerPayer(s, users, orders, settings, backend, ev.Payer); err != nil {
 				return nil, err
 			}
 		}
@@ -616,6 +616,7 @@ func walletAsset(asset string, backend WalletBackend) (string, error) {
 
 func verifyPeerPayer(
 	s warpnet.WarpStream,
+	users WalletPeerFetcher,
 	orders WalletOrderStorer,
 	settings WalletSettingsFetcher,
 	backend WalletBackend,
@@ -631,7 +632,7 @@ func verifyPeerPayer(
 	if !wallet.IsAddress(payer) {
 		return ErrWalletPayerAddress
 	}
-	isTaken, err := isPeerPayerTaken(s, orders, payer)
+	isTaken, err := isPeerPayerTaken(s, users, orders, payer)
 	if err != nil {
 		return err
 	}
@@ -648,9 +649,14 @@ func verifyPeerPayer(
 	return nil
 }
 
-func isPeerPayerTaken(s warpnet.WarpStream, orders WalletOrderStorer, payer string) (bool, error) {
+func isPeerPayerTaken(s warpnet.WarpStream, users WalletPeerFetcher, orders WalletOrderStorer, payer string) (bool, error) {
 	if s == nil || s.Conn() == nil {
 		return false, nil
 	}
-	return orders.IsPayerTaken(payer, s.Conn().RemotePeer().String())
+	peerNodeId := s.Conn().RemotePeer().String()
+	buyerNodeIds := []string{peerNodeId}
+	if buyer, err := users.GetByNodeID(peerNodeId); err == nil {
+		buyerNodeIds = append(buyerNodeIds, buyer.ListNodeIds()...)
+	}
+	return orders.IsPayerTaken(payer, buyerNodeIds)
 }

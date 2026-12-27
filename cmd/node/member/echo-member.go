@@ -122,7 +122,7 @@ func main() {
 		Login:           username,
 	})
 
-	userRepo := database.NewUserRepo(db)
+	userRepo := database.NewUserRepo(db, network)
 	if _, err := userRepo.Create(domain.User{
 		CreatedAt:     time.Now(),
 		Id:            echoOwnerID,

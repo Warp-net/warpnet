@@ -24,10 +24,10 @@ type lateBlock struct {
 	allowed int
 }
 
-func (b *lateBlock) IsBlocklisted(peerId string) bool {
+func (b *lateBlock) IsBlocklisted(peerId []byte) bool {
 	b.mx.Lock()
 	defer b.mx.Unlock()
-	if peerId != b.id {
+	if warpnet.WarpPeerID(peerId).String() != b.id {
 		return false
 	}
 	if b.allowed > 0 {
@@ -68,10 +68,10 @@ type mutableBlocklist struct {
 	ids map[string]bool
 }
 
-func (b *mutableBlocklist) IsBlocklisted(peerId string) bool {
+func (b *mutableBlocklist) IsBlocklisted(peerId []byte) bool {
 	b.mx.Lock()
 	defer b.mx.Unlock()
-	return b.ids[peerId]
+	return b.ids[warpnet.WarpPeerID(peerId).String()]
 }
 
 func (b *mutableBlocklist) add(peerId string) {

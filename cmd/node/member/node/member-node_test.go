@@ -185,7 +185,7 @@ func TestHandlerListsAreComplete(t *testing.T) {
 	_ = statsDB
 
 	followRepo := database.NewFollowRepo(db)
-	userRepo := database.NewUserRepo(db)
+	userRepo := database.NewUserRepo(db, "testnet")
 
 	lists := map[string][]warpnet.WarpStreamHandler{
 		"admin":         m.adminHandlers(authRepo, db, r),
@@ -247,7 +247,7 @@ func TestAccessorsAreNilSafeBeforeStart(t *testing.T) {
 func TestSetUserOffline(t *testing.T) {
 	m, db, _ := newTestMemberNode(t)
 
-	userRepo := database.NewUserRepo(db)
+	userRepo := database.NewUserRepo(db, "testnet")
 	_, err := userRepo.Create(domain.User{Id: "user-1", NodeId: "12D3KooWOfflineNode"})
 	require.NoError(t, err)
 
@@ -266,7 +266,7 @@ func TestSetUserOffline(t *testing.T) {
 func TestSetUserOfflineWritesOnlyTheStatus(t *testing.T) {
 	m, db, _ := newTestMemberNode(t)
 
-	userRepo := database.NewUserRepo(db)
+	userRepo := database.NewUserRepo(db, "testnet")
 	_, err := userRepo.Create(domain.User{
 		Id: "user-2", NodeId: "12D3KooWStruckNode", Username: "old", RoundTripTime: 70,
 		Moderation: &domain.UserModeration{IsModerated: true, Strikes: 1},
@@ -542,7 +542,7 @@ func TestADeletedTweetLeavesTheFollowersTimeline(t *testing.T) {
 	}
 	serveStreams(t, author)
 
-	_, err := database.NewUserRepo(followerDb).Create(domain.User{
+	_, err := database.NewUserRepo(followerDb, "testnet").Create(domain.User{
 		Id: "author-1", NodeId: author.node.Node().ID().String(),
 	})
 	require.NoError(t, err)

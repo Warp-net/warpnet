@@ -16,7 +16,7 @@ import (
 )
 
 func TestWhoToFollow_RecommendsAUserAnotherNodeSeesOnline(t *testing.T) {
-	users := database.NewUserRepo(newTestDB(t))
+	users := database.NewUserRepo(newTestDB(t), "testnet")
 
 	for _, u := range []domain.User{
 		{Id: "me", NodeId: "node-1", Username: "me"},
@@ -61,7 +61,7 @@ func TestWhoToFollow_RecommendsAUserAnotherNodeSeesOnline(t *testing.T) {
 }
 
 func TestWhoToFollow_EveryNetworkFromItsRootOnARealStore(t *testing.T) {
-	users := database.NewUserRepo(newTestDB(t))
+	users := database.NewUserRepo(newTestDB(t), "testnet")
 
 	native := "01ARZ3NDEKTSV4RRFFQ69G5FAV"
 	for _, u := range []domain.User{

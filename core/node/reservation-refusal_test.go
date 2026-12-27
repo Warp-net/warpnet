@@ -52,7 +52,9 @@ import (
 
 type staticBlocklist map[string]bool
 
-func (b staticBlocklist) IsBlocklisted(peerId string) bool { return b[peerId] }
+func (b staticBlocklist) IsBlocklisted(peerId []byte) bool {
+	return b[warpnet.WarpPeerID(peerId).String()]
+}
 
 func newRelayTestNode(t *testing.T, opts ...warpnet.WarpOption) *node.WarpNode {
 	t.Helper()

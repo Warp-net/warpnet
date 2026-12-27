@@ -10,8 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Warp-net/warpnet/core/bridge"
-	"github.com/Warp-net/warpnet/core/warpnet"
 	local_store "github.com/Warp-net/warpnet/database/local-store"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/json"
@@ -74,12 +72,12 @@ func bridged(network, id string) domain.User {
 func requireOnlyNetwork(t *testing.T, network string, users []domain.User) {
 	t.Helper()
 	for _, u := range users {
-		require.Equal(t, network, resolveNetwork(u), "%s leaked into %q", u.Id, network)
+		require.Equal(t, network, resolveNetwork(u, "testnet"), "%s leaked into %q", u.Id, network)
 	}
 }
 
 func TestUserRootNamespaces(t *testing.T) {
-	for _, network := range []string{warpnet.WarpnetName, bridge.MastodonNetwork, bridge.ThreadsNetwork, bridge.NostrNetwork} {
+	for _, network := range []string{DefaultWarpnetUserNetwork, mastodonNetwork, threadsNetwork, nostrNetwork} {
 		require.Contains(t, networkNamespaces, network, "every recommended network needs a root")
 	}
 	roots := []string{noneNamespace}
@@ -104,13 +102,13 @@ func TestCreatePicksTheRoot(t *testing.T) {
 	}{
 		{"untagged ULID", "", native(), noneRoot},
 		{"untagged handle", "", "u1@nonet.example", noneRoot},
-		{"warpnet tag", warpnet.WarpnetName, native(), warpnetRoot},
-		{"warpnet tag on a handle", warpnet.WarpnetName, "u2@nonet.example", warpnetRoot},
+		{"warpnet tag", DefaultWarpnetUserNetwork, native(), warpnetRoot},
+		{"warpnet tag on a handle", DefaultWarpnetUserNetwork, "u2@nonet.example", warpnetRoot},
 		{"testnet tag", "testnet", native(), warpnetRoot},
 		{"mainnet tag", "mainnet", native(), warpnetRoot},
-		{"mastodon", bridge.MastodonNetwork, "a@mastodon.social", mastodonRoot},
-		{"threads", bridge.ThreadsNetwork, "b@threads.net", threadsRoot},
-		{"nostr", bridge.NostrNetwork, "npub1a@nostr.com", nostrRoot},
+		{"mastodon", mastodonNetwork, "a@mastodon.social", mastodonRoot},
+		{"threads", threadsNetwork, "b@threads.net", threadsRoot},
+		{"nostr", nostrNetwork, "npub1a@nostr.com", nostrRoot},
 		{"a network with no root", "bluesky", "c@bsky.social", noneRoot},
 		{"a known network in capitals", "Mastodon", "d@mastodon.social", noneRoot},
 		{"a known network shouting", "NOSTR", "npub1b@nostr.com", noneRoot},
@@ -139,7 +137,7 @@ func TestCreatePicksTheRoot(t *testing.T) {
 	t.Run("the RTT range stays inside the root", func(t *testing.T) {
 		for rtt, range_ := range map[int64]string{0: "0000000000000125000", 7: "0000000000000000007", math.MaxInt64: fmt.Sprint(int64(math.MaxInt64)), -1: "-000000000000000001"} {
 			id := fmt.Sprintf("rtt%d@mastodon.social", rtt)
-			_, err := repo.Create(domain.User{Id: id, NodeId: "n-" + id, Network: bridge.MastodonNetwork, RoundTripTime: rtt})
+			_, err := repo.Create(domain.User{Id: id, NodeId: "n-" + id, Network: mastodonNetwork, RoundTripTime: rtt})
 			require.NoError(t, err)
 			require.Equal(t, mastodonRoot+range_+"/"+id, storedKeyOf(t, repo, id))
 		}
@@ -149,33 +147,33 @@ func TestCreatePicksTheRoot(t *testing.T) {
 func TestCreateKeepsOneRowPerId(t *testing.T) {
 	t.Run("a second create under another network is refused", func(t *testing.T) {
 		repo := newWhoToFollowRepo(t)
-		createAll(t, repo, bridged(bridge.MastodonNetwork, "a@x.example"))
-		_, err := repo.Create(bridged(bridge.ThreadsNetwork, "a@x.example"))
+		createAll(t, repo, bridged(mastodonNetwork, "a@x.example"))
+		_, err := repo.Create(bridged(threadsNetwork, "a@x.example"))
 		require.ErrorIs(t, err, ErrUserAlreadyExists)
 		require.True(t, strings.HasPrefix(storedKeyOf(t, repo, "a@x.example"), mastodonRoot))
 
-		users, _, err := repo.WhoToFollow(bridge.ThreadsNetwork, nil, nil)
+		users, _, err := repo.WhoToFollow(threadsNetwork, nil, nil)
 		require.NoError(t, err)
 		require.Empty(t, users)
 	})
 
 	t.Run("a deleted user can come back under another root", func(t *testing.T) {
 		repo := newWhoToFollowRepo(t)
-		createAll(t, repo, bridged(bridge.MastodonNetwork, "a@x.example"))
+		createAll(t, repo, bridged(mastodonNetwork, "a@x.example"))
 		require.NoError(t, repo.Delete("a@x.example"))
-		createAll(t, repo, bridged(bridge.NostrNetwork, "a@x.example"))
+		createAll(t, repo, bridged(nostrNetwork, "a@x.example"))
 		require.True(t, strings.HasPrefix(storedKeyOf(t, repo, "a@x.example"), nostrRoot))
 
-		masto, _, err := repo.WhoToFollow(bridge.MastodonNetwork, nil, nil)
+		masto, _, err := repo.WhoToFollow(mastodonNetwork, nil, nil)
 		require.NoError(t, err)
 		require.Empty(t, masto)
-		nostr, _, err := repo.WhoToFollow(bridge.NostrNetwork, nil, nil)
+		nostr, _, err := repo.WhoToFollow(nostrNetwork, nil, nil)
 		require.NoError(t, err)
 		require.Equal(t, []string{"a@x.example"}, idsOfUsers(nostr))
 	})
 
 	t.Run("an empty id is refused before any root is picked", func(t *testing.T) {
-		_, err := newWhoToFollowRepo(t).Create(domain.User{Network: bridge.NostrNetwork})
+		_, err := newWhoToFollowRepo(t).Create(domain.User{Network: nostrNetwork})
 		require.Error(t, err)
 	})
 }
@@ -184,9 +182,9 @@ func TestRowsUnderNetworkRootsAnswerEveryLookup(t *testing.T) {
 	repo := newWhoToFollowRepo(t)
 	native := ulid.Make().String()
 	createAll(t, repo,
-		bridged(bridge.MastodonNetwork, "a@mastodon.social"),
-		bridged(bridge.ThreadsNetwork, "b@threads.net"),
-		domain.User{Id: "npub1c@nostr.com", NodeId: "nostr-node", Network: bridge.NostrNetwork},
+		bridged(mastodonNetwork, "a@mastodon.social"),
+		bridged(threadsNetwork, "b@threads.net"),
+		domain.User{Id: "npub1c@nostr.com", NodeId: "nostr-node", Network: nostrNetwork},
 		domain.User{Id: native, NodeId: "warp-node", Network: "testnet"},
 		domain.User{Id: "d@nonet.example", NodeId: "none-node"},
 	)
@@ -219,22 +217,22 @@ func TestRowsUnderNetworkRootsAnswerEveryLookup(t *testing.T) {
 	t.Run("going offline and back moves a user out of and into its page", func(t *testing.T) {
 		_, err := repo.Update("a@mastodon.social", domain.User{IsOffline: true})
 		require.NoError(t, err)
-		users, _, err := repo.WhoToFollow(bridge.MastodonNetwork, nil, nil)
+		users, _, err := repo.WhoToFollow(mastodonNetwork, nil, nil)
 		require.NoError(t, err)
 		require.Empty(t, users)
 
 		_, err = repo.Update("a@mastodon.social", domain.User{IsOffline: false})
 		require.NoError(t, err)
-		users, _, err = repo.WhoToFollow(bridge.MastodonNetwork, nil, nil)
+		users, _, err = repo.WhoToFollow(mastodonNetwork, nil, nil)
 		require.NoError(t, err)
 		require.Equal(t, []string{"a@mastodon.social"}, idsOfUsers(users))
 	})
 
 	t.Run("an untagged user tagged later moves to its network's root", func(t *testing.T) {
-		_, err := repo.Update("d@nonet.example", domain.User{Network: bridge.MastodonNetwork})
+		_, err := repo.Update("d@nonet.example", domain.User{Network: mastodonNetwork})
 		require.NoError(t, err)
 		require.True(t, strings.HasPrefix(storedKeyOf(t, repo, "d@nonet.example"), mastodonRoot))
-		users, _, err := repo.WhoToFollow(bridge.MastodonNetwork, nil, nil)
+		users, _, err := repo.WhoToFollow(mastodonNetwork, nil, nil)
 		require.NoError(t, err)
 		require.ElementsMatch(t, []string{"a@mastodon.social", "d@nonet.example"}, idsOfUsers(users))
 	})
@@ -245,7 +243,7 @@ func TestRowsUnderNetworkRootsAnswerEveryLookup(t *testing.T) {
 		require.ErrorIs(t, err, ErrUserNotFound)
 		_, err = repo.GetByNodeID("nostr-node")
 		require.ErrorIs(t, err, ErrUserNotFound)
-		users, _, err := repo.WhoToFollow(bridge.NostrNetwork, nil, nil)
+		users, _, err := repo.WhoToFollow(nostrNetwork, nil, nil)
 		require.NoError(t, err)
 		require.Empty(t, users)
 		require.NoError(t, repo.Delete("npub1c@nostr.com"), "deleting twice is a no-op")
@@ -254,9 +252,9 @@ func TestRowsUnderNetworkRootsAnswerEveryLookup(t *testing.T) {
 
 func TestTTLRowsExpireFromTheirRoot(t *testing.T) {
 	repo := newWhoToFollowRepo(t)
-	_, err := repo.CreateWithTTL(bridged(bridge.ThreadsNetwork, "brief@threads.net"), time.Second)
+	_, err := repo.CreateWithTTL(bridged(threadsNetwork, "brief@threads.net"), time.Second)
 	require.NoError(t, err)
-	createAll(t, repo, bridged(bridge.ThreadsNetwork, "stays@threads.net"))
+	createAll(t, repo, bridged(threadsNetwork, "stays@threads.net"))
 	require.True(t, strings.HasPrefix(storedKeyOf(t, repo, "brief@threads.net"), threadsRoot))
 
 	require.Eventually(t, func() bool {
@@ -264,7 +262,7 @@ func TestTTLRowsExpireFromTheirRoot(t *testing.T) {
 		return errors.Is(err, ErrUserNotFound)
 	}, 5*time.Second, 100*time.Millisecond)
 
-	users, _, err := repo.WhoToFollow(bridge.ThreadsNetwork, nil, nil)
+	users, _, err := repo.WhoToFollow(threadsNetwork, nil, nil)
 	require.NoError(t, err)
 	require.Equal(t, []string{"stays@threads.net"}, idsOfUsers(users))
 }
@@ -273,16 +271,16 @@ func TestListAndSearchCoverEveryRoot(t *testing.T) {
 	repo := newWhoToFollowRepo(t)
 	native := ulid.Make().String()
 	all := []domain.User{
-		bridged(bridge.MastodonNetwork, "a@mastodon.social"),
-		bridged(bridge.MastodonNetwork, "b@mastodon.social"),
-		bridged(bridge.ThreadsNetwork, "c@threads.net"),
-		bridged(bridge.NostrNetwork, "npub1d@nostr.com"),
+		bridged(mastodonNetwork, "a@mastodon.social"),
+		bridged(mastodonNetwork, "b@mastodon.social"),
+		bridged(threadsNetwork, "c@threads.net"),
+		bridged(nostrNetwork, "npub1d@nostr.com"),
 		bridged("bluesky", "e@bsky.social"),
-		{Id: native, Username: "native", NodeId: "warp-node", Network: warpnet.WarpnetName},
+		{Id: native, Username: "native", NodeId: "warp-node", Network: DefaultWarpnetUserNetwork},
 		{Id: "f@nonet.example", Username: "untagged", NodeId: "none-node"},
 	}
 	createAll(t, repo, all...)
-	putUsers(t, repo, domain.User{Id: "g@mastodon.social", Username: "old row", Network: bridge.MastodonNetwork})
+	putUsers(t, repo, domain.User{Id: "g@mastodon.social", Username: "old row", Network: mastodonNetwork})
 	want := append(idsOfUsers(all), "g@mastodon.social")
 
 	t.Run("an empty store lists nothing", func(t *testing.T) {
@@ -363,7 +361,7 @@ func TestListAndSearchCoverEveryRoot(t *testing.T) {
 
 	t.Run("a corrupt row under a network root fails List and Search", func(t *testing.T) {
 		broken := newWhoToFollowRepo(t)
-		createAll(t, broken, bridged(bridge.MastodonNetwork, "ok@mastodon.social"))
+		createAll(t, broken, bridged(mastodonNetwork, "ok@mastodon.social"))
 		txn, err := broken.db.NewTxn()
 		require.NoError(t, err)
 		require.NoError(t, txn.Set(userRowKeyIn(nostrNamespace, "broken"), []byte("{")))
@@ -383,17 +381,17 @@ func TestWhoToFollowAcrossRoots(t *testing.T) {
 		repo := newWhoToFollowRepo(t)
 		native := ulid.Make().String()
 		createAll(t, repo,
-			bridged(bridge.MastodonNetwork, "m1@mastodon.social"),
-			bridged(bridge.MastodonNetwork, "m2@mastodon.social"),
-			bridged(bridge.ThreadsNetwork, "t1@threads.net"),
-			bridged(bridge.NostrNetwork, "npub1n@nostr.com"),
+			bridged(mastodonNetwork, "m1@mastodon.social"),
+			bridged(mastodonNetwork, "m2@mastodon.social"),
+			bridged(threadsNetwork, "t1@threads.net"),
+			bridged(nostrNetwork, "npub1n@nostr.com"),
 			bridged("bluesky", "b1@bsky.social"),
 			domain.User{Id: native, NodeId: "warp-node", Network: "testnet"},
 			domain.User{Id: "u1@nonet.example", NodeId: "u-node"},
 		)
 		putUsers(t, repo,
-			domain.User{Id: "m0@mastodon.social", Network: bridge.MastodonNetwork},
-			domain.User{Id: "t0@threads.net", Network: bridge.ThreadsNetwork},
+			domain.User{Id: "m0@mastodon.social", Network: mastodonNetwork},
+			domain.User{Id: "t0@threads.net", Network: threadsNetwork},
 			domain.User{Id: ulid.Make().String()},
 		)
 		return repo, native
@@ -402,11 +400,11 @@ func TestWhoToFollowAcrossRoots(t *testing.T) {
 	t.Run("every network sees its own root, then its None rows, and nothing else", func(t *testing.T) {
 		repo, native := seed(t)
 		for network, want := range map[string][]string{
-			bridge.MastodonNetwork: {"m1@mastodon.social", "m2@mastodon.social", "m0@mastodon.social"},
-			bridge.ThreadsNetwork:  {"t1@threads.net", "t0@threads.net"},
-			bridge.NostrNetwork:    {"npub1n@nostr.com"},
-			"bluesky":              {"b1@bsky.social"},
-			"":                     {"u1@nonet.example"},
+			mastodonNetwork: {"m1@mastodon.social", "m2@mastodon.social", "m0@mastodon.social"},
+			threadsNetwork:  {"t1@threads.net", "t0@threads.net"},
+			nostrNetwork:    {"npub1n@nostr.com"},
+			"bluesky":       {"b1@bsky.social"},
+			"":              {"u1@nonet.example"},
 		} {
 			users, cur, err := repo.WhoToFollow(network, nil, nil)
 			require.NoError(t, err, network)
@@ -415,11 +413,11 @@ func TestWhoToFollowAcrossRoots(t *testing.T) {
 			requireOnlyNetwork(t, network, users)
 		}
 
-		warp, _, err := repo.WhoToFollow(warpnet.WarpnetName, nil, nil)
+		warp, _, err := repo.WhoToFollow(DefaultWarpnetUserNetwork, nil, nil)
 		require.NoError(t, err)
 		require.Len(t, warp, 2)
 		require.Equal(t, native, warp[0].Id, "the tagged native row comes from the warpnet root first")
-		requireOnlyNetwork(t, warpnet.WarpnetName, warp)
+		requireOnlyNetwork(t, DefaultWarpnetUserNetwork, warp)
 	})
 
 	t.Run("networks that are not real still never leak", func(t *testing.T) {
@@ -442,12 +440,12 @@ func TestWhoToFollowAcrossRoots(t *testing.T) {
 
 	t.Run("an own root of offline users hands over to None", func(t *testing.T) {
 		repo := newWhoToFollowRepo(t)
-		createAll(t, repo, bridged(bridge.NostrNetwork, "npub1off@nostr.com"))
+		createAll(t, repo, bridged(nostrNetwork, "npub1off@nostr.com"))
 		_, err := repo.Update("npub1off@nostr.com", domain.User{IsOffline: true})
 		require.NoError(t, err)
-		putUsers(t, repo, domain.User{Id: "npub1old@nostr.com", Network: bridge.NostrNetwork})
+		putUsers(t, repo, domain.User{Id: "npub1old@nostr.com", Network: nostrNetwork})
 
-		users, cur, err := repo.WhoToFollow(bridge.NostrNetwork, nil, nil)
+		users, cur, err := repo.WhoToFollow(nostrNetwork, nil, nil)
 		require.NoError(t, err)
 		require.Equal(t, []string{"npub1old@nostr.com"}, idsOfUsers(users))
 		require.Equal(t, local_store.EndCursor, cur)
@@ -456,37 +454,37 @@ func TestWhoToFollowAcrossRoots(t *testing.T) {
 	t.Run("a row filed under the wrong root never shows up under that root's network", func(t *testing.T) {
 		repo := newWhoToFollowRepo(t)
 		putRowsIn(t, repo, mastodonNamespace,
-			domain.User{Id: "stray@threads.net", Network: bridge.ThreadsNetwork},
+			domain.User{Id: "stray@threads.net", Network: threadsNetwork},
 			domain.User{Id: "untagged@nonet.example"},
-			domain.User{Id: "right@mastodon.social", Network: bridge.MastodonNetwork},
+			domain.User{Id: "right@mastodon.social", Network: mastodonNetwork},
 		)
-		users, _, err := repo.WhoToFollow(bridge.MastodonNetwork, nil, nil)
+		users, _, err := repo.WhoToFollow(mastodonNetwork, nil, nil)
 		require.NoError(t, err)
 		require.Equal(t, []string{"right@mastodon.social"}, idsOfUsers(users))
 	})
 
 	t.Run("one id stored under two roots does not break the page", func(t *testing.T) {
 		repo := newWhoToFollowRepo(t)
-		twin := domain.User{Id: "twin@mastodon.social", Network: bridge.MastodonNetwork}
+		twin := domain.User{Id: "twin@mastodon.social", Network: mastodonNetwork}
 		putRowsIn(t, repo, mastodonNamespace, twin)
 		putUsers(t, repo, twin)
-		users, cur, err := repo.WhoToFollow(bridge.MastodonNetwork, nil, nil)
+		users, cur, err := repo.WhoToFollow(mastodonNetwork, nil, nil)
 		require.NoError(t, err)
 		require.Equal(t, local_store.EndCursor, cur)
-		requireOnlyNetwork(t, bridge.MastodonNetwork, users)
+		requireOnlyNetwork(t, mastodonNetwork, users)
 	})
 
 	t.Run("a corrupt row breaks the page only once it is reached", func(t *testing.T) {
 		repo := newWhoToFollowRepo(t)
-		createAll(t, repo, bridged(bridge.MastodonNetwork, "a@mastodon.social"), bridged(bridge.MastodonNetwork, "b@mastodon.social"))
+		createAll(t, repo, bridged(mastodonNetwork, "a@mastodon.social"), bridged(mastodonNetwork, "b@mastodon.social"))
 		putRows(t, repo, map[string][]byte{"zz-broken": []byte("{")})
 
 		limit := uint64(2)
-		users, next, err := repo.WhoToFollow(bridge.MastodonNetwork, &limit, nil)
+		users, next, err := repo.WhoToFollow(mastodonNetwork, &limit, nil)
 		require.NoError(t, err, "the page fills before the None root")
 		require.Len(t, users, 2)
 		require.Equal(t, userRowKey("zz-broken").String(), next)
-		_, _, err = repo.WhoToFollow(bridge.MastodonNetwork, &limit, &next)
+		_, _, err = repo.WhoToFollow(mastodonNetwork, &limit, &next)
 		require.Error(t, err)
 
 		own := newWhoToFollowRepo(t)
@@ -494,7 +492,7 @@ func TestWhoToFollowAcrossRoots(t *testing.T) {
 		require.NoError(t, err)
 		require.NoError(t, txn.Set(userRowKeyIn(mastodonNamespace, "broken"), []byte("not json")))
 		require.NoError(t, txn.Commit())
-		_, _, err = own.WhoToFollow(bridge.MastodonNetwork, nil, nil)
+		_, _, err = own.WhoToFollow(mastodonNetwork, nil, nil)
 		require.Error(t, err)
 	})
 }
@@ -504,17 +502,17 @@ func TestWhoToFollowCursorsAcrossRoots(t *testing.T) {
 		t.Helper()
 		repo := newWhoToFollowRepo(t)
 		for i := range 3 {
-			createAll(t, repo, bridged(bridge.MastodonNetwork, fmt.Sprintf("new%d@mastodon.social", i)))
+			createAll(t, repo, bridged(mastodonNetwork, fmt.Sprintf("new%d@mastodon.social", i)))
 		}
-		createAll(t, repo, bridged(bridge.ThreadsNetwork, "t@threads.net"), bridged(bridge.NostrNetwork, "npub1z@nostr.com"))
-		putUsers(t, repo, bulkUsers(bridge.MastodonNetwork, "old", 3)...)
+		createAll(t, repo, bridged(threadsNetwork, "t@threads.net"), bridged(nostrNetwork, "npub1z@nostr.com"))
+		putUsers(t, repo, bulkUsers(mastodonNetwork, "old", 3)...)
 		return repo
 	}
 	ownKey := func(t *testing.T, repo *UserRepo, id string) string { return storedKeyOf(t, repo, id) }
 
 	t.Run("the end stays the end", func(t *testing.T) {
 		end := local_store.EndCursor
-		users, cur, err := seed(t).WhoToFollow(bridge.MastodonNetwork, nil, &end)
+		users, cur, err := seed(t).WhoToFollow(mastodonNetwork, nil, &end)
 		require.NoError(t, err)
 		require.Empty(t, users)
 		require.Equal(t, local_store.EndCursor, cur)
@@ -524,7 +522,7 @@ func TestWhoToFollowCursorsAcrossRoots(t *testing.T) {
 		repo := seed(t)
 		empty := ""
 		for _, c := range []*string{nil, &empty} {
-			users, _, err := repo.WhoToFollow(bridge.MastodonNetwork, nil, c)
+			users, _, err := repo.WhoToFollow(mastodonNetwork, nil, c)
 			require.NoError(t, err)
 			require.Len(t, users, 6)
 			require.Equal(t, "new0@mastodon.social", users[0].Id)
@@ -533,7 +531,7 @@ func TestWhoToFollowCursorsAcrossRoots(t *testing.T) {
 
 	t.Run("the hand-over marker reads only the None rows", func(t *testing.T) {
 		marker := noneMarker
-		users, cur, err := seed(t).WhoToFollow(bridge.MastodonNetwork, nil, &marker)
+		users, cur, err := seed(t).WhoToFollow(mastodonNetwork, nil, &marker)
 		require.NoError(t, err)
 		require.Equal(t, []string{"old00000@mastodon.example", "old00001@mastodon.example", "old00002@mastodon.example"}, idsOfUsers(users))
 		require.Equal(t, local_store.EndCursor, cur)
@@ -542,7 +540,7 @@ func TestWhoToFollowCursorsAcrossRoots(t *testing.T) {
 	t.Run("a key inside the own root resumes there", func(t *testing.T) {
 		repo := seed(t)
 		c := ownKey(t, repo, "new1@mastodon.social")
-		users, _, err := repo.WhoToFollow(bridge.MastodonNetwork, nil, &c)
+		users, _, err := repo.WhoToFollow(mastodonNetwork, nil, &c)
 		require.NoError(t, err)
 		require.Equal(t, "new1@mastodon.social", users[0].Id)
 		require.Len(t, users, 5)
@@ -551,7 +549,7 @@ func TestWhoToFollowCursorsAcrossRoots(t *testing.T) {
 	t.Run("a key inside None never goes back to the own root", func(t *testing.T) {
 		repo := seed(t)
 		c := userRowKey("old00001@mastodon.example").String()
-		users, _, err := repo.WhoToFollow(bridge.MastodonNetwork, nil, &c)
+		users, _, err := repo.WhoToFollow(mastodonNetwork, nil, &c)
 		require.NoError(t, err)
 		require.Equal(t, []string{"old00001@mastodon.example", "old00002@mastodon.example"}, idsOfUsers(users))
 	})
@@ -571,15 +569,15 @@ func TestWhoToFollowCursorsAcrossRoots(t *testing.T) {
 		t.Run("a forged cursor into "+name+" leaks nothing", func(t *testing.T) {
 			repo := seed(t)
 			c := cursor(t, repo)
-			users, _, err := repo.WhoToFollow(bridge.MastodonNetwork, nil, &c)
+			users, _, err := repo.WhoToFollow(mastodonNetwork, nil, &c)
 			require.NoError(t, err)
-			requireOnlyNetwork(t, bridge.MastodonNetwork, users)
+			requireOnlyNetwork(t, mastodonNetwork, users)
 		})
 	}
 
 	for _, limit := range []uint64{1, 2, 3, 4, 5, 6, 7} {
 		t.Run(fmt.Sprintf("pages of %d walk both roots once", limit), func(t *testing.T) {
-			ids := pageAll(t, seed(t), bridge.MastodonNetwork, limit)
+			ids := pageAll(t, seed(t), mastodonNetwork, limit)
 			require.Equal(t, []string{
 				"new0@mastodon.social", "new1@mastodon.social", "new2@mastodon.social",
 				"old00000@mastodon.example", "old00001@mastodon.example", "old00002@mastodon.example",
@@ -589,7 +587,7 @@ func TestWhoToFollowCursorsAcrossRoots(t *testing.T) {
 
 	t.Run("a page that fills at the very end of None ends", func(t *testing.T) {
 		limit := uint64(6)
-		users, cur, err := seed(t).WhoToFollow(bridge.MastodonNetwork, &limit, nil)
+		users, cur, err := seed(t).WhoToFollow(mastodonNetwork, &limit, nil)
 		require.NoError(t, err)
 		require.Len(t, users, 6)
 		require.Equal(t, local_store.EndCursor, cur)
@@ -598,12 +596,12 @@ func TestWhoToFollowCursorsAcrossRoots(t *testing.T) {
 	t.Run("a full page at the end of the own root points into None, then ends", func(t *testing.T) {
 		repo := seed(t)
 		limit := uint64(1)
-		users, next, err := repo.WhoToFollow(bridge.NostrNetwork, &limit, nil)
+		users, next, err := repo.WhoToFollow(nostrNetwork, &limit, nil)
 		require.NoError(t, err)
 		require.Equal(t, []string{"npub1z@nostr.com"}, idsOfUsers(users))
 		require.Equal(t, userRowKey("old00000@mastodon.example").String(), next)
 
-		rest, end, err := repo.WhoToFollow(bridge.NostrNetwork, &limit, &next)
+		rest, end, err := repo.WhoToFollow(nostrNetwork, &limit, &next)
 		require.NoError(t, err)
 		require.Empty(t, rest)
 		require.Equal(t, local_store.EndCursor, end)
@@ -614,7 +612,7 @@ func TestWhoToFollowBudgetAcrossRoots(t *testing.T) {
 	offline := func(n int) []domain.User {
 		users := make([]domain.User, n)
 		for i := range users {
-			users[i] = domain.User{Id: fmt.Sprintf("gone%05d@mastodon.social", i), Network: bridge.MastodonNetwork, IsOffline: true}
+			users[i] = domain.User{Id: fmt.Sprintf("gone%05d@mastodon.social", i), Network: mastodonNetwork, IsOffline: true}
 		}
 		return users
 	}
@@ -622,14 +620,14 @@ func TestWhoToFollowBudgetAcrossRoots(t *testing.T) {
 	t.Run("a budget spent exactly at the end of the own root hands over", func(t *testing.T) {
 		repo := newWhoToFollowRepo(t)
 		putRowsIn(t, repo, mastodonNamespace, offline(maxRecommendedScan)...)
-		putUsers(t, repo, domain.User{Id: "old@mastodon.social", Network: bridge.MastodonNetwork})
+		putUsers(t, repo, domain.User{Id: "old@mastodon.social", Network: mastodonNetwork})
 
-		users, next, err := repo.WhoToFollow(bridge.MastodonNetwork, nil, nil)
+		users, next, err := repo.WhoToFollow(mastodonNetwork, nil, nil)
 		require.NoError(t, err)
 		require.Empty(t, users)
 		require.Equal(t, noneMarker, next)
 
-		users, end, err := repo.WhoToFollow(bridge.MastodonNetwork, nil, &next)
+		users, end, err := repo.WhoToFollow(mastodonNetwork, nil, &next)
 		require.NoError(t, err)
 		require.Equal(t, []string{"old@mastodon.social"}, idsOfUsers(users))
 		require.Equal(t, local_store.EndCursor, end)
@@ -638,15 +636,15 @@ func TestWhoToFollowBudgetAcrossRoots(t *testing.T) {
 	t.Run("a budget spent inside the own root resumes inside it", func(t *testing.T) {
 		repo := newWhoToFollowRepo(t)
 		putRowsIn(t, repo, mastodonNamespace, offline(maxRecommendedScan+5)...)
-		putRowsIn(t, repo, mastodonNamespace, domain.User{Id: "zzz@mastodon.social", Network: bridge.MastodonNetwork})
-		putUsers(t, repo, domain.User{Id: "old@mastodon.social", Network: bridge.MastodonNetwork})
+		putRowsIn(t, repo, mastodonNamespace, domain.User{Id: "zzz@mastodon.social", Network: mastodonNetwork})
+		putUsers(t, repo, domain.User{Id: "old@mastodon.social", Network: mastodonNetwork})
 
-		users, next, err := repo.WhoToFollow(bridge.MastodonNetwork, nil, nil)
+		users, next, err := repo.WhoToFollow(mastodonNetwork, nil, nil)
 		require.NoError(t, err)
 		require.Empty(t, users)
 		require.True(t, strings.HasPrefix(next, mastodonRoot), next)
 
-		users, end, err := repo.WhoToFollow(bridge.MastodonNetwork, nil, &next)
+		users, end, err := repo.WhoToFollow(mastodonNetwork, nil, &next)
 		require.NoError(t, err)
 		require.Equal(t, []string{"zzz@mastodon.social", "old@mastodon.social"}, idsOfUsers(users))
 		require.Equal(t, local_store.EndCursor, end)
@@ -654,16 +652,16 @@ func TestWhoToFollowBudgetAcrossRoots(t *testing.T) {
 
 	t.Run("a budget spent inside None resumes inside None", func(t *testing.T) {
 		repo := newWhoToFollowRepo(t)
-		createAll(t, repo, bridged(bridge.MastodonNetwork, "own@mastodon.social"))
-		putUsers(t, repo, bulkUsers(bridge.ThreadsNetwork, "thr", maxRecommendedScan)...)
-		putUsers(t, repo, domain.User{Id: "zzz@mastodon.social", Network: bridge.MastodonNetwork})
+		createAll(t, repo, bridged(mastodonNetwork, "own@mastodon.social"))
+		putUsers(t, repo, bulkUsers(threadsNetwork, "thr", maxRecommendedScan)...)
+		putUsers(t, repo, domain.User{Id: "zzz@mastodon.social", Network: mastodonNetwork})
 
-		users, next, err := repo.WhoToFollow(bridge.MastodonNetwork, nil, nil)
+		users, next, err := repo.WhoToFollow(mastodonNetwork, nil, nil)
 		require.NoError(t, err)
 		require.Equal(t, []string{"own@mastodon.social"}, idsOfUsers(users))
 		require.True(t, strings.HasPrefix(next, noneRoot), next)
 
-		users, end, err := repo.WhoToFollow(bridge.MastodonNetwork, nil, &next)
+		users, end, err := repo.WhoToFollow(mastodonNetwork, nil, &next)
 		require.NoError(t, err)
 		require.Equal(t, []string{"zzz@mastodon.social"}, idsOfUsers(users))
 		require.Equal(t, local_store.EndCursor, end)
@@ -671,11 +669,11 @@ func TestWhoToFollowBudgetAcrossRoots(t *testing.T) {
 
 	t.Run("a crowded None does not slow down another network's own root", func(t *testing.T) {
 		repo := newWhoToFollowRepo(t)
-		putUsers(t, repo, bulkUsers(bridge.ThreadsNetwork, "thr", 2*maxRecommendedScan)...)
+		putUsers(t, repo, bulkUsers(threadsNetwork, "thr", 2*maxRecommendedScan)...)
 		for i := range 25 {
-			createAll(t, repo, bridged(bridge.NostrNetwork, fmt.Sprintf("npub1%02d@nostr.com", i)))
+			createAll(t, repo, bridged(nostrNetwork, fmt.Sprintf("npub1%02d@nostr.com", i)))
 		}
-		users, next, err := repo.WhoToFollow(bridge.NostrNetwork, nil, nil)
+		users, next, err := repo.WhoToFollow(nostrNetwork, nil, nil)
 		require.NoError(t, err)
 		require.Len(t, users, 20)
 		require.True(t, strings.HasPrefix(next, nostrRoot), next)
@@ -684,7 +682,7 @@ func TestWhoToFollowBudgetAcrossRoots(t *testing.T) {
 
 func TestRootsUnderConcurrentWritesAndReads(t *testing.T) {
 	repo := newWhoToFollowRepo(t)
-	networks := []string{warpnet.WarpnetName, bridge.MastodonNetwork, bridge.ThreadsNetwork, bridge.NostrNetwork, "bluesky", ""}
+	networks := []string{DefaultWarpnetUserNetwork, mastodonNetwork, threadsNetwork, nostrNetwork, "bluesky", ""}
 	const perNetwork = 30
 
 	var wg sync.WaitGroup
@@ -694,7 +692,7 @@ func TestRootsUnderConcurrentWritesAndReads(t *testing.T) {
 			defer wg.Done()
 			for i := range perNetwork {
 				id := fmt.Sprintf("%s-%02d@c.example", network, i)
-				if network == warpnet.WarpnetName {
+				if network == DefaultWarpnetUserNetwork {
 					id = ulid.Make().String()
 				}
 				if _, err := repo.Create(domain.User{Id: id, NodeId: "n-" + id, Network: network}); err != nil {
@@ -712,7 +710,7 @@ func TestRootsUnderConcurrentWritesAndReads(t *testing.T) {
 					return
 				}
 				for _, u := range users {
-					if resolveNetwork(u) != network {
+					if resolveNetwork(u, "testnet") != network {
 						t.Errorf("%s leaked into %q", u.Id, network)
 					}
 				}
@@ -741,11 +739,11 @@ func TestRootsUnderConcurrentWritesAndReads(t *testing.T) {
 
 func TestUpdateThatChangesTheNetwork(t *testing.T) {
 	for _, tc := range []struct{ name, from, to string }{
-		{"from one bridged network to another", bridge.MastodonNetwork, bridge.ThreadsNetwork},
-		{"from a bridged network to Warpnet", bridge.NostrNetwork, warpnet.WarpnetName},
-		{"from a bridged network to one without a root", bridge.ThreadsNetwork, "bluesky"},
-		{"from no network to a bridged one", "", bridge.MastodonNetwork},
-		{"from a network without a root to a bridged one", "bluesky", bridge.NostrNetwork},
+		{"from one bridged network to another", mastodonNetwork, threadsNetwork},
+		{"from a bridged network to Warpnet", nostrNetwork, DefaultWarpnetUserNetwork},
+		{"from a bridged network to one without a root", threadsNetwork, "bluesky"},
+		{"from no network to a bridged one", "", mastodonNetwork},
+		{"from a network without a root to a bridged one", "bluesky", nostrNetwork},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := newWhoToFollowRepo(t)
@@ -775,9 +773,9 @@ func TestUpdateThatChangesTheNetwork(t *testing.T) {
 func TestUpdateMovesARowOnlyWhenItsRootChanges(t *testing.T) {
 	t.Run("the old key is gone after a move", func(t *testing.T) {
 		repo := newWhoToFollowRepo(t)
-		createAll(t, repo, bridged(bridge.MastodonNetwork, "mover@x.example"))
+		createAll(t, repo, bridged(mastodonNetwork, "mover@x.example"))
 		before := storedKeyOf(t, repo, "mover@x.example")
-		_, err := repo.Update("mover@x.example", domain.User{Network: bridge.ThreadsNetwork, RoundTripTime: 42})
+		_, err := repo.Update("mover@x.example", domain.User{Network: threadsNetwork, RoundTripTime: 42})
 		require.NoError(t, err)
 
 		after := storedKeyOf(t, repo, "mover@x.example")
@@ -791,14 +789,14 @@ func TestUpdateMovesARowOnlyWhenItsRootChanges(t *testing.T) {
 		native := ulid.Make().String()
 		createAll(t, repo, domain.User{Id: native, NodeId: "n1", Network: "testnet"})
 		before := storedKeyOf(t, repo, native)
-		_, err := repo.Update(native, domain.User{Network: warpnet.WarpnetName, RoundTripTime: 9})
+		_, err := repo.Update(native, domain.User{Network: DefaultWarpnetUserNetwork, RoundTripTime: 9})
 		require.NoError(t, err)
 		require.Equal(t, before, storedKeyOf(t, repo, native))
 	})
 
 	t.Run("a None row whose network stays the same is left where it is", func(t *testing.T) {
 		repo := newWhoToFollowRepo(t)
-		putStoredUnderNone(t, repo, domain.User{Id: "old@mastodon.social", NodeId: "gateway", Network: bridge.MastodonNetwork})
+		putStoredUnderNone(t, repo, domain.User{Id: "old@mastodon.social", NodeId: "gateway", Network: mastodonNetwork})
 		before := storedKeyOf(t, repo, "old@mastodon.social")
 		_, err := repo.Update("old@mastodon.social", domain.User{Bio: "still here"})
 		require.NoError(t, err)
@@ -807,32 +805,32 @@ func TestUpdateMovesARowOnlyWhenItsRootChanges(t *testing.T) {
 
 	t.Run("a None row whose network changes moves to the new root", func(t *testing.T) {
 		repo := newWhoToFollowRepo(t)
-		putStoredUnderNone(t, repo, domain.User{Id: "old@x.example", Network: bridge.MastodonNetwork})
-		_, err := repo.Update("old@x.example", domain.User{Network: bridge.NostrNetwork})
+		putStoredUnderNone(t, repo, domain.User{Id: "old@x.example", Network: mastodonNetwork})
+		_, err := repo.Update("old@x.example", domain.User{Network: nostrNetwork})
 		require.NoError(t, err)
 		require.True(t, strings.HasPrefix(storedKeyOf(t, repo, "old@x.example"), nostrRoot))
 
-		users, _, err := repo.WhoToFollow(bridge.NostrNetwork, nil, nil)
+		users, _, err := repo.WhoToFollow(nostrNetwork, nil, nil)
 		require.NoError(t, err)
 		require.Equal(t, []string{"old@x.example"}, idsOfUsers(users))
 	})
 
 	t.Run("a move without a node id writes no node index", func(t *testing.T) {
 		repo := newWhoToFollowRepo(t)
-		createAll(t, repo, domain.User{Id: "nodeless@x.example", Network: bridge.MastodonNetwork})
-		_, err := repo.Update("nodeless@x.example", domain.User{Network: bridge.ThreadsNetwork})
+		createAll(t, repo, domain.User{Id: "nodeless@x.example", Network: mastodonNetwork})
+		_, err := repo.Update("nodeless@x.example", domain.User{Network: threadsNetwork})
 		require.NoError(t, err)
 		_, err = repo.GetByNodeID("")
 		require.ErrorIs(t, err, ErrUserNotFound)
 		got, err := repo.Get("nodeless@x.example")
 		require.NoError(t, err)
-		require.Equal(t, bridge.ThreadsNetwork, got.Network)
+		require.Equal(t, threadsNetwork, got.Network)
 	})
 
 	t.Run("moving back and forth leaves one row", func(t *testing.T) {
 		repo := newWhoToFollowRepo(t)
-		createAll(t, repo, bridged(bridge.MastodonNetwork, "pingpong@x.example"))
-		for _, network := range []string{bridge.ThreadsNetwork, bridge.NostrNetwork, "", bridge.MastodonNetwork, "bluesky", warpnet.WarpnetName, bridge.MastodonNetwork} {
+		createAll(t, repo, bridged(mastodonNetwork, "pingpong@x.example"))
+		for _, network := range []string{threadsNetwork, nostrNetwork, "", mastodonNetwork, "bluesky", DefaultWarpnetUserNetwork, mastodonNetwork} {
 			_, err := repo.Update("pingpong@x.example", domain.User{Network: network})
 			require.NoError(t, err)
 		}
@@ -840,7 +838,7 @@ func TestUpdateMovesARowOnlyWhenItsRootChanges(t *testing.T) {
 		all, _, err := repo.List(&limit, nil)
 		require.NoError(t, err)
 		require.Equal(t, []string{"pingpong@x.example"}, idsOfUsers(all))
-		users, _, err := repo.WhoToFollow(bridge.MastodonNetwork, nil, nil)
+		users, _, err := repo.WhoToFollow(mastodonNetwork, nil, nil)
 		require.NoError(t, err)
 		require.Equal(t, []string{"pingpong@x.example"}, idsOfUsers(users))
 		got, err := repo.GetByNodeID("gateway")
@@ -850,7 +848,7 @@ func TestUpdateMovesARowOnlyWhenItsRootChanges(t *testing.T) {
 
 	t.Run("an update of a user that does not exist moves nothing", func(t *testing.T) {
 		repo := newWhoToFollowRepo(t)
-		_, err := repo.Update("ghost@x.example", domain.User{Network: bridge.NostrNetwork})
+		_, err := repo.Update("ghost@x.example", domain.User{Network: nostrNetwork})
 		require.Error(t, err)
 		limit := uint64(10)
 		all, _, err := repo.List(&limit, nil)

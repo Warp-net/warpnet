@@ -24,6 +24,7 @@ resulting from the use or misuse of this software.
 <template>
     <div v-if="newPhrase" class="mt-10 p-3 rounded-lg bg-lightblue text-center" role="status">
       <p class="font-normal">{{ $t('Your login and password are changed.') }}</p>
+      <p class="font-normal mt-2 text-sm">{{ $t('Your node has a new ID now: paired phones have to pair again.') }}</p>
       <p class="font-normal mt-4">{{ $t('Your old recovery phrase no longer works. Here is the new one.') }}</p>
       <RecoveryPhrase class="mt-2 text-left" :phrase="newPhrase" @confirmed="$router.push({ name: 'Home' })" />
     </div>

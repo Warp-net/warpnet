@@ -66,7 +66,7 @@ type MemberPubSub struct {
 }
 
 type PeerBlocklister interface {
-	IsBlocklisted(peerId string) bool
+	IsBlocklisted(peerId []byte) bool
 }
 
 type FollowingsGetter interface {
@@ -86,7 +86,7 @@ func (b peerBlocklist) Add(warpnet.WarpPeerID) bool {
 }
 
 func (b peerBlocklist) Contains(id warpnet.WarpPeerID) bool {
-	return b.blocklist.IsBlocklisted(id.String())
+	return b.blocklist.IsBlocklisted([]byte(id))
 }
 
 func NewPubSub(

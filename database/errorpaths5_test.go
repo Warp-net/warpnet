@@ -29,10 +29,8 @@ resulting from the use or misuse of this software.
 package database
 
 import (
-	"github.com/Warp-net/warpnet/core/bridge"
 	"testing"
 
-	"github.com/Warp-net/warpnet/core/warpnet"
 	local_store "github.com/Warp-net/warpnet/database/local-store"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/oklog/ulid/v2"
@@ -46,7 +44,7 @@ func TestUserRepoErrorPaths(t *testing.T) {
 		return domain.User{Id: userId, Username: "alice", NodeId: nodeId}
 	}
 	seedUser := func(t *testing.T, s *faultStore) {
-		_, err := NewUserRepo(s).Create(user())
+		_, err := NewUserRepo(s, "testnet").Create(user())
 		require.NoError(t, err)
 	}
 
@@ -61,7 +59,7 @@ func TestUserRepoErrorPaths(t *testing.T) {
 		{
 			name: "CreateWithTTL",
 			run: func(s *faultStore) error {
-				_, err := NewUserRepo(s).Create(user())
+				_, err := NewUserRepo(s, "testnet").Create(user())
 				return err
 			},
 			ops: []faultOp{op("SetWithTTL"), opN("SetWithTTL", 2), opN("SetWithTTL", 3), op("Commit")},
@@ -70,7 +68,7 @@ func TestUserRepoErrorPaths(t *testing.T) {
 			name: "Update",
 			seed: seedUser,
 			run: func(s *faultStore) error {
-				_, err := NewUserRepo(s).Update(userId, domain.User{Bio: "updated"})
+				_, err := NewUserRepo(s, "testnet").Update(userId, domain.User{Bio: "updated"})
 				return err
 			},
 			ops: []faultOp{op("Get"), opN("Get", 2), op("Set"), op("Commit")},
@@ -79,7 +77,7 @@ func TestUserRepoErrorPaths(t *testing.T) {
 			name: "UpdateMovingTheRow",
 			seed: seedUser,
 			run: func(s *faultStore) error {
-				_, err := NewUserRepo(s).Update(userId, domain.User{Network: bridge.ThreadsNetwork})
+				_, err := NewUserRepo(s, "testnet").Update(userId, domain.User{Network: threadsNetwork})
 				return err
 			},
 			ops: []faultOp{op("Get"), opN("Get", 2), op("Delete"), op("Set"), opN("Set", 2), opN("Set", 3), op("Commit")},
@@ -87,7 +85,7 @@ func TestUserRepoErrorPaths(t *testing.T) {
 		{
 			name: "Delete",
 			seed: seedUser,
-			run:  func(s *faultStore) error { return NewUserRepo(s).Delete(userId) },
+			run:  func(s *faultStore) error { return NewUserRepo(s, "testnet").Delete(userId) },
 			ops: []faultOp{
 				op("Get"), opN("Get", 2), op("Delete"), opN("Delete", 2), opN("Delete", 3), op("Commit"),
 			},
@@ -96,7 +94,7 @@ func TestUserRepoErrorPaths(t *testing.T) {
 			name: "List",
 			seed: seedUser,
 			run: func(s *faultStore) error {
-				_, _, err := NewUserRepo(s).List(nil, nil)
+				_, _, err := NewUserRepo(s, "testnet").List(nil, nil)
 				return err
 			},
 			ops: []faultOp{op("List"), op("Commit")},
@@ -105,7 +103,7 @@ func TestUserRepoErrorPaths(t *testing.T) {
 			name: "Search",
 			seed: seedUser,
 			run: func(s *faultStore) error {
-				_, _, err := NewUserRepo(s).Search("alice", nil, nil)
+				_, _, err := NewUserRepo(s, "testnet").Search("alice", nil, nil)
 				return err
 			},
 			ops: []faultOp{op("List")},
@@ -114,7 +112,7 @@ func TestUserRepoErrorPaths(t *testing.T) {
 			name: "WhoToFollow",
 			seed: seedUser,
 			run: func(s *faultStore) error {
-				_, _, err := NewUserRepo(s).WhoToFollow(warpnet.WarpnetName, nil, nil)
+				_, _, err := NewUserRepo(s, "testnet").WhoToFollow(DefaultWarpnetUserNetwork, nil, nil)
 				return err
 			},
 			ops: []faultOp{op("List")},
@@ -123,7 +121,7 @@ func TestUserRepoErrorPaths(t *testing.T) {
 			name: "GetBatch",
 			seed: seedUser,
 			run: func(s *faultStore) error {
-				_, err := NewUserRepo(s).GetBatch(userId)
+				_, err := NewUserRepo(s, "testnet").GetBatch(userId)
 				return err
 			},
 			ops: []faultOp{op("Get"), opN("Get", 2), op("Commit")},
@@ -132,7 +130,7 @@ func TestUserRepoErrorPaths(t *testing.T) {
 
 	t.Run("CreateStoreLookupFails", func(t *testing.T) {
 		s := newFaultStore(t).arm("db.Get", 1)
-		_, err := NewUserRepo(s).Create(user())
+		_, err := NewUserRepo(s, "testnet").Create(user())
 		// a failed existence probe is indistinguishable from "found"
 		require.ErrorIs(t, err, ErrUserAlreadyExists)
 	})
@@ -140,20 +138,20 @@ func TestUserRepoErrorPaths(t *testing.T) {
 	t.Run("CreateTwice", func(t *testing.T) {
 		s := newFaultStore(t)
 		seedUser(t, s)
-		_, err := NewUserRepo(s).Create(user())
+		_, err := NewUserRepo(s, "testnet").Create(user())
 		require.ErrorIs(t, err, ErrUserAlreadyExists)
 	})
 
 	t.Run("CreateWithoutNodeId", func(t *testing.T) {
 		s := newFaultStore(t)
-		stored, err := NewUserRepo(s).Create(domain.User{Id: ulid.Make().String(), Username: "bob"})
+		stored, err := NewUserRepo(s, "testnet").Create(domain.User{Id: ulid.Make().String(), Username: "bob"})
 		require.NoError(t, err)
 		require.Equal(t, DefaultWarpnetUserNetwork, stored.Network)
 		require.Equal(t, int64(defaultAverageRTT), stored.RoundTripTime)
 	})
 
 	t.Run("Validation", func(t *testing.T) {
-		repo := NewUserRepo(newFaultStore(t))
+		repo := NewUserRepo(newFaultStore(t), "testnet")
 
 		_, err := repo.Create(domain.User{})
 		require.Error(t, err)
@@ -181,7 +179,7 @@ func TestUserRepoErrorPaths(t *testing.T) {
 	t.Run("GetStoreFails", func(t *testing.T) {
 		s := newFaultStore(t)
 		seedUser(t, s)
-		repo := NewUserRepo(s)
+		repo := NewUserRepo(s, "testnet")
 
 		s.arm("db.Get", 1)
 		_, err := repo.Get(userId)
@@ -208,7 +206,7 @@ func TestUserRepoErrorPaths(t *testing.T) {
 		require.NoError(t, err)
 		require.NoError(t, s.db.Set(local_store.DatabaseKey(sortable), []byte("{not-json")))
 
-		repo := NewUserRepo(s)
+		repo := NewUserRepo(s, "testnet")
 		_, err = repo.Get(userId)
 		require.Error(t, err)
 		_, err = repo.GetByNodeID(nodeId)
@@ -217,7 +215,7 @@ func TestUserRepoErrorPaths(t *testing.T) {
 		require.Error(t, err)
 		_, _, err = repo.Search("alice", nil, nil)
 		require.Error(t, err)
-		_, _, err = repo.WhoToFollow(warpnet.WarpnetName, nil, nil)
+		_, _, err = repo.WhoToFollow(DefaultWarpnetUserNetwork, nil, nil)
 		require.Error(t, err)
 		_, err = repo.GetBatch(userId)
 		require.Error(t, err)
@@ -227,11 +225,11 @@ func TestUserRepoErrorPaths(t *testing.T) {
 	})
 
 	t.Run("DeleteAbsentIsNoop", func(t *testing.T) {
-		require.NoError(t, NewUserRepo(newFaultStore(t)).Delete("absent"))
+		require.NoError(t, NewUserRepo(newFaultStore(t), "testnet").Delete("absent"))
 	})
 
 	t.Run("UpdateAbsent", func(t *testing.T) {
-		repo := NewUserRepo(newFaultStore(t))
+		repo := NewUserRepo(newFaultStore(t), "testnet")
 		_, err := repo.Update("absent", domain.User{Bio: "x"})
 		require.Error(t, err)
 	})
@@ -239,7 +237,7 @@ func TestUserRepoErrorPaths(t *testing.T) {
 	t.Run("UpdateMergesFields", func(t *testing.T) {
 		s := newFaultStore(t)
 		seedUser(t, s)
-		repo := NewUserRepo(s)
+		repo := NewUserRepo(s, "testnet")
 
 		site := "https://example.org"
 		reason := "spam"
@@ -274,7 +272,7 @@ func TestUserRepoErrorPaths(t *testing.T) {
 
 	t.Run("SearchMatchesEveryIndexedField", func(t *testing.T) {
 		s := newFaultStore(t)
-		repo := NewUserRepo(s)
+		repo := NewUserRepo(s, "testnet")
 
 		id := ulid.Make().String()
 		_, err := repo.Create(domain.User{Id: id, Username: "Charlie", Bio: "loves GARDENING", NodeId: "12D3NodeXyz"})
@@ -293,7 +291,7 @@ func TestUserRepoErrorPaths(t *testing.T) {
 
 	t.Run("SearchStopsAtLimit", func(t *testing.T) {
 		s := newFaultStore(t)
-		repo := NewUserRepo(s)
+		repo := NewUserRepo(s, "testnet")
 		for range 5 {
 			_, err := repo.Create(domain.User{Id: ulid.Make().String(), Username: "shared-name"})
 			require.NoError(t, err)
@@ -307,7 +305,7 @@ func TestUserRepoErrorPaths(t *testing.T) {
 
 	t.Run("WhoToFollowSplitsByNetworkAndSkipsOffline", func(t *testing.T) {
 		s := newFaultStore(t)
-		repo := NewUserRepo(s)
+		repo := NewUserRepo(s, "testnet")
 
 		nativeId := ulid.Make().String()
 		_, err := repo.Create(domain.User{Id: nativeId, Username: "native"})
@@ -318,7 +316,7 @@ func TestUserRepoErrorPaths(t *testing.T) {
 		require.NoError(t, err)
 
 		limit := uint64(10)
-		recommended, cur, err := repo.WhoToFollow(warpnet.WarpnetName, &limit, nil)
+		recommended, cur, err := repo.WhoToFollow(DefaultWarpnetUserNetwork, &limit, nil)
 		require.NoError(t, err)
 		require.Equal(t, local_store.EndCursor, cur)
 		require.Len(t, recommended, 1)
@@ -334,7 +332,7 @@ func TestUserRepoErrorPaths(t *testing.T) {
 		s := newFaultStore(t)
 		seedUser(t, s)
 
-		users, err := NewUserRepo(s).GetBatch(userId, "absent")
+		users, err := NewUserRepo(s, "testnet").GetBatch(userId, "absent")
 		require.NoError(t, err)
 		require.Len(t, users, 1)
 		require.Equal(t, userId, users[0].Id)

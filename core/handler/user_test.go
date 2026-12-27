@@ -777,3 +777,7 @@ func TestStreamGetUserLinkedHandler(t *testing.T) {
 		}
 	})
 }
+
+func (stubUserFetcher) UpdateNodeId(_, _ string, user domain.User) (domain.User, error) {
+	return user, nil
+}

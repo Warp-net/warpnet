@@ -37,7 +37,6 @@ import (
 	"sync"
 	"time"
 
-	_ "github.com/Warp-net/warpnet/core/warpnet"
 	ds "github.com/Warp-net/warpnet/database/datastore"
 	"github.com/Warp-net/warpnet/domain"
 	log "github.com/sirupsen/logrus"

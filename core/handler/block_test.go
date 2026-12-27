@@ -2,7 +2,10 @@
 package handler
 
 import (
+	"crypto/ed25519"
+	"crypto/sha256"
 	"errors"
+	"github.com/Warp-net/warpnet/core/warpnet"
 	"testing"
 
 	"github.com/Warp-net/warpnet/core/bridge"
@@ -22,25 +25,25 @@ func (s stubBlockUserResolver) Get(userId string) (domain.User, error) {
 	if s.getFn != nil {
 		return s.getFn(userId)
 	}
-	return domain.User{Id: userId, NodeId: "node-" + userId}, nil
+	return domain.User{Id: userId, NodeId: testNodeId(userId)}, nil
 }
 
 type stubPeerBlocklister struct {
-	blocklistFn func(peerId string) error
+	blocklistFn func(peerId []byte) error
 	captured    []string
 	removed     []string
 }
 
-func (s *stubPeerBlocklister) BlocklistPermanent(peerId string) error {
-	s.captured = append(s.captured, peerId)
+func (s *stubPeerBlocklister) BlocklistPermanent(peerId []byte) error {
+	s.captured = append(s.captured, warpnet.WarpPeerID(peerId).String())
 	if s.blocklistFn != nil {
 		return s.blocklistFn(peerId)
 	}
 	return nil
 }
 
-func (s *stubPeerBlocklister) BlocklistRemove(peerId string) error {
-	s.removed = append(s.removed, peerId)
+func (s *stubPeerBlocklister) BlocklistRemove(peerId []byte) error {
+	s.removed = append(s.removed, warpnet.WarpPeerID(peerId).String())
 	return nil
 }
 
@@ -133,7 +136,7 @@ func TestStreamBlockHandler(t *testing.T) {
 	t.Run("happy path escalates to peer blocklist", func(t *testing.T) {
 		var gotBlocker, gotBlockee string
 		userResolver := stubBlockUserResolver{getFn: func(uid string) (domain.User, error) {
-			return domain.User{Id: uid, NodeId: "node-b"}, nil
+			return domain.User{Id: uid, NodeId: testNodeId("b")}, nil
 		}}
 		peerBl := &stubPeerBlocklister{}
 		resp, err := StreamBlockHandler(stubBlocksRepo{blockFn: func(blocker, blockee string) error {
@@ -150,7 +153,7 @@ func TestStreamBlockHandler(t *testing.T) {
 		if gotBlocker != "a" || gotBlockee != "b" {
 			t.Fatalf("bad repo args: %s/%s", gotBlocker, gotBlockee)
 		}
-		if len(peerBl.captured) != 1 || peerBl.captured[0] != "node-b" {
+		if len(peerBl.captured) != 1 || peerBl.captured[0] != testNodeId("b") {
 			t.Fatalf("expected peer block for node-b, got %v", peerBl.captured)
 		}
 	})
@@ -174,7 +177,7 @@ func TestStreamUnblockHandler(t *testing.T) {
 		resp, err := StreamUnblockHandler(
 			stubBlocksRepo{},
 			stubBlockUserResolver{getFn: func(uid string) (domain.User, error) {
-				return domain.User{Id: uid, NodeId: "node-b"}, nil
+				return domain.User{Id: uid, NodeId: testNodeId("b")}, nil
 			}},
 			peerBl,
 		)(marshal(t, event.UnblockEvent{BlockerId: "a", BlockeeId: "b"}), nil)
@@ -184,7 +187,7 @@ func TestStreamUnblockHandler(t *testing.T) {
 		if resp != event.Accepted {
 			t.Fatal("expected Accepted")
 		}
-		if len(peerBl.removed) != 1 || peerBl.removed[0] != "node-b" {
+		if len(peerBl.removed) != 1 || peerBl.removed[0] != testNodeId("b") {
 			t.Fatalf("expected peer unblock for node-b, got %v", peerBl.removed)
 		}
 	})
@@ -330,7 +333,7 @@ func TestEscalateToPeerBlocklist(t *testing.T) {
 	t.Run("blocks the target's node", func(t *testing.T) {
 		peers := &stubPeerBlocklister{}
 		escalateToPeerBlocklist(stubBlockUserResolver{}, peers, "victim")
-		assert.Equal(t, []string{"node-victim"}, peers.captured)
+		assert.Equal(t, []string{testNodeId("victim")}, peers.captured)
 	})
 
 	t.Run("unknown user is skipped quietly", func(t *testing.T) {
@@ -361,7 +364,7 @@ func TestEscalateToPeerBlocklist(t *testing.T) {
 	})
 
 	t.Run("blocklist failure does not propagate", func(t *testing.T) {
-		peers := &stubPeerBlocklister{blocklistFn: func(string) error { return errors.New("nope") }}
+		peers := &stubPeerBlocklister{blocklistFn: func([]byte) error { return errors.New("nope") }}
 		assert.NotPanics(t, func() {
 			escalateToPeerBlocklist(stubBlockUserResolver{}, peers, "victim")
 		})
@@ -377,7 +380,7 @@ func TestRemovePeerBlocklist(t *testing.T) {
 	t.Run("unblocks the target's node", func(t *testing.T) {
 		peers := &stubPeerBlocklister{}
 		removePeerBlocklist(stubBlockUserResolver{}, peers, "victim")
-		assert.Equal(t, []string{"node-victim"}, peers.removed)
+		assert.Equal(t, []string{testNodeId("victim")}, peers.removed)
 	})
 
 	t.Run("unknown user is skipped", func(t *testing.T) {
@@ -423,4 +426,24 @@ func TestBlockingABridgedUserLeavesTheGatewayConnected(t *testing.T) {
 		marshal(t, event.UnblockEvent{BlockerId: "a", BlockeeId: "ap:alice@mastodon.social"}), nil)
 	require.NoError(t, err)
 	assert.Empty(t, peerBl.removed)
+}
+
+func TestPeerBlocklistFollowsTheNodeIdChanges(t *testing.T) {
+	moved := domain.User{Id: "victim", NodeId: testNodeId("3"), NodeIdChanges: []domain.NodeIdChange{
+		{From: testNodeId("1"), To: testNodeId("2")}, {From: testNodeId("2"), To: testNodeId("3")},
+	}}
+	users := stubBlockUserResolver{getFn: func(string) (domain.User, error) { return moved, nil }}
+
+	peers := &stubPeerBlocklister{}
+	escalateToPeerBlocklist(users, peers, "victim")
+	assert.Equal(t, []string{testNodeId("1"), testNodeId("2"), testNodeId("3")}, peers.captured, "a new login can't escape a block")
+
+	removePeerBlocklist(users, peers, "victim")
+	assert.Equal(t, []string{testNodeId("1"), testNodeId("2"), testNodeId("3")}, peers.removed)
+}
+
+func testNodeId(name string) string {
+	seed := sha256.Sum256([]byte(name))
+	id, _ := warpnet.IDFromPublicKey(ed25519.NewKeyFromSeed(seed[:]).Public().(ed25519.PublicKey))
+	return id.String()
 }

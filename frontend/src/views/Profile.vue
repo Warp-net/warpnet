@@ -45,6 +45,14 @@ resulting from the use or misuse of this software.
           </div>
         </div>
 
+        <div
+          v-if="!noUser && profile && profile.is_frozen"
+          class="px-5 py-3 bg-yellow-100 border-b border-yellow-400 text-yellow-800 text-sm flex items-start"
+          role="status"
+        >
+          <i class="fas fa-exclamation-triangle mt-1 mr-2" aria-hidden="true"></i>
+          <span>{{ $t('Two nodes claimed this account after its login and password changed. Your node keeps the one it knew and will not follow either until it is sorted out.') }}</span>
+        </div>
         <!-- foreign-network (bridged) safety warning -->
         <div
           v-if="showNetworkWarning && !noUser && profile && profile.network && !['warpnet', 'testnet', 'mainnet'].includes(profile.network)"

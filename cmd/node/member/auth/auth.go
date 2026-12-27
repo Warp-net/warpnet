@@ -35,10 +35,12 @@ import (
 	"github.com/Warp-net/warpnet/security"
 	"math"
 	"regexp"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
 
+	"github.com/Warp-net/warpnet/core/identity"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/oklog/ulid/v2"
@@ -57,7 +59,9 @@ const defaultUsername = "Anonymous"
 
 type UserPersistencyLayer interface {
 	Create(user domain.User) (domain.User, error)
+	Get(userId string) (domain.User, error)
 	Update(userId string, newUser domain.User) (domain.User, error)
+	UpdateNodeId(userId, oldNodeId string, user domain.User) (domain.User, error)
 }
 
 type AuthPersistencyLayer interface {
@@ -65,11 +69,19 @@ type AuthPersistencyLayer interface {
 	RestoreAccess(phrase, login, password string) error
 	ChangePassword(login, password, newLogin, newPassword string) error
 	GetRecoveryPhrase(login, password string) (string, error)
+	GetNodeIdChanges() ([]domain.NodeIdChange, error)
+	SetNodeIdChanges(chain []domain.NodeIdChange) error
+	GetFirstNodePrivateKey() ed25519.PrivateKey
+	ListNodePrivateKeys() []ed25519.PrivateKey
 	SessionToken() string
 	GetOwner() domain.Owner
 	SetOwner(domain.Owner) (domain.Owner, error)
 	PrivateKey() ed25519.PrivateKey
 	Logout()
+}
+
+type UserIdentity interface {
+	UpdateNodeId(user domain.User) (domain.User, error)
 }
 
 type AuthService struct {
@@ -78,6 +90,7 @@ type AuthService struct {
 	userPersistence UserPersistencyLayer
 	authPersistence AuthPersistencyLayer
 	authReady       chan domain.AuthNodeInfo
+	identity        UserIdentity
 }
 
 func NewAuthService(
@@ -92,6 +105,7 @@ func NewAuthService(
 		userRepo,
 		authRepo,
 		authReady,
+		identity.NewIdentity(userRepo),
 	}
 }
 
@@ -138,6 +152,20 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 	hexPSK := hex.EncodeToString(psk)
 	token := as.authPersistence.SessionToken()
 	owner := as.authPersistence.GetOwner()
+
+	chain, signErr := as.authPersistence.GetNodeIdChanges()
+	history := as.authPersistence.ListNodePrivateKeys()
+	slices.Reverse(history)
+	for i := len(chain); signErr == nil && owner.UserId != "" && i < len(history)-1; i++ {
+		var extended identity.Chain
+		if extended, signErr = identity.Chain(chain).Extend(owner.UserId, history[i], history[i+1]); signErr == nil {
+			chain = extended
+			signErr = as.authPersistence.SetNodeIdChanges(chain)
+		}
+	}
+	if signErr != nil {
+		log.Errorf("auth: sign NodeId changes: %v", signErr)
+	}
 
 	var user domain.User
 	isSignUp := owner.UserId == ""
@@ -200,6 +228,11 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 		user.RoundTripTime = math.MaxInt64 // put your own user at the end of a who-to-follow list
 		user.NodeId = authInfo.ID
 		owner.NodeId = authInfo.ID
+		// After a new login and password the node is a new one: the chain lets
+		// the user record, here and on peers, follow it.
+		if user.NodeIdChanges, err = as.authPersistence.GetNodeIdChanges(); err != nil {
+			log.Errorf("auth: read NodeId changes: %v", err)
+		}
 		if owner.Login == "" {
 			owner.Login = login // an older record lacks it; later it only salts the wallet, so a new login keeps it
 		}
@@ -215,6 +248,9 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 
 	if _, err = as.authPersistence.SetOwner(owner); err != nil {
 		log.Errorf("owner update failed: %v", err)
+	}
+	if _, err := as.identity.UpdateNodeId(user); err != nil {
+		log.Errorf("auth: update own NodeId: %v", err)
 	}
 	updatedUser, err := as.userPersistence.Update(user.Id, user)
 	if err != nil {

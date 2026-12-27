@@ -116,3 +116,31 @@ func TestDerivation_RefusesEmptyPassword(t *testing.T) {
 	_, err = DeriveDatabaseKey(testUser, "")
 	assert.ErrorIs(t, err, ErrEmptyPassword)
 }
+
+func TestDeriveNodePrivateKey_FollowsTheStoreKeyAndTheNetwork(t *testing.T) {
+	storeKey, err := DeriveDatabaseKey(testUser, testPassword)
+	require.NoError(t, err)
+	first, err := DeriveNodePrivateKey(storeKey, testNetwork)
+	require.NoError(t, err)
+	again, err := DeriveNodePrivateKey(bytes.Clone(storeKey), testNetwork)
+	require.NoError(t, err)
+	assert.Equal(t, first, again, "the phrase must rebuild the same node")
+	assert.Len(t, first, ed25519.PrivateKeySize)
+
+	otherNetwork, err := DeriveNodePrivateKey(storeKey, "warpnet")
+	require.NoError(t, err)
+	assert.NotEqual(t, first, otherNetwork)
+
+	otherKey, err := DeriveDatabaseKey(testUser, "Another1!pass")
+	require.NoError(t, err)
+	moved, err := DeriveNodePrivateKey(otherKey, testNetwork)
+	require.NoError(t, err)
+	assert.NotEqual(t, first, moved, "a new pair gives a new node private key")
+
+	v1, err := DeriveIdentityKey(testUser, testPassword, testNetwork)
+	require.NoError(t, err)
+	assert.NotEqual(t, first, v1, "v2 keys never collide with v1 ones")
+
+	_, err = DeriveNodePrivateKey(nil, testNetwork)
+	assert.ErrorIs(t, err, ErrEmptyPassword)
+}

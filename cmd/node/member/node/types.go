@@ -26,6 +26,7 @@ package node
 
 import (
 	"context"
+	"crypto/ed25519"
 	"time"
 
 	"github.com/Warp-net/warpnet/cmd/node/member/pubsub"
@@ -90,9 +91,9 @@ type DistributedHashTableCloser interface {
 
 type NodeProvider interface {
 	datastore.Datastore
-	BlocklistExponential(peerId string) error
-	BlocklistPermanent(peerId string) error
-	BlocklistRemove(peerId string) error
+	BlocklistExponential(peerId []byte) error
+	BlocklistPermanent(peerId []byte) error
+	BlocklistRemove(peerId []byte) error
 }
 
 type StatsProvider interface {
@@ -192,6 +193,8 @@ type AuthProvider interface {
 	GetOwner() domain.Owner
 	SessionToken() string
 	GetRecoveryPhrase(login, password string) (string, error)
+	GetFirstNodePrivateKey() ed25519.PrivateKey
+	ListNodePrivateKeys() []ed25519.PrivateKey
 }
 
 type OrderProvider interface {
@@ -199,7 +202,7 @@ type OrderProvider interface {
 	Save(o domain.Order) error
 	CountConfirmed(buyerId string, from, to time.Time) (int, error)
 	Delete(tweetId, buyerId string) error
-	IsPayerTaken(payer, buyerNodeId string) (bool, error)
+	IsPayerTaken(payer string, buyerNodeIds []string) (bool, error)
 	ListByBuyer(buyerId string) ([]domain.Order, error)
 }
 
@@ -210,6 +213,7 @@ type UserProvider interface {
 	List(limit *uint64, cursor *string) ([]domain.User, string, error)
 	Search(query string, limit *uint64, cursor *string) ([]domain.User, string, error)
 	Update(userId string, newUser domain.User) (updatedUser domain.User, err error)
+	UpdateNodeId(userId, oldNodeId string, user domain.User) (domain.User, error)
 	GetBatch(userIds ...string) (users []domain.User, err error)
 	CreateWithTTL(user domain.User, ttl time.Duration) (domain.User, error)
 	WhoToFollow(network string, limit *uint64, cursor *string) ([]domain.User, string, error)

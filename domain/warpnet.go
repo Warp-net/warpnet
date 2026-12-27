@@ -385,6 +385,36 @@ type User struct {
 	// inbound follow lands in the follow-request queue instead of being
 	// accepted automatically.
 	Locked bool `json:"locked,omitempty"`
+	// NodeIdChanges lists every change of the user's NodeId, oldest first.
+	NodeIdChanges []NodeIdChange `json:"node_id_changes,omitempty"`
+	// IsFrozen: two NodeId changes left one NodeId, so the NodeId no longer changes.
+	IsFrozen bool `json:"is_frozen,omitempty"`
+}
+
+// NodeIdChange records that a user's NodeId changed, as it does with a new
+// login and password. Both NodeIds sign it, and a NodeId carries its ed25519 key,
+// so anyone can check it.
+type NodeIdChange struct {
+	UserId   string    `json:"user_id"`
+	From     string    `json:"from"`
+	To       string    `json:"to"`
+	Seq      uint64    `json:"seq"`
+	Prev     []byte    `json:"prev,omitempty"`
+	IssuedAt time.Time `json:"issued_at"`
+	FromSig  []byte    `json:"from_sig"`
+	ToSig    []byte    `json:"to_sig"`
+}
+
+// ListNodeIds returns every node the user has had, the current one last.
+func (u User) ListNodeIds() []string {
+	if len(u.NodeIdChanges) == 0 {
+		return []string{u.NodeId}
+	}
+	ids := []string{u.NodeIdChanges[0].From}
+	for _, h := range u.NodeIdChanges {
+		ids = append(ids, h.To)
+	}
+	return ids
 }
 
 type UserModeration struct {

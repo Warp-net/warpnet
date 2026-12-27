@@ -87,6 +87,13 @@ func (f *fakeAuthRepo) ChangePassword(username, password, newUsername, newPasswo
 	return f.authErr
 }
 
+func (f *fakeAuthRepo) GetNodeIdChanges() ([]domain.NodeIdChange, error) { return nil, nil }
+func (f *fakeAuthRepo) SetNodeIdChanges([]domain.NodeIdChange) error     { return nil }
+func (f *fakeAuthRepo) GetFirstNodePrivateKey() ed25519.PrivateKey       { return f.privKey }
+func (f *fakeAuthRepo) ListNodePrivateKeys() []ed25519.PrivateKey {
+	return []ed25519.PrivateKey{f.privKey}
+}
+
 func (f *fakeAuthRepo) GetRecoveryPhrase(username, password string) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -145,6 +152,12 @@ func (f *fakeUserRepo) Update(userId string, newUser domain.User) (domain.User, 
 	defer f.mu.Unlock()
 	f.updated = append(f.updated, newUser)
 	return newUser, f.updateErr
+}
+
+func (f *fakeUserRepo) Get(userId string) (domain.User, error) { return domain.User{Id: userId}, nil }
+
+func (f *fakeUserRepo) UpdateNodeId(_, _ string, user domain.User) (domain.User, error) {
+	return user, nil
 }
 
 func (f *fakeUserRepo) snapshot() ([]domain.User, []domain.User) {

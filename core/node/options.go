@@ -34,7 +34,7 @@ import (
 )
 
 type Blocklister interface {
-	IsBlocklisted(peerId string) bool
+	IsBlocklisted(peerId []byte) bool
 }
 
 const blocklistSweepInterval = 10 * time.Second
@@ -86,7 +86,7 @@ type blocklistGater struct {
 }
 
 func (g *blocklistGater) InterceptPeerDial(id warpnet.WarpPeerID) bool {
-	return !g.blocklist.IsBlocklisted(id.String())
+	return !g.blocklist.IsBlocklisted([]byte(id))
 }
 
 func (g *blocklistGater) InterceptAddrDial(id warpnet.WarpPeerID, _ warpnet.WarpAddress) bool {

@@ -34,7 +34,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Warp-net/warpnet/core/warpnet"
 	local_store "github.com/Warp-net/warpnet/database/local-store"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/google/uuid"
@@ -52,7 +51,7 @@ type UserRepoTestSuite struct {
 
 func (s *UserRepoTestSuite) SetupSuite() {
 	s.db = newTestDB(s.T())
-	s.repo = NewUserRepo(s.db)
+	s.repo = NewUserRepo(s.db, "testnet")
 }
 
 func (s *UserRepoTestSuite) TestCreateAndGetUser() {
@@ -277,7 +276,7 @@ func (s *UserRepoTestSuite) TestWhoToFollow_SurfacesBuriedNativePeer() {
 	s.Require().NoError(err)
 
 	limit := uint64(20)
-	recs, _, err := s.repo.WhoToFollow(warpnet.WarpnetName, &limit, nil)
+	recs, _, err := s.repo.WhoToFollow(DefaultWarpnetUserNetwork, &limit, nil)
 	s.Require().NoError(err)
 
 	got := map[string]bool{}
@@ -331,7 +330,7 @@ func (s *UserRepoTestSuite) TestUpdateRefreshesCounts() {
 // every other test, which would decide which ones get picked.
 func newWhoToFollowRepo(t *testing.T) *UserRepo {
 	t.Helper()
-	return NewUserRepo(newTestDB(t))
+	return NewUserRepo(newTestDB(t), "testnet")
 }
 
 // idPrefix decides where the accounts land in the keyspace, which is scan order.
@@ -353,7 +352,7 @@ func seedNetwork(t *testing.T, repo *UserRepo, network, idPrefix, host string, n
 func networkCounts(users []domain.User) map[string]int {
 	out := map[string]int{}
 	for _, u := range users {
-		out[resolveNetwork(u)]++
+		out[resolveNetwork(u, "testnet")]++
 	}
 	return out
 }
@@ -453,7 +452,7 @@ func TestWhoToFollowFoldsNativeTagsIntoWarpnet(t *testing.T) {
 	seedNetwork(t, repo, "threads", "zzz", "threads.net", 1)
 
 	limit := uint64(10)
-	users, _, err := repo.WhoToFollow(warpnet.WarpnetName, &limit, nil)
+	users, _, err := repo.WhoToFollow(DefaultWarpnetUserNetwork, &limit, nil)
 	require.NoError(t, err)
 	require.Len(t, users, 4)
 }
