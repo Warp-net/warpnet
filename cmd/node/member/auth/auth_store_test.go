@@ -107,7 +107,7 @@ func TestRecoveryEndToEndOnARealStore(t *testing.T) {
 	signUp, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Old1234$", IsRecoverable: true}, security.PSK{})
 	require.NoError(t, err)
 	require.Len(t, strings.Fields(signUp.RecoveryPhrase), 24)
-	userId, nodeKey := signUp.UserId, repo.PrivateKey()
+	userId, nodePrivateKey := signUp.UserId, repo.PrivateKey()
 	requireOwnRecord(t, db, userId, signUp.ID, 0)
 	restart(db)
 
@@ -119,7 +119,7 @@ func TestRecoveryEndToEndOnARealStore(t *testing.T) {
 	require.NotEqual(t, signUp.RecoveryPhrase, restored.RecoveryPhrase)
 	require.NotEqual(t, signUp.ID, restored.ID, "the reset gives a new NodeId")
 	requireOwnRecord(t, db, userId, restored.ID, 1)
-	require.Equal(t, nodeKey, repo.GetWalletKey(), "the wallet stays")
+	require.Equal(t, nodePrivateKey, repo.GetWalletKey(), "the wallet stays")
 	restart(db)
 
 	as, repo = bootNode(t, db)
@@ -151,7 +151,7 @@ func TestRecoveryEndToEndOnARealStore(t *testing.T) {
 	require.Equal(t, userId, final.UserId)
 	require.Equal(t, changed.ID, final.ID)
 	require.Equal(t, changedKey, repo.PrivateKey())
-	require.Equal(t, nodeKey, repo.GetWalletKey())
+	require.Equal(t, nodePrivateKey, repo.GetWalletKey())
 	require.Equal(t, "alice", repo.GetOwner().Login, "the first login keeps salting the wallet")
 }
 

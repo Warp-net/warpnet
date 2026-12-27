@@ -46,11 +46,11 @@ import (
 )
 
 const (
-	AuthRepoName      = "/AUTH"
-	DefaultOwnerKey   = "OWNER"
-	nodeKeyName       = "NODE_KEY"
-	oldNodeKeysName   = "OLD_NODE_KEYS"
-	nodeIdChangesName = "NODE_ID_CHANGES"
+	AuthRepoName           = "/AUTH"
+	DefaultOwnerKey        = "OWNER"
+	nodePrivateKeyName     = "NODE_KEY"
+	oldNodePrivateKeysName = "OLD_NODE_KEYS"
+	nodeIdChangesName      = "NODE_ID_CHANGES"
 
 	sessionTokenSize = 32
 )
@@ -61,7 +61,7 @@ var (
 	ErrWrongRecoveryPhrase = local_store.DBError("wrong recovery phrase")
 	ErrNoAccount           = local_store.DBError("there is no account on this device")
 	ErrSamePassword        = local_store.DBError("the new login and password must differ from the old ones")
-	ErrNoNodeKey           = local_store.DBError("the store has no node key to change")
+	ErrNoNodePrivateKey    = local_store.DBError("the store has no node private key to change")
 )
 
 type AuthStorer interface {
@@ -115,13 +115,13 @@ func (repo *AuthRepo) Authenticate(username, password string) (err error) {
 		return err
 	}
 	if isNewStore {
-		// A new account takes its node key from the store key, so the recovery
-		// phrase brings the node back on any device.
-		nodeKey, err := security.DeriveNodeKey(key, repo.network)
+		// A new account takes its node private key from the store key, so the
+		// recovery phrase brings the node back on any device.
+		nodePrivateKey, err := security.DeriveNodePrivateKey(key, repo.network)
 		if err != nil {
 			return err
 		}
-		if err = repo.db.Set(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodeKeyName).Build(), nodeKey); err != nil {
+		if err = repo.db.Set(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodePrivateKeyName).Build(), nodePrivateKey); err != nil {
 			return err
 		}
 	}
@@ -162,12 +162,12 @@ func (repo *AuthRepo) RestoreAccess(phrase, login, password string) error {
 	if err != nil {
 		return err
 	}
-	oldKey, err := repo.readNodeKey()
+	oldKey, err := repo.readNodePrivateKey()
 	if err == nil && len(oldKey) != ed25519.PrivateKeySize {
-		err = ErrNoNodeKey
+		err = ErrNoNodePrivateKey
 	}
 	if err == nil {
-		err = repo.rotateNodeKey(oldKey, newStoreKey)
+		err = repo.rotateNodePrivateKey(oldKey, newStoreKey)
 	}
 	repo.db.Close()
 	if err != nil {
@@ -207,7 +207,7 @@ func (repo *AuthRepo) ChangePassword(login, password, newLogin, newPassword stri
 	newStoreKey, err := deriveNewStoreKey(oldStoreKey, newLogin, newPassword)
 	if err == nil {
 		defer security.Wipe(newStoreKey)
-		err = repo.rotateNodeKey(repo.PrivateKey(), newStoreKey)
+		err = repo.rotateNodePrivateKey(repo.PrivateKey(), newStoreKey)
 	}
 	repo.db.Close()
 	if err != nil {
@@ -238,7 +238,7 @@ func (repo *AuthRepo) GetRecoveryPhrase(login, password string) (string, error) 
 	if subtle.ConstantTimeCompare(masterKey, passwordKey) != 1 {
 		return "", local_store.ErrWrongPassword
 	}
-	if err = repo.saveNodeKey(); err != nil {
+	if err = repo.saveNodePrivateKey(); err != nil {
 		return "", err
 	}
 	return security.EncodeMnemonic(masterKey)
@@ -326,10 +326,9 @@ func (repo *AuthRepo) startSession(username, password string) error {
 	}
 	token := base64.StdEncoding.EncodeToString(tokenSeed)
 
-	nodeKey := local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodeKeyName).Build()
-	storedKey, err := repo.db.Get(nodeKey)
+	storedKey, err := repo.db.Get(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodePrivateKeyName).Build())
 	if err != nil && !local_store.IsNotFoundError(err) {
-		return fmt.Errorf("read node key: %w", err)
+		return fmt.Errorf("read node private key: %w", err)
 	}
 	privateKey := ed25519.PrivateKey(storedKey)
 	if len(privateKey) != ed25519.PrivateKeySize {
@@ -350,11 +349,10 @@ func (repo *AuthRepo) startSession(username, password string) error {
 	return nil
 }
 
-// saveNodeKey keeps the node key in the store: once the password changes, it
-// no longer derives this key, and the node and its wallet would change.
-func (repo *AuthRepo) saveNodeKey() error {
-	nodeKey := local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodeKeyName).Build()
-	return repo.db.Set(nodeKey, repo.PrivateKey())
+// saveNodePrivateKey keeps the node private key in the store: once the password
+// changes, it no longer derives this key, and the node and its wallet would change.
+func (repo *AuthRepo) saveNodePrivateKey() error {
+	return repo.db.Set(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodePrivateKeyName).Build(), repo.PrivateKey())
 }
 
 // deriveNewStoreKey derives the store key of the new login and password. The
@@ -375,19 +373,20 @@ func deriveNewStoreKey(oldStoreKey []byte, login, password string) ([]byte, erro
 	return newStoreKey, nil
 }
 
-// rotateNodeKey gives the account the node key newStoreKey derives, while
-// the store is still open under the old store key: a change cut short is then
-// healed by running it again. The old key stays for the wallet and for the
-// sponsored copies sold before, and it signs the change to the new NodeId.
-func (repo *AuthRepo) rotateNodeKey(oldKey ed25519.PrivateKey, newStoreKey []byte) error {
-	newKey, err := security.DeriveNodeKey(newStoreKey, repo.network)
+// rotateNodePrivateKey gives the account the node private key newStoreKey
+// derives, while the store is still open under the old store key: a change cut
+// short is then healed by running it again. The old key stays for the wallet
+// and for the sponsored copies sold before, and it signs the change to the new
+// NodeId.
+func (repo *AuthRepo) rotateNodePrivateKey(oldKey ed25519.PrivateKey, newStoreKey []byte) error {
+	newKey, err := security.DeriveNodePrivateKey(newStoreKey, repo.network)
 	if err != nil {
 		return err
 	}
 	if oldKey.Equal(newKey) {
 		return nil // a change cut short has already changed the NodeId
 	}
-	oldKeys, err := repo.readOldNodeKeys()
+	oldKeys, err := repo.readOldNodePrivateKeys()
 	if err != nil {
 		return err
 	}
@@ -416,13 +415,13 @@ func (repo *AuthRepo) rotateNodeKey(oldKey ed25519.PrivateKey, newStoreKey []byt
 		return err
 	}
 	defer txn.Rollback()
-	if err = txn.Set(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(oldNodeKeysName).Build(), oldKeysData); err != nil {
+	if err = txn.Set(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(oldNodePrivateKeysName).Build(), oldKeysData); err != nil {
 		return err
 	}
 	if err = txn.Set(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodeIdChangesName).Build(), chainData); err != nil {
 		return err
 	}
-	if err = txn.Set(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodeKeyName).Build(), newKey); err != nil {
+	if err = txn.Set(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodePrivateKeyName).Build(), newKey); err != nil {
 		return err
 	}
 	if err = txn.Commit(); err != nil {
@@ -447,20 +446,21 @@ func (repo *AuthRepo) GetNodeIdChanges() ([]domain.NodeIdChange, error) {
 	return chain, json.Unmarshal(data, &chain)
 }
 
-// GetWalletKey returns the first node key the account had on this device. The
-// wallet derives from it, so a new login and password keep the same wallet.
+// GetWalletKey returns the first node private key the account had on this
+// device. The wallet derives from it, so a new login and password keep the same
+// wallet.
 func (repo *AuthRepo) GetWalletKey() ed25519.PrivateKey {
-	if oldKeys, err := repo.readOldNodeKeys(); err == nil && len(oldKeys) > 0 {
+	if oldKeys, err := repo.readOldNodePrivateKeys(); err == nil && len(oldKeys) > 0 {
 		return oldKeys[0]
 	}
 	return repo.PrivateKey()
 }
 
-// ListNodeKeys returns the current node key, then the older ones, newest
-// first: copies sold before a change were sealed with the key of that time.
-func (repo *AuthRepo) ListNodeKeys() []ed25519.PrivateKey {
+// ListNodePrivateKeys returns the current node private key, then the older ones,
+// newest first: copies sold before a change were sealed with the key of that time.
+func (repo *AuthRepo) ListNodePrivateKeys() []ed25519.PrivateKey {
 	keys := []ed25519.PrivateKey{repo.PrivateKey()}
-	oldKeys, err := repo.readOldNodeKeys()
+	oldKeys, err := repo.readOldNodePrivateKeys()
 	if err != nil {
 		return keys
 	}
@@ -470,16 +470,16 @@ func (repo *AuthRepo) ListNodeKeys() []ed25519.PrivateKey {
 	return keys
 }
 
-func (repo *AuthRepo) readNodeKey() (ed25519.PrivateKey, error) {
-	data, err := repo.db.Get(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodeKeyName).Build())
+func (repo *AuthRepo) readNodePrivateKey() (ed25519.PrivateKey, error) {
+	data, err := repo.db.Get(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodePrivateKeyName).Build())
 	if local_store.IsNotFoundError(err) {
 		return nil, nil
 	}
 	return data, err
 }
 
-func (repo *AuthRepo) readOldNodeKeys() ([]ed25519.PrivateKey, error) {
-	data, err := repo.db.Get(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(oldNodeKeysName).Build())
+func (repo *AuthRepo) readOldNodePrivateKeys() ([]ed25519.PrivateKey, error) {
+	data, err := repo.db.Get(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(oldNodePrivateKeysName).Build())
 	if local_store.IsNotFoundError(err) {
 		return nil, nil
 	}

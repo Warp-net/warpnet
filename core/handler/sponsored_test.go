@@ -1277,8 +1277,8 @@ func TestSponsoredCopy_NamesItsBuyer(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, want, traced)
 
-	// After a new login and password the author's node key is new: the copy
-	// sold before is still traced with the old key further down the list.
+	// After a new login and password the author's node private key is new: the
+	// copy sold before is still traced with the old key further down the list.
 	newKey := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
 	afterChange := StreamGetCopyBuyerHandler(stubAuth{owner: domain.Owner{UserId: "author-1"}}, []ed25519.PrivateKey{newKey, testSignerKey}, tweets, orders, media, copies, stubVideoEditor{})
 	traced, err = afterChange(marshal(t, event.GetCopyBuyerEvent{File: copied}), nil)

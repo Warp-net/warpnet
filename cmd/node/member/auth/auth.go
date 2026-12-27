@@ -67,7 +67,7 @@ type AuthPersistencyLayer interface {
 	GetRecoveryPhrase(login, password string) (string, error)
 	GetNodeIdChanges() ([]domain.NodeIdChange, error)
 	GetWalletKey() ed25519.PrivateKey
-	ListNodeKeys() []ed25519.PrivateKey
+	ListNodePrivateKeys() []ed25519.PrivateKey
 	SessionToken() string
 	GetOwner() domain.Owner
 	SetOwner(domain.Owner) (domain.Owner, error)

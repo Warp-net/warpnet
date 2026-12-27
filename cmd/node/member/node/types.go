@@ -194,7 +194,7 @@ type AuthProvider interface {
 	SessionToken() string
 	GetRecoveryPhrase(login, password string) (string, error)
 	GetWalletKey() ed25519.PrivateKey
-	ListNodeKeys() []ed25519.PrivateKey
+	ListNodePrivateKeys() []ed25519.PrivateKey
 }
 
 type OrderProvider interface {

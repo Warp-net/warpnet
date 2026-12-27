@@ -35,10 +35,10 @@ import (
 )
 
 const (
-	identityKeyContext = "warpnet/kdf/v1/identity-key"
-	databaseKeyContext = "warpnet/kdf/v1/database-key"
-	walletSeedContext  = "warpnet/kdf/v1/wallet-seed"
-	nodeKeyContext     = "warpnet/kdf/v2/node-key"
+	identityKeyContext    = "warpnet/kdf/v1/identity-key"
+	databaseKeyContext    = "warpnet/kdf/v1/database-key"
+	walletSeedContext     = "warpnet/kdf/v1/wallet-seed"
+	nodePrivateKeyContext = "warpnet/kdf/v2/node-key"
 )
 
 func DeriveIdentityKey(username, password, network string) (ed25519.PrivateKey, error) {
@@ -58,14 +58,15 @@ func DeriveDatabaseKey(username, password string) ([]byte, error) {
 	return deriveKey([]byte(password), derivationSalt(databaseKeyContext, username)), nil
 }
 
-// DeriveNodeKey gives a v2 node key from the store key. The recovery phrase is
-// that store key, so the phrase and the login and password that derive it all
-// bring the node back, and a new pair gives the node a new key and NodeId.
-func DeriveNodeKey(storeKey []byte, network string) (ed25519.PrivateKey, error) {
+// DeriveNodePrivateKey gives a v2 node private key from the store key. The
+// recovery phrase is that store key, so the phrase and the login and password
+// that derive it all bring the node back, and a new pair gives the node a new
+// key and NodeId.
+func DeriveNodePrivateKey(storeKey []byte, network string) (ed25519.PrivateKey, error) {
 	if len(storeKey) == 0 {
 		return nil, ErrEmptyPassword
 	}
-	seed, err := hkdf.Key(sha256.New, storeKey, nil, nodeKeyContext+"\x00"+network, ed25519.SeedSize)
+	seed, err := hkdf.Key(sha256.New, storeKey, nil, nodePrivateKeyContext+"\x00"+network, ed25519.SeedSize)
 	if err != nil {
 		return nil, err
 	}

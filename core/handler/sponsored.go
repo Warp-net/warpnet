@@ -943,12 +943,12 @@ func notifyOrderLimit(notifier SponsoredNotifier, orders OrderStorer, authorId s
 	})
 }
 
-// StreamGetCopyBuyerHandler finds who bought a copy. nodeKeys lists the node
-// keys the seller has had, current first: copies sold before a new login and
-// password were sealed with the key of that time.
+// StreamGetCopyBuyerHandler finds who bought a copy. nodePrivateKeys lists the
+// node private keys the seller has had, current first: copies sold before a new
+// login and password were sealed with the key of that time.
 func StreamGetCopyBuyerHandler(
 	auth SponsoredAuthStorer,
-	nodeKeys []ed25519.PrivateKey,
+	nodePrivateKeys []ed25519.PrivateKey,
 	tweetRepo SponsoredTweetFetcher,
 	orders OrderStorer,
 	mediaRepo SponsoredMediaStorer,
@@ -996,7 +996,7 @@ func StreamGetCopyBuyerHandler(
 			if err != nil {
 				return nil, err
 			}
-			order, score, err := findOrderByPixelMark(nodeKeys, tweet, raw, orders, mediaRepo, copyRepo)
+			order, score, err := findOrderByPixelMark(nodePrivateKeys, tweet, raw, orders, mediaRepo, copyRepo)
 			if err != nil {
 				return nil, err
 			}
@@ -1014,7 +1014,7 @@ func StreamGetCopyBuyerHandler(
 			return nil, err
 		}
 		var orderJSON []byte
-		for _, key := range nodeKeys {
+		for _, key := range nodePrivateKeys {
 			if orderJSON, err = security.DecryptAES(encryptedOrder, key); err == nil {
 				break
 			}
@@ -1059,7 +1059,7 @@ func buildCopyBuyerResponse(orders OrderStorer, order domain.Order) (event.CopyB
 }
 
 func findOrderByPixelMark(
-	nodeKeys []ed25519.PrivateKey,
+	nodePrivateKeys []ed25519.PrivateKey,
 	tweet domain.Tweet,
 	suspect []byte,
 	orders OrderStorer,
@@ -1086,10 +1086,10 @@ func findOrderByPixelMark(
 		if err != nil {
 			return domain.Order{}, 0, err
 		}
-		for _, nodeKey := range nodeKeys {
+		for _, nodePrivateKey := range nodePrivateKeys {
 			seeds := make([][]byte, len(sold))
 			for i, order := range sold {
-				seeds[i] = media_meta.BuildPixelMarkSeed(nodeKey, key, order.BuyerId)
+				seeds[i] = media_meta.BuildPixelMarkSeed(nodePrivateKey, key, order.BuyerId)
 			}
 			scores, err := media_meta.ScorePixelMark(raw, suspect, seeds)
 			if err != nil {

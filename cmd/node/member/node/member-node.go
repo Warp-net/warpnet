@@ -812,7 +812,7 @@ func (m *MemberNode) sponsoredHandlers(
 	userRepo UserProvider,
 	r *memberRepos,
 ) []warpnet.WarpStreamHandler {
-	walletKey := authRepo.GetWalletKey() // the first node key: a new login keeps the wallet
+	walletKey := authRepo.GetWalletKey() // the first node private key: a new login keeps the wallet
 	//nolint:govet
 	return []warpnet.WarpStreamHandler{
 		{
@@ -837,7 +837,7 @@ func (m *MemberNode) sponsoredHandlers(
 		},
 		{
 			event.PRIVATE_GET_SPONSORED_BUYER,
-			handler.StreamGetCopyBuyerHandler(authRepo, authRepo.ListNodeKeys(), r.tweetRepo, r.orderRepo, r.mediaRepo, r.copyRepo, m.videoEditor),
+			handler.StreamGetCopyBuyerHandler(authRepo, authRepo.ListNodePrivateKeys(), r.tweetRepo, r.orderRepo, r.mediaRepo, r.copyRepo, m.videoEditor),
 		},
 		{
 			event.PRIVATE_GET_SPONSORED_ORDERS,
@@ -855,7 +855,7 @@ func (m *MemberNode) sponsoredHandlers(
 }
 
 func (m *MemberNode) walletHandlers(authRepo AuthProvider, userRepo UserProvider, r *memberRepos) []warpnet.WarpStreamHandler {
-	walletKey := authRepo.GetWalletKey() // the first node key: a new login keeps the wallet
+	walletKey := authRepo.GetWalletKey() // the first node private key: a new login keeps the wallet
 	//nolint:govet
 	return []warpnet.WarpStreamHandler{
 		{
