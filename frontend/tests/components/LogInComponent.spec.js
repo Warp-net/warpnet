@@ -4,6 +4,11 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/vue';
 vi.mock('@/service/service', () => ({
   warpnetService: {
     signInUser: vi.fn(),
+    restoreAccount: vi.fn(),
+    logoutUser: vi.fn(),
+    isDesktopNode: vi.fn(() => true),
+    dataLocation: vi.fn(),
+    deleteData: vi.fn(),
   },
 }));
 
@@ -12,8 +17,9 @@ import { warpnetService } from '@/service/service';
 
 const routerPush = vi.fn();
 
-const renderLogin = (query = {}) =>
+const renderLogin = (query = {}, props = {}) =>
   render(LogInComponent, {
+    props,
     global: {
       mocks: {
         $router: { push: routerPush },
@@ -400,5 +406,81 @@ describe('LogInComponent recovery edge cases', () => {
 
     await fireEvent.click(screen.getByRole('button', { name: /Reveal password/i }));
     secrets.forEach((input) => expect(input).toHaveAttribute('type', 'text'));
+  });
+});
+
+describe('LogInComponent on a device with no account', () => {
+  const found = { user: { id: 'user', username: 'alice' }, tweets_count: 3 };
+
+  it('restores by the login and password: waits for a node that knows the account, then logs in again', async () => {
+    warpnetService.signInUser
+      .mockResolvedValueOnce({ isRestoring: true, network: 'testnet' })
+      .mockResolvedValueOnce({});
+    warpnetService.restoreAccount.mockResolvedValueOnce({}).mockResolvedValueOnce(found);
+    renderLogin({}, { isNewDevice: true });
+
+    await fireEvent.click(screen.getByRole('button', { name: 'I remember my login and password' }));
+    await fireEvent.update(screen.getByLabelText('Login'), 'alice');
+    await fireEvent.update(screen.getByLabelText('Password'), 'Old1234$');
+    await fireEvent.click(screen.getByRole('button', { name: 'Restore account' }));
+
+    await waitFor(() => expect(routerPush).toHaveBeenCalledWith({ name: 'Home' }));
+    expect(warpnetService.signInUser).toHaveBeenNthCalledWith(1, { username: 'alice', password: 'Old1234$', isRestore: true });
+    expect(warpnetService.restoreAccount).toHaveBeenCalledTimes(2);
+    expect(warpnetService.logoutUser).toHaveBeenCalledTimes(1);
+    expect(warpnetService.signInUser).toHaveBeenNthCalledWith(2, { username: 'alice', password: 'Old1234$' });
+    expect(screen.getByText('Found your account: alice.')).toBeInTheDocument();
+  });
+
+  it('restores by the phrase and shows the new phrase after the login with the new pair', async () => {
+    warpnetService.signInUser
+      .mockResolvedValueOnce({ isRestoring: true, recoveryPhrase: 'new words', network: 'testnet' })
+      .mockResolvedValueOnce({});
+    warpnetService.restoreAccount.mockResolvedValueOnce(found);
+    renderLogin({}, { isNewDevice: true });
+
+    await fireEvent.update(screen.getByLabelText('Recovery phrase'), 'old words');
+    await fireEvent.update(screen.getByLabelText('New login'), 'carol');
+    await fireEvent.update(screen.getByLabelText('New password'), 'N3w!pass');
+    await fireEvent.click(screen.getByRole('button', { name: 'Restore account' }));
+
+    expect(await screen.findByText('Your old recovery phrase no longer works. Here is the new one.')).toBeInTheDocument();
+    expect(warpnetService.signInUser).toHaveBeenNthCalledWith(2, { username: 'carol', password: 'N3w!pass' });
+    expect(routerPush).not.toHaveBeenCalled();
+  });
+
+  it('shows why the nodes refused the restore and offers to start over', async () => {
+    warpnetService.signInUser.mockResolvedValueOnce({ isRestoring: true, network: 'testnet' });
+    warpnetService.restoreAccount.mockRejectedValueOnce(new Error('peers name different users on this NodeId'));
+    renderLogin({}, { isNewDevice: true });
+
+    await fireEvent.click(screen.getByRole('button', { name: 'I remember my login and password' }));
+    await fireEvent.update(screen.getByLabelText('Login'), 'alice');
+    await fireEvent.update(screen.getByLabelText('Password'), 'Old1234$');
+    await fireEvent.click(screen.getByRole('button', { name: 'Restore account' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('peers name different users on this NodeId');
+    expect(warpnetService.logoutUser).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByRole('button', { name: 'Stop and delete the data on this device' }));
+    expect(warpnetService.deleteData).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes on restoring when a login lands in a store whose account is not found yet', async () => {
+    warpnetService.signInUser.mockResolvedValueOnce({ isRestoring: true, network: 'warpnet' }).mockResolvedValueOnce({});
+    warpnetService.restoreAccount.mockResolvedValueOnce(found);
+    renderLogin();
+
+    await fireEvent.update(screen.getByLabelText(/Login/i), 'alice');
+    await fireEvent.update(screen.getByLabelText(/Password/i), 'Old1234$');
+    await fireEvent.click(screen.getByRole('button', { name: /Log in/i }));
+
+    await waitFor(() => expect(routerPush).toHaveBeenCalledWith({ name: 'Home' }));
+    expect(warpnetService.restoreAccount).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes back to the first screen', async () => {
+    const { emitted } = renderLogin({}, { isNewDevice: true });
+    await fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(emitted().cancel).toHaveLength(1);
   });
 });

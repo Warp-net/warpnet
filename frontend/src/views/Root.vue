@@ -61,12 +61,22 @@ resulting from the use or misuse of this software.
           </p>
           <p>{{ $t('Join Warpnet today.') }}</p>
           <template v-if="isFirstRun === true">
-            <button
-              @click.prevent="setSignUpStep('step1')"
-              class="rounded-full bg-blue font-bold text-lg text-white mt-4 p-3 hover:bg-darkblue"
-            >
-              {{ $t('Sign up') }}
-            </button>
+            <LogInComponent v-if="isRestoring" :is-new-device="true" @cancel="isRestoring = false"></LogInComponent>
+            <template v-else>
+              <button
+                @click.prevent="setSignUpStep('step1')"
+                class="rounded-full bg-blue font-bold text-lg text-white mt-4 p-3 hover:bg-darkblue"
+              >
+                {{ $t('Sign up') }}
+              </button>
+              <button
+                v-if="!isDemo"
+                @click.prevent="isRestoring = true"
+                class="rounded-full border-2 border-blue font-bold text-lg text-blue mt-4 p-3 hover:bg-lightblue"
+              >
+                {{ $t('Restore account') }}
+              </button>
+            </template>
           </template>
           <template v-else-if="isFirstRun === false">
             <!-- demo mode: guests enter without a password -->
@@ -218,7 +228,7 @@ resulting from the use or misuse of this software.
               <p class="font-bold text-xl mb-1 text-red-700">{{ $t('Local Storage Disclaimer') }}</p>
               <label class="flex justify-between items-top cursor-pointer">
                 <span>
-                  {{ $t('I understand that all my data is stored locally on my device, and if I lose access to this device, my WarpNet account will be permanently lost.') }}
+                  {{ $t('I understand that all my data is stored locally on my device. If I lose access to this device, my WarpNet account comes back only as far as other nodes keep it.') }}
                 </span>
                 <input class="mt-2 ml-4 mr-4" type="checkbox" v-model="localStorageLoss" />
               </label>
@@ -335,7 +345,7 @@ resulting from the use or misuse of this software.
                 <input class="mt-1" type="radio" :value="true" v-model="isRecoverable" />
                 <span>
                   <span class="block font-semibold">{{ $t('With a recovery phrase') }}</span>
-                  <span class="block text-sm text-dark">{{ $t('You get 24 words. If you forget your login or password, they let you set new ones on this device.') }}</span>
+                  <span class="block text-sm text-dark">{{ $t('You get 24 words. If you forget your login or password, they let you set new ones, on this device or on a new one.') }}</span>
                 </span>
               </label>
               <label class="flex items-start gap-3 cursor-pointer">
@@ -405,6 +415,7 @@ export default {
       isRecoverable: true,
       firstRunError: false,
       firstRunErrorMessage: "",
+      isRestoring: false,
       isDemo: false, // demo mode
       demoError: "", // demo mode
     };

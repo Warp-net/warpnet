@@ -22,13 +22,39 @@ Use at your own risk. The maintainers shall not be liable for any damages or dat
 resulting from the use or misuse of this software.
 -->
 <template>
-    <div v-if="newPhrase" class="mt-10 p-3 rounded-lg bg-lightblue text-center" role="status">
+    <div v-if="searching" class="mt-10 p-3 rounded-lg bg-lightblue text-center" role="status">
+      <template v-if="found">
+        <p class="font-normal">{{ $t('Found your account: {name}.', { name: found.user.username || found.user.id }) }}</p>
+        <p class="font-normal mt-2 text-sm">{{ $t('{n} tweets came back from other nodes.', { n: found.tweets_count || 0 }) }}</p>
+      </template>
+      <p v-else-if="restoreError" class="text-red-700 text-sm font-medium" role="alert">{{ restoreError }}</p>
+      <template v-else>
+        <p class="font-normal">
+          <i class="fas fa-circle-notch fa-spin mr-2" aria-hidden="true"></i>{{ $t('Looking for your account on {network}…', { network: restoreNetwork }) }}
+        </p>
+        <p v-if="searchRounds > 0" class="font-normal mt-2 text-sm">{{ $t('No node knows the account yet. The nodes that know you may be offline: the search goes on.') }}</p>
+      </template>
+      <div v-if="!found" class="mt-4">
+        <button v-if="isDesktop" type="button" @click="cancelRestore" class="text-blue text-sm flat-btn">
+          {{ $t('Stop and delete the data on this device') }}
+        </button>
+        <p v-else-if="dataLocation" class="text-sm">{{ $t('To start over, stop the node and remove its data folder: {path}', { path: dataLocation }) }}</p>
+      </div>
+    </div>
+    <div v-else-if="newPhrase" class="mt-10 p-3 rounded-lg bg-lightblue text-center" role="status">
       <p class="font-normal">{{ $t('Your login and password are changed.') }}</p>
       <p class="font-normal mt-2 text-sm">{{ $t('Your node has a new ID now: paired phones have to pair again.') }}</p>
       <p class="font-normal mt-4">{{ $t('Your old recovery phrase no longer works. Here is the new one.') }}</p>
       <RecoveryPhrase class="mt-2 text-left" :phrase="newPhrase" @confirmed="$router.push({ name: 'Home' })" />
     </div>
     <template v-else>
+      <ul v-if="isNewDevice" class="mt-6 text-sm font-normal list-disc pl-5 space-y-1">
+        <li>{{ $t('Your account comes back from what other nodes keep: your profile and the tweets your followers saw. Followers, followings and messages are not restored yet.') }}</li>
+        <li>{{ $t('Your wallet is not restored: import it with the private key you exported.') }}</li>
+        <li>{{ $t('Paired phones have to pair again. Bookmarks, mutes, filters and settings stay on the old device.') }}</li>
+        <li>{{ $t('Restore only if the old device is lost. If it still works, log in there.') }}</li>
+        <li v-if="mode === 'restore'">{{ $t('An older account that never changed its login and password is found by them, not by the phrase.') }}</li>
+      </ul>
       <div v-if="mode === 'restore'" class="w-full bg-lightblue border-b-2 border-dark mt-10 mb-6 p-2 input_field">
         <label for="login-recovery-phrase" class="text-dark text-center block">{{ $t('Recovery phrase') }}</label>
         <textarea
@@ -90,9 +116,20 @@ resulting from the use or misuse of this software.
             @keydown.enter="signIn"
         />
       </div>
-      <PasswordRules v-if="mode !== 'login'" :password="mode === 'change' ? newPassword : password" />
+      <PasswordRules v-if="mode === 'restore' || mode === 'change'" :password="mode === 'change' ? newPassword : password" />
       <div class="flex justify-between items-start mb-6">
-        <div v-if="mode === 'login'" class="flex flex-col items-start">
+        <div v-if="isNewDevice" class="flex flex-col items-start">
+          <button v-if="mode === 'restore'" type="button" @click="setMode('restore-pair')" class="text-blue text-sm flat-btn">
+            {{ $t('I remember my login and password') }}
+          </button>
+          <button v-else type="button" @click="setMode('restore')" class="text-blue text-sm flat-btn">
+            {{ $t('I have the recovery phrase') }}
+          </button>
+          <button type="button" @click="$emit('cancel')" class="text-blue text-sm flat-btn">
+            {{ $t('Back') }}
+          </button>
+        </div>
+        <div v-else-if="mode === 'login'" class="flex flex-col items-start">
           <button type="button" @click="setMode('restore')" class="text-blue text-sm flat-btn">
             {{ $t('Forgot password?') }}
           </button>
@@ -145,6 +182,10 @@ export default {
     PasswordRules: defineAsyncComponent(() => import('./PasswordRules.vue')),
     RecoveryPhrase: defineAsyncComponent(() => import('./RecoveryPhrase.vue')),
   },
+  props: {
+    isNewDevice: { type: Boolean, default: false },
+  },
+  emits: ["cancel"],
   data() {
     return {
       username: "",
@@ -154,8 +195,15 @@ export default {
       recoveryPhrase: "",
       // Settings sends the user here to change the password: the store has
       // to be closed for that.
-      mode: this.$route?.query?.mode === "change-password" ? "change" : "login",
+      mode: this.isNewDevice ? "restore" : this.$route?.query?.mode === "change-password" ? "change" : "login",
       newPhrase: "",
+      searching: false,
+      searchRounds: 0,
+      found: null,
+      restoreError: "",
+      restoreNetwork: "",
+      isDesktop: false,
+      dataLocation: "",
       revealPassword: false,
       isLoading: false,
       showErrorModal: false,
@@ -170,6 +218,9 @@ export default {
       return { restore: t("New password"), change: t("Current password") }[this.mode] || t("Password");
     },
     submitLabel() {
+      if (this.isNewDevice) {
+        return t("Restore account");
+      }
       return { restore: t("Set new login and password"), change: t("Change login and password") }[this.mode] || t("Log in");
     },
   },
@@ -193,14 +244,17 @@ export default {
       this.isLoading = true;
       this.showErrorModal = false;
       try {
+        let result;
         if (this.mode === "restore") {
-          const result = await warpnetService.signInUser({
+          result = await warpnetService.signInUser({
             recoveryPhrase: this.recoveryPhrase,
             username: this.username,
             password: this.password,
           });
           this.recoveryPhrase = "";
           this.newPhrase = result?.recoveryPhrase || "";
+        } else if (this.mode === "restore-pair") {
+          result = await warpnetService.signInUser({username: this.username, password: this.password, isRestore: true});
         } else if (this.mode === "change") {
           await warpnetService.signInUser({
             username: this.username,
@@ -209,7 +263,11 @@ export default {
             newPassword: this.newPassword,
           });
         } else {
-          await warpnetService.signInUser({username: this.username, password: this.password});
+          result = await warpnetService.signInUser({username: this.username, password: this.password});
+        }
+        if (result?.isRestoring) {
+          await this.restore(result.network);
+          return;
         }
         if (!this.newPhrase) {
           this.$router.push({ name: "Home" });
@@ -221,6 +279,47 @@ export default {
       } finally {
         this.isLoading = false;
       }
+    },
+    async restore(network) {
+      this.searching = true;
+      this.restoreNetwork = network || "";
+      this.isDesktop = warpnetService.isDesktopNode();
+      if (!this.isDesktop) {
+        try {
+          this.dataLocation = await warpnetService.dataLocation();
+        } catch (error) {
+          console.log("data location", error);
+        }
+      }
+      try {
+        while (this.searching && !this.found) {
+          const result = await warpnetService.restoreAccount();
+          if (result?.user?.id) {
+            this.found = result;
+          } else {
+            this.searchRounds++;
+          }
+        }
+        if (!this.found) {
+          return;
+        }
+        await warpnetService.logoutUser();
+        await warpnetService.signInUser({username: this.username, password: this.password});
+        this.username = "";
+        this.password = "";
+        if (this.newPhrase) {
+          this.searching = false;
+          return;
+        }
+        this.$router.push({ name: "Home" });
+      } catch (error) {
+        console.log("error restoring", error);
+        this.restoreError = error?.message || t("Unknown error during sign-in.");
+      }
+    },
+    async cancelRestore() {
+      this.searching = false;
+      await warpnetService.deleteData();
     },
   },
 };

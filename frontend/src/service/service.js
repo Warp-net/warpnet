@@ -142,6 +142,7 @@ export const PRIVATE_POST_UPLOAD_CHAT_VIDEO = "/private/post/chat/video/0.0.0"
 export const PUBLIC_GET_CHAT_VIDEO = "/public/get/chat/video/0.0.0"
 export const PRIVATE_POST_LOGIN = "/private/post/login/0.0.0"
 export const PRIVATE_POST_LOGOUT = "/private/post/logout/0.0.0"
+export const PRIVATE_POST_RESTORE = "/private/post/restore/0.0.0"
 export const PRIVATE_GET_UPDATE = "/private/get/update/0.0.0"
 export const PRIVATE_POST_UPDATE = "/private/post/update/0.0.0"
 export const PUBLIC_POST_IS_FOLLOWING  = "/public/post/isfollowing/0.0.0"
@@ -445,6 +446,7 @@ export const warpnetService = {
                 new_password: form.newPassword,
                 recovery_phrase: form.recoveryPhrase,
                 is_recoverable: form.isRecoverable,
+                is_restore: form.isRestore,
             }
         }
         const resp = await this.sendToNode(request);
@@ -453,6 +455,9 @@ export const warpnetService = {
         }
         if (resp.code) {
             throw new Error(resp.message)
+        }
+        if (!resp.user_id) {
+            return { recoveryPhrase: resp.recovery_phrase, isRestoring: true, network: resp.network }
         }
         resetScreenLock(resp.user_id)
         // Seed the owner profile from the flat AuthNodeInfo first so any
@@ -508,6 +513,14 @@ export const warpnetService = {
 
         startRefreshNotifications()
         return { recoveryPhrase }
+    },
+
+    async restoreAccount() {
+        const resp = await this.sendToNode({ path: PRIVATE_POST_RESTORE, body: {} })
+        if (resp && resp.code) {
+            throw new Error(resp.message)
+        }
+        return resp
     },
 
     async logoutUser() {
