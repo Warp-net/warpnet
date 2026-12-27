@@ -165,7 +165,7 @@ func TestRecoveryPhraseRestoresAccessWithANewPair(t *testing.T) {
 	require.True(t, db.IsClosed())
 	require.NoError(t, restored.RestoreAccess(phrase, "carol", "New1234$"))
 	newNodePrivateKey := requireNodeIdChange(t, restored, nodePrivateKey, "carol", "New1234$")
-	require.Equal(t, nodePrivateKey, restored.GetWalletKey(), "the wallet stays on the first key")
+	require.Equal(t, nodePrivateKey, restored.GetFirstNodePrivateKey(), "the wallet stays on the first key")
 	require.Equal(t, "alice", restored.GetOwner().Login, "the first login keeps salting the wallet")
 	newPhrase, err := restored.GetRecoveryPhrase("carol", "New1234$")
 	require.NoError(t, err)
@@ -204,7 +204,7 @@ func TestChangePasswordChangesTheNodeIdAndKeepsTheWallet(t *testing.T) {
 	require.NoError(t, changed.ChangePassword("alice", "Old1234$", "carol", "Old1234$"), "a new login alone is a new pair")
 	require.False(t, db.IsClosed())
 	newNodePrivateKey := requireNodeIdChange(t, changed, nodePrivateKey, "carol", "Old1234$")
-	require.Equal(t, nodePrivateKey, changed.GetWalletKey())
+	require.Equal(t, nodePrivateKey, changed.GetFirstNodePrivateKey())
 	require.Equal(t, "alice", changed.GetOwner().Login, "the first login keeps salting the wallet")
 	changed.Logout()
 
@@ -264,7 +264,7 @@ func newDiskAccount(t *testing.T) (*local_store.DB, string) {
 
 func walletSeed(t *testing.T, repo *AuthRepo) string {
 	t.Helper()
-	seed, err := wallet.DeriveSeed(repo.GetOwner(), repo.GetWalletKey(), "testnet")
+	seed, err := wallet.DeriveSeed(repo.GetOwner(), repo.GetFirstNodePrivateKey(), "testnet")
 	require.NoError(t, err)
 	return seed
 }
@@ -332,7 +332,7 @@ func TestRecoveryLifecycleKeepsTheNodeTheWalletAndTheData(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, chain, 2*(round+1), "every reset and change adds one link")
 		require.Equal(t, nodeIdOf(t, firstKey), chain[0].From)
-		require.Equal(t, firstKey, repo.GetWalletKey(), "round %d", round)
+		require.Equal(t, firstKey, repo.GetFirstNodePrivateKey(), "round %d", round)
 		require.Len(t, repo.ListNodePrivateKeys(), 2*(round+1)+1)
 		require.Equal(t, "alice", repo.GetOwner().Login, "round %d", round)
 		require.Equal(t, seed, walletSeed(t, repo), "the wallet must survive round %d", round)
@@ -603,7 +603,7 @@ func TestAV1AccountMovesToV2OnItsFirstChange(t *testing.T) {
 	changed := NewAuthRepo(db, "testnet")
 	require.NoError(t, changed.ChangePassword("alice", "Old1234$", "carol", "New1234$"))
 	requireNodeIdChange(t, changed, v1, "carol", "New1234$")
-	require.Equal(t, v1, changed.GetWalletKey(), "the v1 wallet stays")
+	require.Equal(t, v1, changed.GetFirstNodePrivateKey(), "the v1 wallet stays")
 }
 
 // The node private key is changed while the store is still under the old key.
@@ -626,7 +626,7 @@ func TestAChangeCutShortIsHealedByRunningItAgain(t *testing.T) {
 	chain, err := retried.GetNodeIdChanges()
 	require.NoError(t, err)
 	require.Len(t, chain, 1, "the retry adds no second link")
-	require.Equal(t, firstKey, retried.GetWalletKey())
+	require.Equal(t, firstKey, retried.GetFirstNodePrivateKey())
 }
 
 func TestARotationWithoutAUserSignsNoNodeIdChange(t *testing.T) {

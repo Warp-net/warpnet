@@ -193,7 +193,7 @@ type AuthProvider interface {
 	GetOwner() domain.Owner
 	SessionToken() string
 	GetRecoveryPhrase(login, password string) (string, error)
-	GetWalletKey() ed25519.PrivateKey
+	GetFirstNodePrivateKey() ed25519.PrivateKey
 	ListNodePrivateKeys() []ed25519.PrivateKey
 }
 

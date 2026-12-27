@@ -119,7 +119,7 @@ func TestRecoveryEndToEndOnARealStore(t *testing.T) {
 	require.NotEqual(t, signUp.RecoveryPhrase, restored.RecoveryPhrase)
 	require.NotEqual(t, signUp.ID, restored.ID, "the reset gives a new NodeId")
 	requireOwnRecord(t, db, userId, restored.ID, 1)
-	require.Equal(t, nodePrivateKey, repo.GetWalletKey(), "the wallet stays")
+	require.Equal(t, nodePrivateKey, repo.GetFirstNodePrivateKey(), "the wallet stays")
 	restart(db)
 
 	as, repo = bootNode(t, db)
@@ -151,7 +151,7 @@ func TestRecoveryEndToEndOnARealStore(t *testing.T) {
 	require.Equal(t, userId, final.UserId)
 	require.Equal(t, changed.ID, final.ID)
 	require.Equal(t, changedKey, repo.PrivateKey())
-	require.Equal(t, nodePrivateKey, repo.GetWalletKey())
+	require.Equal(t, nodePrivateKey, repo.GetFirstNodePrivateKey())
 	require.Equal(t, "alice", repo.GetOwner().Login, "the first login keeps salting the wallet")
 }
 

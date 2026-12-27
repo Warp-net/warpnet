@@ -483,7 +483,7 @@ func (f *fakeAuthStore) ChangePassword(_, _, _, _ string) error {
 }
 func (f *fakeAuthStore) GetRecoveryPhrase(string, string) (string, error) { return "", nil }
 func (f *fakeAuthStore) GetNodeIdChanges() ([]domain.NodeIdChange, error) { return nil, nil }
-func (f *fakeAuthStore) GetWalletKey() ed25519.PrivateKey                 { return f.key }
+func (f *fakeAuthStore) GetFirstNodePrivateKey() ed25519.PrivateKey       { return f.key }
 func (f *fakeAuthStore) ListNodePrivateKeys() []ed25519.PrivateKey {
 	return []ed25519.PrivateKey{f.key}
 }

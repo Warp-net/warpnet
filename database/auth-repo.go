@@ -446,10 +446,10 @@ func (repo *AuthRepo) GetNodeIdChanges() ([]domain.NodeIdChange, error) {
 	return chain, json.Unmarshal(data, &chain)
 }
 
-// GetWalletKey returns the first node private key the account had on this
-// device. The wallet derives from it, so a new login and password keep the same
-// wallet.
-func (repo *AuthRepo) GetWalletKey() ed25519.PrivateKey {
+// GetFirstNodePrivateKey returns the first node private key the account had on
+// this device. The wallet derives from it, so a new login and password keep the
+// same wallet.
+func (repo *AuthRepo) GetFirstNodePrivateKey() ed25519.PrivateKey {
 	if oldKeys, err := repo.readOldNodePrivateKeys(); err == nil && len(oldKeys) > 0 {
 		return oldKeys[0]
 	}
