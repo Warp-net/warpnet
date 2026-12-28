@@ -1012,7 +1012,7 @@ func (m *MemberNode) userHandlers(
 		},
 		{
 			event.PUBLIC_GET_USERS_SEARCH,
-			handler.StreamSearchUsersHandler(userRepo),
+			handler.StreamSearchUsersHandler(userRepo, ratelimit.NewSemaphore(2)),
 		},
 		{
 			event.PRIVATE_POST_RESTORE,
