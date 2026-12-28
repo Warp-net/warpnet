@@ -559,6 +559,10 @@ func (m *MemberNode) adminHandlers(
 			handler.StreamGetInfoHandler(m, m.discService.DiscoveryHandlerStream),
 		},
 		{
+			event.PUBLIC_POST_RELAY_REFUSE_RESERVATION,
+			handler.StreamRefuseReservationHandler(m.node),
+		},
+		{
 			event.PRIVATE_GET_STATS,
 			handler.StreamGetStatsHandler(m, db),
 		},

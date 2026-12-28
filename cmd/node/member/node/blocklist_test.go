@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/Masterminds/semver/v3"
+	corenode "github.com/Warp-net/warpnet/core/node"
+	"github.com/Warp-net/warpnet/core/ratelimit"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
@@ -25,7 +27,9 @@ import (
 	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
+	"github.com/libp2p/go-libp2p/p2p/net/swarm"
 	relayclient "github.com/libp2p/go-libp2p/p2p/protocol/circuitv2/client"
+	ma "github.com/multiformats/go-multiaddr"
 	"github.com/stretchr/testify/require"
 )
 
@@ -166,4 +170,51 @@ func TestABlockedAuthorIsNotReadThroughAnotherPeer(t *testing.T) {
 		3*time.Second, 200*time.Millisecond, "a blocked author is dropped whoever relays it")
 	require.Eventually(t, func() bool { publish(relayTopic, "relay"); return isRead("relay") },
 		30*time.Second, 200*time.Millisecond, "the relay itself is still read")
+}
+
+type refusedPeer peer.ID
+
+func (r refusedPeer) IsBlocklisted(peerId []byte) bool { return peer.ID(peerId) == peer.ID(r) }
+
+func TestAMemberStopsRelayingAPeerTheDestinationBlocked(t *testing.T) {
+	if testing.Short() {
+		t.Skip("runs live libp2p hosts")
+	}
+	m, _, _ := newTestMemberNode(t)
+	m.opts = append(m.opts, libp2p.NoListenAddrs, libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	require.NoError(t, m.Start())
+
+	psk, err := security.GeneratePSK("testnet", semver.MustParse("0.0.0"))
+	require.NoError(t, err)
+	opts := append([]libp2p.Option{}, warpnet.CommonOptions...)
+	opts = append(opts, libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"), libp2p.PrivateNetwork(warpnet.PSK(psk)))
+	newHost := func() host.Host {
+		h, err := libp2p.New(opts...)
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = h.Close() })
+		return h
+	}
+	blocked, allowed := newHost(), newHost()
+	dest, err := corenode.NewWarpNode(t.Context(), nil, ratelimit.Settings{},
+		append(opts, corenode.NewBlocklistOption(refusedPeer(blocked.ID())))...)
+	require.NoError(t, err)
+	t.Cleanup(dest.StopNode)
+
+	memberInfo := peer.AddrInfo{ID: m.Node().ID(), Addrs: m.Node().Addrs()}
+	require.NoError(t, dest.Connect(memberInfo))
+	_, err = relayclient.Reserve(t.Context(), dest.Node(), memberInfo)
+	require.NoError(t, err)
+
+	circuit := ma.StringCast(memberInfo.Addrs[0].String() + "/p2p/" + memberInfo.ID.String() + "/p2p-circuit")
+	dial := func(h host.Host) error {
+		h.Network().(*swarm.Swarm).Backoff().Clear(dest.Node().ID())
+		ctx, cancel := context.WithTimeout(network.WithAllowLimitedConn(t.Context(), "test"), 5*time.Second)
+		defer cancel()
+		return h.Connect(ctx, peer.AddrInfo{ID: dest.Node().ID(), Addrs: []ma.Multiaddr{circuit}})
+	}
+	require.Eventually(t, func() bool {
+		err := dial(blocked)
+		return err != nil && strings.Contains(err.Error(), "PERMISSION_DENIED")
+	}, 10*time.Second, 100*time.Millisecond, "the member refuses to relay the blocked peer")
+	require.NoError(t, dial(allowed), "the member still relays everyone else")
 }
