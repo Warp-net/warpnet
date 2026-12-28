@@ -95,15 +95,19 @@ func StreamRestoreHandler(
 	streamer RestoreStreamer,
 ) warpnet.WarpHandlerFunc {
 	return func(_ []byte, s warpnet.WarpStream) (any, error) {
+		// an owner with a UserId means the account is already on this node
 		if authRepo.GetOwner().UserId != "" {
 			return nil, errAccountRestored
 		}
 		start := time.Now()
+		// the v2 key of the store key may be the one the account lives on
 		derivedKey, err := authRepo.DeriveNodePrivateKey()
 		if err != nil {
 			return nil, err
 		}
+		// the current key first, then the old ones, the derived one last
 		keys := append(authRepo.ListNodePrivateKeys(), derivedKey)
+		// the NodeIds peers may know the account by
 		nodeIds := make([]string, 0, len(keys))
 		for _, key := range keys {
 			id, err := warpnet.IDFromPublicKey(key.Public().(ed25519.PublicKey))
@@ -113,14 +117,17 @@ func StreamRestoreHandler(
 			nodeIds = append(nodeIds, id.String())
 		}
 
+		// the account's copies by the peer that sent them
 		copies := map[string][]domain.User{}
 		var (
 			chosen    domain.User
 			witnesses []string
 		)
+		// ask again as discovery finds more peers, until the answer is sure or time runs out
 		for {
 			var peers []string
 			limit, cursor := restorePageLimit, ""
+			// collect the members not asked yet
 			for {
 				users, next, err := userRepo.List(&limit, &cursor)
 				if err != nil {
@@ -129,19 +136,24 @@ func StreamRestoreHandler(
 				for _, u := range users {
 					_, isAsked := copies[u.NodeId]
 					isOwn := slices.Contains(nodeIds, u.NodeId)
+					// skip offline, own, bridged and gateway nodes and those already asked
 					if u.NodeId == "" || u.IsOffline || isAsked || isOwn || bridge.IsBridged(u.Network) || u.NodeId == bridge.GatewayNodeID() {
 						continue
 					}
 					peers = append(peers, u.NodeId)
 				}
+				// stop at the last page
 				if len(users) == 0 || next == "" || next == event.EndCursor {
 					break
 				}
 				cursor = next
 			}
+			// ask the new peers who lives on our NodeIds
 			maps.Copy(copies, askRestorePeers(streamer, slices.Compact(slices.Sorted(slices.Values(peers))), nodeIds))
 
+			// pick the user from every copy so far
 			chosen, err = identity.ChooseUser(nodeIds, slices.Concat(slices.Collect(maps.Values(copies))...))
+			// the peers whose copy puts the chosen user on one of our NodeIds
 			witnesses = witnesses[:0]
 			for peer, found := range copies {
 				isWitness := slices.ContainsFunc(found, func(u domain.User) bool {
@@ -151,13 +163,16 @@ func StreamRestoreHandler(
 					witnesses = append(witnesses, peer)
 				}
 			}
+			// a chain or two witnesses settle it; a refusal or the deadline ends the search
 			isSure := err == nil && (len(chosen.NodeIdChanges) > 0 || len(witnesses) > 1)
 			isRefused := err != nil && !errors.Is(err, identity.ErrUnknownNodeId)
 			if isSure || isRefused || time.Since(start) > restoreSearchTime {
 				break
 			}
+			// give discovery time to find more peers
 			time.Sleep(restoreRetryDelay)
 		}
+		// no peer knows the account: an empty answer lets the client try again
 		if errors.Is(err, identity.ErrUnknownNodeId) {
 			log.Infof("restore: %d peers asked, none knows the account yet", len(copies))
 			return event.RestoreResponse{}, nil
@@ -165,14 +180,18 @@ func StreamRestoreHandler(
 		if err != nil {
 			return nil, err
 		}
+		// a match on an old key is a NodeId the account has left
 		keyIndex := slices.Index(nodeIds, chosen.NodeId)
 		isOldNodeId := keyIndex > 0 && keyIndex < len(keys)-1
+		// a user frozen on an old NodeId has a disputed change
 		if isOldNodeId && chosen.IsFrozen {
 			return nil, identity.ErrNodeIdChangeConflict
 		}
 		log.Infof("restore: user %s found on %s by %d peers", chosen.Id, chosen.NodeId, len(witnesses))
 
+		// take the user's tweets from the witnesses
 		tweets := pullRestoredTweets(streamer, witnesses, chosen.Id, start.Add(restoreTime))
+		// store the tweets and collect the images the profile and the tweets use
 		imageKeys := []string{chosen.AvatarKey, chosen.BackgroundImageKey}
 		for _, t := range tweets {
 			if _, err := tweetRepo.Create(chosen.Id, t); err != nil {
@@ -180,6 +199,7 @@ func StreamRestoreHandler(
 			}
 			imageKeys = append(imageKeys, t.ImageKeys...)
 		}
+		// take each image from the witnesses while time is left
 		for _, key := range slices.Compact(slices.Sorted(slices.Values(imageKeys))) {
 			if key == "" || time.Since(start) > restoreTime {
 				continue
@@ -193,23 +213,28 @@ func StreamRestoreHandler(
 			}
 		}
 
+		// store the user
 		if _, err = userRepo.Create(chosen); err != nil && !errors.Is(err, database.ErrUserAlreadyExists) {
 			return nil, err
 		}
+		// store the user's NodeId change chain
 		if err = authRepo.SetNodeIdChanges(chosen.NodeIdChanges); err != nil {
 			return nil, err
 		}
+		// pin the key the account lives on, unless it is an old one
 		if !isOldNodeId {
 			if err = authRepo.SetNodePrivateKey(keys[keyIndex]); err != nil {
 				return nil, err
 			}
 		}
+		// write the owner last: until then a login goes on restoring
 		owner := authRepo.GetOwner()
 		owner.UserId, owner.RedundantUserID, owner.CreatedAt = chosen.Id, chosen.Id, chosen.CreatedAt
 		if _, err = authRepo.SetOwner(owner); err != nil {
 			return nil, err
 		}
 		log.Infof("restore: user %s restored with %d tweets", chosen.Id, len(tweets))
+		// answer with the restored user and how many tweets came back
 		return event.RestoreResponse{User: chosen, TweetsCount: len(tweets)}, nil
 	}
 }
@@ -225,9 +250,11 @@ func askRestorePeers(streamer RestoreStreamer, peers, nodeIds []string) map[stri
 	)
 	for _, peer := range peers {
 		wg.Go(func() {
+			// ask at most restoreParallelism peers at once
 			slots <- struct{}{}
 			defer func() { <-slots }()
 			var found []domain.User
+			// search the peer by each of our NodeIds
 			for _, nodeId := range nodeIds {
 				resp, err := streamer.GenericStream(peer, event.PUBLIC_GET_USERS_SEARCH, event.SearchUsersEvent{Query: nodeId})
 				if err != nil {
@@ -240,6 +267,7 @@ func askRestorePeers(streamer RestoreStreamer, peers, nodeIds []string) map[stri
 				}
 				found = append(found, users.Users...)
 			}
+			// record the peer even with nothing found, so it is not asked again
 			mx.Lock()
 			copies[peer] = found
 			mx.Unlock()
@@ -257,6 +285,7 @@ func pullRestoredTweets(streamer RestoreStreamer, peers []string, userId string,
 	limit := restorePageLimit
 	for _, peer := range peers {
 		cursor := ""
+		// page through the peer's tweets of the user until the deadline
 		for time.Now().Before(until) {
 			resp, err := streamer.GenericStream(peer, event.PUBLIC_GET_TWEETS, event.GetAllTweetsEvent{UserId: userId, Limit: &limit, Cursor: &cursor})
 			if err != nil {
@@ -270,19 +299,24 @@ func pullRestoredTweets(streamer RestoreStreamer, peers []string, userId string,
 			for _, t := range page.Tweets {
 				known, isKnown := tweets[t.Id]
 				switch {
+				// skip a tweet with no id or by another user
 				case t.Id == "" || t.UserId != userId:
+				// two peers keep the tweet differently
 				case isKnown && (known.Text != t.Text || !known.CreatedAt.Equal(t.CreatedAt)):
 					conflicts[t.Id] = true
+				// keep the tweet by its id
 				default:
 					tweets[t.Id] = t
 				}
 			}
+			// stop at the last page
 			if len(page.Tweets) == 0 || page.Cursor == "" || page.Cursor == event.EndCursor || page.Cursor == cursor {
 				break
 			}
 			cursor = page.Cursor
 		}
 	}
+	// drop the tweets peers disagree on
 	for id := range conflicts {
 		delete(tweets, id)
 	}
@@ -293,6 +327,7 @@ func pullRestoredTweets(streamer RestoreStreamer, peers []string, userId string,
 // signed by one of the user's NodeIds.
 func pullRestoredImage(streamer RestoreStreamer, peers []string, user domain.User, key string) string {
 	for _, peer := range peers {
+		// ask the peer for the image
 		resp, err := streamer.GenericStream(peer, event.PUBLIC_GET_IMAGE, event.GetImageEvent{UserId: user.Id, Key: key})
 		if err != nil {
 			continue
@@ -301,6 +336,7 @@ func pullRestoredImage(streamer RestoreStreamer, peers []string, user domain.Use
 		if err := json.Unmarshal(resp, &img); err != nil || img.File == "" {
 			continue
 		}
+		// keep the copy only if one of the user's NodeIds signed it
 		if err := media_meta.VerifyForeignImage(user, key, img.File); err != nil {
 			log.Warnf("restore: image %s from %s: %v", key, peer, err)
 			continue
