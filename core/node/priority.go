@@ -9,6 +9,7 @@ import (
 
 const (
 	reachabilityTag = "reachability"
+	publicPriority  = 90
 	// ratingTag is kept apart from reachabilityTag so the two compose the
 	// way libp2p intends, instead of overwriting each other.
 	ratingTag         = "rating"
@@ -51,7 +52,7 @@ func (m *nodeReachabilityManager) SetPriority(pid warpnet.WarpPeerID, r warpnet.
 	switch r {
 	case warpnet.ReachabilityPublic:
 		m.manager.UpsertTag(pid, reachabilityTag, func(old int) int {
-			return 90
+			return publicPriority
 		})
 	case warpnet.ReachabilityUnknown:
 		m.manager.UpsertTag(pid, reachabilityTag, func(old int) int {
