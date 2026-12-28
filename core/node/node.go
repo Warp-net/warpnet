@@ -148,7 +148,6 @@ func NewWarpNode(
 		libp2p.DisableMetrics(),
 		libp2p.Muxer(yamux.ID, &ya),
 		warpnet.NewEnableHolePunchingOption(holepunch.NewHolepunchTracer()),
-		relay.NewRelayServiceOption(refusals),
 	}
 
 	opts = append(opts, managersOpts...)
