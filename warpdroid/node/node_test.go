@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -15,12 +16,15 @@ import (
 
 	camouflage "github.com/Warp-net/libp2p-camouflage-transport"
 	"github.com/libp2p/go-libp2p"
+	dht "github.com/libp2p/go-libp2p-kad-dht"
 	"github.com/libp2p/go-libp2p/core/crypto"
+	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/p2p/muxer/yamux"
 	"github.com/libp2p/go-libp2p/p2p/net/swarm"
 	relayclient "github.com/libp2p/go-libp2p/p2p/protocol/circuitv2/client"
+	"github.com/libp2p/go-libp2p/p2p/protocol/holepunch"
 	"github.com/libp2p/go-libp2p/p2p/security/noise"
 	"github.com/multiformats/go-multiaddr"
 	manet "github.com/multiformats/go-multiaddr/net"
@@ -244,6 +248,123 @@ func TestStreamRidesTheRelayedConnectionItDials(t *testing.T) {
 	}
 	if elapsed := time.Since(start); elapsed > 5*time.Second {
 		t.Fatalf("the stream waited %s for a direct connection", elapsed)
+	}
+}
+
+// The node lists its paired devices publicly, so whatever a device announces
+// lets anyone find where it is. Only the hole punching exchange may carry it.
+func TestDeviceAddrsStayOutOfTheHost(t *testing.T) {
+	psk := freshPSK(t)
+	muxer := *yamux.DefaultTransport // newClient tunes the shared default
+	bootstrap, err := libp2p.New(
+		libp2p.NoTransports,
+		libp2p.Transport(camouflage.NewCamouflageTransport),
+		libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"),
+		libp2p.PrivateNetwork(psk),
+		libp2p.Security(noise.ID, noise.New),
+		libp2p.Muxer(yamux.ID, &muxer),
+	)
+	if err != nil {
+		t.Fatalf("bootstrap host: %v", err)
+	}
+	defer bootstrap.Close()
+	cn, err := newClient(freshKey(t), psk, "testnet", []string{bootstrap.Addrs()[0].String() + "/p2p/" + bootstrap.ID().String()})
+	if err != nil {
+		t.Fatalf("newClient: %v", err)
+	}
+	defer cn.close()
+
+	port := cn.listenPort(multiaddr.P_IP4)
+	local := multiaddr.StringCast("/ip4/192.168.1.5/tcp/" + port)
+	for _, tc := range []struct {
+		name            string
+		local, observed multiaddr.Multiaddr
+	}{
+		{"private address", local, multiaddr.StringCast("/ip4/10.0.0.7/tcp/5000")},
+		{"another local port", multiaddr.StringCast("/ip4/192.168.1.5/tcp/1"), multiaddr.StringCast("/ip4/1.2.3.4/tcp/5000")},
+		{"address of the relay", local, multiaddr.StringCast("/ip4/1.2.3.4/tcp/4001/p2p/" + bootstrap.ID().String() + "/p2p-circuit")},
+	} {
+		cn.storeObservedAddr(localConn{local: tc.local}, tc.observed)
+		if got := cn.observedAddr.Load(); got != nil {
+			t.Fatalf("%s must not be punched to, got %s", tc.name, *got)
+		}
+	}
+
+	external := multiaddr.StringCast("/ip4/1.2.3.4/tcp/5000")
+	cn.storeObservedAddr(localConn{local: local}, external)
+	if !multiaddr.Contains(cn.punchAddrs(), external) {
+		t.Fatalf("expected %s among the punch addresses, got %v", external, cn.punchAddrs())
+	}
+	cn.waitHolePunching()
+	if !slices.Contains(cn.host.Mux().Protocols(), holepunch.Protocol) {
+		t.Fatal("expected the device to serve hole punching")
+	}
+	if got := cn.host.Addrs(); len(got) != 0 {
+		t.Fatalf("the device must announce no address, got %v", got)
+	}
+}
+
+type localConn struct {
+	network.Conn
+
+	local multiaddr.Multiaddr
+}
+
+func (c localConn) LocalMultiaddr() multiaddr.Multiaddr { return c.local }
+
+// The node may hold its slot on a relay the device was never told about; a
+// bootstrap peer that knows the node still leads to it.
+func TestConnectFindsNodeOnUnknownRelay(t *testing.T) {
+	psk := freshPSK(t)
+	muxer := *yamux.DefaultTransport // newClient tunes the shared default
+	host := func(opts ...libp2p.Option) host.Host {
+		h, err := libp2p.New(append([]libp2p.Option{
+			libp2p.NoTransports,
+			libp2p.Transport(camouflage.NewCamouflageTransport),
+			libp2p.PrivateNetwork(psk),
+			libp2p.Security(noise.ID, noise.New),
+			libp2p.Muxer(yamux.ID, &muxer),
+		}, opts...)...)
+		if err != nil {
+			t.Fatalf("host: %v", err)
+		}
+		t.Cleanup(func() { _ = h.Close() })
+		return h
+	}
+	listen := libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0")
+	bootstrap := host(listen)
+	relay := host(listen, libp2p.EnableRelayService(), libp2p.ForceReachabilityPublic())
+	desktop := host(libp2p.NoListenAddrs, libp2p.EnableRelay())
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	table, err := dht.New(bootstrap, dht.Mode(dht.ModeServer), dht.ProtocolPrefix("/testnet"))
+	if err != nil {
+		t.Fatalf("dht: %v", err)
+	}
+	defer table.Close()
+	relayInfo := peer.AddrInfo{ID: relay.ID(), Addrs: relay.Addrs()}
+	if err := desktop.Connect(ctx, relayInfo); err != nil {
+		t.Fatalf("desktop to relay: %v", err)
+	}
+	if _, err := relayclient.Reserve(ctx, desktop, relayInfo); err != nil {
+		t.Fatalf("reserve: %v", err)
+	}
+	circuit := multiaddr.StringCast(relay.Addrs()[0].String() + "/p2p/" + relay.ID().String() + "/p2p-circuit")
+	bootstrap.Peerstore().AddAddr(desktop.ID(), circuit, time.Hour)
+
+	bootstrapAddr := bootstrap.Addrs()[0].String() + "/p2p/" + bootstrap.ID().String()
+	cn, err := newClient(freshKey(t), psk, "testnet", []string{bootstrapAddr})
+	if err != nil {
+		t.Fatalf("newClient: %v", err)
+	}
+	defer cn.close()
+
+	if err := cn.connect(bootstrapAddr + "/p2p-circuit/p2p/" + desktop.ID().String()); err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	if !cn.isConnected() {
+		t.Fatal("expected the node to be reached through the relay it is on")
 	}
 }
 
