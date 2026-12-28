@@ -34,6 +34,9 @@ resulting from the use or misuse of this software.
         </p>
         <p v-if="searchRounds > 0" class="font-normal mt-2 text-sm">{{ $t('No node knows the account yet. The nodes that know you may be offline: the search goes on.') }}</p>
       </template>
+      <p v-if="!restoreError" class="font-bold mt-4 text-sm" data-testid="restore-stay-on">
+        <i class="fas fa-exclamation-triangle mr-1" aria-hidden="true"></i>{{ isDesktop ? $t('Do not turn off the computer, put it to sleep or close the app until the restore is over: it can take up to half an hour.') : $t('Do not turn off or put to sleep the computer the node runs on, and do not stop the node, until the restore is over: it can take up to half an hour.') }}
+      </p>
       <div v-if="!found" class="mt-4">
         <button v-if="isDesktop" type="button" @click="cancelRestore" class="text-blue text-sm flat-btn">
           {{ $t('Stop and delete the data on this device') }}
@@ -49,6 +52,7 @@ resulting from the use or misuse of this software.
     </div>
     <template v-else>
       <ul v-if="isNewDevice" class="mt-6 text-sm font-normal list-disc pl-5 space-y-1">
+        <li class="font-bold">{{ isDesktop ? $t('Do not turn off the computer, put it to sleep or close the app until the restore is over: it can take up to half an hour.') : $t('Do not turn off or put to sleep the computer the node runs on, and do not stop the node, until the restore is over: it can take up to half an hour.') }}</li>
         <li>{{ $t('Your account comes back from what other nodes keep: your profile and the tweets your followers saw. Followers, followings and messages are not restored yet.') }}</li>
         <li>{{ $t('Your wallet is not restored: import it with the private key you exported.') }}</li>
         <li>{{ $t('Paired phones have to pair again. Bookmarks, mutes, filters and settings stay on the old device.') }}</li>
@@ -202,7 +206,7 @@ export default {
       found: null,
       restoreError: "",
       restoreNetwork: "",
-      isDesktop: false,
+      isDesktop: warpnetService.isDesktopNode(),
       dataLocation: "",
       revealPassword: false,
       isLoading: false,
@@ -283,7 +287,6 @@ export default {
     async restore(network) {
       this.searching = true;
       this.restoreNetwork = network || "";
-      this.isDesktop = warpnetService.isDesktopNode();
       if (!this.isDesktop) {
         try {
           this.dataLocation = await warpnetService.dataLocation();

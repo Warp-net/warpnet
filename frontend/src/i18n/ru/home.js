@@ -111,6 +111,8 @@ export default {
   "Restore only if the old device is lost. If it still works, log in there.": "Восстанавливайте, только если старое устройство потеряно. Если оно работает, войдите на нём.",
   "An older account that never changed its login and password is found by them, not by the phrase.": "Старый аккаунт, который ни разу не менял логин и пароль, находится по ним, а не по фразе.",
   "Looking for your account on {network}…": "Ищем ваш аккаунт в сети {network}…",
+  "Do not turn off the computer, put it to sleep or close the app until the restore is over: it can take up to half an hour.": "Не выключайте компьютер, не переводите его в сон и не закрывайте приложение, пока не закончится восстановление: оно может занять до получаса.",
+  "Do not turn off or put to sleep the computer the node runs on, and do not stop the node, until the restore is over: it can take up to half an hour.": "Не выключайте и не усыпляйте компьютер, на котором работает узел, и не останавливайте узел, пока не закончится восстановление: оно может занять до получаса.",
   "No node knows the account yet. The nodes that know you may be offline: the search goes on.": "Пока ни один узел не знает этот аккаунт. Узлы, которые вас знают, могут быть не в сети: поиск продолжается.",
   "Found your account: {name}.": "Аккаунт найден: {name}.",
   "{n} tweets came back from other nodes.": "Твитов вернулось от других узлов: {n}.",

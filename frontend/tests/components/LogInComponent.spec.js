@@ -478,6 +478,27 @@ describe('LogInComponent on a device with no account', () => {
     expect(warpnetService.restoreAccount).toHaveBeenCalledTimes(1);
   });
 
+  it('warns not to turn anything off before and while the restore runs', async () => {
+    const stayOn = 'Do not turn off the computer, put it to sleep or close the app until the restore is over: it can take up to half an hour.';
+    warpnetService.signInUser.mockResolvedValueOnce({ isRestoring: true, network: 'testnet' });
+    warpnetService.restoreAccount.mockReturnValueOnce(new Promise(() => {}));
+    renderLogin({}, { isNewDevice: true });
+    expect(screen.getByText(stayOn)).toBeInTheDocument();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'I remember my login and password' }));
+    await fireEvent.update(screen.getByLabelText('Login'), 'alice');
+    await fireEvent.update(screen.getByLabelText('Password'), 'Old1234$');
+    await fireEvent.click(screen.getByRole('button', { name: 'Restore account' }));
+
+    expect(await screen.findByTestId('restore-stay-on')).toHaveTextContent(stayOn);
+  });
+
+  it('tells the owner of a remote node not to stop the node', () => {
+    warpnetService.isDesktopNode.mockReturnValueOnce(false);
+    renderLogin({}, { isNewDevice: true });
+    expect(screen.getByText(/the computer the node runs on, and do not stop the node/)).toBeInTheDocument();
+  });
+
   it('goes back to the first screen', async () => {
     const { emitted } = renderLogin({}, { isNewDevice: true });
     await fireEvent.click(screen.getByRole('button', { name: 'Back' }));
