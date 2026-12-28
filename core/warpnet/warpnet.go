@@ -320,6 +320,7 @@ type NodeMetrics struct {
 	Version         *semver.Version `json:"version"`
 	PublicAddresses string          `json:"public_addresses"`
 	RelayState      relayStatus     `json:"relay_state"`
+	Reachability    string          `json:"reachability"`
 
 	StartTime string `json:"start_time"`
 
