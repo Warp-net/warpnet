@@ -32,7 +32,7 @@ import (
 	"errors"
 	"maps"
 	"slices"
-	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Warp-net/warpnet/core/bridge"
@@ -44,17 +44,21 @@ import (
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
+	"github.com/hashicorp/golang-lru/v2/expirable"
 	log "github.com/sirupsen/logrus"
 )
 
 const (
-	restoreSearchTime = 2 * time.Minute
-	restoreTime       = 4 * time.Minute
-	restoreRetryDelay = 5 * time.Second
-	restorePoolSize   = 8
-	restorePageLimit  = uint64(100)
+	restoreSearchTime   = 2 * time.Minute
+	restoreTime         = 25 * time.Minute
+	restoreRetryDelay   = 5 * time.Second
+	restoreRequestDelay = time.Second
+	restoreCopiesTTL    = 30 * time.Minute
+	restoreCopiesSize   = 4096
+	restorePageLimit    = uint64(100)
 
 	errAccountRestored = warpnet.WarpError("the account is already on this node")
+	errRestoreRunning  = warpnet.WarpError("a restore is already running on this node")
 )
 
 type RestoreAuthStorer interface {
@@ -94,11 +98,19 @@ func StreamRestoreHandler(
 	mediaRepo RestoreMediaStorer,
 	streamer RestoreStreamer,
 ) warpnet.WarpHandlerFunc {
+	// the account's copies by the peer that sent them, kept across calls so no peer is asked twice
+	copies := expirable.NewLRU[string, []domain.User](restoreCopiesSize, nil, restoreCopiesTTL)
+	var isRestoring atomic.Bool
 	return func(_ []byte, s warpnet.WarpStream) (any, error) {
 		// an owner with a UserId means the account is already on this node
 		if authRepo.GetOwner().UserId != "" {
 			return nil, errAccountRestored
 		}
+		// one restore at a time
+		if !isRestoring.CompareAndSwap(false, true) {
+			return nil, errRestoreRunning
+		}
+		defer isRestoring.Store(false)
 		start := time.Now()
 		// the v2 key of the store key may be the one the account lives on
 		derivedKey, err := authRepo.DeriveNodePrivateKey()
@@ -117,8 +129,6 @@ func StreamRestoreHandler(
 			nodeIds = append(nodeIds, id.String())
 		}
 
-		// the account's copies by the peer that sent them
-		copies := map[string][]domain.User{}
 		var (
 			chosen    domain.User
 			witnesses []string
@@ -134,7 +144,7 @@ func StreamRestoreHandler(
 					return nil, err
 				}
 				for _, u := range users {
-					_, isAsked := copies[u.NodeId]
+					isAsked := copies.Contains(u.NodeId)
 					isOwn := slices.Contains(nodeIds, u.NodeId)
 					// skip offline, own, bridged and gateway nodes and those already asked
 					if u.NodeId == "" || u.IsOffline || isAsked || isOwn || bridge.IsBridged(u.Network) || u.NodeId == bridge.GatewayNodeID() {
@@ -149,20 +159,19 @@ func StreamRestoreHandler(
 				cursor = next
 			}
 			// ask the new peers who lives on our NodeIds
-			maps.Copy(copies, requestRestore(streamer, slices.Compact(slices.Sorted(slices.Values(peers))), nodeIds))
+			for peer, found := range requestRestore(streamer, slices.Compact(slices.Sorted(slices.Values(peers))), nodeIds, start.Add(restoreSearchTime)) {
+				copies.Add(peer, found)
+			}
 
 			// pick the user from every copy so far
-			chosen, err = identity.ChooseUser(nodeIds, slices.Concat(slices.Collect(maps.Values(copies))...))
+			chosen, err = identity.ChooseUser(nodeIds, slices.Concat(copies.Values()...))
 			// the peers whose copy puts the chosen user on one of our NodeIds
-			witnesses = witnesses[:0]
-			for peer, found := range copies {
-				isWitness := slices.ContainsFunc(found, func(u domain.User) bool {
+			witnesses = slices.DeleteFunc(copies.Keys(), func(peer string) bool {
+				found, _ := copies.Peek(peer)
+				return err != nil || !slices.ContainsFunc(found, func(u domain.User) bool {
 					return u.Id == chosen.Id && slices.Contains(nodeIds, u.NodeId)
 				})
-				if err == nil && isWitness {
-					witnesses = append(witnesses, peer)
-				}
-			}
+			})
 			// a chain or two witnesses settle it; a refusal or the deadline ends the search
 			isSure := err == nil && (len(chosen.NodeIdChanges) > 0 || len(witnesses) > 1)
 			isRefused := err != nil && !errors.Is(err, identity.ErrUnknownNodeId)
@@ -174,7 +183,7 @@ func StreamRestoreHandler(
 		}
 		// no peer knows the account: an empty answer lets the client try again
 		if errors.Is(err, identity.ErrUnknownNodeId) {
-			log.Infof("restore: %d peers asked, none knows the account yet", len(copies))
+			log.Infof("restore: %d peers asked, none knows the account yet", copies.Len())
 			return event.RestoreResponse{}, nil
 		}
 		if err != nil {
@@ -239,46 +248,36 @@ func StreamRestoreHandler(
 	}
 }
 
-// requestRestore asks every peer for the users on each of nodeIds. A peer that
-// answers nothing is listed too, so it is not asked again.
-func requestRestore(streamer RestoreStreamer, peers, nodeIds []string) map[string][]domain.User {
-	var (
-		mx     sync.Mutex
-		wg     sync.WaitGroup
-		copies = make(map[string][]domain.User, len(peers))
-		queue  = make(chan string)
-	)
-	// a goroutine pool asks the peers from the queue
-	for range min(restorePoolSize, len(peers)) {
-		wg.Go(func() {
-			for peer := range queue {
-				var found []domain.User
-				// search the peer by each of our NodeIds
-				for _, nodeId := range nodeIds {
-					resp, err := streamer.GenericStream(peer, event.PUBLIC_GET_USERS_SEARCH, event.SearchUsersEvent{Query: nodeId})
-					if err != nil {
-						log.Debugf("restore: ask %s: %v", peer, err)
-						continue
-					}
-					var users event.SearchUsersResponse
-					if err := json.Unmarshal(resp, &users); err != nil {
-						continue
-					}
-					found = append(found, users.Users...)
-				}
-				// record the peer even with nothing found, so it is not asked again
-				mx.Lock()
-				copies[peer] = found
-				mx.Unlock()
-			}
-		})
-	}
-	// hand the peers to the pool and wait for it to finish
+// requestRestore asks the peers one by one for the users on each of nodeIds
+// until the deadline. A peer that answers nothing is listed too, so it is not
+// asked again.
+func requestRestore(streamer RestoreStreamer, peers, nodeIds []string, until time.Time) map[string][]domain.User {
+	copies := make(map[string][]domain.User, len(peers))
+	// search each NodeId once: the derived key is often the current one
+	searched := slices.Compact(slices.Sorted(slices.Values(nodeIds)))
 	for _, peer := range peers {
-		queue <- peer
+		// leave the rest of the peers to the next round
+		if time.Now().After(until) {
+			break
+		}
+		var found []domain.User
+		for _, nodeId := range searched {
+			// keep well under the peer's read limit
+			time.Sleep(restoreRequestDelay)
+			resp, err := streamer.GenericStream(peer, event.PUBLIC_GET_USERS_SEARCH, event.SearchUsersEvent{Query: nodeId})
+			if err != nil {
+				log.Debugf("restore: ask %s: %v", peer, err)
+				continue
+			}
+			var users event.SearchUsersResponse
+			if err := json.Unmarshal(resp, &users); err != nil {
+				continue
+			}
+			found = append(found, users.Users...)
+		}
+		// record the peer even with nothing found, so it is not asked again
+		copies[peer] = found
 	}
-	close(queue)
-	wg.Wait()
 	return copies
 }
 
@@ -292,6 +291,8 @@ func pullRestoredTweets(streamer RestoreStreamer, peers []string, userId string,
 		cursor := ""
 		// page through the peer's tweets of the user until the deadline
 		for time.Now().Before(until) {
+			// keep well under the peer's read limit
+			time.Sleep(restoreRequestDelay)
 			resp, err := streamer.GenericStream(peer, event.PUBLIC_GET_TWEETS, event.GetAllTweetsEvent{UserId: userId, Limit: &limit, Cursor: &cursor})
 			if err != nil {
 				log.Debugf("restore: tweets of %s from %s: %v", userId, peer, err)
@@ -332,7 +333,8 @@ func pullRestoredTweets(streamer RestoreStreamer, peers []string, userId string,
 // signed by one of the user's NodeIds.
 func pullRestoredImage(streamer RestoreStreamer, peers []string, user domain.User, key string) string {
 	for _, peer := range peers {
-		// ask the peer for the image
+		// ask the peer for the image, well under its media limit
+		time.Sleep(restoreRequestDelay)
 		resp, err := streamer.GenericStream(peer, event.PUBLIC_GET_IMAGE, event.GetImageEvent{UserId: user.Id, Key: key})
 		if err != nil {
 			continue

@@ -32,6 +32,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Warp-net/warpnet/core/bridge"
@@ -111,11 +112,19 @@ type restorePeersDouble struct {
 	users  map[string][]domain.User
 	tweets map[string][]domain.Tweet
 	images map[string]map[string]string
+	asked  map[string]int
+	times  *[]time.Time
 }
 
 func (p restorePeersDouble) GenericStream(peer string, path stream.WarpRoute, data any) ([]byte, error) {
+	if p.times != nil {
+		*p.times = append(*p.times, time.Now())
+	}
 	switch path {
 	case event.PUBLIC_GET_USERS_SEARCH:
+		if p.asked != nil {
+			p.asked[peer]++
+		}
 		return json.Marshal(event.SearchUsersResponse{Users: p.users[peer], Cursor: event.EndCursor})
 	case event.PUBLIC_GET_TWEETS:
 		return json.Marshal(event.TweetsResponse{Tweets: p.tweets[peer], Cursor: event.EndCursor})
@@ -139,7 +148,12 @@ func runRestore(t *testing.T, auth *restoreAuthDouble, members []domain.User, pe
 	users := &restoreUsersDouble{members: members, writes: auth.writes}
 	tweets := &restoreTweetsDouble{writes: auth.writes}
 	media := &restoreMediaDouble{}
-	resp, err := StreamRestoreHandler(auth, users, tweets, media, peers)([]byte("{}"), nil)
+	restore := StreamRestoreHandler(auth, users, tweets, media, peers)
+	var (
+		resp any
+		err  error
+	)
+	synctest.Test(t, func(*testing.T) { resp, err = restore([]byte("{}"), nil) })
 	return resp, err, users, tweets, media
 }
 
@@ -241,4 +255,75 @@ func TestRestoreRefusesWhatPeersDisagreeOn(t *testing.T) {
 	auth.owner.UserId = "user"
 	_, err, _, _, _ = runRestore(t, auth, members, restorePeersDouble{})
 	require.ErrorIs(t, err, errAccountRestored)
+}
+
+func TestRestoreAsksEveryPeerOnceAndSlowly(t *testing.T) {
+	_, p1 := newRestoreKey(t)
+	_, p2 := newRestoreKey(t)
+	_, p3 := newRestoreKey(t)
+	at := time.Now().UTC()
+	account := domain.User{Id: "user", NodeId: testSignerID.String()}
+	times := []time.Time{}
+	peers := restorePeersDouble{
+		users:  map[string][]domain.User{p2: {account}},
+		tweets: map[string][]domain.Tweet{p2: {{Id: "t1", UserId: "user", Text: "one", CreatedAt: at}}},
+		asked:  map[string]int{},
+		times:  &times,
+	}
+	writes := []string{}
+	auth := &restoreAuthDouble{keys: []ed25519.PrivateKey{testSignerKey}, derived: testSignerKey, writes: &writes}
+	users := &restoreUsersDouble{members: []domain.User{{Id: "p1", NodeId: p1}, {Id: "p3", NodeId: p3}}, writes: &writes}
+	restore := StreamRestoreHandler(auth, users, &restoreTweetsDouble{writes: &writes}, &restoreMediaDouble{}, peers)
+
+	var resp any
+	synctest.Test(t, func(t *testing.T) {
+		var err error
+		resp, err = restore([]byte("{}"), nil)
+		require.NoError(t, err)
+	})
+	require.Empty(t, resp.(event.RestoreResponse).User.Id, "no peer knows the account yet")
+	require.Equal(t, map[string]int{p1: 1, p3: 1}, peers.asked, "a NodeId the derived key repeats is searched once")
+	require.Len(t, times, 2)
+	requirePaced(t, times)
+	times = times[:0]
+
+	users.members = append(users.members, domain.User{Id: "p2", NodeId: p2})
+	synctest.Test(t, func(t *testing.T) {
+		var err error
+		resp, err = restore([]byte("{}"), nil)
+		require.NoError(t, err)
+	})
+	require.Equal(t, "user", resp.(event.RestoreResponse).User.Id)
+	require.Equal(t, map[string]int{p1: 1, p2: 1, p3: 1}, peers.asked, "the next call asks only the peers met since")
+	require.Len(t, times, 2, "a search of p2 and a page of its tweets")
+	requirePaced(t, times)
+}
+
+func requirePaced(t *testing.T, times []time.Time) {
+	t.Helper()
+	for i := 1; i < len(times); i++ {
+		require.GreaterOrEqual(t, times[i].Sub(times[i-1]), restoreRequestDelay, "requests to peers keep a pause")
+	}
+}
+
+func TestRestoreRunsOneAtATime(t *testing.T) {
+	_, p1 := newRestoreKey(t)
+	writes := []string{}
+	auth := &restoreAuthDouble{keys: []ed25519.PrivateKey{testSignerKey}, derived: testSignerKey, writes: &writes}
+	users := &restoreUsersDouble{members: []domain.User{{Id: "p1", NodeId: p1}}, writes: &writes}
+	restore := StreamRestoreHandler(auth, users, &restoreTweetsDouble{writes: &writes}, &restoreMediaDouble{}, restorePeersDouble{})
+
+	synctest.Test(t, func(t *testing.T) {
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			_, _ = restore([]byte("{}"), nil)
+		}()
+		synctest.Wait()
+		_, err := restore([]byte("{}"), nil)
+		require.ErrorIs(t, err, errRestoreRunning)
+		<-done
+		_, err = restore([]byte("{}"), nil)
+		require.NoError(t, err, "the next restore starts once the first is over")
+	})
 }

@@ -555,7 +555,7 @@ const importStreamDeadline = 10 * time.Minute
 
 // restoreStreamDeadline lets the restore route wait for peers that know the
 // account and take its tweets and images from them.
-const restoreStreamDeadline = 5 * time.Minute
+const restoreStreamDeadline = 30 * time.Minute
 
 func (n *WarpNode) SelfStream(
 	from, to warpnet.WarpPeerID, path stream.WarpRoute, data any,
