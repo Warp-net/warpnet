@@ -48,11 +48,11 @@ import (
 )
 
 const (
-	restoreSearchTime  = 2 * time.Minute
-	restoreTime        = 4 * time.Minute
-	restoreRetryDelay  = 5 * time.Second
-	restoreParallelism = 8
-	restorePageLimit   = uint64(100)
+	restoreSearchTime = 2 * time.Minute
+	restoreTime       = 4 * time.Minute
+	restoreRetryDelay = 5 * time.Second
+	restorePoolSize   = 8
+	restorePageLimit  = uint64(100)
 
 	errAccountRestored = warpnet.WarpError("the account is already on this node")
 )
@@ -149,7 +149,7 @@ func StreamRestoreHandler(
 				cursor = next
 			}
 			// ask the new peers who lives on our NodeIds
-			maps.Copy(copies, askRestorePeers(streamer, slices.Compact(slices.Sorted(slices.Values(peers))), nodeIds))
+			maps.Copy(copies, requestRestore(streamer, slices.Compact(slices.Sorted(slices.Values(peers))), nodeIds))
 
 			// pick the user from every copy so far
 			chosen, err = identity.ChooseUser(nodeIds, slices.Concat(slices.Collect(maps.Values(copies))...))
@@ -239,40 +239,45 @@ func StreamRestoreHandler(
 	}
 }
 
-// askRestorePeers asks every peer for the users on each of nodeIds. A peer that
+// requestRestore asks every peer for the users on each of nodeIds. A peer that
 // answers nothing is listed too, so it is not asked again.
-func askRestorePeers(streamer RestoreStreamer, peers, nodeIds []string) map[string][]domain.User {
+func requestRestore(streamer RestoreStreamer, peers, nodeIds []string) map[string][]domain.User {
 	var (
 		mx     sync.Mutex
 		wg     sync.WaitGroup
 		copies = make(map[string][]domain.User, len(peers))
-		slots  = make(chan struct{}, restoreParallelism)
+		queue  = make(chan string)
 	)
-	for _, peer := range peers {
+	// a goroutine pool asks the peers from the queue
+	for range min(restorePoolSize, len(peers)) {
 		wg.Go(func() {
-			// ask at most restoreParallelism peers at once
-			slots <- struct{}{}
-			defer func() { <-slots }()
-			var found []domain.User
-			// search the peer by each of our NodeIds
-			for _, nodeId := range nodeIds {
-				resp, err := streamer.GenericStream(peer, event.PUBLIC_GET_USERS_SEARCH, event.SearchUsersEvent{Query: nodeId})
-				if err != nil {
-					log.Debugf("restore: ask %s: %v", peer, err)
-					continue
+			for peer := range queue {
+				var found []domain.User
+				// search the peer by each of our NodeIds
+				for _, nodeId := range nodeIds {
+					resp, err := streamer.GenericStream(peer, event.PUBLIC_GET_USERS_SEARCH, event.SearchUsersEvent{Query: nodeId})
+					if err != nil {
+						log.Debugf("restore: ask %s: %v", peer, err)
+						continue
+					}
+					var users event.SearchUsersResponse
+					if err := json.Unmarshal(resp, &users); err != nil {
+						continue
+					}
+					found = append(found, users.Users...)
 				}
-				var users event.SearchUsersResponse
-				if err := json.Unmarshal(resp, &users); err != nil {
-					continue
-				}
-				found = append(found, users.Users...)
+				// record the peer even with nothing found, so it is not asked again
+				mx.Lock()
+				copies[peer] = found
+				mx.Unlock()
 			}
-			// record the peer even with nothing found, so it is not asked again
-			mx.Lock()
-			copies[peer] = found
-			mx.Unlock()
 		})
 	}
+	// hand the peers to the pool and wait for it to finish
+	for _, peer := range peers {
+		queue <- peer
+	}
+	close(queue)
 	wg.Wait()
 	return copies
 }
