@@ -29,6 +29,7 @@ package identity
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
@@ -193,68 +194,80 @@ func (i *Identity) UpdateNodeId(user domain.User) (domain.User, error) {
 
 // MergeAgreedCopies merges the copies peers keep of the user on one of
 // ownNodeIds, the NodeIds whose keys this node holds, into one user. A copy
-// whose chain ends on ownNodeIds was signed by that key, so the signed copies
-// decide; with none, the copies with no chain must all name the same user. The
-// profile comes from the copy updated last, the NodeId and the chain from the
-// longest chain.
+// whose NodeId change chain ends on ownNodeIds carries our key's signature, so
+// such copies decide; with none, the copies with no chain must all name the
+// same user. The profile comes from the copy updated last, the NodeId and the
+// chain from the longest chain.
 func (i *Identity) MergeAgreedCopies(ownNodeIds []string, peersCopies []domain.User) (domain.User, error) {
-	var signed, unsigned []domain.User
+	// drop the copies whose chain is broken: it must verify and end on the copy's NodeId
+	var intactCopies []domain.User
 	for _, u := range peersCopies {
 		chain := Chain(u.NodeIdChanges)
-		// drop a copy whose chain does not end on its NodeId or does not verify
-		if len(chain) > 0 && (chain[len(chain)-1].To != u.NodeId || chain.Verify(u.Id) != nil) {
-			continue
+		isBroken := len(chain) > 0 && (chain[len(chain)-1].To != u.NodeId || chain.Verify(u.Id) != nil)
+		if !isBroken {
+			intactCopies = append(intactCopies, u)
 		}
-		if !slices.Contains(ownNodeIds, u.NodeId) {
-			// a signed move away from one of our NodeIds means the login and password or the phrase are old
-			isPassingOurs := slices.ContainsFunc(u.ListNodeIds(), func(id string) bool { return slices.Contains(ownNodeIds, id) })
-			if len(chain) > 0 && isPassingOurs {
-				return domain.User{}, ErrOldNodeId
-			}
-			// skip a copy of a user on another NodeId
-			continue
-		}
-		// a copy with a chain that ends on our NodeId was signed by our key
-		if len(chain) > 0 {
-			signed = append(signed, u)
-			continue
-		}
-		unsigned = append(unsigned, u)
 	}
 
-	// the signed copies decide; with none, the copies with no chain do
-	deciding := signed
-	if len(deciding) == 0 {
-		deciding = unsigned
+	// a chain that leads away from one of our NodeIds means the login and password or the phrase are old
+	for _, u := range intactCopies {
+		isLeavingOurs := len(u.NodeIdChanges) > 0 && !slices.Contains(ownNodeIds, u.NodeId) &&
+			slices.ContainsFunc(u.ListNodeIds(), func(id string) bool { return slices.Contains(ownNodeIds, id) })
+		if isLeavingOurs {
+			return domain.User{}, ErrOldNodeId
+		}
 	}
-	// no peer keeps a user on our NodeIds
+
+	// sort the copies on our NodeIds: the last change of a chain that ends there
+	// was signed by our key, and a copy with no chain is only the peer's word
+	var signedByOurKey, withoutChain []domain.User
+	for _, u := range intactCopies {
+		switch {
+		case !slices.Contains(ownNodeIds, u.NodeId):
+		case len(u.NodeIdChanges) > 0:
+			signedByOurKey = append(signedByOurKey, u)
+		default:
+			withoutChain = append(withoutChain, u)
+		}
+	}
+
+	// the copies signed by our key decide; with none, the copies with no chain do
+	deciding := signedByOurKey
+	if len(deciding) == 0 {
+		deciding = withoutChain
+	}
 	if len(deciding) == 0 {
 		return domain.User{}, ErrUnknownNodeId
 	}
+
 	// the deciding copies must all name one user
 	userId := deciding[0].Id
 	if slices.ContainsFunc(deciding, func(u domain.User) bool { return u.Id != userId }) {
 		return domain.User{}, ErrUserConflict
 	}
 
-	// merge that user's copies: the profile updated last, the longest chain, frozen if any copy is
-	var merged, longest domain.User
-	isFrozen := false
-	for _, u := range slices.Concat(signed, unsigned) {
-		if u.Id != userId {
-			continue
-		}
-		isFrozen = isFrozen || u.IsFrozen
-		if merged.Id == "" || (u.UpdatedAt != nil && (merged.UpdatedAt == nil || u.UpdatedAt.After(*merged.UpdatedAt))) {
+	// that user's copies on our NodeIds, signed or not
+	userCopies := slices.DeleteFunc(slices.Concat(signedByOurKey, withoutChain), func(u domain.User) bool {
+		return u.Id != userId
+	})
+
+	// the profile comes from the copy updated last
+	merged := userCopies[0]
+	for _, u := range userCopies[1:] {
+		if u.UpdatedAt != nil && (merged.UpdatedAt == nil || u.UpdatedAt.After(*merged.UpdatedAt)) {
 			merged = u
 		}
-		if longest.Id == "" || len(u.NodeIdChanges) > len(longest.NodeIdChanges) {
-			longest = u
-		}
 	}
+
+	// the NodeId and the chain come from the longest chain
+	longest := slices.MaxFunc(userCopies, func(a, b domain.User) int {
+		return cmp.Compare(len(a.NodeIdChanges), len(b.NodeIdChanges))
+	})
 	merged.NodeId = longest.NodeId
 	merged.NodeIdChanges = longest.NodeIdChanges
-	merged.IsFrozen = isFrozen
+
+	// one frozen copy freezes the user
+	merged.IsFrozen = slices.ContainsFunc(userCopies, func(u domain.User) bool { return u.IsFrozen })
 	return merged, nil
 }
 
