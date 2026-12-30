@@ -4,8 +4,10 @@ package handler
 import (
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"github.com/Warp-net/warpnet/core/ratelimit"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 )
@@ -36,13 +38,13 @@ func (s stubSearchUserFetcher) CreateWithTTL(u domain.User, _ time.Duration) (do
 
 func TestStreamSearchUsersHandler(t *testing.T) {
 	t.Run("invalid payload", func(t *testing.T) {
-		_, err := StreamSearchUsersHandler(stubSearchUserFetcher{})([]byte("{"), nil)
+		_, err := StreamSearchUsersHandler(stubSearchUserFetcher{}, ratelimit.NewSemaphore(1))([]byte("{"), nil)
 		if err == nil {
 			t.Fatal("expected error")
 		}
 	})
 	t.Run("empty query", func(t *testing.T) {
-		_, err := StreamSearchUsersHandler(stubSearchUserFetcher{})(marshal(t, event.SearchUsersEvent{}), nil)
+		_, err := StreamSearchUsersHandler(stubSearchUserFetcher{}, ratelimit.NewSemaphore(1))(marshal(t, event.SearchUsersEvent{}), nil)
 		if err == nil {
 			t.Fatal("expected error")
 		}
@@ -51,7 +53,7 @@ func TestStreamSearchUsersHandler(t *testing.T) {
 		repoErr := errors.New("boom")
 		_, err := StreamSearchUsersHandler(stubSearchUserFetcher{searchFn: func(_ string, _ *uint64, _ *string) ([]domain.User, string, error) {
 			return nil, "", repoErr
-		}})(marshal(t, event.SearchUsersEvent{Query: "alice"}), nil)
+		}}, ratelimit.NewSemaphore(1))(marshal(t, event.SearchUsersEvent{Query: "alice"}), nil)
 		if !errors.Is(err, repoErr) {
 			t.Fatalf("expected repo error: %v", err)
 		}
@@ -62,7 +64,7 @@ func TestStreamSearchUsersHandler(t *testing.T) {
 				{Id: "01KTRA1QJ8M2W7Y4ZB6C9D3E5F@warpnet-gw.example", Username: "alice testnet"},
 				{Id: "alice@mastodon.social", Username: "alice"},
 			}, "end", nil
-		}})(marshal(t, event.SearchUsersEvent{Query: "alice"}), nil)
+		}}, ratelimit.NewSemaphore(1))(marshal(t, event.SearchUsersEvent{Query: "alice"}), nil)
 		if err != nil {
 			t.Fatalf("unexpected: %v", err)
 		}
@@ -70,6 +72,26 @@ func TestStreamSearchUsersHandler(t *testing.T) {
 		if len(r.Users) != 1 || r.Users[0].Id != "alice@mastodon.social" {
 			t.Fatalf("expected only alice@mastodon.social, got: %+v", r.Users)
 		}
+	})
+	t.Run("too many searches at once", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			limiter := ratelimit.NewSemaphore(1)
+			if err := limiter.Acquire(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			searched := false
+			_, err := StreamSearchUsersHandler(stubSearchUserFetcher{searchFn: func(_ string, _ *uint64, _ *string) ([]domain.User, string, error) {
+				searched = true
+				return nil, "end", nil
+			}}, limiter)(marshal(t, event.SearchUsersEvent{Query: "alice"}), nil)
+			if !errors.Is(err, errTooManySearches) || searched {
+				t.Fatalf("a search that waits past its slot must be refused unread: %v", err)
+			}
+			limiter.Release()
+			if _, err := StreamSearchUsersHandler(stubSearchUserFetcher{}, limiter)(marshal(t, event.SearchUsersEvent{Query: "alice"}), nil); err != nil {
+				t.Fatalf("a free slot lets the search run: %v", err)
+			}
+		})
 	})
 	t.Run("happy path passes through cursor and limit", func(t *testing.T) {
 		var gotQuery string
@@ -82,7 +104,7 @@ func TestStreamSearchUsersHandler(t *testing.T) {
 			gotLimit = l
 			gotCursor = c
 			return []domain.User{{Id: "u1", Username: "alice"}}, "end", nil
-		}})(marshal(t, event.SearchUsersEvent{Query: "alice", Limit: &limit, Cursor: &cursor}), nil)
+		}}, ratelimit.NewSemaphore(1))(marshal(t, event.SearchUsersEvent{Query: "alice", Limit: &limit, Cursor: &cursor}), nil)
 		if err != nil {
 			t.Fatalf("unexpected: %v", err)
 		}

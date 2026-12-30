@@ -247,3 +247,113 @@ func TestAPasswordOnlyAccountCanStillShowAPhraseLater(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, signUp.UserId, restored.UserId)
 }
+
+// finishRestore writes what the restore takes from peers, as the restore
+// handler does: the user, its chain, the key peers know, the owner last.
+func finishRestore(t *testing.T, repo *database.AuthRepo, db *local_store.DB, user domain.User, key ed25519.PrivateKey) {
+	t.Helper()
+	if key != nil {
+		require.NoError(t, repo.SetNodePrivateKey(key))
+	}
+	require.NoError(t, repo.SetNodeIdChanges(user.NodeIdChanges))
+	_, err := database.NewUserRepo(db, "testnet").Create(user)
+	require.NoError(t, err)
+	owner := repo.GetOwner()
+	owner.UserId, owner.RedundantUserID, owner.CreatedAt = user.Id, user.Id, user.CreatedAt
+	_, err = repo.SetOwner(owner)
+	require.NoError(t, err)
+}
+
+func TestARestoreByPairWaitsForPeersAndNeverSignsUp(t *testing.T) {
+	oldDevice := newDiskStore(t)
+	as, _ := bootNode(t, oldDevice)
+	signUp, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Old1234$"}, security.PSK{})
+	require.NoError(t, err)
+	restart(oldDevice)
+
+	db := newDiskStore(t)
+	as, _ = bootNode(t, db)
+	restoring, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Old1234$", IsRestore: true}, security.PSK{})
+	require.NoError(t, err)
+	require.Empty(t, restoring.UserId, "the account is not known until peers answer")
+	require.Empty(t, restoring.RecoveryPhrase)
+	require.True(t, as.IsAuthenticated(), "the node runs to ask peers")
+	_, err = database.NewUserRepo(db, "testnet").GetByNodeID(restoring.ID)
+	require.ErrorIs(t, err, database.ErrUserNotFound, "no new user is made")
+	restart(db)
+
+	as, repo := bootNode(t, db)
+	resumed, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Old1234$"}, security.PSK{})
+	require.NoError(t, err)
+	require.Empty(t, resumed.UserId, "a login into a store that is being restored goes on restoring")
+
+	v2, err := repo.DeriveNodePrivateKey()
+	require.NoError(t, err)
+	finishRestore(t, repo, db, domain.User{Id: signUp.UserId, NodeId: signUp.ID, Username: "alice"}, v2)
+	restart(db)
+
+	as, _ = bootNode(t, db)
+	restored, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Old1234$"}, security.PSK{})
+	require.NoError(t, err)
+	require.Equal(t, signUp.UserId, restored.UserId)
+	require.Equal(t, signUp.ID, restored.ID, "the node comes back on the NodeId peers know")
+	requireOwnRecord(t, db, signUp.UserId, signUp.ID, 0)
+}
+
+func TestARestoreByPhraseSignsTheChangeAfterThePeersChain(t *testing.T) {
+	oldDevice := newDiskStore(t)
+	as, _ := bootNode(t, oldDevice)
+	signUp, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Old1234$"}, security.PSK{})
+	require.NoError(t, err)
+	restart(oldDevice)
+	as, oldRepo := bootNode(t, oldDevice)
+	changed, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Old1234$", NewLogin: "carol", NewPassword: "New1234$"}, security.PSK{})
+	require.NoError(t, err)
+	chain, err := oldRepo.GetNodeIdChanges()
+	require.NoError(t, err)
+	require.Len(t, chain, 1)
+	phrase, err := oldRepo.GetRecoveryPhrase("carol", "New1234$")
+	require.NoError(t, err)
+	restart(oldDevice)
+
+	db := newDiskStore(t)
+	as, repo := bootNode(t, db)
+	restoring, err := as.AuthLogin(event.LoginEvent{RecoveryPhrase: phrase, Username: "dave", Password: "Dave1234$"}, security.PSK{})
+	require.NoError(t, err)
+	require.Empty(t, restoring.UserId)
+	require.Len(t, strings.Fields(restoring.RecoveryPhrase), 24)
+	require.NotEqual(t, changed.ID, restoring.ID, "the new pair moves the node on")
+
+	finishRestore(t, repo, db, domain.User{Id: signUp.UserId, NodeId: changed.ID, NodeIdChanges: chain}, nil)
+	restart(db)
+
+	as, _ = bootNode(t, db)
+	restored, err := as.AuthLogin(event.LoginEvent{Username: "dave", Password: "Dave1234$"}, security.PSK{})
+	require.NoError(t, err)
+	require.Equal(t, signUp.UserId, restored.UserId)
+	require.Equal(t, restoring.ID, restored.ID)
+	requireOwnRecord(t, db, signUp.UserId, restored.ID, 2)
+}
+
+func TestALoginAfterARestoreCutShortNeverSignsUp(t *testing.T) {
+	db := newDiskStore(t)
+	require.NoError(t, database.NewAuthRepo(db, "testnet").RestoreAccess("", "alice", "Old1234$"), "the node dies before the auth service goes on")
+	restart(db)
+
+	as, _ := bootNode(t, db)
+	resumed, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Old1234$"}, security.PSK{})
+	require.NoError(t, err)
+	require.Empty(t, resumed.UserId)
+}
+
+func TestARestoreByPairIsRefusedOnADeviceWithAnAccount(t *testing.T) {
+	db := newDiskStore(t)
+	as, _ := bootNode(t, db)
+	_, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Old1234$"}, security.PSK{})
+	require.NoError(t, err)
+	restart(db)
+
+	as, _ = bootNode(t, db)
+	_, err = as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Old1234$", IsRestore: true}, security.PSK{})
+	require.ErrorIs(t, err, database.ErrAccountExists)
+}

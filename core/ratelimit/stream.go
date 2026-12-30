@@ -79,6 +79,7 @@ var (
 	upload    = PerMinute(10, 30)
 	report    = PerMinute(10, 30)
 	pairing   = PerMinute(5, 15)
+	search    = PerMinute(10, 30)
 	gateway   = PerMinute(600, 6000)
 )
 
@@ -131,6 +132,8 @@ func NewStreamLimiter(s Settings, ratings PeersRatings) *StreamLimiter {
 			event.PRIVATE_POST_NOTIFICATION_READ: read,
 
 			event.PUBLIC_POST_REPORT: report,
+
+			event.PUBLIC_GET_USERS_SEARCH: search,
 
 			event.PRIVATE_POST_PAIR:          pairing,
 			event.PUBLIC_POST_NODE_CHALLENGE: pairing,

@@ -552,6 +552,10 @@ func (n *WarpNode) Prioritizer() Prioritizer {
 // far longer than the default one-minute self-stream budget.
 const importStreamDeadline = 10 * time.Minute
 
+// restoreStreamDeadline lets the restore route wait for peers that know the
+// account and take its tweets and images from them.
+const restoreStreamDeadline = 30 * time.Minute
+
 func (n *WarpNode) SelfStream(
 	from, to warpnet.WarpPeerID, path stream.WarpRoute, data any,
 ) (_ []byte, err error) {
@@ -580,8 +584,11 @@ func (n *WarpNode) SelfStream(
 	}()
 
 	deadline := time.Minute
-	if string(path) == warpevent.PRIVATE_POST_IMPORT_TWITTER_TWEET {
+	switch string(path) {
+	case warpevent.PRIVATE_POST_IMPORT_TWITTER_TWEET:
 		deadline = importStreamDeadline
+	case warpevent.PRIVATE_POST_RESTORE:
+		deadline = restoreStreamDeadline
 	}
 
 	_ = streamServer.SetDeadline(time.Now().Add(deadline))

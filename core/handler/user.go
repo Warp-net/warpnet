@@ -28,6 +28,7 @@ resulting from the use or misuse of this software.
 package handler
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -49,6 +50,9 @@ import (
 const (
 	errEmptyUserId      = warpnet.WarpError("empty user id")
 	errNodeInfoRejected = warpnet.WarpError("node rejected info request")
+	errTooManySearches  = warpnet.WarpError("search users: too many searches at once")
+
+	userSearchWait = 2 * time.Second
 
 	// bridgedUserTTL bounds how long a gateway suggestion stays in the users
 	// store, so suggestions cannot pile up there.
@@ -84,6 +88,11 @@ type UserFetcher interface {
 
 type UserAuthStorer interface {
 	GetOwner() domain.Owner
+}
+
+type UserSearchLimiter interface {
+	Acquire(ctx context.Context) error
+	Release()
 }
 
 type UserLinkedChecker interface {
@@ -208,7 +217,7 @@ func updateOtherUser(ev event.GetUserEvent, user domain.User, streamer UserStrea
 	return user, nil
 }
 
-func StreamSearchUsersHandler(userRepo UserFetcher) warpnet.WarpHandlerFunc {
+func StreamSearchUsersHandler(userRepo UserFetcher, limiter UserSearchLimiter) warpnet.WarpHandlerFunc {
 	pool := warpnet.NewObjectPool[event.SearchUsersEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
 		ev := pool.Get()
@@ -219,6 +228,12 @@ func StreamSearchUsersHandler(userRepo UserFetcher) warpnet.WarpHandlerFunc {
 		if ev.Query == "" {
 			return nil, warpnet.WarpError("search users: empty query")
 		}
+		ctx, cancel := context.WithTimeout(context.Background(), userSearchWait)
+		defer cancel()
+		if err := limiter.Acquire(ctx); err != nil {
+			return nil, errTooManySearches
+		}
+		defer limiter.Release()
 		users, cur, err := userRepo.Search(ev.Query, ev.Limit, ev.Cursor)
 		if err != nil {
 			return nil, err

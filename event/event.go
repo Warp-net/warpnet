@@ -358,10 +358,18 @@ type LoginEvent struct {
 	NewPassword    string `json:"new_password,omitempty"` //nolint:gosec
 	RecoveryPhrase string `json:"recovery_phrase,omitempty"`
 	IsRecoverable  bool   `json:"is_recoverable,omitempty"`
+	IsRestore      bool   `json:"is_restore,omitempty"`
 }
 
 // LoginResponse defines model for LoginResponse.
 type LoginResponse = domain.AuthNodeInfo
+
+// RestoreResponse defines model for RestoreResponse: an empty User means no
+// peer knows the account yet.
+type RestoreResponse struct {
+	User        domain.User `json:"user"`
+	TweetsCount int         `json:"tweets_count"`
+}
 
 // RecoveryPhraseResponse defines model for RecoveryPhraseResponse.
 type RecoveryPhraseResponse struct {

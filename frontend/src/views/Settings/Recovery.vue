@@ -16,7 +16,7 @@
 
       <div class="px-5 py-4 border-b border-lighter">
         <p class="text-sm text-dark">
-          {{ $t('The recovery phrase is 24 words that open this account without the password. If you forget the password, they let you set a new one on this device. Anyone who has them and this device can do the same.') }}
+          {{ $t('The recovery phrase is 24 words that open this account without the password. If you forget the password, they let you set a new one on this device, or bring the account back on a new one. Anyone who has them can do the same.') }}
         </p>
       </div>
 

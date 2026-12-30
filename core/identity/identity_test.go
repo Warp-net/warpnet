@@ -65,12 +65,8 @@ func nodeIdOf(t *testing.T, key ed25519.PrivateKey) string {
 
 func signChain(t *testing.T, keys ...ed25519.PrivateKey) Chain {
 	t.Helper()
-	var chain Chain
-	for i := 1; i < len(keys); i++ {
-		extended, err := chain.Extend("user", keys[i-1], keys[i])
-		require.NoError(t, err)
-		chain = extended
-	}
+	chain, err := Chain(nil).Extend("user", keys...)
+	require.NoError(t, err)
 	return chain
 }
 
@@ -80,6 +76,28 @@ func sameNodeTwice(t *testing.T, key ed25519.PrivateKey) []domain.NodeIdChange {
 	chain, err := Chain(nil).Extend("user", key, key)
 	require.NoError(t, err)
 	return chain
+}
+
+func TestExtendSignsEveryKeyAfterTheChainsEnd(t *testing.T) {
+	keys := []ed25519.PrivateKey{newNodeKey(t), newNodeKey(t), newNodeKey(t)}
+	chain := signChain(t, keys[0], keys[1])
+
+	extended, err := chain.Extend("user", keys...)
+	require.NoError(t, err)
+	require.Len(t, extended, 2, "only the keys after the one the chain ends on are signed")
+	require.NoError(t, extended.Verify("user"))
+	require.Equal(t, nodeIdOf(t, keys[2]), extended[1].To)
+
+	same, err := extended.Extend("user", keys...)
+	require.NoError(t, err)
+	require.Equal(t, extended, same, "a chain that ends on the newest key stays as it is")
+
+	_, err = extended.Extend("user", newNodeKey(t), newNodeKey(t))
+	require.ErrorIs(t, err, ErrBadNodeIdChange, "the keys must reach the NodeId the chain ends on")
+
+	nodeIds, err := ListNodeIds(keys...)
+	require.NoError(t, err)
+	require.Equal(t, []string{nodeIdOf(t, keys[0]), nodeIdOf(t, keys[1]), nodeIdOf(t, keys[2])}, nodeIds)
 }
 
 func TestSignedNodeIdChangesVerifyAndListEveryNode(t *testing.T) {
@@ -272,4 +290,59 @@ func TestUpdateNodeIdKeepsAChainThatArrivesOnTheSameNode(t *testing.T) {
 	require.Equal(t, n1, kept.NodeId)
 	require.Len(t, kept.NodeIdChanges, 1, "a node that met the user after the change learns its old NodeIds")
 	require.Len(t, users.saved, 1)
+}
+
+func TestMergeAgreedCopiesTrustsTheSignedCopy(t *testing.T) {
+	k0, k1 := newNodeKey(t), newNodeKey(t)
+	n0, n1 := nodeIdOf(t, k0), nodeIdOf(t, k1)
+	toN1 := signChain(t, k0, k1)
+	older, newer := time.Now().Add(-time.Hour), time.Now()
+
+	signed := domain.User{Id: "user", NodeId: n1, NodeIdChanges: toN1, Username: "old name", UpdatedAt: &older}
+	fresh := domain.User{Id: "user", NodeId: n1, Username: "alice", UpdatedAt: &newer}
+	liar := domain.User{Id: "mallory", NodeId: n1, UpdatedAt: &newer}
+
+	chosen, err := NewIdentity(nil).MergeAgreedCopies([]string{n1}, []domain.User{liar, fresh, signed})
+	require.NoError(t, err, "a signed copy outweighs copies with no chain")
+	require.Equal(t, "user", chosen.Id)
+	require.Equal(t, "alice", chosen.Username, "the profile comes from the copy updated last")
+	require.Len(t, chosen.NodeIdChanges, 1, "the chain comes from the longest copy")
+	require.Equal(t, n1, chosen.NodeId)
+
+	other := signChain(t, k0, k1)
+	other[0].UserId = "mallory"
+	_, err = NewIdentity(nil).MergeAgreedCopies([]string{n1}, []domain.User{signed, {Id: "mallory", NodeId: n1, NodeIdChanges: other}})
+	require.NoError(t, err, "a chain that does not verify for its user is dropped")
+
+	_, err = NewIdentity(nil).MergeAgreedCopies([]string{n0}, []domain.User{{Id: "user", NodeId: n0, NodeIdChanges: toN1}})
+	require.ErrorIs(t, err, ErrUnknownNodeId, "a chain must end at the copy's NodeId")
+}
+
+func TestMergeAgreedCopiesNeedsCopiesWithNoChainToAgree(t *testing.T) {
+	n0 := nodeIdOf(t, newNodeKey(t))
+
+	chosen, err := NewIdentity(nil).MergeAgreedCopies([]string{n0}, []domain.User{{Id: "user", NodeId: n0}, {Id: "user", NodeId: n0}})
+	require.NoError(t, err)
+	require.Equal(t, "user", chosen.Id)
+
+	_, err = NewIdentity(nil).MergeAgreedCopies([]string{n0}, []domain.User{{Id: "user", NodeId: n0}, {Id: "mallory", NodeId: n0}})
+	require.ErrorIs(t, err, ErrUserConflict)
+
+	_, err = NewIdentity(nil).MergeAgreedCopies([]string{n0}, []domain.User{{Id: "user", NodeId: nodeIdOf(t, newNodeKey(t))}})
+	require.ErrorIs(t, err, ErrUnknownNodeId, "a copy on another NodeId says nothing")
+	_, err = NewIdentity(nil).MergeAgreedCopies([]string{n0}, nil)
+	require.ErrorIs(t, err, ErrUnknownNodeId)
+}
+
+func TestMergeAgreedCopiesRefusesAnOldNodeId(t *testing.T) {
+	k0, k1, k2 := newNodeKey(t), newNodeKey(t), newNodeKey(t)
+	n0, n1, n2 := nodeIdOf(t, k0), nodeIdOf(t, k1), nodeIdOf(t, k2)
+	toN2 := signChain(t, k0, k1, k2)
+
+	_, err := NewIdentity(nil).MergeAgreedCopies([]string{n1}, []domain.User{{Id: "user", NodeId: n1}, {Id: "user", NodeId: n2, NodeIdChanges: toN2}})
+	require.ErrorIs(t, err, ErrOldNodeId, "a chain that goes on from our NodeId means we are an old one")
+
+	frozen, err := NewIdentity(nil).MergeAgreedCopies([]string{n0, n2}, []domain.User{{Id: "user", NodeId: n2, NodeIdChanges: toN2, IsFrozen: true}})
+	require.NoError(t, err, "a NodeId of ours earlier in the chain is fine when the chain ends at ours")
+	require.True(t, frozen.IsFrozen)
 }

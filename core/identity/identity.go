@@ -29,6 +29,7 @@ package identity
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
@@ -47,6 +48,9 @@ const (
 	ErrBadNodeIdChange      = warpnet.WarpError("the NodeId changes do not verify")
 	ErrNodeIdChangeConflict = warpnet.WarpError("two NodeId changes left one NodeId: the user is frozen")
 	ErrUserOfAnotherNode    = warpnet.WarpError("user is bound to another node")
+	ErrUnknownNodeId        = warpnet.WarpError("no peer knows a user on this NodeId")
+	ErrUserConflict         = warpnet.WarpError("peers name different users on this NodeId")
+	ErrOldNodeId            = warpnet.WarpError("the login and password or the phrase are old ones: the user has moved to another NodeId")
 )
 
 // Chain is a user's history of NodeIds, one change signed by both NodeIds per step.
@@ -84,32 +88,56 @@ func (c Chain) Verify(userId string) error {
 	return nil
 }
 
-// Extend returns the chain with the change of userId's NodeId from oldKey's to
-// newKey's, signed by both keys.
-func (c Chain) Extend(userId string, oldKey, newKey ed25519.PrivateKey) (Chain, error) {
-	from, err := warpnet.IDFromPublicKey(oldKey.Public().(ed25519.PublicKey))
+// Extend returns the chain with a change of userId's NodeId for every key after
+// the one the chain ends on, each signed by the key before and the key after.
+// keys go from the oldest to the newest; an empty chain starts at the oldest.
+func (c Chain) Extend(userId string, keys ...ed25519.PrivateKey) (Chain, error) {
+	if len(keys) < 2 {
+		return c, nil
+	}
+	nodeIds, err := ListNodeIds(keys...)
 	if err != nil {
 		return c, err
 	}
-	to, err := warpnet.IDFromPublicKey(newKey.Public().(ed25519.PublicKey))
-	if err != nil {
-		return c, err
-	}
-	change := domain.NodeIdChange{
-		UserId:   userId,
-		From:     from.String(),
-		To:       to.String(),
-		Seq:      uint64(len(c)) + 1,
-		IssuedAt: time.Now().UTC(),
-	}
+	start := 0
 	if len(c) > 0 {
-		change.Prev = c.hash(len(c) - 1)
+		start = slices.Index(nodeIds, c[len(c)-1].To)
 	}
-	extended := append(slices.Clip(c), change)
-	payload := extended.buildPayload(len(c))
-	extended[len(c)].FromSig = ed25519.Sign(oldKey, payload)
-	extended[len(c)].ToSig = ed25519.Sign(newKey, payload)
+	if start < 0 {
+		return c, ErrBadNodeIdChange
+	}
+	extended := slices.Clip(c)
+	for k := start; k < len(keys)-1; k++ {
+		change := domain.NodeIdChange{
+			UserId:   userId,
+			From:     nodeIds[k],
+			To:       nodeIds[k+1],
+			Seq:      uint64(len(extended)) + 1,
+			IssuedAt: time.Now().UTC(),
+		}
+		if len(extended) > 0 {
+			change.Prev = extended.hash(len(extended) - 1)
+		}
+		extended = append(extended, change)
+		last := len(extended) - 1
+		payload := extended.buildPayload(last)
+		extended[last].FromSig = ed25519.Sign(keys[k], payload)
+		extended[last].ToSig = ed25519.Sign(keys[k+1], payload)
+	}
 	return extended, nil
+}
+
+// ListNodeIds returns the NodeId of each node private key, in the same order.
+func ListNodeIds(keys ...ed25519.PrivateKey) ([]string, error) {
+	nodeIds := make([]string, 0, len(keys))
+	for _, key := range keys {
+		id, err := warpnet.IDFromPublicKey(key.Public().(ed25519.PublicKey))
+		if err != nil {
+			return nil, err
+		}
+		nodeIds = append(nodeIds, id.String())
+	}
+	return nodeIds, nil
 }
 
 func (c Chain) buildPayload(i int) []byte {
@@ -162,6 +190,85 @@ func (i *Identity) UpdateNodeId(user domain.User) (domain.User, error) {
 		return stored, saveErr
 	}
 	return saved, err
+}
+
+// MergeAgreedCopies merges the copies peers keep of the user on one of
+// ownNodeIds, the NodeIds whose keys this node holds, into one user. A copy
+// whose NodeId change chain ends on ownNodeIds carries our key's signature, so
+// such copies decide; with none, the copies with no chain must all name the
+// same user. The profile comes from the copy updated last, the NodeId and the
+// chain from the longest chain.
+func (i *Identity) MergeAgreedCopies(ownNodeIds []string, peersCopies []domain.User) (domain.User, error) {
+	// drop the copies whose chain is broken: it must verify and end on the copy's NodeId
+	var intactCopies []domain.User
+	for _, u := range peersCopies {
+		chain := Chain(u.NodeIdChanges)
+		isBroken := len(chain) > 0 && (chain[len(chain)-1].To != u.NodeId || chain.Verify(u.Id) != nil)
+		if !isBroken {
+			intactCopies = append(intactCopies, u)
+		}
+	}
+
+	// a chain that leads away from one of our NodeIds means the login and password or the phrase are old
+	for _, u := range intactCopies {
+		isLeavingOurs := len(u.NodeIdChanges) > 0 && !slices.Contains(ownNodeIds, u.NodeId) &&
+			slices.ContainsFunc(u.ListNodeIds(), func(id string) bool { return slices.Contains(ownNodeIds, id) })
+		if isLeavingOurs {
+			return domain.User{}, ErrOldNodeId
+		}
+	}
+
+	// sort the copies on our NodeIds: the last change of a chain that ends there
+	// was signed by our key, and a copy with no chain is only the peer's word
+	var signedByOurKey, withoutChain []domain.User
+	for _, u := range intactCopies {
+		switch {
+		case !slices.Contains(ownNodeIds, u.NodeId):
+		case len(u.NodeIdChanges) > 0:
+			signedByOurKey = append(signedByOurKey, u)
+		default:
+			withoutChain = append(withoutChain, u)
+		}
+	}
+
+	// the copies signed by our key decide; with none, the copies with no chain do
+	deciding := signedByOurKey
+	if len(deciding) == 0 {
+		deciding = withoutChain
+	}
+	if len(deciding) == 0 {
+		return domain.User{}, ErrUnknownNodeId
+	}
+
+	// the deciding copies must all name one user
+	userId := deciding[0].Id
+	if slices.ContainsFunc(deciding, func(u domain.User) bool { return u.Id != userId }) {
+		return domain.User{}, ErrUserConflict
+	}
+
+	// that user's copies on our NodeIds, signed or not
+	userCopies := slices.DeleteFunc(slices.Concat(signedByOurKey, withoutChain), func(u domain.User) bool {
+		return u.Id != userId
+	})
+
+	// the profile comes from the copy updated last
+	merged := userCopies[0]
+	for _, u := range userCopies[1:] {
+		if u.UpdatedAt != nil && (merged.UpdatedAt == nil || u.UpdatedAt.After(*merged.UpdatedAt)) {
+			merged = u
+		}
+	}
+
+	// the NodeId and the chain come from the longest chain
+	longest := slices.MaxFunc(userCopies, func(a, b domain.User) int {
+		return cmp.Compare(len(a.NodeIdChanges), len(b.NodeIdChanges))
+	})
+	merged.NodeId = longest.NodeId
+	merged.NodeIdChanges = longest.NodeIdChanges
+
+	// one frozen copy freezes the user
+	merged.IsFrozen = slices.ContainsFunc(userCopies, func(u domain.User) bool { return u.IsFrozen })
+	return merged, nil
 }
 
 func (i *Identity) applyNodeIdChanges(stored, incoming domain.User) (domain.User, error) {

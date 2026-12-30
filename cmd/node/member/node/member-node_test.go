@@ -113,6 +113,18 @@ type noopMDNS struct{}
 func (noopMDNS) Start(mdns.NodeConnector) {}
 func (noopMDNS) Close()                   {}
 
+func TestNewMemberNodeRunsWithNoOwnerWhileARestoreLooksForIt(t *testing.T) {
+	db := testDB(t)
+	authRepo := database.NewAuthRepo(db, "testnet")
+	require.NoError(t, authRepo.Authenticate("test", "test"))
+
+	privKey, ownNodeId := testKeyAndID(t)
+	m, err := NewMemberNode(context.Background(), privKey, nil, ownNodeId, authRepo, db, nil)
+	require.NoError(t, err)
+	t.Cleanup(m.Stop)
+	require.Equal(t, ownNodeId.String(), m.ownerId, "peers ask the node for a user that is not there, and store nothing")
+}
+
 func TestNewMemberNodeRequiresPrivateKey(t *testing.T) {
 	db := testDB(t)
 	authRepo := database.NewAuthRepo(db, "testnet")

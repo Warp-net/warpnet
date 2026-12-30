@@ -240,7 +240,7 @@ function onMessage(data) {
 }
 
 // Archive import processes thousands of tweets server-side and can run
-// well past the default budget; an order waits on the chain (approve, pay,
+// well past the default budget, and so does a restore waiting for peers; an order waits on the chain (approve, pay,
 // verify), up to the six minutes the node gives a payment under throttling,
 // and its quote on a dozen reads, both paced by TronGrid at a request a
 // second. A copy check matches the file against every image of the tweet,
@@ -252,6 +252,7 @@ function requestTimeout(path) {
   if (path.includes("/sponsored/quote/")) return 60 * 1000;
   if (path.includes("/sponsored/buyer/")) return 2 * 60 * 1000;
   if (path.includes("/video/")) return 3 * 60 * 1000;
+  if (path.includes("/restore/")) return 31 * 60 * 1000;
   return REQUEST_TIMEOUT_MS;
 }
 

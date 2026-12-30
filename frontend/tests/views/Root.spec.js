@@ -70,6 +70,14 @@ describe('Root.vue', () => {
     expect(screen.getByText(/Join the conversation/i)).toBeInTheDocument();
   });
 
+  it('offers to restore an account on first run, in place of the sign-up', async () => {
+    renderRoot({ firstRun: true });
+
+    await fireEvent.click(await screen.findByRole('button', { name: 'Restore account' }));
+    expect(screen.getByTestId('login-stub')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Sign up$/ })).not.toBeInTheDocument();
+  });
+
   it('shows the Sign up button on first run', async () => {
     renderRoot({ firstRun: true });
 

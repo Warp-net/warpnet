@@ -61,6 +61,8 @@ func TestStreamLimiterRoutes(t *testing.T) {
 	}
 	assert.Equal(t, media, limiter.route(stream.WarpRoute(event.PUBLIC_GET_IMAGE), peer))
 	assert.Equal(t, pairing, limiter.route(stream.WarpRoute(event.PRIVATE_POST_PAIR), peer))
+	assert.Equal(t, search, limiter.route(stream.WarpRoute(event.PUBLIC_GET_USERS_SEARCH), peer),
+		"a search reads the whole user table, so it gets less than other reads")
 	assert.Equal(t, limiter.read, limiter.route(stream.WarpRoute(event.PUBLIC_POST_VIEW), peer),
 		"a route that is a read in all but name follows the read budget")
 }

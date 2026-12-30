@@ -73,6 +73,8 @@ type AuthPersistencyLayer interface {
 	SetNodeIdChanges(chain []domain.NodeIdChange) error
 	GetFirstNodePrivateKey() ed25519.PrivateKey
 	ListNodePrivateKeys() []ed25519.PrivateKey
+	DeriveNodePrivateKey() (ed25519.PrivateKey, error)
+	SetNodePrivateKey(key ed25519.PrivateKey) error
 	SessionToken() string
 	GetOwner() domain.Owner
 	SetOwner(domain.Owner) (domain.Owner, error)
@@ -132,7 +134,7 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 	}
 
 	login := message.Username
-	isRestore := message.RecoveryPhrase != ""
+	isRestore := message.RecoveryPhrase != "" || message.IsRestore
 	switch {
 	case isRestore:
 		err = as.authPersistence.RestoreAccess(message.RecoveryPhrase, login, message.Password)
@@ -154,13 +156,12 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 	owner := as.authPersistence.GetOwner()
 
 	chain, signErr := as.authPersistence.GetNodeIdChanges()
-	history := as.authPersistence.ListNodePrivateKeys()
-	slices.Reverse(history)
-	for i := len(chain); signErr == nil && owner.UserId != "" && i < len(history)-1; i++ {
+	if signErr == nil && owner.UserId != "" {
+		history := as.authPersistence.ListNodePrivateKeys()
+		slices.Reverse(history)
 		var extended identity.Chain
-		if extended, signErr = identity.Chain(chain).Extend(owner.UserId, history[i], history[i+1]); signErr == nil {
-			chain = extended
-			signErr = as.authPersistence.SetNodeIdChanges(chain)
+		if extended, signErr = identity.Chain(chain).Extend(owner.UserId, history...); signErr == nil && len(extended) > len(chain) {
+			signErr = as.authPersistence.SetNodeIdChanges(extended)
 		}
 	}
 	if signErr != nil {
@@ -168,7 +169,8 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 	}
 
 	var user domain.User
-	isSignUp := owner.UserId == ""
+	isRestoring := owner.UserId == "" && owner.Login != ""
+	isSignUp := owner.UserId == "" && owner.Login == ""
 	if isSignUp {
 		id := ulid.Make().String()
 		log.Infoln("creating new user:", id)
@@ -202,7 +204,7 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 	}
 
 	var phrase string
-	if isRestore || (isSignUp && message.IsRecoverable) {
+	if message.RecoveryPhrase != "" || (isSignUp && message.IsRecoverable) {
 		if phrase, err = as.authPersistence.GetRecoveryPhrase(login, message.Password); err != nil {
 			return authInfo, fmt.Errorf("get recovery phrase: %w", err)
 		}
@@ -249,25 +251,27 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 	if _, err = as.authPersistence.SetOwner(owner); err != nil {
 		log.Errorf("owner update failed: %v", err)
 	}
-	if _, err := as.identity.UpdateNodeId(user); err != nil {
-		log.Errorf("auth: update own NodeId: %v", err)
-	}
-	updatedUser, err := as.userPersistence.Update(user.Id, user)
-	if err != nil {
-		log.Errorf("user update failed: %v", err)
+	if isRestoring {
+		log.Infoln("auth: restoring: the node looks for its account on peers")
+	} else {
+		if _, err := as.identity.UpdateNodeId(user); err != nil {
+			log.Errorf("auth: update own NodeId: %v", err)
+		}
+		updatedUser, err := as.userPersistence.Update(user.Id, user)
+		if err != nil {
+			log.Errorf("user update failed: %v", err)
+		}
+		log.Infof(
+			"auth: user updated: id: %s, name: '%s', node_id: %s, updated_at: %s, latency: %d",
+			updatedUser.Id,
+			updatedUser.Username,
+			updatedUser.NodeId,
+			updatedUser.UpdatedAt,
+			updatedUser.RoundTripTime,
+		)
 	}
 
 	as.isAuthenticated.Store(true)
-
-	log.Infof(
-		"auth: user updated: id: %s, name: '%s', node_id: %s, updated_at: %s, latency: %d",
-		updatedUser.Id,
-		updatedUser.Username,
-		updatedUser.NodeId,
-		updatedUser.UpdatedAt,
-		updatedUser.RoundTripTime,
-	)
-
 	authInfo.RecoveryPhrase = phrase
 	return event.LoginResponse(authInfo), nil
 }

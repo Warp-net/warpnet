@@ -51,6 +51,7 @@ public enum ProtocolIds {
   public static let PRIVATE_GET_TRUST = "/private/get/trust/0.0.0"
   public static let PRIVATE_POST_LOGIN = "/private/post/login/0.0.0"
   public static let PRIVATE_POST_LOGOUT = "/private/post/logout/0.0.0"
+  public static let PRIVATE_POST_RESTORE = "/private/post/restore/0.0.0"
   public static let PRIVATE_GET_UPDATE = "/private/get/update/0.0.0"
   public static let PRIVATE_POST_UPDATE = "/private/post/update/0.0.0"
   public static let PRIVATE_POST_TWEET = "/private/post/tweet/0.0.0"
