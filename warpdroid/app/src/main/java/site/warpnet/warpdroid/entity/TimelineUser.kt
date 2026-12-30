@@ -59,4 +59,4 @@ data class TimelineUser(
         get() = if (network.isNotBlank()) network !in WARPNET_NETWORKS else id.contains('@')
 }
 
-private val WARPNET_NETWORKS = setOf("warpnet", "testnet", "mainnet")
+internal val WARPNET_NETWORKS = setOf("warpnet", "testnet", "mainnet")

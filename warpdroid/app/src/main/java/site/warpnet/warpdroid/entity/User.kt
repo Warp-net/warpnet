@@ -64,6 +64,10 @@ data class User(
 
     val isRemote: Boolean
         get() = this.username != this.localUsername
+
+    /** See [TimelineUser.isBridged]. */
+    val isBridged: Boolean
+        get() = if (network.isNotBlank()) network !in WARPNET_NETWORKS else id.contains('@')
 }
 
 @JsonClass(generateAdapter = true)

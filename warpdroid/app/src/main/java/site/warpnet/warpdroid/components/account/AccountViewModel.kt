@@ -8,6 +8,7 @@ import site.warpnet.warpdroid.appstore.EventHub
 import site.warpnet.warpdroid.appstore.MuteEvent
 import site.warpnet.warpdroid.appstore.ProfileEditedEvent
 import site.warpnet.warpdroid.appstore.UnfollowEvent
+import site.warpnet.warpdroid.components.chats.ChatRequests
 import site.warpnet.warpdroid.db.AccountManager
 import site.warpnet.warpdroid.entity.User
 import site.warpnet.warpdroid.entity.Relationship
@@ -17,6 +18,7 @@ import site.warpnet.warpdroid.util.Loading
 import site.warpnet.warpdroid.util.Resource
 import site.warpnet.warpdroid.util.Success
 import site.warpnet.warpdroid.util.getDomain
+import site.warpnet.warpdroid.warpnet.WarpnetRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,6 +31,8 @@ import timber.log.Timber
 class AccountViewModel @Inject constructor(
     private val warpnetApi: WarpnetApi,
     private val eventHub: EventHub,
+    private val repo: WarpnetRepository,
+    private val chatRequests: ChatRequests,
     accountManager: AccountManager
 ) : ViewModel() {
 
@@ -114,6 +118,14 @@ class AccountViewModel @Inject constructor(
                     )
             }
         }
+    }
+
+    /** The id of the chat with the viewed account, created if there is none yet. */
+    suspend fun openChat(): String? {
+        val chatId = runCatching { repo.createChat(activeAccount.accountId, accountId) }.getOrNull()?.id
+        if (chatId.isNullOrEmpty()) return null
+        chatRequests.accept(accountId)
+        return chatId
     }
 
     fun changeFollowState() {
