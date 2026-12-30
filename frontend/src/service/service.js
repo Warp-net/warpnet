@@ -175,7 +175,7 @@ const QR_STORAGE = "warpnet.qr";
 // button yields readable data. Same ephemeral terms as QR_STORAGE.
 const QR_PAYLOAD_STORAGE = "warpnet.qr.payload";
 const notificationSubscribers = new Set();
-let latestNotifications = { unread_count: 0, notifications: [] };
+let latestNotifications = { unread_count: 0, unread_messages: [], notifications: [] };
 // Subscribers to owner-profile changes (username/avatar edits). The owner
 // object lives in the non-reactive stateMap, so components that render it
 // (SideNav) must be notified explicitly — mutating the raw object bypasses
@@ -1051,6 +1051,7 @@ export const warpnetService = {
         this.setCursor('notifications', resp.cursor || 'end')
         latestNotifications = {
             unread_count: resp.unread_count || 0,
+            unread_messages: resp.unread_messages || [],
             notifications: resp.notifications || [],
         };
         for (const cb of notificationSubscribers) {
@@ -1925,11 +1926,13 @@ export const warpnetService = {
         // Optimistic local update so the SideNav badge ticks down
         // without waiting for the next poll. Flip the matching
         // notification's is_read and decrement unread_count.
-        const target = latestNotifications.notifications.find(n => n && n.id === notificationId);
+        const target = latestNotifications.notifications.find(n => n && n.id === notificationId)
+            || latestNotifications.unread_messages.find(n => n.id === notificationId);
         if (target && !target.is_read) {
             target.is_read = true;
             latestNotifications = {
                 unread_count: Math.max(0, (latestNotifications.unread_count || 1) - 1),
+                unread_messages: latestNotifications.unread_messages.filter(n => n.id !== notificationId),
                 notifications: latestNotifications.notifications,
             };
             for (const cb of notificationSubscribers) {
@@ -1953,6 +1956,7 @@ export const warpnetService = {
         // waiting for the next poll.
         latestNotifications = {
             unread_count: 0,
+            unread_messages: [],
             notifications: latestNotifications.notifications.map(
                 n => n && !n.is_read ? { ...n, is_read: true } : n
             ),
@@ -1964,9 +1968,7 @@ export const warpnetService = {
     },
 
     async markMessageNotificationsRead() {
-        const items = (latestNotifications.notifications || [])
-            .filter(n => n && n.type === 'message' && !n.is_read);
-        await Promise.all(items.map(n => this.markNotificationRead(n.id).catch(() => {})));
+        await Promise.all(latestNotifications.unread_messages.map(n => this.markNotificationRead(n.id).catch(() => {})));
     },
 
     subscribeNotifications(callback) {

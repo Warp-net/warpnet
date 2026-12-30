@@ -377,7 +377,7 @@ func TestNotificationsRepoErrorPaths(t *testing.T) {
 			name: "UnreadCount",
 			seed: seedNotification,
 			run: func(s *faultStore) error {
-				_, err := NewNotificationsRepo(s).UnreadCount(userId)
+				_, _, err := NewNotificationsRepo(s).UnreadCount(userId)
 				return err
 			},
 			ops: []faultOp{op("List")},
@@ -399,7 +399,7 @@ func TestNotificationsRepoErrorPaths(t *testing.T) {
 		require.Error(t, err)
 		_, _, err = repo.ReverseList("", nil, nil)
 		require.Error(t, err)
-		_, err = repo.UnreadCount("")
+		_, _, err = repo.UnreadCount("")
 		require.Error(t, err)
 	})
 
@@ -418,7 +418,7 @@ func TestNotificationsRepoErrorPaths(t *testing.T) {
 		repo := NewNotificationsRepo(s)
 		seedNotification(t, s)
 
-		count, err := repo.UnreadCount(userId)
+		count, _, err := repo.UnreadCount(userId)
 		require.NoError(t, err)
 		require.Equal(t, uint64(1), count)
 
@@ -427,7 +427,7 @@ func TestNotificationsRepoErrorPaths(t *testing.T) {
 		require.NoError(t, err)
 		require.True(t, got.IsRead)
 
-		count, err = repo.UnreadCount(userId)
+		count, _, err = repo.UnreadCount(userId)
 		require.NoError(t, err)
 		require.Zero(t, count)
 

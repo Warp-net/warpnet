@@ -349,7 +349,7 @@ type NotificationProvider interface {
 	MarkAllRead(userId string) error
 	MarkRead(userId string, notificationId string) error
 	ReverseList(userId string, cursor *string, limit *uint64) ([]domain.Notification, string, error)
-	UnreadCount(userId string) (uint64, error)
+	UnreadCount(userId string) (count uint64, messages []domain.Notification, err error)
 }
 
 type PollProvider interface {

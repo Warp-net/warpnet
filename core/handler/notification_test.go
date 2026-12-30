@@ -15,6 +15,8 @@ type stubNotificationRepo struct {
 	reverseListFn func(userId string, cursor *string, limit *uint64) ([]domain.Notification, string, error)
 	getFn         func(userId, notificationId string) (domain.Notification, error)
 	unreadCountFn func(userId string) (uint64, error)
+
+	unreadMessages []domain.Notification
 }
 
 func (s stubNotificationRepo) List(userId string, limit *uint64, cursor *string) ([]domain.Notification, string, error) {
@@ -38,11 +40,12 @@ func (s stubNotificationRepo) Get(userId, notificationId string) (domain.Notific
 	return domain.Notification{}, nil
 }
 
-func (s stubNotificationRepo) UnreadCount(userId string) (uint64, error) {
+func (s stubNotificationRepo) UnreadCount(userId string) (uint64, []domain.Notification, error) {
 	if s.unreadCountFn != nil {
-		return s.unreadCountFn(userId)
+		count, err := s.unreadCountFn(userId)
+		return count, s.unreadMessages, err
 	}
-	return 0, nil
+	return 0, s.unreadMessages, nil
 }
 
 func TestStreamGetNotificationsHandler(t *testing.T) {
@@ -163,6 +166,22 @@ func TestStreamGetNotificationsHandler(t *testing.T) {
 		r := resp.(event.GetNotificationsResponse)
 		if r.UnreadCount != 0 {
 			t.Fatalf("expected 0 unread, got %d", r.UnreadCount)
+		}
+	})
+
+	t.Run("unread messages beyond the page are returned", func(t *testing.T) {
+		message := domain.Notification{Id: "m1", Type: domain.NotificationMessageType, RecepientId: owner}
+		h := StreamGetNotificationsHandler(stubNotificationRepo{
+			unreadCountFn:  func(userId string) (uint64, error) { return 1, nil },
+			unreadMessages: []domain.Notification{message},
+		}, stubAuth{owner: domain.Owner{UserId: owner}})
+		resp, err := h(marshal(t, event.GetNotificationsEvent{}), nil)
+		if err != nil {
+			t.Fatalf("unexpected err: %v", err)
+		}
+		r := resp.(event.GetNotificationsResponse)
+		if len(r.UnreadMessages) != 1 || r.UnreadMessages[0].Id != message.Id {
+			t.Fatalf("expected the unread message, got %v", r.UnreadMessages)
 		}
 	})
 

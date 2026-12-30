@@ -1190,9 +1190,10 @@ type DeleteFilterKeywordEvent struct {
 }
 
 type GetNotificationsResponse struct {
-	Cursor        string                `json:"cursor"`
-	UnreadCount   uint64                `json:"unread_count"`
-	Notifications []domain.Notification `json:"notifications"`
+	Cursor         string                `json:"cursor"`
+	UnreadCount    uint64                `json:"unread_count"`
+	UnreadMessages []domain.Notification `json:"unread_messages,omitempty"`
+	Notifications  []domain.Notification `json:"notifications"`
 }
 
 // WalletEvent defines model for WalletEvent.
