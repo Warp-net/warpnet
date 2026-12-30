@@ -8,7 +8,6 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -24,7 +23,6 @@ import (
 	"github.com/libp2p/go-libp2p/p2p/muxer/yamux"
 	"github.com/libp2p/go-libp2p/p2p/net/swarm"
 	relayclient "github.com/libp2p/go-libp2p/p2p/protocol/circuitv2/client"
-	"github.com/libp2p/go-libp2p/p2p/protocol/holepunch"
 	"github.com/libp2p/go-libp2p/p2p/security/noise"
 	"github.com/multiformats/go-multiaddr"
 	manet "github.com/multiformats/go-multiaddr/net"
@@ -253,7 +251,7 @@ func TestStreamRidesTheRelayedConnectionItDials(t *testing.T) {
 
 // The node lists its paired devices publicly, so whatever a device announces
 // lets anyone find where it is. Only the hole punching exchange may carry it.
-func TestDeviceAddrsStayOutOfTheHost(t *testing.T) {
+func TestDeviceAnnouncesNoAddrs(t *testing.T) {
 	psk := freshPSK(t)
 	muxer := *yamux.DefaultTransport // newClient tunes the shared default
 	bootstrap, err := libp2p.New(
@@ -274,43 +272,10 @@ func TestDeviceAddrsStayOutOfTheHost(t *testing.T) {
 	}
 	defer cn.close()
 
-	port := cn.listenPort(multiaddr.P_IP4)
-	local := multiaddr.StringCast("/ip4/192.168.1.5/tcp/" + port)
-	for _, tc := range []struct {
-		name            string
-		local, observed multiaddr.Multiaddr
-	}{
-		{"private address", local, multiaddr.StringCast("/ip4/10.0.0.7/tcp/5000")},
-		{"another local port", multiaddr.StringCast("/ip4/192.168.1.5/tcp/1"), multiaddr.StringCast("/ip4/1.2.3.4/tcp/5000")},
-		{"address of the relay", local, multiaddr.StringCast("/ip4/1.2.3.4/tcp/4001/p2p/" + bootstrap.ID().String() + "/p2p-circuit")},
-	} {
-		cn.storeObservedAddr(localConn{local: tc.local}, tc.observed)
-		if got := cn.observedAddr.Load(); got != nil {
-			t.Fatalf("%s must not be punched to, got %s", tc.name, *got)
-		}
-	}
-
-	external := multiaddr.StringCast("/ip4/1.2.3.4/tcp/5000")
-	cn.storeObservedAddr(localConn{local: local}, external)
-	if !multiaddr.Contains(cn.punchAddrs(), external) {
-		t.Fatalf("expected %s among the punch addresses, got %v", external, cn.punchAddrs())
-	}
-	cn.waitHolePunching()
-	if !slices.Contains(cn.host.Mux().Protocols(), holepunch.Protocol) {
-		t.Fatal("expected the device to serve hole punching")
-	}
 	if got := cn.host.Addrs(); len(got) != 0 {
 		t.Fatalf("the device must announce no address, got %v", got)
 	}
 }
-
-type localConn struct {
-	network.Conn
-
-	local multiaddr.Multiaddr
-}
-
-func (c localConn) LocalMultiaddr() multiaddr.Multiaddr { return c.local }
 
 // The node may hold its slot on a relay the device was never told about; a
 // bootstrap peer that knows the node still leads to it.

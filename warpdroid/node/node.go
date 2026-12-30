@@ -16,8 +16,6 @@ import (
 	"github.com/libp2p/go-libp2p/p2p/net/connmgr"
 	"github.com/multiformats/go-multiaddr"
 	"io"
-	"net"
-	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -25,14 +23,11 @@ import (
 
 	dht "github.com/libp2p/go-libp2p-kad-dht"
 	"github.com/libp2p/go-libp2p/core/crypto"
-	"github.com/libp2p/go-libp2p/core/event"
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/libp2p/go-libp2p/p2p/net/swarm"
-	"github.com/libp2p/go-libp2p/p2p/protocol/holepunch"
-	"github.com/libp2p/go-libp2p/p2p/protocol/identify"
 	"github.com/libp2p/go-libp2p/p2p/security/noise"
 	manet "github.com/multiformats/go-multiaddr/net"
 )
@@ -52,11 +47,12 @@ const (
 	// A relayed connection to it carries no other tag, so DHT peers would
 	// outrank it once the client is over the high-water mark.
 	pairedPeerTag = "warpnet-paired-node"
-
-	// punchReadyWait bounds the wait for the hole punching service before the
-	// paired node is dialled: that node punches once and never again.
-	punchReadyWait = 2 * time.Second
 )
+
+type puncher interface {
+	waitReady()
+	Close() error
+}
 
 type clientNode struct {
 	host          host.Host
@@ -67,8 +63,7 @@ type clientNode struct {
 	dht           *dht.IpfsDHT
 	privKey       crypto.PrivKey
 	limiter       *pairedNodeLimiter
-	puncher       io.Closer
-	observedAddr  atomic.Pointer[multiaddr.Multiaddr]
+	puncher       puncher
 
 	// Event ring buffer for libp2p connectedness changes. Notifiee
 	// callbacks push here cheaply; the buffer is drained to log only
@@ -282,10 +277,12 @@ func newClient(
 		limiter: limiter,
 	}
 	h.Network().Notify(&nodeNotifiee{c: cn})
-	if err := cn.startHolePunching(); err != nil {
+	hp, err := newHolePuncher(ctx, h)
+	if err != nil {
 		_ = cn.close()
 		return nil, fmt.Errorf("failed to start hole punching: %w", err)
 	}
+	cn.puncher = hp
 
 	for _, addr := range bootstrapNodes {
 		if _, err := cn.dial(addr, false); err != nil {
@@ -299,113 +296,6 @@ func newClient(
 // announceNothing keeps the device's addresses out of the DHT: the node lists
 // its paired devices publicly, so anyone could look up where they are.
 func announceNothing([]multiaddr.Multiaddr) []multiaddr.Multiaddr { return nil }
-
-// startHolePunching runs libp2p's service with the device's own address list.
-// The built-in one finds no address on Android 11+, which hides the network
-// interfaces, and shares what it finds with every peer.
-func (c *clientNode) startHolePunching() error {
-	h, ok := c.host.(interface{ IDService() identify.IDService })
-	if !ok {
-		return errors.New("host has no identify service")
-	}
-	sub, err := c.host.EventBus().Subscribe(new(event.EvtPeerIdentificationCompleted))
-	if err != nil {
-		return err
-	}
-	c.puncher, err = holepunch.NewService(c.host, h.IDService(), c.punchAddrs)
-	if err != nil {
-		_ = sub.Close()
-		return err
-	}
-	go func() {
-		defer func() { _ = sub.Close() }()
-		for {
-			select {
-			case <-c.ctx.Done():
-				return
-			case ev := <-sub.Out():
-				if identified, ok := ev.(event.EvtPeerIdentificationCompleted); ok {
-					c.storeObservedAddr(identified.Conn, identified.ObservedAddr)
-				}
-			}
-		}
-	}()
-	return nil
-}
-
-// storeObservedAddr keeps the external IPv4 address of the listen port. The
-// last one wins: it belongs to the network the device is on now.
-func (c *clientNode) storeObservedAddr(conn network.Conn, observed multiaddr.Multiaddr) {
-	if conn == nil || observed == nil || isRelayAddr(observed) || !manet.IsPublicAddr(observed) {
-		return
-	}
-	if _, err := observed.ValueForProtocol(multiaddr.P_IP4); err != nil {
-		return
-	}
-	port, err := conn.LocalMultiaddr().ValueForProtocol(multiaddr.P_TCP)
-	if err != nil || port != c.listenPort(multiaddr.P_IP4) {
-		return
-	}
-	c.observedAddr.Store(&observed)
-}
-
-func (c *clientNode) listenPort(ipProtocol int) string {
-	for _, addr := range c.host.Network().ListenAddresses() {
-		if _, err := addr.ValueForProtocol(ipProtocol); err != nil {
-			continue
-		}
-		if port, err := addr.ValueForProtocol(multiaddr.P_TCP); err == nil {
-			return port
-		}
-	}
-	return ""
-}
-
-func (c *clientNode) punchAddrs() []multiaddr.Multiaddr {
-	var addrs []multiaddr.Multiaddr
-	if observed := c.observedAddr.Load(); observed != nil {
-		addrs = append(addrs, *observed)
-	}
-	if addr := c.publicIPv6Addr(); addr != nil {
-		addrs = append(addrs, addr)
-	}
-	return addrs
-}
-
-// publicIPv6Addr asks the routing table for the device's own IPv6 address;
-// connecting a UDP socket sends no packet.
-func (c *clientNode) publicIPv6Addr() multiaddr.Multiaddr {
-	port := c.listenPort(multiaddr.P_IP6)
-	if port == "" {
-		return nil
-	}
-	conn, err := (&net.Dialer{}).DialContext(c.ctx, "udp6", "[2000::1]:9")
-	if err != nil {
-		return nil
-	}
-	defer func() { _ = conn.Close() }()
-	local, ok := conn.LocalAddr().(*net.UDPAddr)
-	if !ok {
-		return nil
-	}
-	addr, err := multiaddr.NewMultiaddr(fmt.Sprintf("/ip6/%s/tcp/%s", local.IP, port))
-	if err != nil || !manet.IsPublicAddr(addr) {
-		return nil
-	}
-	return addr
-}
-
-func (c *clientNode) waitHolePunching() {
-	ctx, cancel := context.WithTimeout(c.ctx, punchReadyWait)
-	defer cancel()
-	for !slices.Contains(c.host.Mux().Protocols(), holepunch.Protocol) {
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(50 * time.Millisecond):
-		}
-	}
-}
 
 func lanFirstDialRanker(addrs []multiaddr.Multiaddr) []network.AddrDelay {
 	var private, rest []multiaddr.Multiaddr
@@ -447,7 +337,7 @@ func (c *clientNode) connect(peerInfo string) error {
 		return fmt.Errorf("not connected to desktop node")
 	}
 
-	c.waitHolePunching()
+	c.puncher.waitReady()
 	peerID, err := c.dial(peerInfo, true)
 	if err != nil {
 		return err
