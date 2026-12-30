@@ -101,166 +101,182 @@ func StreamRestoreHandler(
 	streamer RestoreStreamer,
 ) warpnet.WarpHandlerFunc {
 	userIdentity := identity.NewIdentity(userRepo)
-	// the account's copies by the peer that sent them, kept across calls so no peer is asked twice
-	copies := expirable.NewLRU[string, []domain.User](restoreCopiesSize, nil, restoreCopiesTTL)
+	// what each peer answered, kept across calls so no peer is asked twice during a restore
+	peersCopies := expirable.NewLRU[string, []domain.User](restoreCopiesSize, nil, restoreCopiesTTL)
 	var isRestoring atomic.Bool
 	return func(_ []byte, s warpnet.WarpStream) (any, error) {
 		// an owner with a UserId means the account is already on this node
 		if authRepo.GetOwner().UserId != "" {
 			return nil, errAccountRestored
 		}
+
 		// one restore at a time
 		if !isRestoring.CompareAndSwap(false, true) {
 			return nil, errRestoreRunning
 		}
 		defer isRestoring.Store(false)
 		start := time.Now()
-		// the v2 key of the store key may be the one the account lives on
-		derivedKey, err := authRepo.DeriveNodePrivateKey()
+
+		// the node private keys the account may live on: the current one, the old ones, and last the one the store key derives
+		derivedNodePrivateKey, err := authRepo.DeriveNodePrivateKey()
 		if err != nil {
 			return nil, err
 		}
-		// the current key first, then the old ones, the derived one last
-		keys := append(authRepo.ListNodePrivateKeys(), derivedKey)
-		// the NodeIds peers may know the account by
-		nodeIds, err := identity.ListNodeIds(keys...)
+		nodePrivateKeys := append(authRepo.ListNodePrivateKeys(), derivedNodePrivateKey)
+		ownNodeIds, err := identity.ListNodeIds(nodePrivateKeys...)
 		if err != nil {
 			return nil, err
 		}
 
+		// search the peers until the user is certain, the peers refuse, or the search time is over
 		var (
-			chosen    domain.User
-			witnesses []string
+			user             domain.User
+			peersKeepingUser []string
 		)
-		// ask again as discovery finds more peers, until the answer is sure or time runs out
 		for {
-			var peers []string
-			limit, cursor := restorePageLimit, ""
-			// collect the members not asked yet
-			for {
-				users, next, err := userRepo.List(&limit, &cursor)
-				if err != nil {
-					return nil, err
-				}
-				for _, u := range users {
-					isAsked := copies.Contains(u.NodeId)
-					isOwn := slices.Contains(nodeIds, u.NodeId)
-					// skip offline, own, bridged and gateway nodes and those already asked
-					if u.NodeId == "" || u.IsOffline || isAsked || isOwn || bridge.IsBridged(u.Network) || u.NodeId == bridge.GatewayNodeID() {
-						continue
-					}
-					peers = append(peers, u.NodeId)
-				}
-				// stop at the last page
-				if len(users) == 0 || next == "" || next == event.EndCursor {
-					break
-				}
-				cursor = next
-			}
-			// ask the new peers who lives on our NodeIds
-			for peer, found := range requestRestore(streamer, slices.Compact(slices.Sorted(slices.Values(peers))), nodeIds, start.Add(restoreSearchTime)) {
-				copies.Add(peer, found)
+			// ask the members not asked yet who lives on our NodeIds
+			if err = requestRestore(streamer, userRepo, peersCopies, ownNodeIds, start.Add(restoreSearchTime)); err != nil {
+				return nil, err
 			}
 
-			// merge the copies so far that peers agree on
-			chosen, err = userIdentity.MergeAgreedCopies(nodeIds, slices.Concat(copies.Values()...))
-			// the peers whose copy puts the chosen user on one of our NodeIds
-			witnesses = slices.DeleteFunc(copies.Keys(), func(peer string) bool {
-				found, _ := copies.Peek(peer)
+			// merge the copies peers agree on so far
+			user, err = userIdentity.MergeAgreedCopies(ownNodeIds, slices.Concat(peersCopies.Values()...))
+
+			// the peers that keep the merged user on our NodeIds
+			peersKeepingUser = slices.DeleteFunc(peersCopies.Keys(), func(peer string) bool {
+				found, _ := peersCopies.Peek(peer)
 				return err != nil || !slices.ContainsFunc(found, func(u domain.User) bool {
-					return u.Id == chosen.Id && slices.Contains(nodeIds, u.NodeId)
+					return u.Id == user.Id && slices.Contains(ownNodeIds, u.NodeId)
 				})
 			})
-			// a chain or two witnesses settle it; a refusal or the deadline ends the search
-			isSure := err == nil && (len(chosen.NodeIdChanges) > 0 || len(witnesses) > 1)
+
+			// a chain or two peers make the user certain; a refusal or the end of the search time stops looking
+			isCertain := err == nil && (len(user.NodeIdChanges) > 0 || len(peersKeepingUser) > 1)
 			isRefused := err != nil && !errors.Is(err, identity.ErrUnknownNodeId)
-			if isSure || isRefused || time.Since(start) > restoreSearchTime {
+			if isCertain || isRefused || time.Since(start) > restoreSearchTime {
 				break
 			}
 			// give discovery time to find more peers
 			time.Sleep(restoreRetryDelay)
 		}
-		// no peer knows the account: an empty answer lets the client try again
+
+		// no peer knows the account yet: an empty answer lets the client try again
 		if errors.Is(err, identity.ErrUnknownNodeId) {
-			log.Infof("restore: %d peers asked, none knows the account yet", copies.Len())
+			log.Infof("restore: %d peers asked, none knows the account yet", peersCopies.Len())
 			return event.RestoreResponse{}, nil
 		}
+		// the peers refused the account
 		if err != nil {
 			return nil, err
 		}
-		// a match on an old key is a NodeId the account has left
-		keyIndex := slices.Index(nodeIds, chosen.NodeId)
-		isOldNodeId := keyIndex > 0 && keyIndex < len(keys)-1
+
+		// a NodeId between the current key and the derived one belongs to an old key the account has left
+		nodeIdIndex := slices.Index(ownNodeIds, user.NodeId)
+		isOldNodeId := nodeIdIndex > 0 && nodeIdIndex < len(ownNodeIds)-1
 		// a user frozen on an old NodeId has a disputed change
-		if isOldNodeId && chosen.IsFrozen {
+		if isOldNodeId && user.IsFrozen {
 			return nil, identity.ErrNodeIdChangeConflict
 		}
-		log.Infof("restore: user %s found on %s by %d peers", chosen.Id, chosen.NodeId, len(witnesses))
+		log.Infof("restore: user %s found on %s by %d peers", user.Id, user.NodeId, len(peersKeepingUser))
 
-		// take the user's tweets from the witnesses
-		tweets := pullRestoredTweets(streamer, witnesses, chosen.Id, start.Add(restoreTime))
-		// store the tweets and collect the images the profile and the tweets use
-		imageKeys := []string{chosen.AvatarKey, chosen.BackgroundImageKey}
+		// take the user's tweets from the peers that keep it and store them
+		tweets := pullRestoredTweets(streamer, peersKeepingUser, user.Id, start.Add(restoreTime))
 		for _, t := range tweets {
-			if _, err := tweetRepo.Create(chosen.Id, t); err != nil {
+			if _, err := tweetRepo.Create(user.Id, t); err != nil {
 				return nil, err
 			}
+		}
+
+		// the images the profile and the tweets use
+		imageKeys := []string{user.AvatarKey, user.BackgroundImageKey}
+		for _, t := range tweets {
 			imageKeys = append(imageKeys, t.ImageKeys...)
 		}
-		// take each image from the witnesses while time is left
+
+		// take each image from the peers that keep the user while time is left and store it
 		for _, key := range slices.Compact(slices.Sorted(slices.Values(imageKeys))) {
 			if key == "" || time.Since(start) > restoreTime {
 				continue
 			}
-			file := pullRestoredImage(streamer, witnesses, chosen, key)
+			file := pullRestoredImage(streamer, peersKeepingUser, user, key)
 			if file == "" {
 				continue
 			}
-			if _, err := mediaRepo.SetImage(chosen.Id, domain.Base64Image(file)); err != nil {
+			if _, err := mediaRepo.SetImage(user.Id, domain.Base64Image(file)); err != nil {
 				return nil, err
 			}
 		}
 
-		// store the user
-		if _, err = userRepo.Create(chosen); err != nil && !errors.Is(err, database.ErrUserAlreadyExists) {
+		// store the user and its NodeId change chain
+		if _, err = userRepo.Create(user); err != nil && !errors.Is(err, database.ErrUserAlreadyExists) {
 			return nil, err
 		}
-		// store the user's NodeId change chain
-		if err = authRepo.SetNodeIdChanges(chosen.NodeIdChanges); err != nil {
+		if err = authRepo.SetNodeIdChanges(user.NodeIdChanges); err != nil {
 			return nil, err
 		}
-		// pin the key the account lives on, unless it is an old one
+
+		// pin the node private key the account lives on, unless it is an old one
 		if !isOldNodeId {
-			if err = authRepo.SetNodePrivateKey(keys[keyIndex]); err != nil {
+			if err = authRepo.SetNodePrivateKey(nodePrivateKeys[nodeIdIndex]); err != nil {
 				return nil, err
 			}
 		}
+
 		// write the owner last: until then a login goes on restoring
 		owner := authRepo.GetOwner()
-		owner.UserId, owner.RedundantUserID, owner.CreatedAt = chosen.Id, chosen.Id, chosen.CreatedAt
+		owner.UserId, owner.RedundantUserID, owner.CreatedAt = user.Id, user.Id, user.CreatedAt
 		if _, err = authRepo.SetOwner(owner); err != nil {
 			return nil, err
 		}
-		log.Infof("restore: user %s restored with %d tweets", chosen.Id, len(tweets))
+		log.Infof("restore: user %s restored with %d tweets", user.Id, len(tweets))
+
 		// answer with the restored user and how many tweets came back
-		return event.RestoreResponse{User: chosen, TweetsCount: len(tweets)}, nil
+		return event.RestoreResponse{User: user, TweetsCount: len(tweets)}, nil
 	}
 }
 
-// requestRestore asks the peers one by one for the users on each of nodeIds
-// until the deadline. A peer that answers nothing is listed too, so it is not
-// asked again.
-func requestRestore(streamer RestoreStreamer, peers, nodeIds []string, until time.Time) map[string][]domain.User {
-	copies := make(map[string][]domain.User, len(peers))
+// requestRestore asks the members not asked yet, one by one until the deadline,
+// for the users on each of ownNodeIds, and keeps each answer in peersCopies. A
+// peer that answers nothing is kept too, so it is not asked again.
+func requestRestore(
+	streamer RestoreStreamer,
+	userRepo RestoreUserStorer,
+	peersCopies *expirable.LRU[string, []domain.User],
+	ownNodeIds []string,
+	until time.Time,
+) error {
+	// the members not asked yet: online, not our own NodeIds, not bridged and not the gateway
+	var newPeers []string
+	limit, cursor := restorePageLimit, ""
+	for {
+		users, next, err := userRepo.List(&limit, &cursor)
+		if err != nil {
+			return err
+		}
+		for _, u := range users {
+			isAsked := peersCopies.Contains(u.NodeId)
+			isOwn := slices.Contains(ownNodeIds, u.NodeId)
+			if u.NodeId == "" || u.IsOffline || isAsked || isOwn || bridge.IsBridged(u.Network) || u.NodeId == bridge.GatewayNodeID() {
+				continue
+			}
+			newPeers = append(newPeers, u.NodeId)
+		}
+		// stop at the last page
+		if len(users) == 0 || next == "" || next == event.EndCursor {
+			break
+		}
+		cursor = next
+	}
+
 	// search each NodeId once: the derived key is often the current one
-	searched := slices.Compact(slices.Sorted(slices.Values(nodeIds)))
-	for _, peer := range peers {
+	searchedNodeIds := slices.Compact(slices.Sorted(slices.Values(ownNodeIds)))
+	for _, peer := range slices.Compact(slices.Sorted(slices.Values(newPeers))) {
 		// leave the rest of the peers to the next round
 		if time.Now().After(until) {
 			break
 		}
 		var found []domain.User
-		for _, nodeId := range searched {
+		for _, nodeId := range searchedNodeIds {
 			// keep well under the peer's read limit
 			time.Sleep(restoreRequestDelay)
 			resp, err := streamer.GenericStream(peer, event.PUBLIC_GET_USERS_SEARCH, event.SearchUsersEvent{Query: nodeId})
@@ -274,10 +290,10 @@ func requestRestore(streamer RestoreStreamer, peers, nodeIds []string, until tim
 			}
 			found = append(found, users.Users...)
 		}
-		// record the peer even with nothing found, so it is not asked again
-		copies[peer] = found
+		// keep the peer even with nothing found, so it is not asked again
+		peersCopies.Add(peer, found)
 	}
-	return copies
+	return nil
 }
 
 // pullRestoredTweets takes userId's tweets from every peer. A tweet two peers
