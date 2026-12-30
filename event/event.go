@@ -367,8 +367,10 @@ type LoginResponse = domain.AuthNodeInfo
 // RestoreResponse defines model for RestoreResponse: an empty User means no
 // peer knows the account yet.
 type RestoreResponse struct {
-	User        domain.User `json:"user"`
-	TweetsCount int         `json:"tweets_count"`
+	User            domain.User `json:"user"`
+	TweetsCount     int         `json:"tweets_count"`
+	FollowersCount  int         `json:"followers_count"`
+	FollowingsCount int         `json:"followings_count"`
 }
 
 // RecoveryPhraseResponse defines model for RecoveryPhraseResponse.
