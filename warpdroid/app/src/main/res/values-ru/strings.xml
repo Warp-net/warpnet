@@ -88,6 +88,7 @@
     <string name="action_photo_take">Сделать снимок</string>
     <string name="action_share">Поделиться</string>
     <string name="action_mute">Игнорировать</string>
+    <string name="action_send_direct_message">Написать сообщение</string>
     <string name="action_unmute">Перестать игнорировать</string>
     <string name="action_mention">Упомянуть</string>
     <string name="action_hide_media">Скрыть медиа</string>
@@ -376,6 +377,7 @@
     <string name="report_sent_success">Жалоба на @%1$s успешно отправлена</string>
     <string name="report_remote_instance">Переслать в %1$s</string>
     <string name="failed_report">Не удалось пожаловаться</string>
+    <string name="failed_open_chat">Не удалось открыть чат с этим пользователем</string>
     <string name="failed_fetch_posts">Не удалось получить посты</string>
     <string name="report_description_1">Жалоба будет отправлена модераторам вашего сервера. Ниже вы можете дать объяснение почему вы жалуетесь на эту учетную запись:</string>
     <string name="report_description_remote_instance">Аккаунт находится на другом сервере. Отправить анонимную копию отчета также туда?</string>

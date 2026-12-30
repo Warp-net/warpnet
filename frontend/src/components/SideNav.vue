@@ -553,13 +553,11 @@ export default {
     }
 
     // Messages light the chats badge instead, and those from unfamiliar
-    // people wait as message requests. Only the first page is known here, so
-    // older unread messages still count toward notifications.
+    // people wait as message requests.
     let badgeSeq = 0;
     this.unsubscribeNotifications = warpnetService.subscribeNotifications(async (resp) => {
       const seq = ++badgeSeq;
-      const unreadMessages = ((resp && resp.notifications) || [])
-        .filter((n) => n && !n.is_read && n.type === 'message');
+      const unreadMessages = (resp && resp.unread_messages) || [];
       const isUnfamiliar = await Promise.all(unreadMessages.map((n) =>
         n.actor_id ? warpnetService.isUnfamiliar(n.actor_id) : false));
       if (seq !== badgeSeq) return;

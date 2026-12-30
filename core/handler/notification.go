@@ -40,7 +40,7 @@ resulting from the use or misuse of this software.
 type NotifierFetcher interface {
 	List(userId string, limit *uint64, cursor *string) ([]domain.Notification, string, error)
 	ReverseList(userId string, cursor *string, limit *uint64) ([]domain.Notification, string, error)
-	UnreadCount(userId string) (uint64, error)
+	UnreadCount(userId string) (count uint64, messages []domain.Notification, err error)
 }
 
 type NotifierGetter interface {
@@ -105,12 +105,15 @@ func notificationsResponse(
 	notifications []domain.Notification,
 	cur string,
 ) event.GetNotificationsResponse {
-	unreadCount, err := repo.UnreadCount(userId)
+	unreadCount, unreadMessages, err := repo.UnreadCount(userId)
 	if err != nil {
 		log.Errorf("notification handler: unread count: %v", err)
 		for _, n := range notifications {
 			if !n.IsRead {
 				unreadCount++
+				if n.Type == domain.NotificationMessageType {
+					unreadMessages = append(unreadMessages, n)
+				}
 			}
 		}
 	}
@@ -121,9 +124,10 @@ func notificationsResponse(
 		return notifications[i].CreatedAt.After(notifications[j].CreatedAt)
 	})
 	return event.GetNotificationsResponse{
-		Cursor:        cur,
-		UnreadCount:   unreadCount,
-		Notifications: notifications,
+		Cursor:         cur,
+		UnreadCount:    unreadCount,
+		UnreadMessages: unreadMessages,
+		Notifications:  notifications,
 	}
 }
 

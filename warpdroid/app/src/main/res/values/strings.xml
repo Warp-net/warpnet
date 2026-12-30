@@ -199,6 +199,7 @@
     <string name="action_photo_take">Take photo</string>
     <string name="action_share">Share</string>
     <string name="action_mute">Mute</string>
+    <string name="action_send_direct_message">Send message</string>
     <string name="action_unmute">Unmute</string>
     <string name="action_unmute_desc">Unmute %1$s</string>
     <string name="action_mute_domain">Mute %1$s</string>
@@ -725,6 +726,7 @@
     <string name="hint_additional_info">Additional comments</string>
     <string name="report_remote_instance">Forward to %1$s</string>
     <string name="failed_report">Failed to report</string>
+    <string name="failed_open_chat">Couldn\'t open a chat with this user</string>
     <string name="failed_fetch_posts">Failed to fetch posts</string>
     <string name="report_description_1">The report will be sent to your server moderators. You can provide an explanation of why you are reporting this account below:</string>
     <string name="report_description_remote_instance">The account is from another server. Send an anonymized copy of the report there as well?</string>

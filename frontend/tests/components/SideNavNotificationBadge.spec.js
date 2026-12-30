@@ -76,10 +76,13 @@ describe('SideNav notification badges', () => {
       notifications: [
         { id: 'n1', type: 'follow', actor_id: 'bob', is_read: false },
         { id: 'n2', type: 'reply', actor_id: 'sam', is_read: false },
-        { id: 'n3', type: 'message', actor_id: 'bob', is_read: false },
-        { id: 'n4', type: 'message', actor_id: 'sam', is_read: false },
         { id: 'n5', type: 'order_limit', actor_id: 'sam', is_read: false },
         { id: 'n6', type: 'new_user', actor_id: 'sam', is_read: false },
+      ],
+      // The node lists every unread message, on the page or older.
+      unread_messages: [
+        { id: 'n3', type: 'message', actor_id: 'bob', is_read: false },
+        { id: 'n4', type: 'message', actor_id: 'sam', is_read: false },
       ],
     });
 

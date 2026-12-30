@@ -157,7 +157,7 @@ resulting from the use or misuse of this software.
                 @cancel="showReportDialog = false"
               />
               <button
-                v-if="isFollower() && !isBridgedProfile"
+                v-if="!isBridgedProfile"
                 @click="sendMessage()"
                 class="text-xs md:text-base md:ml-auto mr-1 md:mr-3 text-blue font-bold px-3 py-1 md:px-3 md:py-2 rounded-full border border-blue mb-2 hover:bg-lightblue"
                 :aria-label="$t('Send message')"
@@ -587,6 +587,7 @@ export default {
           console.error(`sendMessage: could not open chat with ${this.profile.id}`);
           return;
         }
+        warpnetService.acceptChat(this.profile.id);
         this.$router.push({
           name: "Messages",
           params: {
