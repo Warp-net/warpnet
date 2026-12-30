@@ -26,7 +26,6 @@ package holepunch
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/netip"
@@ -42,9 +41,12 @@ import (
 
 const (
 	prognosisPorts = 8
+	maxPrognosis   = dcutrPorts * dcutrTries
 	probeSeries    = 5 * time.Second
-	probeGap       = 3 * time.Second
-	natRecheck     = 10 * time.Minute
+	// probeReuse serves the punches that waited for a series with its mappings;
+	// later ones need new mappings, other hosts take the ports meanwhile
+	probeReuse = 100 * time.Millisecond
+	natRecheck = 10 * time.Minute
 	// natRetry probes again soon while the class is unknown: a busy DHT left
 	// too few answers
 	natRetry = time.Minute
@@ -56,6 +58,7 @@ const (
 type natState struct {
 	svc        dcutr.Service
 	listenPort int
+	firstProbe chan struct{} // closed once the series at the start has ended
 	// probing makes a punch wait for a series in flight: its SYN would take a
 	// port in the middle of the series
 	probing sync.Mutex
@@ -69,10 +72,11 @@ type natState struct {
 }
 
 func newNATState(ctx context.Context, listenPort int, observer AddrObserver) *natState {
-	cfg := dcutr.Config{ListenPort: listenPort, Logger: slog.New(slog.DiscardHandler), ProbeGap: probeGap}
+	cfg := dcutr.Config{ListenPort: listenPort, Logger: slog.New(slog.DiscardHandler), ProbeGap: time.Nanosecond}
 	return &natState{
 		svc:        dcutr.New(ctx, cfg, prober{observer: observer}),
 		listenPort: listenPort,
+		firstProbe: make(chan struct{}),
 	}
 }
 
@@ -83,12 +87,14 @@ func (n *natState) run(ctx context.Context, h dcutr.Host) error {
 		return err
 	}
 	go func() {
+		n.probe(ctx)
+		close(n.firstProbe)
 		for {
-			n.probe(ctx)
 			select {
 			case <-ctx.Done():
 				return
 			case <-time.After(n.recheck()):
+				n.probe(ctx)
 			}
 		}
 	}()
@@ -113,26 +119,41 @@ func (n *natState) close() {
 // and reports whether it made one. A NAT a recent probe found unpredictable is
 // not probed again before natRecheck.
 func (n *natState) predict(ctx context.Context) bool {
+	prognosis := n.nextAddrs(ctx)
+	if len(prognosis) == 0 {
+		return false
+	}
+	n.mx.Lock()
+	n.prognosis, n.prognosisAt = prognosis[:min(prognosisPorts, len(prognosis))], time.Now()
+	n.mx.Unlock()
+	return true
+}
+
+// nextAddrs are the external addresses the next mapping most likely gets, the
+// likeliest first; none if the NAT needs no prognosis or allows none.
+func (n *natState) nextAddrs(ctx context.Context) (prognosis []warpnet.WarpAddress) {
 	n.mx.Lock()
 	known := n.class != "" && n.class != natpredict.ClassUnknown && !n.class.Predictable() && time.Since(n.probed) < natRecheck
 	n.mx.Unlock()
 	if known {
-		return false
+		return nil
 	}
 	prog, ok := n.probe(ctx)
 	if !ok || !prog.Class.Predictable() || !prog.ExtIP.Is4() {
-		return false
+		return nil
 	}
-	var prognosis []warpnet.WarpAddress
 	for _, c := range prog.Candidates {
 		if a, err := warpnet.NewMultiaddr(fmt.Sprintf("/ip4/%s/tcp/%d", prog.ExtIP, c.Port)); err == nil {
 			prognosis = append(prognosis, a)
 		}
 	}
+	return prognosis
+}
+
+func (n *natState) isPredictable() bool {
 	n.mx.Lock()
-	n.prognosis, n.prognosisAt = prognosis, time.Now()
-	n.mx.Unlock()
-	return len(prognosis) > 0
+	defer n.mx.Unlock()
+	return n.class.Predictable()
 }
 
 func (n *natState) probe(ctx context.Context) (natpredict.Prognosis, bool) {
@@ -141,21 +162,28 @@ func (n *natState) probe(ctx context.Context) (natpredict.Prognosis, bool) {
 	ctx, cancel := context.WithTimeout(ctx, probeSeries)
 	defer cancel()
 	start := time.Now()
-	sent, answered, err := n.svc.ProbeNow(ctx)
-	// a series ran less than probeGap ago: its mappings are as fresh as a new one
-	if answered == 0 && !errors.Is(err, dcutr.ErrRateLimited) {
-		return natpredict.Prognosis{}, false
+	n.mx.Lock()
+	probed := n.probed
+	n.mx.Unlock()
+	var sent, answered int
+	if start.Sub(probed) > probeReuse {
+		sent, answered, _ = n.svc.ProbeNow(ctx)
+		if answered == 0 {
+			return natpredict.Prognosis{}, false
+		}
+		probed = time.Now()
 	}
 	prog := n.best(time.Now())
 	if prog.Observations == 0 {
 		return natpredict.Prognosis{}, false
 	}
 	n.mx.Lock()
-	n.class, n.extIP, n.probed = prog.Class, prog.ExtIP, time.Now()
+	n.class, n.extIP, n.probed = prog.Class, prog.ExtIP, probed
 	n.mx.Unlock()
 
-	ports := make([]int, 0, len(prog.Candidates))
-	for _, c := range prog.Candidates {
+	likeliest := prog.Candidates[:min(prognosisPorts, len(prog.Candidates))]
+	ports := make([]int, 0, len(likeliest))
+	for _, c := range likeliest {
 		ports = append(ports, c.Port)
 	}
 	log.Infof(
@@ -169,8 +197,8 @@ func (n *natState) probe(ctx context.Context) (natpredict.Prognosis, bool) {
 // best prefers the TCP model and takes the UDP one when its mappings are
 // fresher: the probes are UDP, and a NAT usually runs one allocator for both.
 func (n *natState) best(at time.Time) natpredict.Prognosis {
-	tcp := n.svc.Prognosis(dcutr.TCP, at, n.listenPort, prognosisPorts)
-	udp := n.svc.Prognosis(dcutr.UDP, at, n.listenPort, prognosisPorts)
+	tcp := n.svc.Prognosis(dcutr.TCP, at, n.listenPort, maxPrognosis)
+	udp := n.svc.Prognosis(dcutr.UDP, at, n.listenPort, maxPrognosis)
 	if tcp.Observations > 0 && !tcp.ObservedAt.Before(udp.ObservedAt) {
 		return tcp
 	}

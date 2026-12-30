@@ -217,6 +217,7 @@ func NewMemberNode(
 		node.NewAutoRelayOption(bootstrapNodes, ownNodeId),
 		node.NewBlocklistOption(nodeRepo),
 		warpnet.NewAddrsFactoryOption(holePuncher.AddrsFactory),
+		warpnet.NewHolePunchFilterOption(holePuncher),
 	}
 
 	opts = append(opts, warpnet.CommonOptions...)

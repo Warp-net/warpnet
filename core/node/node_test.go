@@ -343,6 +343,19 @@ func TestStopNode_IsSafeToCallTwice(t *testing.T) {
 	assert.NotPanics(t, func() { n.StopNode() }, "shutdown must be idempotent")
 }
 
+func TestNewWarpNodeKeepsTheHolePunchFilter(t *testing.T) {
+	var cfg *libp2p.Config
+	n, err := NewWarpNode(t.Context(), nil, ratelimit.Settings{},
+		libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"),
+		warpnet.NewHolePunchFilterOption(nil),
+		func(c *libp2p.Config) error { cfg = c; return nil },
+	)
+	require.NoError(t, err)
+	t.Cleanup(n.StopNode)
+	require.True(t, cfg.EnableHolePunching)
+	require.Len(t, cfg.HolePunchingOptions, 2, "the tracer and the caller's filter")
+}
+
 type recordingConnManager struct {
 	warpnet.WarpConnManager
 

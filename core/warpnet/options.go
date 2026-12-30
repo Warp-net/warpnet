@@ -74,6 +74,14 @@ func NewEnableHolePunchingOption(tracer holepunch.EventTracer) WarpOption {
 	return libp2p.EnableHolePunching(holepunch.WithTracer(tracer))
 }
 
+// NewHolePunchFilterOption goes after NewEnableHolePunchingOption, which resets it.
+func NewHolePunchFilterOption(filter holepunch.AddrFilter) WarpOption {
+	return func(cfg *libp2pConfig.Config) error {
+		cfg.HolePunchingOptions = append(cfg.HolePunchingOptions, holepunch.WithAddrFilter(filter))
+		return nil
+	}
+}
+
 func NewWarpPeerstoreOption(ps WarpPeerstore) WarpOption {
 	return libp2p.Peerstore(ps)
 }

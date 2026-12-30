@@ -16,6 +16,8 @@ import (
 	"github.com/libp2p/go-libp2p/p2p/net/connmgr"
 	"github.com/multiformats/go-multiaddr"
 	"io"
+	"net"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -41,13 +43,22 @@ const (
 	// is a 36 MiB video, which arrives base64-encoded.
 	maxResponseSize = 64 << 20
 
-	lanHeadStart = 250 * time.Millisecond
+	dialHeadStart = 250 * time.Millisecond
 
 	// pairedPeerTag protects the paired node from connection manager trims.
 	// A relayed connection to it carries no other tag, so DHT peers would
 	// outrank it once the client is over the high-water mark.
 	pairedPeerTag = "warpnet-paired-node"
+
+	// spareConnsGrace lets hole punching and the first requests finish on the
+	// connections that go once the direct one is up.
+	spareConnsGrace = 2 * time.Second
 )
+
+type puncher interface {
+	waitReady()
+	Close() error
+}
 
 type clientNode struct {
 	host          host.Host
@@ -58,6 +69,9 @@ type clientNode struct {
 	dht           *dht.IpfsDHT
 	privKey       crypto.PrivKey
 	limiter       *pairedNodeLimiter
+	puncher       puncher
+	localIP       atomic.Pointer[string]
+	refreshes     atomic.Int32 // DHT walks under way
 
 	// Event ring buffer for libp2p connectedness changes. Notifiee
 	// callbacks push here cheaply; the buffer is drained to log only
@@ -95,8 +109,8 @@ func (l *pairedNodeLimiter) GetStreamLimits(p peer.ID) rcmgr.Limit {
 }
 
 // nodeNotifiee is a network.Notifiee that records connection events into
-// the parent clientNode's lazy event buffer. No I/O happens in the
-// callbacks — just an in-memory append.
+// the parent clientNode's lazy event buffer and starts the cleanup of spare
+// connections. No I/O happens in the callbacks.
 type nodeNotifiee struct{ c *clientNode }
 
 func (n *nodeNotifiee) Listen(_ network.Network, _ multiaddr.Multiaddr)      {}
@@ -104,10 +118,41 @@ func (n *nodeNotifiee) ListenClose(_ network.Network, _ multiaddr.Multiaddr) {}
 
 func (n *nodeNotifiee) Connected(_ network.Network, conn network.Conn) {
 	n.c.recordEvent("Connected", conn)
+	go n.c.closeSpareConns()
 }
 
 func (n *nodeNotifiee) Disconnected(_ network.Network, conn network.Conn) {
 	n.c.recordEvent("Disconnected", conn)
+}
+
+// closeSpareConns leaves a device that reaches the paired node directly with
+// that connection alone: every other one wakes the radio with its own
+// keepalive. Once the node is lost, connect dials the relays again.
+func (c *clientNode) closeSpareConns() {
+	n := c.host.Network()
+	for isBusy := true; isBusy; {
+		select {
+		case <-c.ctx.Done():
+			return
+		case <-time.After(spareConnsGrace):
+		}
+		paired := c.limiter.paired.Load()
+		if paired == nil || n.Connectedness(*paired) != network.Connected {
+			return
+		}
+		// a DHT walk dials again the peers it loses
+		isBusy = c.refreshes.Load() > 0 || slices.ContainsFunc(n.ConnsToPeer(*paired), func(conn network.Conn) bool {
+			return conn.Stat().Limited && len(conn.GetStreams()) > 0
+		})
+		if isBusy {
+			continue
+		}
+		for _, conn := range n.Conns() {
+			if conn.RemotePeer() != *paired || conn.Stat().Limited {
+				_ = conn.Close()
+			}
+		}
+	}
 }
 
 func (c *clientNode) recordEvent(kind string, conn network.Conn) {
@@ -212,7 +257,10 @@ func newClient(
 		libp2p.EnableRelay(),    // Circuit-v2 client so /p2p-circuit bootstrap addrs are dialable
 		libp2p.DisableIdentifyAddressDiscovery(),
 		libp2p.NoTransports,
-		libp2p.NoListenAddrs, // Client-only mode - no listening
+		libp2p.ListenAddrStrings("/ip4/0.0.0.0/tcp/0", "/ip6/::/tcp/0"), // Hole punching reuses the listen port
+		libp2p.AddrsFactory(announceNothing),
+		libp2p.ForceReachabilityPrivate(), // Nobody has to dial the device, so AutoNAT has nothing to probe
+		libp2p.IPv6BlackHoleSuccessCounter(nil),
 		libp2p.PrivateNetwork(psk),
 		libp2p.Identity(privateKey),                         // Client identity
 		libp2p.Security(noise.ID, noise.New),                // Noise protocol for encryption
@@ -269,6 +317,12 @@ func newClient(
 		limiter: limiter,
 	}
 	h.Network().Notify(&nodeNotifiee{c: cn})
+	hp, err := newHolePuncher(ctx, h)
+	if err != nil {
+		_ = cn.close()
+		return nil, fmt.Errorf("failed to start hole punching: %w", err)
+	}
+	cn.puncher = hp
 
 	for _, addr := range bootstrapNodes {
 		if _, err := cn.dial(addr, false); err != nil {
@@ -279,26 +333,49 @@ func newClient(
 	return cn, nil
 }
 
+// announceNothing keeps the device's addresses out of the DHT: the node lists
+// its paired devices publicly, so anyone could look up where they are.
+func announceNothing([]multiaddr.Multiaddr) []multiaddr.Multiaddr { return nil }
+
+// lanFirstDialRanker starts with the local network and leaves the relays for
+// last. IPv4 goes before IPv6: a relay reached over IPv6 can't tell the device
+// its external IPv4 address, and most nodes are punched to over IPv4.
 func lanFirstDialRanker(addrs []multiaddr.Multiaddr) []network.AddrDelay {
-	var private, rest []multiaddr.Multiaddr
+	const (
+		lan = iota
+		ipv4
+		ipv6
+		relayIPv4
+		relayIPv6
+		groupsNum
+	)
+	var groups [groupsNum][]multiaddr.Multiaddr
 	for _, addr := range addrs {
-		if manet.IsPrivateAddr(addr) && !isRelayAddr(addr) {
-			private = append(private, addr)
-			continue
+		_, err := addr.ValueForProtocol(multiaddr.P_IP6)
+		isIPv6 := err == nil
+		group := ipv4
+		switch {
+		case isRelayAddr(addr) && isIPv6:
+			group = relayIPv6
+		case isRelayAddr(addr):
+			group = relayIPv4
+		case manet.IsPrivateAddr(addr):
+			group = lan
+		case isIPv6:
+			group = ipv6
 		}
-		rest = append(rest, addr)
-	}
-	if len(private) == 0 {
-		return swarm.DefaultDialRanker(addrs)
+		groups[group] = append(groups[group], addr)
 	}
 
 	ranked := make([]network.AddrDelay, 0, len(addrs))
-	for _, addr := range private {
-		ranked = append(ranked, network.AddrDelay{Addr: addr})
-	}
-	for _, delayed := range swarm.DefaultDialRanker(rest) {
-		delayed.Delay += lanHeadStart
-		ranked = append(ranked, delayed)
+	var delay time.Duration
+	for _, group := range groups {
+		for _, addr := range group {
+			ranked = append(ranked, network.AddrDelay{Addr: addr, Delay: delay})
+		}
+		if len(group) > 0 {
+			delay += dialHeadStart
+		}
 	}
 	return ranked
 }
@@ -312,13 +389,11 @@ func isRelayAddr(addr multiaddr.Multiaddr) bool {
 // request goes to.
 func (c *clientNode) connect(peerInfo string) error {
 	c.flushEvents()
-	_ = c.dht.Bootstrap(c.ctx)
-	c.dht.RefreshRoutingTable()
-
 	if peerInfo == "" {
 		return fmt.Errorf("not connected to desktop node")
 	}
 
+	c.puncher.waitReady()
 	peerID, err := c.dial(peerInfo, true)
 	if err != nil {
 		return err
@@ -332,7 +407,22 @@ func (c *clientNode) connect(peerInfo string) error {
 	c.desktopPeerID = peerID
 	c.mu.Unlock()
 	cm.Protect(peerID, pairedPeerTag)
+	if c.host.Network().Connectedness(peerID) != network.Connected {
+		c.refreshDHT()
+	}
 	return nil
+}
+
+// refreshDHT meets more peers while the paired node is reached through a relay:
+// one of them may know where the node is once the relays are gone.
+func (c *clientNode) refreshDHT() {
+	_ = c.dht.Bootstrap(c.ctx)
+	refreshed := c.dht.RefreshRoutingTable()
+	c.refreshes.Add(1)
+	go func() {
+		<-refreshed
+		c.refreshes.Add(-1)
+	}()
 }
 
 // dial accepts one or more newline-separated multiaddrs for a single
@@ -398,11 +488,30 @@ func (c *clientNode) dial(peerInfo string, isPaired bool) (peer.ID, error) {
 	ctx, cancel := context.WithTimeout(c.ctx, 30*time.Second)
 	defer cancel()
 
-	if err := c.host.Connect(ctx, peer.AddrInfo{ID: peerID, Addrs: addrs}); err != nil {
+	err := c.host.Connect(ctx, peer.AddrInfo{ID: peerID, Addrs: addrs})
+	if err != nil && isPaired {
+		err = c.connectFound(peerID, err)
+	}
+	if err != nil {
 		logf(LogLevelWarn, "dial %s: %v", peerID, err)
 		return "", fmt.Errorf("connection failed: %w", err)
 	}
 	return peerID, nil
+}
+
+// connectFound dials the paired node at the addresses the DHT knows: the node
+// may hold its slot on a relay the device was never told about.
+func (c *clientNode) connectFound(p peer.ID, dialErr error) error {
+	ctx, cancel := context.WithTimeout(c.ctx, 30*time.Second)
+	defer cancel()
+	ctx = network.WithAllowLimitedConn(ctx, "warpnet")
+
+	found, err := c.dht.FindPeer(ctx, p)
+	if err != nil {
+		return errors.Join(dialErr, err)
+	}
+	c.clearDialBackoff(p, found.Addrs)
+	return c.host.Connect(ctx, found)
 }
 
 // clearDialBackoff forgets the swarm dial backoff of p and of the relays its
@@ -444,8 +553,8 @@ func (c *clientNode) stream(protocolID string, data []byte) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(c.ctx, 15*time.Second)
 	defer cancel()
 
-	// The client never listens, so hole punching can't upgrade a relayed
-	// connection; a stream that has to dial must be allowed to ride one.
+	// Hole punching upgrades a relayed connection only after it is open; a
+	// stream that has to dial must be allowed to ride one.
 	ctx = network.WithAllowLimitedConn(ctx, "warpnet")
 
 	stream, err := c.host.NewStream(ctx, desktopPeerID, protocol.ID(protocolID))
@@ -563,6 +672,7 @@ func (c *clientNode) isConnected() bool {
 // reconnect loop; Go only reports the snapshot. Returns "NotConnected"
 // when no peer is paired yet.
 func (c *clientNode) connectedness() string {
+	c.leaveOldNetwork()
 	c.flushEvents()
 	c.mu.RLock()
 	defer c.mu.RUnlock()
@@ -587,6 +697,40 @@ func (c *clientNode) disconnect() error {
 	}
 
 	return nil
+}
+
+// leaveOldNetwork drops the connections of a network the device has left.
+// Nothing closes them, and the keepalive takes up to 45 s to notice.
+func (c *clientNode) leaveOldNetwork() {
+	ip := outboundIP(c.ctx, "udp4", "192.0.2.1:9")
+	if ip == nil {
+		ip = outboundIP(c.ctx, "udp6", "[2000::1]:9")
+	}
+	if ip == nil {
+		return
+	}
+	current := ip.String()
+	old := c.localIP.Swap(&current)
+	if old == nil || *old == current {
+		return
+	}
+	logf(LogLevelInfo, "network changed, reconnecting")
+	c.pause()
+}
+
+// outboundIP asks the routing table which address of the device leads to
+// target; connecting a UDP socket sends no packet.
+func outboundIP(ctx context.Context, network, target string) net.IP {
+	conn, err := (&net.Dialer{}).DialContext(ctx, network, target)
+	if err != nil {
+		return nil
+	}
+	defer func() { _ = conn.Close() }()
+	local, ok := conn.LocalAddr().(*net.UDPAddr)
+	if !ok {
+		return nil
+	}
+	return local.IP
 }
 
 // pause drops all live connections on the libp2p host so the radio can
@@ -630,6 +774,9 @@ func (c *clientNode) resume() {
 func (c *clientNode) close() error {
 	defer func() { recover() }()
 	c.cancel()
+	if c.puncher != nil {
+		_ = c.puncher.Close()
+	}
 	_ = c.dht.Close()
 	return c.host.Close()
 }

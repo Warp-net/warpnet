@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -15,7 +16,9 @@ import (
 
 	camouflage "github.com/Warp-net/libp2p-camouflage-transport"
 	"github.com/libp2p/go-libp2p"
+	dht "github.com/libp2p/go-libp2p-kad-dht"
 	"github.com/libp2p/go-libp2p/core/crypto"
+	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/p2p/muxer/yamux"
@@ -244,6 +247,275 @@ func TestStreamRidesTheRelayedConnectionItDials(t *testing.T) {
 	}
 	if elapsed := time.Since(start); elapsed > 5*time.Second {
 		t.Fatalf("the stream waited %s for a direct connection", elapsed)
+	}
+}
+
+// The node lists its paired devices publicly, so whatever a device announces
+// lets anyone find where it is. Only the hole punching exchange may carry it.
+func TestDeviceAnnouncesNoAddrs(t *testing.T) {
+	psk := freshPSK(t)
+	muxer := *yamux.DefaultTransport // newClient tunes the shared default
+	bootstrap, err := libp2p.New(
+		libp2p.NoTransports,
+		libp2p.Transport(camouflage.NewCamouflageTransport),
+		libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"),
+		libp2p.PrivateNetwork(psk),
+		libp2p.Security(noise.ID, noise.New),
+		libp2p.Muxer(yamux.ID, &muxer),
+	)
+	if err != nil {
+		t.Fatalf("bootstrap host: %v", err)
+	}
+	defer bootstrap.Close()
+	cn, err := newClient(freshKey(t), psk, "testnet", []string{bootstrap.Addrs()[0].String() + "/p2p/" + bootstrap.ID().String()})
+	if err != nil {
+		t.Fatalf("newClient: %v", err)
+	}
+	defer cn.close()
+
+	if got := cn.host.Addrs(); len(got) != 0 {
+		t.Fatalf("the device must announce no address, got %v", got)
+	}
+}
+
+// The node may hold its slot on a relay the device was never told about; a
+// bootstrap peer that knows the node still leads to it.
+func TestConnectFindsNodeOnUnknownRelay(t *testing.T) {
+	psk := freshPSK(t)
+	muxer := *yamux.DefaultTransport // newClient tunes the shared default
+	host := func(opts ...libp2p.Option) host.Host {
+		h, err := libp2p.New(append([]libp2p.Option{
+			libp2p.NoTransports,
+			libp2p.Transport(camouflage.NewCamouflageTransport),
+			libp2p.PrivateNetwork(psk),
+			libp2p.Security(noise.ID, noise.New),
+			libp2p.Muxer(yamux.ID, &muxer),
+		}, opts...)...)
+		if err != nil {
+			t.Fatalf("host: %v", err)
+		}
+		t.Cleanup(func() { _ = h.Close() })
+		return h
+	}
+	listen := libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0")
+	bootstrap := host(listen)
+	relay := host(listen, libp2p.EnableRelayService(), libp2p.ForceReachabilityPublic())
+	desktop := host(libp2p.NoListenAddrs, libp2p.EnableRelay())
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	table, err := dht.New(bootstrap, dht.Mode(dht.ModeServer), dht.ProtocolPrefix("/testnet"))
+	if err != nil {
+		t.Fatalf("dht: %v", err)
+	}
+	defer table.Close()
+	relayInfo := peer.AddrInfo{ID: relay.ID(), Addrs: relay.Addrs()}
+	if err := desktop.Connect(ctx, relayInfo); err != nil {
+		t.Fatalf("desktop to relay: %v", err)
+	}
+	if _, err := relayclient.Reserve(ctx, desktop, relayInfo); err != nil {
+		t.Fatalf("reserve: %v", err)
+	}
+	circuit := multiaddr.StringCast(relay.Addrs()[0].String() + "/p2p/" + relay.ID().String() + "/p2p-circuit")
+	bootstrap.Peerstore().AddAddr(desktop.ID(), circuit, time.Hour)
+
+	bootstrapAddr := bootstrap.Addrs()[0].String() + "/p2p/" + bootstrap.ID().String()
+	cn, err := newClient(freshKey(t), psk, "testnet", []string{bootstrapAddr})
+	if err != nil {
+		t.Fatalf("newClient: %v", err)
+	}
+	defer cn.close()
+
+	if err := cn.connect(bootstrapAddr + "/p2p-circuit/p2p/" + desktop.ID().String()); err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	if !cn.isConnected() {
+		t.Fatal("expected the node to be reached through the relay it is on")
+	}
+}
+
+// Every connection wakes the radio with its keepalive, so the direct one to
+// the paired node stays alone, and connect finds the way back once it is gone.
+func TestDirectConnectionReplacesTheRest(t *testing.T) {
+	psk := freshPSK(t)
+	muxer := *yamux.DefaultTransport // newClient tunes the shared default
+	host := func(opts ...libp2p.Option) host.Host {
+		h, err := libp2p.New(append([]libp2p.Option{
+			libp2p.NoTransports,
+			libp2p.Transport(camouflage.NewCamouflageTransport),
+			libp2p.PrivateNetwork(psk),
+			libp2p.Security(noise.ID, noise.New),
+			libp2p.Muxer(yamux.ID, &muxer),
+			libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"),
+		}, opts...)...)
+		if err != nil {
+			t.Fatalf("host: %v", err)
+		}
+		t.Cleanup(func() { _ = h.Close() })
+		return h
+	}
+	relay := host(libp2p.EnableRelayService(), libp2p.ForceReachabilityPublic())
+	desktop := host(libp2p.EnableRelay())
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	relayInfo := peer.AddrInfo{ID: relay.ID(), Addrs: relay.Addrs()}
+	if err := desktop.Connect(ctx, relayInfo); err != nil {
+		t.Fatalf("desktop to relay: %v", err)
+	}
+	if _, err := relayclient.Reserve(ctx, desktop, relayInfo); err != nil {
+		t.Fatalf("reserve: %v", err)
+	}
+	release := make(chan struct{})
+	desktop.SetStreamHandler("/test/0.0.0", func(s network.Stream) {
+		<-release
+		_, _ = s.Write([]byte("pong"))
+		_ = s.Close()
+	})
+
+	relayAddr := relay.Addrs()[0].String() + "/p2p/" + relay.ID().String()
+	circuit := relayAddr + "/p2p-circuit/p2p/" + desktop.ID().String()
+	direct := desktop.Addrs()[0].String() + "/p2p/" + desktop.ID().String()
+	cn, err := newClient(freshKey(t), psk, "testnet", []string{relayAddr})
+	if err != nil {
+		t.Fatalf("newClient: %v", err)
+	}
+	defer cn.close()
+	if err := cn.connect(circuit); err != nil {
+		t.Fatalf("connect through the relay: %v", err)
+	}
+	answer := make(chan error, 1)
+	go func() {
+		_, err := cn.stream("/test/0.0.0", []byte("ping"))
+		answer <- err
+	}()
+	time.Sleep(200 * time.Millisecond)
+
+	directCtx := network.WithForceDirectDial(ctx, "test")
+	if err := cn.host.Connect(directCtx, peer.AddrInfo{ID: desktop.ID(), Addrs: desktop.Addrs()}); err != nil {
+		t.Fatalf("connect directly: %v", err)
+	}
+	time.Sleep(spareConnsGrace + time.Second)
+	if len(cn.host.Network().ConnsToPeer(relay.ID())) == 0 {
+		t.Fatal("a relay must stay while a request runs through it")
+	}
+	close(release)
+	if err := <-answer; err != nil {
+		t.Fatalf("the request on the relayed connection must finish: %v", err)
+	}
+	waitFor := func(what string, isDone func([]network.Conn) bool) {
+		for deadline := time.Now().Add(3 * spareConnsGrace); !isDone(cn.host.Network().Conns()); time.Sleep(50 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatalf("%s, got %v", what, cn.host.Network().Conns())
+			}
+		}
+	}
+	waitFor("expected the direct connection alone", func(conns []network.Conn) bool {
+		return len(conns) == 1 && conns[0].RemotePeer() == desktop.ID() && !conns[0].Stat().Limited
+	})
+
+	desktop.Network().(*swarm.Swarm).ListenClose(slices.DeleteFunc(desktop.Network().ListenAddresses(), isRelayAddr)...)
+	_ = desktop.Network().ClosePeer(cn.host.ID())
+	waitFor("expected the direct connection lost", func(conns []network.Conn) bool { return len(conns) == 0 })
+	if err := cn.connect(direct + "\n" + circuit); err != nil {
+		t.Fatalf("reconnect: %v", err)
+	}
+	if got := cn.connectedness(); got != network.Limited.String() {
+		t.Fatalf("expected the node back through the relay, got %s", got)
+	}
+}
+
+// Over the direct connection the device needs nobody else, so connect must not
+// walk the DHT there, and a walk under way must not lose its peers.
+func TestDirectConnectionNeedsNoDHTWalk(t *testing.T) {
+	psk := freshPSK(t)
+	muxer := *yamux.DefaultTransport // newClient tunes the shared default
+	host := func() host.Host {
+		h, err := libp2p.New(
+			libp2p.NoTransports,
+			libp2p.Transport(camouflage.NewCamouflageTransport),
+			libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"),
+			libp2p.PrivateNetwork(psk),
+			libp2p.Security(noise.ID, noise.New),
+			libp2p.Muxer(yamux.ID, &muxer),
+		)
+		if err != nil {
+			t.Fatalf("host: %v", err)
+		}
+		t.Cleanup(func() { _ = h.Close() })
+		return h
+	}
+	bootstrap, desktop := host(), host()
+
+	cn, err := newClient(freshKey(t), psk, "testnet", []string{bootstrap.Addrs()[0].String() + "/p2p/" + bootstrap.ID().String()})
+	if err != nil {
+		t.Fatalf("newClient: %v", err)
+	}
+	defer cn.close()
+	cn.refreshes.Add(1)
+	if err := cn.connect(desktop.Addrs()[0].String() + "/p2p/" + desktop.ID().String()); err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	if got := cn.refreshes.Load(); got != 1 {
+		t.Fatalf("connect must not walk the DHT over a direct connection, %d walks run", got-1)
+	}
+	time.Sleep(spareConnsGrace + time.Second)
+	if cn.host.Network().Connectedness(bootstrap.ID()) != network.Connected {
+		t.Fatal("the peers of a DHT walk under way must stay")
+	}
+	cn.refreshes.Add(-1)
+	for deadline := time.Now().Add(2 * spareConnsGrace); len(cn.host.Network().Conns()) != 1; time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("expected the direct connection alone, got %v", cn.host.Network().Conns())
+		}
+	}
+}
+
+// Nothing closes the connections of a network the device has left; the
+// monitor redials as soon as the node reports them gone.
+func TestNetworkChangeDropsOldConnections(t *testing.T) {
+	if outboundIP(context.Background(), "udp4", "192.0.2.1:9") == nil {
+		t.Skip("needs an IPv4 route")
+	}
+	psk := freshPSK(t)
+	muxer := *yamux.DefaultTransport // newClient tunes the shared default
+	desktop, err := libp2p.New(
+		libp2p.NoTransports,
+		libp2p.Transport(camouflage.NewCamouflageTransport),
+		libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"),
+		libp2p.PrivateNetwork(psk),
+		libp2p.Security(noise.ID, noise.New),
+		libp2p.Muxer(yamux.ID, &muxer),
+	)
+	if err != nil {
+		t.Fatalf("desktop host: %v", err)
+	}
+	defer desktop.Close()
+	addr := desktop.Addrs()[0].String() + "/p2p/" + desktop.ID().String()
+	cn, err := newClient(freshKey(t), psk, "testnet", []string{addr})
+	if err != nil {
+		t.Fatalf("newClient: %v", err)
+	}
+	defer cn.close()
+	if err := cn.connect(addr); err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	for range 2 {
+		if got := cn.connectedness(); got != network.Connected.String() {
+			t.Fatalf("a connection must survive while the network stays, got %s", got)
+		}
+	}
+
+	oldIP := "192.0.2.99"
+	cn.localIP.Store(&oldIP)
+	if got := cn.connectedness(); got != network.NotConnected.String() {
+		t.Fatalf("expected the connection dropped after the network change, got %s", got)
+	}
+	if err := cn.connect(addr); err != nil {
+		t.Fatalf("reconnect: %v", err)
+	}
+	if got := cn.connectedness(); got != network.Connected.String() {
+		t.Fatalf("expected the node back, got %s", got)
 	}
 }
 
@@ -476,13 +748,34 @@ func TestLanFirstDialRanker(t *testing.T) {
 		if isPrivate && ranked.Delay != 0 {
 			t.Fatalf("%s is on the local network and must be dialled first, got %s", ranked.Addr, ranked.Delay)
 		}
-		if !isPrivate && ranked.Delay < lanHeadStart {
+		if !isPrivate && ranked.Delay < dialHeadStart {
 			t.Fatalf("%s must not outrun the local network, got %s", ranked.Addr, ranked.Delay)
 		}
 	}
 }
 
-func TestLanFirstDialRankerFallsBackToDefault(t *testing.T) {
+func TestDialRankerPrefersIPv4(t *testing.T) {
+	want := []string{
+		"/ip4/192.168.1.138/tcp/4001",
+		"/ip4/95.164.7.11/tcp/4001",
+		"/ip6/2a03:b0c0::1/tcp/4001",
+		"/ip4/207.154.221.44/tcp/4001/p2p-circuit",
+		"/ip6/2a03:b0c0::2/tcp/4001/p2p-circuit",
+	}
+	addrs := make([]multiaddr.Multiaddr, 0, len(want))
+	for _, s := range slices.Backward(want) {
+		addrs = append(addrs, multiaddr.StringCast(s))
+	}
+	last := time.Duration(-1)
+	for i, ranked := range lanFirstDialRanker(addrs) {
+		if ranked.Addr.String() != want[i] || ranked.Delay <= last {
+			t.Fatalf("expected %s dialled after %s, got %s at %s", want[i], last, ranked.Addr, ranked.Delay)
+		}
+		last = ranked.Delay
+	}
+}
+
+func TestDialRankerDialsTheOnlyAddrAtOnce(t *testing.T) {
 	addr, err := multiaddr.NewMultiaddr("/ip4/95.164.7.11/tcp/4001")
 	if err != nil {
 		t.Fatalf("multiaddr: %v", err)

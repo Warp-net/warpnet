@@ -73,6 +73,7 @@ func StreamGetStatsHandler(
 			StartTime:       nodeInfo.StartTime.Format(time.DateTime),
 			NetworkState:    networkState,
 			RelayState:      nodeInfo.RelayState,
+			Reachability:    strings.ToLower(nodeInfo.Reachability.String()),
 			DatabaseStats:   db.Stats(),
 			MemoryStats:     warpnet.GetMemoryStats(),
 			CPUStats:        warpnet.GetCPUStats(),

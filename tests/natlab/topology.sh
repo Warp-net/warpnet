@@ -384,9 +384,9 @@ wait_event() {
 # to R and to the public P, so identify confirms their external addresses.
 run_relay() {
   local attempts=$1; shift
-  local pairs=("$@")
-  say "relay: ${pairs[*]}, $attempts attempts each, DCUtR over a public relay, Mainline off"
-  echo "a_type,b_type,attempt,result,total_ms" >"$OUT/relay.csv"
+  local pairs=("$@") modes=(${PREDICT_MODES:-1 0}) noises=(${NOISE:-0})
+  say "relay: ${pairs[*]}, modes ${modes[*]}, noise ${noises[*]}/s, $attempts attempts each, DCUtR over a public relay, Mainline off"
+  echo "a_type,b_type,predict,noise,attempt,result,total_ms" >"$OUT/relay.csv"
   echo "name,vm_hwm_kib,cpu_ticks" >"$OUT/resources.csv"
   local ir=200 ip=201 idx=1 pair k
   add_host "$ir" public
@@ -398,41 +398,51 @@ run_relay() {
     add_host $((idx + 1)) "${pair##*:}"
     idx=$((idx + 2))
   done
-  for pair in "${pairs[@]}"; do
-    local ta=${pair%%:*} tb=${pair##*:} ia=${slot[$pair]} ib=$((${slot[$pair]} + 1))
-    for ((k = 1; k <= attempts; k++)); do
-      reset_nat "$ia"; reset_nat "$ib"
-      local tag="relay-$ta-$tb-$k" MAINLINE=0
-      local NETWORK=$tag raddr paddr
-      raddr="/ip4/11.0.2.$ir/tcp/$PORT/p2p/$(node_id "$tag-r")"
-      paddr="/ip4/11.0.2.$ip/tcp/$PORT/p2p/$(node_id "$tag-p")"
-      start_node "$ir" R "$tag-r"
-      start_node "$ip" P "$tag-p"
-      wait_event R node_up && wait_event P node_up
-      PEERS="$raddr,$paddr" RELAY=$raddr start_node "$ib" "B-$tb" "$tag-b"
-      if ! wait_event "B-$tb" reserved 30; then
-        echo "$ta,$tb,$k,b_not_reserved,0" | tee -a "$OUT/relay.csv"
-        stop_node "B-$tb"; stop_node R; stop_node P; continue
-      fi
-      PEERS="$raddr,$paddr" TARGET_RELAY=$raddr start_node "$ia" "A-$ta" "$tag-a" "$(node_id "$tag-b")"
-      local res="timeout,0"
-      for _ in $(seq 300); do
-        if [ -s "$RUN_DIR/A-$ta.result" ]; then
-          res=$(sed -E 's/^result=(ok|failed).* total_ms=([0-9]+).*/\1,\2/' "$RUN_DIR/A-$ta.result")
-          break
-        fi
-        sleep 0.5
+  local mode noise
+  for noise in "${noises[@]}"; do
+    for mode in "${modes[@]}"; do
+      for pair in "${pairs[@]}"; do
+        local ta=${pair%%:*} tb=${pair##*:} ia=${slot[$pair]} ib=$((${slot[$pair]} + 1))
+        for ((k = 1; k <= attempts; k++)); do
+          reset_nat "$ia"; reset_nat "$ib"
+          symmetric_type "$ta" && start_noise "$ia" "$noise"
+          symmetric_type "$tb" && start_noise "$ib" "$noise"
+          local tag="relay-$ta-$tb-p$mode-n$noise-$k" MAINLINE=0 PREDICT=$mode
+          local NETWORK=$tag raddr paddr
+          raddr="/ip4/11.0.2.$ir/tcp/$PORT/p2p/$(node_id "$tag-r")"
+          paddr="/ip4/11.0.2.$ip/tcp/$PORT/p2p/$(node_id "$tag-p")"
+          start_node "$ir" R "$tag-r"
+          start_node "$ip" P "$tag-p"
+          wait_event R node_up && wait_event P node_up
+          PEERS="$raddr,$paddr" RELAY=$raddr start_node "$ib" "B-$tb" "$tag-b"
+          if ! wait_event "B-$tb" reserved 30; then
+            echo "$ta,$tb,$mode,$noise,$k,b_not_reserved,0" | tee -a "$OUT/relay.csv"
+            stop_node "B-$tb"; stop_node R; stop_node P; stop_noise "$ia"; stop_noise "$ib"; continue
+          fi
+          # B runs long before anyone dials it: it knows its NAT and may probe it again
+          for _ in $(seq 40); do grep -q "holepunch: NAT: class" "$LOG_DIR/B-$tb.log" && break; sleep 0.25; done
+          sleep 3
+          PEERS="$raddr,$paddr" TARGET_RELAY=$raddr start_node "$ia" "A-$ta" "$tag-a" "$(node_id "$tag-b")"
+          local res="timeout,0"
+          for _ in $(seq 90); do # DCUtR gives up after 30 s
+            if [ -s "$RUN_DIR/A-$ta.result" ]; then
+              res=$(sed -E 's/^result=(ok|failed).* total_ms=([0-9]+).*/\1,\2/' "$RUN_DIR/A-$ta.result")
+              break
+            fi
+            sleep 0.5
+          done
+          echo "$ta,$tb,$mode,$noise,$k,$res" | tee -a "$OUT/relay.csv"
+          mkdir -p "$OUT/traces"
+          cp "$LOG_DIR/A-$ta.log" "$OUT/traces/$tag-a.log" 2>/dev/null || true
+          cp "$LOG_DIR/B-$tb.log" "$OUT/traces/$tag-b.log" 2>/dev/null || true
+          stop_node "A-$ta"; stop_node "B-$tb"; stop_node R; stop_node P; stop_noise "$ia"; stop_noise "$ib"
+        done
       done
-      echo "$ta,$tb,$k,$res" | tee -a "$OUT/relay.csv"
-      mkdir -p "$OUT/traces"
-      cp "$LOG_DIR/A-$ta.log" "$OUT/traces/$tag-a.log" 2>/dev/null || true
-      cp "$LOG_DIR/B-$tb.log" "$OUT/traces/$tag-b.log" 2>/dev/null || true
-      stop_node "A-$ta"; stop_node "B-$tb"; stop_node R; stop_node P
     done
   done
   say "relay results"
-  awk -F, 'NR > 1 { key = $1 "->" $2; n[key]++; if ($4 == "ok") ok[key]++ }
-    END { for (k in n) printf "  %-24s punched %3d/%-3d %5.1f%%\n", k, ok[k], n[k], 100 * ok[k] / n[k] }' "$OUT/relay.csv" | sort | tee "$OUT/relay.txt"
+  awk -F, 'NR > 1 { key = $1 "->" $2 " predict=" $3 " noise=" $4; n[key]++; if ($6 == "ok") ok[key]++ }
+    END { for (k in n) printf "  %-48s punched %3d/%-3d %5.1f%%\n", k, ok[k], n[k], 100 * ok[k] / n[k] }' "$OUT/relay.csv" | sort | tee "$OUT/relay.txt"
 }
 
 # ------------------------------------------------------------------- mesh

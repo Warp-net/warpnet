@@ -349,7 +349,7 @@ resulting from the use or misuse of this software.
 
             <p>
               {{ $t('By signing up, you agree to our') }}
-              <a href="https://warpnet.site/legal-doc" target="_blank" rel="noopener" class="text-blue">{{ $t('Terms and Privacy Policy') }}</a>.
+              <a href="https://warpnet.site/legal" target="_blank" rel="noopener" class="text-blue">{{ $t('Terms and Privacy Policy') }}</a>.
             </p>
             <button
               v-if="!isLoading"
