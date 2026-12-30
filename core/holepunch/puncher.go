@@ -67,6 +67,9 @@ type holePuncher struct {
 	listenPort   int
 	probeNAT     bool
 	predictPorts bool
+	// predicting holds the next prognosis back until the punch before it has
+	// taken its port: a second one for the same peer would replace a right one
+	predicting sync.Mutex
 }
 
 // punchRequest is a peer to punch and the signal the punch gives once its
@@ -177,6 +180,8 @@ func (h *holePuncher) HolePunchHandler(pi warpnet.WarpAddrInfo) {
 	}
 	// the prognosis is made before the punch, so the punch takes the predicted port
 	nat := h.nat.Load()
+	h.predicting.Lock()
+	defer h.predicting.Unlock()
 	predicted := h.predictPorts && nat != nil && !h.isPunching(pi.ID) && nat.predict(h.ctx)
 	req := newPunchRequest(pi)
 	select {
@@ -235,8 +240,12 @@ func (h *holePuncher) FilterLocal(id warpnet.WarpPeerID, addrs []warpnet.WarpAdd
 	})
 	untried := h.dcutrRounds[id].untried
 	h.mx.Unlock()
-	if len(untried) == 0 && !h.isPunching(id) {
-		untried = nat.nextAddrs(h.ctx)
+	if len(untried) == 0 {
+		h.predicting.Lock()
+		if !h.isPunching(id) {
+			untried = nat.nextAddrs(h.ctx)
+		}
+		h.predicting.Unlock()
 	}
 	if len(untried) == 0 {
 		return addrs

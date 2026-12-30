@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"net/netip"
+	"sync"
 	"testing"
 	"time"
 
@@ -195,4 +196,36 @@ func TestUnknownNATDoesNotHoldDCUtR(t *testing.T) {
 	start := time.Now()
 	require.Equal(t, own, h.FilterLocal("", own))
 	require.Less(t, time.Since(start), time.Second)
+}
+
+// slowObserver makes a series longer than probeGap, so the next one may run at once.
+type slowObserver struct {
+	sequentialObserver
+}
+
+func (s *slowObserver) ObserveAddr(ctx context.Context, target string) (netip.AddrPort, netip.AddrPort, error) {
+	time.Sleep(50 * time.Millisecond)
+	return s.sequentialObserver.ObserveAddr(ctx, target)
+}
+
+func TestTwoKnocksOnOnePeerShareThePrognosis(t *testing.T) {
+	dead, err := warpnet.NewMultiaddr("/ip4/127.0.0.1/tcp/1")
+	require.NoError(t, err)
+	observer := &slowObserver{}
+	n := newNATState(t.Context(), 4001, observer)
+	t.Cleanup(n.close)
+	h := NewHolePuncher(t.Context(), PredictPorts())
+	h.nat.Store(n)
+	h.Run(loopbackNode{newLoopbackHost(t)})
+	t.Cleanup(h.Close)
+
+	id := newLoopbackHost(t).ID()
+	var wg sync.WaitGroup
+	for range 2 {
+		wg.Go(func() {
+			h.HolePunchHandler(warpnet.WarpAddrInfo{ID: id, Addrs: []warpnet.WarpAddress{dead}})
+		})
+	}
+	wg.Wait()
+	require.Equal(t, 8, observer.next, "the board and the routing find a peer at once, one series serves both")
 }
