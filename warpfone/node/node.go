@@ -16,6 +16,7 @@ import (
 	"github.com/libp2p/go-libp2p/p2p/net/connmgr"
 	"github.com/multiformats/go-multiaddr"
 	"io"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -41,12 +42,16 @@ const (
 	// is a 36 MiB video, which arrives base64-encoded.
 	maxResponseSize = 64 << 20
 
-	lanHeadStart = 250 * time.Millisecond
+	dialHeadStart = 250 * time.Millisecond
 
 	// pairedPeerTag protects the paired node from connection manager trims.
 	// A relayed connection to it carries no other tag, so DHT peers would
 	// outrank it once the client is over the high-water mark.
 	pairedPeerTag = "warpnet-paired-node"
+
+	// spareConnsGrace lets hole punching and the first requests finish on the
+	// connections that go once the direct one is up.
+	spareConnsGrace = 2 * time.Second
 )
 
 type puncher interface {
@@ -101,8 +106,8 @@ func (l *pairedNodeLimiter) GetStreamLimits(p peer.ID) rcmgr.Limit {
 }
 
 // nodeNotifiee is a network.Notifiee that records connection events into
-// the parent clientNode's lazy event buffer. No I/O happens in the
-// callbacks — just an in-memory append.
+// the parent clientNode's lazy event buffer and starts the cleanup of spare
+// connections. No I/O happens in the callbacks.
 type nodeNotifiee struct{ c *clientNode }
 
 func (n *nodeNotifiee) Listen(_ network.Network, _ multiaddr.Multiaddr)      {}
@@ -110,10 +115,40 @@ func (n *nodeNotifiee) ListenClose(_ network.Network, _ multiaddr.Multiaddr) {}
 
 func (n *nodeNotifiee) Connected(_ network.Network, conn network.Conn) {
 	n.c.recordEvent("Connected", conn)
+	go n.c.closeSpareConns()
 }
 
 func (n *nodeNotifiee) Disconnected(_ network.Network, conn network.Conn) {
 	n.c.recordEvent("Disconnected", conn)
+}
+
+// closeSpareConns leaves a device that reaches the paired node directly with
+// that connection alone: every other one wakes the radio with its own
+// keepalive. Once the node is lost, connect dials the relays again.
+func (c *clientNode) closeSpareConns() {
+	n := c.host.Network()
+	for isBusy := true; isBusy; {
+		select {
+		case <-c.ctx.Done():
+			return
+		case <-time.After(spareConnsGrace):
+		}
+		paired := c.limiter.paired.Load()
+		if paired == nil || n.Connectedness(*paired) != network.Connected {
+			return
+		}
+		isBusy = slices.ContainsFunc(n.ConnsToPeer(*paired), func(conn network.Conn) bool {
+			return conn.Stat().Limited && len(conn.GetStreams()) > 0
+		})
+		if isBusy {
+			continue
+		}
+		for _, conn := range n.Conns() {
+			if conn.RemotePeer() != *paired || conn.Stat().Limited {
+				_ = conn.Close()
+			}
+		}
+	}
 }
 
 func (c *clientNode) recordEvent(kind string, conn network.Conn) {
@@ -220,6 +255,7 @@ func newClient(
 		libp2p.NoTransports,
 		libp2p.ListenAddrStrings("/ip4/0.0.0.0/tcp/0", "/ip6/::/tcp/0"), // Hole punching reuses the listen port
 		libp2p.AddrsFactory(announceNothing),
+		libp2p.ForceReachabilityPrivate(), // Nobody has to dial the device, so AutoNAT has nothing to probe
 		libp2p.IPv6BlackHoleSuccessCounter(nil),
 		libp2p.PrivateNetwork(psk),
 		libp2p.Identity(privateKey),                         // Client identity
@@ -297,26 +333,45 @@ func newClient(
 // its paired devices publicly, so anyone could look up where they are.
 func announceNothing([]multiaddr.Multiaddr) []multiaddr.Multiaddr { return nil }
 
+// lanFirstDialRanker starts with the local network and leaves the relays for
+// last. IPv4 goes before IPv6: a relay reached over IPv6 can't tell the device
+// its external IPv4 address, and most nodes are punched to over IPv4.
 func lanFirstDialRanker(addrs []multiaddr.Multiaddr) []network.AddrDelay {
-	var private, rest []multiaddr.Multiaddr
+	const (
+		lan = iota
+		ipv4
+		ipv6
+		relayIPv4
+		relayIPv6
+		groupsNum
+	)
+	var groups [groupsNum][]multiaddr.Multiaddr
 	for _, addr := range addrs {
-		if manet.IsPrivateAddr(addr) && !isRelayAddr(addr) {
-			private = append(private, addr)
-			continue
+		_, err := addr.ValueForProtocol(multiaddr.P_IP6)
+		isIPv6 := err == nil
+		group := ipv4
+		switch {
+		case isRelayAddr(addr) && isIPv6:
+			group = relayIPv6
+		case isRelayAddr(addr):
+			group = relayIPv4
+		case manet.IsPrivateAddr(addr):
+			group = lan
+		case isIPv6:
+			group = ipv6
 		}
-		rest = append(rest, addr)
-	}
-	if len(private) == 0 {
-		return swarm.DefaultDialRanker(addrs)
+		groups[group] = append(groups[group], addr)
 	}
 
 	ranked := make([]network.AddrDelay, 0, len(addrs))
-	for _, addr := range private {
-		ranked = append(ranked, network.AddrDelay{Addr: addr})
-	}
-	for _, delayed := range swarm.DefaultDialRanker(rest) {
-		delayed.Delay += lanHeadStart
-		ranked = append(ranked, delayed)
+	var delay time.Duration
+	for _, group := range groups {
+		for _, addr := range group {
+			ranked = append(ranked, network.AddrDelay{Addr: addr, Delay: delay})
+		}
+		if len(group) > 0 {
+			delay += dialHeadStart
+		}
 	}
 	return ranked
 }

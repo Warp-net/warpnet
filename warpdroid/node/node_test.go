@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -333,6 +334,97 @@ func TestConnectFindsNodeOnUnknownRelay(t *testing.T) {
 	}
 }
 
+// Every connection wakes the radio with its keepalive, so the direct one to
+// the paired node stays alone, and connect finds the way back once it is gone.
+func TestDirectConnectionReplacesTheRest(t *testing.T) {
+	psk := freshPSK(t)
+	muxer := *yamux.DefaultTransport // newClient tunes the shared default
+	host := func(opts ...libp2p.Option) host.Host {
+		h, err := libp2p.New(append([]libp2p.Option{
+			libp2p.NoTransports,
+			libp2p.Transport(camouflage.NewCamouflageTransport),
+			libp2p.PrivateNetwork(psk),
+			libp2p.Security(noise.ID, noise.New),
+			libp2p.Muxer(yamux.ID, &muxer),
+			libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"),
+		}, opts...)...)
+		if err != nil {
+			t.Fatalf("host: %v", err)
+		}
+		t.Cleanup(func() { _ = h.Close() })
+		return h
+	}
+	relay := host(libp2p.EnableRelayService(), libp2p.ForceReachabilityPublic())
+	desktop := host(libp2p.EnableRelay())
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	relayInfo := peer.AddrInfo{ID: relay.ID(), Addrs: relay.Addrs()}
+	if err := desktop.Connect(ctx, relayInfo); err != nil {
+		t.Fatalf("desktop to relay: %v", err)
+	}
+	if _, err := relayclient.Reserve(ctx, desktop, relayInfo); err != nil {
+		t.Fatalf("reserve: %v", err)
+	}
+	release := make(chan struct{})
+	desktop.SetStreamHandler("/test/0.0.0", func(s network.Stream) {
+		<-release
+		_, _ = s.Write([]byte("pong"))
+		_ = s.Close()
+	})
+
+	relayAddr := relay.Addrs()[0].String() + "/p2p/" + relay.ID().String()
+	circuit := relayAddr + "/p2p-circuit/p2p/" + desktop.ID().String()
+	direct := desktop.Addrs()[0].String() + "/p2p/" + desktop.ID().String()
+	cn, err := newClient(freshKey(t), psk, "testnet", []string{relayAddr})
+	if err != nil {
+		t.Fatalf("newClient: %v", err)
+	}
+	defer cn.close()
+	if err := cn.connect(circuit); err != nil {
+		t.Fatalf("connect through the relay: %v", err)
+	}
+	answer := make(chan error, 1)
+	go func() {
+		_, err := cn.stream("/test/0.0.0", []byte("ping"))
+		answer <- err
+	}()
+	time.Sleep(200 * time.Millisecond)
+
+	directCtx := network.WithForceDirectDial(ctx, "test")
+	if err := cn.host.Connect(directCtx, peer.AddrInfo{ID: desktop.ID(), Addrs: desktop.Addrs()}); err != nil {
+		t.Fatalf("connect directly: %v", err)
+	}
+	time.Sleep(spareConnsGrace + time.Second)
+	if len(cn.host.Network().ConnsToPeer(relay.ID())) == 0 {
+		t.Fatal("a relay must stay while a request runs through it")
+	}
+	close(release)
+	if err := <-answer; err != nil {
+		t.Fatalf("the request on the relayed connection must finish: %v", err)
+	}
+	waitFor := func(what string, isDone func([]network.Conn) bool) {
+		for deadline := time.Now().Add(3 * spareConnsGrace); !isDone(cn.host.Network().Conns()); time.Sleep(50 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatalf("%s, got %v", what, cn.host.Network().Conns())
+			}
+		}
+	}
+	waitFor("expected the direct connection alone", func(conns []network.Conn) bool {
+		return len(conns) == 1 && conns[0].RemotePeer() == desktop.ID() && !conns[0].Stat().Limited
+	})
+
+	desktop.Network().(*swarm.Swarm).ListenClose(slices.DeleteFunc(desktop.Network().ListenAddresses(), isRelayAddr)...)
+	_ = desktop.Network().ClosePeer(cn.host.ID())
+	waitFor("expected the direct connection lost", func(conns []network.Conn) bool { return len(conns) == 0 })
+	if err := cn.connect(direct + "\n" + circuit); err != nil {
+		t.Fatalf("reconnect: %v", err)
+	}
+	if got := cn.connectedness(); got != network.Limited.String() {
+		t.Fatalf("expected the node back through the relay, got %s", got)
+	}
+}
+
 // The connection manager must never trim the paired node: once DHT peers
 // push the client past its high-water mark, an untagged relayed connection
 // to it was the first to go. A re-pair moves the protection to the new node
@@ -562,13 +654,34 @@ func TestLanFirstDialRanker(t *testing.T) {
 		if isPrivate && ranked.Delay != 0 {
 			t.Fatalf("%s is on the local network and must be dialled first, got %s", ranked.Addr, ranked.Delay)
 		}
-		if !isPrivate && ranked.Delay < lanHeadStart {
+		if !isPrivate && ranked.Delay < dialHeadStart {
 			t.Fatalf("%s must not outrun the local network, got %s", ranked.Addr, ranked.Delay)
 		}
 	}
 }
 
-func TestLanFirstDialRankerFallsBackToDefault(t *testing.T) {
+func TestDialRankerPrefersIPv4(t *testing.T) {
+	want := []string{
+		"/ip4/192.168.1.138/tcp/4001",
+		"/ip4/95.164.7.11/tcp/4001",
+		"/ip6/2a03:b0c0::1/tcp/4001",
+		"/ip4/207.154.221.44/tcp/4001/p2p-circuit",
+		"/ip6/2a03:b0c0::2/tcp/4001/p2p-circuit",
+	}
+	addrs := make([]multiaddr.Multiaddr, 0, len(want))
+	for _, s := range slices.Backward(want) {
+		addrs = append(addrs, multiaddr.StringCast(s))
+	}
+	last := time.Duration(-1)
+	for i, ranked := range lanFirstDialRanker(addrs) {
+		if ranked.Addr.String() != want[i] || ranked.Delay <= last {
+			t.Fatalf("expected %s dialled after %s, got %s at %s", want[i], last, ranked.Addr, ranked.Delay)
+		}
+		last = ranked.Delay
+	}
+}
+
+func TestDialRankerDialsTheOnlyAddrAtOnce(t *testing.T) {
 	addr, err := multiaddr.NewMultiaddr("/ip4/95.164.7.11/tcp/4001")
 	if err != nil {
 		t.Fatalf("multiaddr: %v", err)
