@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"slices"
 	"sync/atomic"
 	"time"
@@ -115,23 +114,13 @@ func (p *holePuncher) addrs() []multiaddr.Multiaddr {
 	return addrs
 }
 
-// publicIPv6Addr asks the routing table for the device's own IPv6 address;
-// connecting a UDP socket sends no packet.
 func (p *holePuncher) publicIPv6Addr() multiaddr.Multiaddr {
 	port := p.listenPort(multiaddr.P_IP6)
-	if port == "" {
+	ip := outboundIP(p.ctx, "udp6", "[2000::1]:9")
+	if port == "" || ip == nil {
 		return nil
 	}
-	conn, err := (&net.Dialer{}).DialContext(p.ctx, "udp6", "[2000::1]:9")
-	if err != nil {
-		return nil
-	}
-	defer func() { _ = conn.Close() }()
-	local, ok := conn.LocalAddr().(*net.UDPAddr)
-	if !ok {
-		return nil
-	}
-	addr, err := multiaddr.NewMultiaddr(fmt.Sprintf("/ip6/%s/tcp/%s", local.IP, port))
+	addr, err := multiaddr.NewMultiaddr(fmt.Sprintf("/ip6/%s/tcp/%s", ip, port))
 	if err != nil || !manet.IsPublicAddr(addr) {
 		return nil
 	}

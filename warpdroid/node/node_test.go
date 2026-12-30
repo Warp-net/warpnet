@@ -425,6 +425,54 @@ func TestDirectConnectionReplacesTheRest(t *testing.T) {
 	}
 }
 
+// Nothing closes the connections of a network the device has left; the
+// monitor redials as soon as the node reports them gone.
+func TestNetworkChangeDropsOldConnections(t *testing.T) {
+	if outboundIP(context.Background(), "udp4", "192.0.2.1:9") == nil {
+		t.Skip("needs an IPv4 route")
+	}
+	psk := freshPSK(t)
+	muxer := *yamux.DefaultTransport // newClient tunes the shared default
+	desktop, err := libp2p.New(
+		libp2p.NoTransports,
+		libp2p.Transport(camouflage.NewCamouflageTransport),
+		libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"),
+		libp2p.PrivateNetwork(psk),
+		libp2p.Security(noise.ID, noise.New),
+		libp2p.Muxer(yamux.ID, &muxer),
+	)
+	if err != nil {
+		t.Fatalf("desktop host: %v", err)
+	}
+	defer desktop.Close()
+	addr := desktop.Addrs()[0].String() + "/p2p/" + desktop.ID().String()
+	cn, err := newClient(freshKey(t), psk, "testnet", []string{addr})
+	if err != nil {
+		t.Fatalf("newClient: %v", err)
+	}
+	defer cn.close()
+	if err := cn.connect(addr); err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	for range 2 {
+		if got := cn.connectedness(); got != network.Connected.String() {
+			t.Fatalf("a connection must survive while the network stays, got %s", got)
+		}
+	}
+
+	oldIP := "192.0.2.99"
+	cn.localIP.Store(&oldIP)
+	if got := cn.connectedness(); got != network.NotConnected.String() {
+		t.Fatalf("expected the connection dropped after the network change, got %s", got)
+	}
+	if err := cn.connect(addr); err != nil {
+		t.Fatalf("reconnect: %v", err)
+	}
+	if got := cn.connectedness(); got != network.Connected.String() {
+		t.Fatalf("expected the node back, got %s", got)
+	}
+}
+
 // The connection manager must never trim the paired node: once DHT peers
 // push the client past its high-water mark, an untagged relayed connection
 // to it was the first to go. A re-pair moves the protection to the new node

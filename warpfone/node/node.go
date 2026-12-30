@@ -16,6 +16,7 @@ import (
 	"github.com/libp2p/go-libp2p/p2p/net/connmgr"
 	"github.com/multiformats/go-multiaddr"
 	"io"
+	"net"
 	"slices"
 	"strings"
 	"sync"
@@ -69,6 +70,7 @@ type clientNode struct {
 	privKey       crypto.PrivKey
 	limiter       *pairedNodeLimiter
 	puncher       puncher
+	localIP       atomic.Pointer[string]
 
 	// Event ring buffer for libp2p connectedness changes. Notifiee
 	// callbacks push here cheaply; the buffer is drained to log only
@@ -656,6 +658,7 @@ func (c *clientNode) isConnected() bool {
 // reconnect loop; Go only reports the snapshot. Returns "NotConnected"
 // when no peer is paired yet.
 func (c *clientNode) connectedness() string {
+	c.leaveOldNetwork()
 	c.flushEvents()
 	c.mu.RLock()
 	defer c.mu.RUnlock()
@@ -680,6 +683,40 @@ func (c *clientNode) disconnect() error {
 	}
 
 	return nil
+}
+
+// leaveOldNetwork drops the connections of a network the device has left.
+// Nothing closes them, and the keepalive takes up to 45 s to notice.
+func (c *clientNode) leaveOldNetwork() {
+	ip := outboundIP(c.ctx, "udp4", "192.0.2.1:9")
+	if ip == nil {
+		ip = outboundIP(c.ctx, "udp6", "[2000::1]:9")
+	}
+	if ip == nil {
+		return
+	}
+	current := ip.String()
+	old := c.localIP.Swap(&current)
+	if old == nil || *old == current {
+		return
+	}
+	logf(LogLevelInfo, "network changed, reconnecting")
+	c.pause()
+}
+
+// outboundIP asks the routing table which address of the device leads to
+// target; connecting a UDP socket sends no packet.
+func outboundIP(ctx context.Context, network, target string) net.IP {
+	conn, err := (&net.Dialer{}).DialContext(ctx, network, target)
+	if err != nil {
+		return nil
+	}
+	defer func() { _ = conn.Close() }()
+	local, ok := conn.LocalAddr().(*net.UDPAddr)
+	if !ok {
+		return nil
+	}
+	return local.IP
 }
 
 // pause drops all live connections on the libp2p host so the radio can
