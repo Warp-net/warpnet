@@ -41,7 +41,6 @@ import (
 	"time"
 
 	"github.com/Warp-net/warpnet/core/identity"
-	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/oklog/ulid/v2"
@@ -157,20 +156,12 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 	owner := as.authPersistence.GetOwner()
 
 	chain, signErr := as.authPersistence.GetNodeIdChanges()
-	history := as.authPersistence.ListNodePrivateKeys()
-	slices.Reverse(history)
-	start := 0
-	if len(chain) > 0 {
-		start = slices.IndexFunc(history, func(key ed25519.PrivateKey) bool {
-			id, err := warpnet.IDFromPublicKey(key.Public().(ed25519.PublicKey))
-			return err == nil && id.String() == chain[len(chain)-1].To
-		})
-	}
-	for i := start; signErr == nil && owner.UserId != "" && i >= 0 && i < len(history)-1; i++ {
+	if signErr == nil && owner.UserId != "" {
+		history := as.authPersistence.ListNodePrivateKeys()
+		slices.Reverse(history)
 		var extended identity.Chain
-		if extended, signErr = identity.Chain(chain).Extend(owner.UserId, history[i], history[i+1]); signErr == nil {
-			chain = extended
-			signErr = as.authPersistence.SetNodeIdChanges(chain)
+		if extended, signErr = identity.Chain(chain).Extend(owner.UserId, history...); signErr == nil && len(extended) > len(chain) {
+			signErr = as.authPersistence.SetNodeIdChanges(extended)
 		}
 	}
 	if signErr != nil {
@@ -179,7 +170,7 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 
 	var user domain.User
 	isRestoring := owner.UserId == "" && owner.Login != ""
-	isSignUp := owner.UserId == "" && !isRestoring
+	isSignUp := owner.UserId == "" && owner.Login == ""
 	if isSignUp {
 		id := ulid.Make().String()
 		log.Infoln("creating new user:", id)
@@ -262,29 +253,25 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 	}
 	if isRestoring {
 		log.Infoln("auth: restoring: the node looks for its account on peers")
-		as.isAuthenticated.Store(true)
-		authInfo.RecoveryPhrase = phrase
-		return event.LoginResponse(authInfo), nil
-	}
-	if _, err := as.identity.UpdateNodeId(user); err != nil {
-		log.Errorf("auth: update own NodeId: %v", err)
-	}
-	updatedUser, err := as.userPersistence.Update(user.Id, user)
-	if err != nil {
-		log.Errorf("user update failed: %v", err)
+	} else {
+		if _, err := as.identity.UpdateNodeId(user); err != nil {
+			log.Errorf("auth: update own NodeId: %v", err)
+		}
+		updatedUser, err := as.userPersistence.Update(user.Id, user)
+		if err != nil {
+			log.Errorf("user update failed: %v", err)
+		}
+		log.Infof(
+			"auth: user updated: id: %s, name: '%s', node_id: %s, updated_at: %s, latency: %d",
+			updatedUser.Id,
+			updatedUser.Username,
+			updatedUser.NodeId,
+			updatedUser.UpdatedAt,
+			updatedUser.RoundTripTime,
+		)
 	}
 
 	as.isAuthenticated.Store(true)
-
-	log.Infof(
-		"auth: user updated: id: %s, name: '%s', node_id: %s, updated_at: %s, latency: %d",
-		updatedUser.Id,
-		updatedUser.Username,
-		updatedUser.NodeId,
-		updatedUser.UpdatedAt,
-		updatedUser.RoundTripTime,
-	)
-
 	authInfo.RecoveryPhrase = phrase
 	return event.LoginResponse(authInfo), nil
 }

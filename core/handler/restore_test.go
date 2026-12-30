@@ -89,6 +89,10 @@ func (u *restoreUsersDouble) Create(user domain.User) (domain.User, error) {
 func (u *restoreUsersDouble) List(_ *uint64, _ *string) ([]domain.User, string, error) {
 	return u.members, event.EndCursor, nil
 }
+func (u *restoreUsersDouble) Get(_ string) (domain.User, error) { return domain.User{}, nil }
+func (u *restoreUsersDouble) UpdateNodeId(_, _ string, user domain.User) (domain.User, error) {
+	return user, nil
+}
 
 type restoreTweetsDouble struct {
 	created []domain.Tweet

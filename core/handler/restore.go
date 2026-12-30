@@ -72,7 +72,9 @@ type RestoreAuthStorer interface {
 
 type RestoreUserStorer interface {
 	Create(user domain.User) (domain.User, error)
+	Get(userId string) (domain.User, error)
 	List(limit *uint64, cursor *string) ([]domain.User, string, error)
+	UpdateNodeId(userId, oldNodeId string, user domain.User) (domain.User, error)
 }
 
 type RestoreTweetStorer interface {
@@ -98,6 +100,7 @@ func StreamRestoreHandler(
 	mediaRepo RestoreMediaStorer,
 	streamer RestoreStreamer,
 ) warpnet.WarpHandlerFunc {
+	userIdentity := identity.NewIdentity(userRepo)
 	// the account's copies by the peer that sent them, kept across calls so no peer is asked twice
 	copies := expirable.NewLRU[string, []domain.User](restoreCopiesSize, nil, restoreCopiesTTL)
 	var isRestoring atomic.Bool
@@ -120,13 +123,9 @@ func StreamRestoreHandler(
 		// the current key first, then the old ones, the derived one last
 		keys := append(authRepo.ListNodePrivateKeys(), derivedKey)
 		// the NodeIds peers may know the account by
-		nodeIds := make([]string, 0, len(keys))
-		for _, key := range keys {
-			id, err := warpnet.IDFromPublicKey(key.Public().(ed25519.PublicKey))
-			if err != nil {
-				return nil, err
-			}
-			nodeIds = append(nodeIds, id.String())
+		nodeIds, err := identity.ListNodeIds(keys...)
+		if err != nil {
+			return nil, err
 		}
 
 		var (
@@ -163,8 +162,8 @@ func StreamRestoreHandler(
 				copies.Add(peer, found)
 			}
 
-			// pick the user from every copy so far
-			chosen, err = identity.ChooseUser(nodeIds, slices.Concat(copies.Values()...))
+			// merge the copies so far that peers agree on
+			chosen, err = userIdentity.MergeAgreedCopies(nodeIds, slices.Concat(copies.Values()...))
 			// the peers whose copy puts the chosen user on one of our NodeIds
 			witnesses = slices.DeleteFunc(copies.Keys(), func(peer string) bool {
 				found, _ := copies.Peek(peer)
