@@ -71,6 +71,7 @@ type clientNode struct {
 	limiter       *pairedNodeLimiter
 	puncher       puncher
 	localIP       atomic.Pointer[string]
+	refreshes     atomic.Int32 // DHT walks under way
 
 	// Event ring buffer for libp2p connectedness changes. Notifiee
 	// callbacks push here cheaply; the buffer is drained to log only
@@ -139,7 +140,8 @@ func (c *clientNode) closeSpareConns() {
 		if paired == nil || n.Connectedness(*paired) != network.Connected {
 			return
 		}
-		isBusy = slices.ContainsFunc(n.ConnsToPeer(*paired), func(conn network.Conn) bool {
+		// a DHT walk dials again the peers it loses
+		isBusy = c.refreshes.Load() > 0 || slices.ContainsFunc(n.ConnsToPeer(*paired), func(conn network.Conn) bool {
 			return conn.Stat().Limited && len(conn.GetStreams()) > 0
 		})
 		if isBusy {
@@ -387,9 +389,6 @@ func isRelayAddr(addr multiaddr.Multiaddr) bool {
 // request goes to.
 func (c *clientNode) connect(peerInfo string) error {
 	c.flushEvents()
-	_ = c.dht.Bootstrap(c.ctx)
-	c.dht.RefreshRoutingTable()
-
 	if peerInfo == "" {
 		return fmt.Errorf("not connected to desktop node")
 	}
@@ -408,7 +407,22 @@ func (c *clientNode) connect(peerInfo string) error {
 	c.desktopPeerID = peerID
 	c.mu.Unlock()
 	cm.Protect(peerID, pairedPeerTag)
+	if c.host.Network().Connectedness(peerID) != network.Connected {
+		c.refreshDHT()
+	}
 	return nil
+}
+
+// refreshDHT meets more peers while the paired node is reached through a relay:
+// one of them may know where the node is once the relays are gone.
+func (c *clientNode) refreshDHT() {
+	_ = c.dht.Bootstrap(c.ctx)
+	refreshed := c.dht.RefreshRoutingTable()
+	c.refreshes.Add(1)
+	go func() {
+		<-refreshed
+		c.refreshes.Add(-1)
+	}()
 }
 
 // dial accepts one or more newline-separated multiaddrs for a single

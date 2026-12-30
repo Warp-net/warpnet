@@ -425,6 +425,52 @@ func TestDirectConnectionReplacesTheRest(t *testing.T) {
 	}
 }
 
+// Over the direct connection the device needs nobody else, so connect must not
+// walk the DHT there, and a walk under way must not lose its peers.
+func TestDirectConnectionNeedsNoDHTWalk(t *testing.T) {
+	psk := freshPSK(t)
+	muxer := *yamux.DefaultTransport // newClient tunes the shared default
+	host := func() host.Host {
+		h, err := libp2p.New(
+			libp2p.NoTransports,
+			libp2p.Transport(camouflage.NewCamouflageTransport),
+			libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"),
+			libp2p.PrivateNetwork(psk),
+			libp2p.Security(noise.ID, noise.New),
+			libp2p.Muxer(yamux.ID, &muxer),
+		)
+		if err != nil {
+			t.Fatalf("host: %v", err)
+		}
+		t.Cleanup(func() { _ = h.Close() })
+		return h
+	}
+	bootstrap, desktop := host(), host()
+
+	cn, err := newClient(freshKey(t), psk, "testnet", []string{bootstrap.Addrs()[0].String() + "/p2p/" + bootstrap.ID().String()})
+	if err != nil {
+		t.Fatalf("newClient: %v", err)
+	}
+	defer cn.close()
+	cn.refreshes.Add(1)
+	if err := cn.connect(desktop.Addrs()[0].String() + "/p2p/" + desktop.ID().String()); err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	if got := cn.refreshes.Load(); got != 1 {
+		t.Fatalf("connect must not walk the DHT over a direct connection, %d walks run", got-1)
+	}
+	time.Sleep(spareConnsGrace + time.Second)
+	if cn.host.Network().Connectedness(bootstrap.ID()) != network.Connected {
+		t.Fatal("the peers of a DHT walk under way must stay")
+	}
+	cn.refreshes.Add(-1)
+	for deadline := time.Now().Add(2 * spareConnsGrace); len(cn.host.Network().Conns()) != 1; time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("expected the direct connection alone, got %v", cn.host.Network().Conns())
+		}
+	}
+}
+
 // Nothing closes the connections of a network the device has left; the
 // monitor redials as soon as the node reports them gone.
 func TestNetworkChangeDropsOldConnections(t *testing.T) {
