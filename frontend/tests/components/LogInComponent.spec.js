@@ -410,7 +410,7 @@ describe('LogInComponent recovery edge cases', () => {
 });
 
 describe('LogInComponent on a device with no account', () => {
-  const found = { user: { id: 'user', username: 'alice' }, tweets_count: 3 };
+  const found = { user: { id: 'user', username: 'alice' }, tweets_count: 3, followers_count: 2, followings_count: 1 };
 
   it('restores by the login and password: waits for a node that knows the account, then logs in again', async () => {
     warpnetService.signInUser
@@ -430,6 +430,7 @@ describe('LogInComponent on a device with no account', () => {
     expect(warpnetService.logoutUser).toHaveBeenCalledTimes(1);
     expect(warpnetService.signInUser).toHaveBeenNthCalledWith(2, { username: 'alice', password: 'Old1234$' });
     expect(screen.getByText('Found your account: alice.')).toBeInTheDocument();
+    expect(screen.getByText('Followers back: 2, followings back: 1.')).toBeInTheDocument();
   });
 
   it('restores by the phrase and shows the new phrase after the login with the new pair', async () => {

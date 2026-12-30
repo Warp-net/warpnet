@@ -26,6 +26,7 @@ resulting from the use or misuse of this software.
       <template v-if="found">
         <p class="font-normal">{{ $t('Found your account: {name}.', { name: found.user.username || found.user.id }) }}</p>
         <p class="font-normal mt-2 text-sm">{{ $t('{n} tweets came back from other nodes.', { n: found.tweets_count || 0 }) }}</p>
+        <p class="font-normal mt-1 text-sm">{{ $t('Followers back: {followers}, followings back: {followings}.', { followers: found.followers_count || 0, followings: found.followings_count || 0 }) }}</p>
       </template>
       <p v-else-if="restoreError" class="text-red-700 text-sm font-medium" role="alert">{{ restoreError }}</p>
       <template v-else>
@@ -53,7 +54,7 @@ resulting from the use or misuse of this software.
     <template v-else>
       <ul v-if="isNewDevice" class="mt-6 text-sm font-normal list-disc pl-5 space-y-1">
         <li class="font-bold">{{ isDesktop ? $t('Do not turn off the computer, put it to sleep or close the app until the restore is over: it can take up to half an hour.') : $t('Do not turn off or put to sleep the computer the node runs on, and do not stop the node, until the restore is over: it can take up to half an hour.') }}</li>
-        <li>{{ $t('Your account comes back from what other nodes keep: your profile and the tweets your followers saw. Followers, followings and messages are not restored yet.') }}</li>
+        <li>{{ $t('Your account comes back from what other nodes keep: your profile, the tweets your followers saw, and your followers and followings whose nodes are online during the restore. Messages are not restored yet.') }}</li>
         <li>{{ $t('Your wallet is not restored: import it with the private key you exported.') }}</li>
         <li>{{ $t('Paired phones have to pair again. Bookmarks, mutes, filters and settings stay on the old device.') }}</li>
         <li>{{ $t('Restore only if the old device is lost. If it still works, log in there.') }}</li>
