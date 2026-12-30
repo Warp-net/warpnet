@@ -176,5 +176,8 @@ func TestDCUtRSendsThePrognosis(t *testing.T) {
 	require.NotSubset(t, sent, second[:dcutrPorts])
 	require.NotContains(t, second, addr("/ip4/11.0.1.1/tcp/20009"), "the NAT keeps the mapping of the first try, the second sends other ports of it")
 	require.Contains(t, h.FilterLocal("other", own), addr("/ip4/11.0.1.1/tcp/20009"), "every peer gets its own mapping")
+
+	h.punching["knocked"] = struct{}{}
+	require.Equal(t, own, h.FilterLocal("knocked", own), "a punch without a relay is running, its ports are among the addresses")
 	require.Empty(t, n.prognosis, "the prognosis goes to one peer, the host does not advertise it")
 }
