@@ -147,9 +147,9 @@ func NewWarpNode(
 		libp2p.ConnectionManager(manager),
 		libp2p.DisableMetrics(),
 		libp2p.Muxer(yamux.ID, &ya),
-		warpnet.NewEnableHolePunchingOption(holepunch.NewHolepunchTracer()),
 	}
 
+	opts = append([]warpnet.WarpOption{warpnet.NewEnableHolePunchingOption(holepunch.NewHolepunchTracer())}, opts...)
 	opts = append(opts, managersOpts...)
 
 	node, err := warpnet.NewP2PNode(opts...)

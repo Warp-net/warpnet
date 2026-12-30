@@ -28,6 +28,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -35,6 +37,7 @@ import (
 
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/libp2p/go-libp2p/core/network"
+	manet "github.com/multiformats/go-multiaddr/net"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -58,6 +61,7 @@ type holePuncher struct {
 	closeOnce    sync.Once
 	mx           sync.Mutex
 	punching     map[warpnet.WarpPeerID]struct{}
+	dcutrRounds  map[warpnet.WarpPeerID]dcutrRound
 	nat          atomic.Pointer[natState]
 	observer     *addrObserver
 	listenPort   int
@@ -67,6 +71,13 @@ type holePuncher struct {
 
 // punchRequest is a peer to punch and the signal the punch gives once its
 // first SYN goes out.
+// dcutrRound is the prognosis of the mapping the first try of DCUtR made. The
+// NAT keeps that mapping for the next tries, so each sends the next ports of it.
+type dcutrRound struct {
+	untried []warpnet.WarpAddress
+	at      time.Time
+}
+
 type punchRequest struct {
 	info          warpnet.WarpAddrInfo
 	dialingSignal chan struct{}
@@ -89,16 +100,22 @@ const (
 	punchInterval = 2 * time.Second
 	punchReason   = "holepunch"
 	dialingWait   = time.Second
+	// libp2p on a phone dials at most 16 addresses of one IP in a row
+	dcutrPorts = 5
+	dcutrTries = 3
+	// dcutrTryGap is longer than the 10 s dial between two tries
+	dcutrTryGap = 15 * time.Second
 
 	errPuncherClosed warpnet.WarpError = "holepunch: puncher closed"
 )
 
 func NewHolePuncher(ctx context.Context, opts ...Option) *holePuncher {
 	h := &holePuncher{
-		ctx:       ctx,
-		punchChan: make(chan *punchRequest, punchChanSize),
-		stopChan:  make(chan struct{}),
-		punching:  map[warpnet.WarpPeerID]struct{}{},
+		ctx:         ctx,
+		punchChan:   make(chan *punchRequest, punchChanSize),
+		stopChan:    make(chan struct{}),
+		punching:    map[warpnet.WarpPeerID]struct{}{},
+		dcutrRounds: map[warpnet.WarpPeerID]dcutrRound{},
 	}
 	for _, opt := range opts {
 		opt(h)
@@ -191,6 +208,45 @@ func (h *holePuncher) AddrsFactory(addrs []warpnet.WarpAddress) []warpnet.WarpAd
 		return addrs
 	}
 	return append(addrs, nat.addrs()...)
+}
+
+// FilterLocal makes DCUtR send the predicted ports of the mapping it is about to
+// make. The other addresses at the same IP are left out: a symmetric NAT made
+// them for others.
+func (h *holePuncher) FilterLocal(id warpnet.WarpPeerID, addrs []warpnet.WarpAddress) []warpnet.WarpAddress {
+	nat := h.nat.Load()
+	if !h.predictPorts || nat == nil || !nat.isPredictable() {
+		return addrs
+	}
+	h.mx.Lock()
+	maps.DeleteFunc(h.dcutrRounds, func(_ warpnet.WarpPeerID, r dcutrRound) bool {
+		return len(r.untried) == 0 || time.Since(r.at) > dcutrTryGap
+	})
+	untried := h.dcutrRounds[id].untried
+	h.mx.Unlock()
+	if len(untried) == 0 {
+		untried = nat.nextAddrs(h.ctx)
+	}
+	if len(untried) == 0 {
+		return addrs
+	}
+	count := min(dcutrPorts, len(untried))
+	h.mx.Lock()
+	h.dcutrRounds[id] = dcutrRound{untried: untried[count:], at: time.Now()}
+	h.mx.Unlock()
+
+	ip, _ := manet.ToIP(untried[0])
+	filtered := slices.Clone(untried[:count])
+	for _, a := range addrs {
+		if other, err := manet.ToIP(a); err != nil || !other.Equal(ip) {
+			filtered = append(filtered, a)
+		}
+	}
+	return filtered
+}
+
+func (h *holePuncher) FilterRemote(_ warpnet.WarpPeerID, addrs []warpnet.WarpAddress) []warpnet.WarpAddress {
+	return addrs
 }
 
 func (h *holePuncher) Close() {

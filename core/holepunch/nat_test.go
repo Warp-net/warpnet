@@ -133,3 +133,48 @@ func TestPunchWaitsForProbesInFlight(t *testing.T) {
 		t.Fatal("the prognosis never ran after the series")
 	}
 }
+
+// sequentialObserver is a NAT that gives every new flow the next port.
+type sequentialObserver struct {
+	preservingObserver
+}
+
+func (s *sequentialObserver) ObserveAddr(context.Context, string) (netip.AddrPort, netip.AddrPort, error) {
+	s.next++
+	local := netip.AddrPortFrom(netip.MustParseAddr("10.0.0.2"), 40000)
+	return local, netip.AddrPortFrom(netip.MustParseAddr("11.0.1.1"), uint16(20000+s.next)), nil //#nosec G115 -- a test port
+}
+
+func TestDCUtRSendsThePrognosis(t *testing.T) {
+	addr := func(s string) warpnet.WarpAddress {
+		a, err := warpnet.NewMultiaddr(s)
+		require.NoError(t, err)
+		return a
+	}
+	stale, v6 := addr("/ip4/11.0.1.1/tcp/4001"), addr("/ip6/2001:db8::1/tcp/4001")
+	own := []warpnet.WarpAddress{stale, v6}
+
+	h := NewHolePuncher(t.Context(), PredictPorts())
+	require.Equal(t, own, h.FilterLocal("", own), "the NAT is not probed yet")
+
+	n := newNATState(t.Context(), 4001, &sequentialObserver{})
+	t.Cleanup(n.close)
+	h.nat.Store(n)
+	require.Equal(t, own, h.FilterLocal("", own), "an unknown NAT must not delay the punch")
+
+	_, ok := n.probe(t.Context())
+	require.True(t, ok)
+	h.dcutrRounds[""] = dcutrRound{untried: own, at: time.Now().Add(-dcutrTryGap - time.Second)}
+	sent := h.FilterLocal("", own)
+	require.Len(t, sent, dcutrPorts+1)
+	require.Contains(t, sent, addr("/ip4/11.0.1.1/tcp/20009"), "the port after the eight probes")
+	require.Contains(t, sent, v6)
+	require.NotContains(t, sent, stale)
+
+	second := h.FilterLocal("", own)
+	require.Len(t, second, dcutrPorts+1)
+	require.NotSubset(t, sent, second[:dcutrPorts])
+	require.NotContains(t, second, addr("/ip4/11.0.1.1/tcp/20009"), "the NAT keeps the mapping of the first try, the second sends other ports of it")
+	require.Contains(t, h.FilterLocal("other", own), addr("/ip4/11.0.1.1/tcp/20009"), "every peer gets its own mapping")
+	require.Empty(t, n.prognosis, "the prognosis goes to one peer, the host does not advertise it")
+}

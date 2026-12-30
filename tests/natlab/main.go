@@ -180,6 +180,7 @@ func runNode(ctx context.Context) error {
 		warpnet.NewListenAddrStringsOption(fmt.Sprintf("/ip4/0.0.0.0/tcp/%d", port)),
 		warpnet.NewRoutingOption(table.StartRouting),
 		warpnet.NewAddrsFactoryOption(puncher.AddrsFactory),
+		warpnet.NewHolePunchFilterOption(puncher),
 	}, warpnet.CommonOptions...)
 	wn, err := node.NewWarpNode(ctx, noRatings{}, ratelimit.Settings{}, opts...)
 	if err != nil {

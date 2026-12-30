@@ -105,7 +105,9 @@ B reserves a slot on the public relay R, A connects to B over the circuit
 once its DCUtR protocol is up, and the attempt counts when DCUtR upgrades
 the connection to a direct one. Both talk to R and to a second public node
 P first, so identify confirms their external addresses. Results:
-`relay.csv`, `relay.txt`, `traces/*.log`.
+`relay.csv`, `relay.txt`, `traces/*.log`. `PREDICT_MODES`, `NOISE` and
+`DHT_DELAY_MS` work as in **predict**: a node behind a predictable symmetric NAT
+probes it once a round and sends five of the likeliest ports with every try.
 
 ### Results, December 2026
 
@@ -163,6 +165,22 @@ alike: 34/40 and 35/40 at noise 20 and 100, 19/30 and 17/30 at noise 300.
 In every kad run of this branch one early node stays alone: the lab
 Mainline is saturated (thousands of send buffer errors on both branches)
 and that node gets no board read or knock through in time.
+
+DCUtR with the prognosis, the mobile node of `warpdroid/node` (started by a small
+driver that is not part of the lab) behind the
+`restricted` NAT as A and the `core/node` node behind the NAT of the row as B.
+In brackets, the punches the first try made:
+
+| NAT of B | noise/s | `DHT_DELAY_MS` | punched |
+|---|---|---|---|
+| `sequential` | 20 | 0 | 12/12 (12) |
+| `sequential` | 100 | 0 | 9/9 (9) |
+| `parity`, `jump` | 20 | 0 | 16/16 (16) |
+| `sequential` | 20 | 100 | 12/12 (11) |
+| `sequential` | 100 | 100 | 5/7 (5) |
+| `sequential`, prognosis off | 0 | 0 | 0/3 |
+| `symmetric` | 0 | 0 | 0/1 |
+| `restricted`, `cone` | 0 | 0 | 10/10 (10) |
 
 A punch fails when the mapped port is outside the prognosis, and now and
 then with the port in it: the punched connection closes and the next dial

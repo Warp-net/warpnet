@@ -42,6 +42,7 @@ import (
 
 const (
 	prognosisPorts = 8
+	maxPrognosis   = dcutrPorts * dcutrTries
 	probeSeries    = 5 * time.Second
 	probeGap       = 3 * time.Second
 	natRecheck     = 10 * time.Minute
@@ -113,26 +114,41 @@ func (n *natState) close() {
 // and reports whether it made one. A NAT a recent probe found unpredictable is
 // not probed again before natRecheck.
 func (n *natState) predict(ctx context.Context) bool {
+	prognosis := n.nextAddrs(ctx)
+	if len(prognosis) == 0 {
+		return false
+	}
+	n.mx.Lock()
+	n.prognosis, n.prognosisAt = prognosis[:min(prognosisPorts, len(prognosis))], time.Now()
+	n.mx.Unlock()
+	return true
+}
+
+// nextAddrs are the external addresses the next mapping most likely gets, the
+// likeliest first; none if the NAT needs no prognosis or allows none.
+func (n *natState) nextAddrs(ctx context.Context) (prognosis []warpnet.WarpAddress) {
 	n.mx.Lock()
 	known := n.class != "" && n.class != natpredict.ClassUnknown && !n.class.Predictable() && time.Since(n.probed) < natRecheck
 	n.mx.Unlock()
 	if known {
-		return false
+		return nil
 	}
 	prog, ok := n.probe(ctx)
 	if !ok || !prog.Class.Predictable() || !prog.ExtIP.Is4() {
-		return false
+		return nil
 	}
-	var prognosis []warpnet.WarpAddress
 	for _, c := range prog.Candidates {
 		if a, err := warpnet.NewMultiaddr(fmt.Sprintf("/ip4/%s/tcp/%d", prog.ExtIP, c.Port)); err == nil {
 			prognosis = append(prognosis, a)
 		}
 	}
+	return prognosis
+}
+
+func (n *natState) isPredictable() bool {
 	n.mx.Lock()
-	n.prognosis, n.prognosisAt = prognosis, time.Now()
-	n.mx.Unlock()
-	return len(prognosis) > 0
+	defer n.mx.Unlock()
+	return n.class.Predictable()
 }
 
 func (n *natState) probe(ctx context.Context) (natpredict.Prognosis, bool) {
@@ -154,8 +170,9 @@ func (n *natState) probe(ctx context.Context) (natpredict.Prognosis, bool) {
 	n.class, n.extIP, n.probed = prog.Class, prog.ExtIP, time.Now()
 	n.mx.Unlock()
 
-	ports := make([]int, 0, len(prog.Candidates))
-	for _, c := range prog.Candidates {
+	likeliest := prog.Candidates[:min(prognosisPorts, len(prog.Candidates))]
+	ports := make([]int, 0, len(likeliest))
+	for _, c := range likeliest {
 		ports = append(ports, c.Port)
 	}
 	log.Infof(
@@ -169,8 +186,8 @@ func (n *natState) probe(ctx context.Context) (natpredict.Prognosis, bool) {
 // best prefers the TCP model and takes the UDP one when its mappings are
 // fresher: the probes are UDP, and a NAT usually runs one allocator for both.
 func (n *natState) best(at time.Time) natpredict.Prognosis {
-	tcp := n.svc.Prognosis(dcutr.TCP, at, n.listenPort, prognosisPorts)
-	udp := n.svc.Prognosis(dcutr.UDP, at, n.listenPort, prognosisPorts)
+	tcp := n.svc.Prognosis(dcutr.TCP, at, n.listenPort, maxPrognosis)
+	udp := n.svc.Prognosis(dcutr.UDP, at, n.listenPort, maxPrognosis)
 	if tcp.Observations > 0 && !tcp.ObservedAt.Before(udp.ObservedAt) {
 		return tcp
 	}
