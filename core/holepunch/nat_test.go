@@ -160,12 +160,12 @@ func TestDCUtRSendsThePrognosis(t *testing.T) {
 	n := newNATState(t.Context(), 4001, &sequentialObserver{})
 	t.Cleanup(n.close)
 	h.nat.Store(n)
-	require.Equal(t, own, h.FilterLocal("", own), "an unknown NAT must not delay the punch")
-
-	_, ok := n.probe(t.Context())
-	require.True(t, ok)
+	go func() {
+		n.probe(t.Context())
+		close(n.firstProbe)
+	}()
 	h.dcutrRounds[""] = dcutrRound{untried: own, at: time.Now().Add(-dcutrTryGap - time.Second)}
-	sent := h.FilterLocal("", own)
+	sent := h.FilterLocal("", own) // waits for the probes above: the node has just started
 	require.Len(t, sent, dcutrPorts+1)
 	require.Contains(t, sent, addr("/ip4/11.0.1.1/tcp/20009"), "the port after the eight probes")
 	require.Contains(t, sent, v6)
@@ -177,7 +177,22 @@ func TestDCUtRSendsThePrognosis(t *testing.T) {
 	require.NotContains(t, second, addr("/ip4/11.0.1.1/tcp/20009"), "the NAT keeps the mapping of the first try, the second sends other ports of it")
 	require.Contains(t, h.FilterLocal("other", own), addr("/ip4/11.0.1.1/tcp/20009"), "every peer gets its own mapping")
 
-	h.punching["knocked"] = struct{}{}
+	h.punching[""], h.punching["knocked"] = struct{}{}, struct{}{}
+	require.NotContains(t, h.FilterLocal("", own), stale, "a knock does not end the round that made the mapping")
 	require.Equal(t, own, h.FilterLocal("knocked", own), "a punch without a relay is running, its ports are among the addresses")
 	require.Empty(t, n.prognosis, "the prognosis goes to one peer, the host does not advertise it")
+}
+
+func TestUnknownNATDoesNotHoldDCUtR(t *testing.T) {
+	a, err := warpnet.NewMultiaddr("/ip4/11.0.1.1/tcp/4001")
+	require.NoError(t, err)
+	own := []warpnet.WarpAddress{a}
+	h := NewHolePuncher(t.Context(), PredictPorts())
+	n := newNATState(t.Context(), 4001, &sequentialObserver{})
+	t.Cleanup(n.close)
+	h.nat.Store(n)
+	close(n.firstProbe) // the first series got no answers
+	start := time.Now()
+	require.Equal(t, own, h.FilterLocal("", own))
+	require.Less(t, time.Since(start), time.Second)
 }

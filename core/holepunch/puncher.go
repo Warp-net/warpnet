@@ -212,11 +212,21 @@ func (h *holePuncher) AddrsFactory(addrs []warpnet.WarpAddress) []warpnet.WarpAd
 
 // FilterLocal makes DCUtR send the predicted ports of the mapping it is about to
 // make. The other addresses at the same IP are left out: a symmetric NAT made
-// them for others. While the puncher punches to the peer, the host advertises the
-// ports of that mapping already.
+// them for others. If a punch without DCUtR made the mapping, the host advertises
+// its ports already.
 func (h *holePuncher) FilterLocal(id warpnet.WarpPeerID, addrs []warpnet.WarpAddress) []warpnet.WarpAddress {
 	nat := h.nat.Load()
-	if !h.predictPorts || nat == nil || !nat.isPredictable() || h.isPunching(id) {
+	if !h.predictPorts || nat == nil {
+		return addrs
+	}
+	// a punch before the NAT is known makes a mapping nobody predicted, and the
+	// NAT keeps it for the punches that follow
+	select {
+	case <-nat.firstProbe:
+	case <-time.After(probeSeries):
+	case <-h.ctx.Done():
+	}
+	if !nat.isPredictable() {
 		return addrs
 	}
 	h.mx.Lock()
@@ -225,7 +235,7 @@ func (h *holePuncher) FilterLocal(id warpnet.WarpPeerID, addrs []warpnet.WarpAdd
 	})
 	untried := h.dcutrRounds[id].untried
 	h.mx.Unlock()
-	if len(untried) == 0 {
+	if len(untried) == 0 && !h.isPunching(id) {
 		untried = nat.nextAddrs(h.ctx)
 	}
 	if len(untried) == 0 {

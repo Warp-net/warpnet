@@ -44,8 +44,10 @@ const (
 	prognosisPorts = 8
 	maxPrognosis   = dcutrPorts * dcutrTries
 	probeSeries    = 5 * time.Second
-	probeGap       = 3 * time.Second
-	natRecheck     = 10 * time.Minute
+	// probeGap is the length of a series: one asked for sooner takes the
+	// mappings of the series that has just ended
+	probeGap   = 1500 * time.Millisecond
+	natRecheck = 10 * time.Minute
 	// natRetry probes again soon while the class is unknown: a busy DHT left
 	// too few answers
 	natRetry = time.Minute
@@ -57,6 +59,7 @@ const (
 type natState struct {
 	svc        dcutr.Service
 	listenPort int
+	firstProbe chan struct{} // closed once the series at the start has ended
 	// probing makes a punch wait for a series in flight: its SYN would take a
 	// port in the middle of the series
 	probing sync.Mutex
@@ -74,6 +77,7 @@ func newNATState(ctx context.Context, listenPort int, observer AddrObserver) *na
 	return &natState{
 		svc:        dcutr.New(ctx, cfg, prober{observer: observer}),
 		listenPort: listenPort,
+		firstProbe: make(chan struct{}),
 	}
 }
 
@@ -84,12 +88,14 @@ func (n *natState) run(ctx context.Context, h dcutr.Host) error {
 		return err
 	}
 	go func() {
+		n.probe(ctx)
+		close(n.firstProbe)
 		for {
-			n.probe(ctx)
 			select {
 			case <-ctx.Done():
 				return
 			case <-time.After(n.recheck()):
+				n.probe(ctx)
 			}
 		}
 	}()
