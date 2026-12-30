@@ -26,7 +26,6 @@ package holepunch
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/netip"
@@ -44,9 +43,9 @@ const (
 	prognosisPorts = 8
 	maxPrognosis   = dcutrPorts * dcutrTries
 	probeSeries    = 5 * time.Second
-	// probeGap is the length of a series: one asked for sooner takes the
-	// mappings of the series that has just ended
-	probeGap   = 1500 * time.Millisecond
+	// probeReuse serves the punches that waited for a series with its mappings;
+	// later ones need new mappings, other hosts take the ports meanwhile
+	probeReuse = 100 * time.Millisecond
 	natRecheck = 10 * time.Minute
 	// natRetry probes again soon while the class is unknown: a busy DHT left
 	// too few answers
@@ -73,7 +72,7 @@ type natState struct {
 }
 
 func newNATState(ctx context.Context, listenPort int, observer AddrObserver) *natState {
-	cfg := dcutr.Config{ListenPort: listenPort, Logger: slog.New(slog.DiscardHandler), ProbeGap: probeGap}
+	cfg := dcutr.Config{ListenPort: listenPort, Logger: slog.New(slog.DiscardHandler), ProbeGap: time.Nanosecond}
 	return &natState{
 		svc:        dcutr.New(ctx, cfg, prober{observer: observer}),
 		listenPort: listenPort,
@@ -163,17 +162,23 @@ func (n *natState) probe(ctx context.Context) (natpredict.Prognosis, bool) {
 	ctx, cancel := context.WithTimeout(ctx, probeSeries)
 	defer cancel()
 	start := time.Now()
-	sent, answered, err := n.svc.ProbeNow(ctx)
-	// a series ran less than probeGap ago: its mappings are as fresh as a new one
-	if answered == 0 && !errors.Is(err, dcutr.ErrRateLimited) {
-		return natpredict.Prognosis{}, false
+	n.mx.Lock()
+	probed := n.probed
+	n.mx.Unlock()
+	var sent, answered int
+	if start.Sub(probed) > probeReuse {
+		sent, answered, _ = n.svc.ProbeNow(ctx)
+		if answered == 0 {
+			return natpredict.Prognosis{}, false
+		}
+		probed = time.Now()
 	}
 	prog := n.best(time.Now())
 	if prog.Observations == 0 {
 		return natpredict.Prognosis{}, false
 	}
 	n.mx.Lock()
-	n.class, n.extIP, n.probed = prog.Class, prog.ExtIP, time.Now()
+	n.class, n.extIP, n.probed = prog.Class, prog.ExtIP, probed
 	n.mx.Unlock()
 
 	likeliest := prog.Candidates[:min(prognosisPorts, len(prog.Candidates))]

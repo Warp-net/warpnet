@@ -158,7 +158,7 @@ func TestDCUtRSendsThePrognosis(t *testing.T) {
 	h := NewHolePuncher(t.Context(), PredictPorts())
 	require.Equal(t, own, h.FilterLocal("", own), "the NAT is not probed yet")
 
-	n := newNATState(t.Context(), 4001, &sequentialObserver{})
+	n := newNATState(t.Context(), 4001, &slowObserver{})
 	t.Cleanup(n.close)
 	h.nat.Store(n)
 	go func() {
@@ -198,7 +198,7 @@ func TestUnknownNATDoesNotHoldDCUtR(t *testing.T) {
 	require.Less(t, time.Since(start), time.Second)
 }
 
-// slowObserver makes a series longer than probeGap, so the next one may run at once.
+// slowObserver is a Mainline whose nodes take their time to answer.
 type slowObserver struct {
 	sequentialObserver
 }
