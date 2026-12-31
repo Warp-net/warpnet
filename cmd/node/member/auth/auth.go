@@ -47,12 +47,6 @@ import (
 	log "github.com/sirupsen/logrus"
 )
 
-type authError string
-
-func (e authError) Error() string {
-	return string(e)
-}
-
 const (
 	// defaultUsername is the public name of a new profile: the login is half of the
 	// database and identity key secret, so it never becomes the profile name.
@@ -63,13 +57,19 @@ const (
 
 	errEmptyPassword             authError = "empty password"
 	errMinPasswordLength         authError = "password must be at least 8 characters"
-	errMaxPasswordLength         authError = "password must be at least 32 characters"
+	errMaxPasswordLength         authError = "password must be at most 32 characters"
 	errPasswordUpperCaseRequired authError = "password must have at least one uppercase letter"
 	errPasswordLowerCaseRequired authError = "password must have at least one lowercase letter"
 	errPasswordDigitRequired     authError = "password must have at least one digit"
 	errPasswordSpecialRequired   authError = "password must have at least one special character"
 	errPasswordEasyToGuess       authError = "the password is easy to guess: take several words that have nothing to do with each other, or random characters"
 )
+
+type authError string
+
+func (e authError) Error() string {
+	return string(e)
+}
 
 type UserPersistencyLayer interface {
 	Create(user domain.User) (domain.User, error)
