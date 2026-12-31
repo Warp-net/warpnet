@@ -71,6 +71,7 @@ resulting from the use or misuse of this software.
       @confirm="isUpdateInstallable ? answerUpdate(true) : downloadUpdate()"
       @cancel="isUpdateInstallable ? answerUpdate(false) : dismissUpdate()"
     />
+    <ContextMenu />
     <ToastHost />
     <OnboardingTour />
   </div>
@@ -85,6 +86,7 @@ import {connection} from "@/lib/connection";
 import {isExperimentalNetwork} from "@/lib/network";
 import {toast} from "@/lib/toast";
 import ToastHost from "@/components/ToastHost.vue";
+import ContextMenu from "@/components/ContextMenu.vue";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import OnboardingTour from "@/components/OnboardingTour.vue";
 import LockScreen from "@/components/LockScreen.vue";
@@ -107,7 +109,7 @@ function dismissedUpdate() {
 
 export default {
   name: "App",
-  components: { ToastHost, ConfirmDialog, OnboardingTour, LockScreen },
+  components: { ToastHost, ContextMenu, ConfirmDialog, OnboardingTour, LockScreen },
   data() {
     return {
       connection,

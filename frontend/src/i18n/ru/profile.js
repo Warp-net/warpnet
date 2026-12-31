@@ -80,7 +80,6 @@ export default {
   "Confirmed": "Подтверждено",
   "Add these emoji to your {platform} name or bio, then press Check:": "Добавьте эти эмодзи в название или описание профиля на {platform} и нажмите «Проверить»:",
   "Add these emoji to your {platform} channel name or description, then press Check:": "Добавьте эти эмодзи в название или описание канала в {platform} и нажмите «Проверить»:",
-  "Copy": "Копировать",
   "The emoji are not in the {platform} name or bio yet.": "В названии и описании профиля на {platform} этих эмодзи пока нет.",
   "There is no such account on {platform}.": "На {platform} нет такого аккаунта.",
   "The emoji are not in the {platform} channel name or description yet.": "В названии и описании канала в {platform} этих эмодзи пока нет.",
