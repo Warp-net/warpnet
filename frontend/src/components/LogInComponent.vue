@@ -54,7 +54,7 @@ resulting from the use or misuse of this software.
     <template v-else>
       <ul v-if="isNewDevice" class="mt-6 text-sm font-normal list-disc pl-5 space-y-1">
         <li class="font-bold">{{ isDesktop ? $t('Do not turn off the computer, put it to sleep or close the app until the restore is over: it can take up to half an hour.') : $t('Do not turn off or put to sleep the computer the node runs on, and do not stop the node, until the restore is over: it can take up to half an hour.') }}</li>
-        <li>{{ $t('Your account comes back from what other nodes keep: your profile, the tweets your followers saw, and your followers and followings whose nodes are online during the restore. Messages are not restored yet.') }}</li>
+        <li>{{ $t('Your account comes back from what other nodes keep: your profile, the tweets your followers saw, and your followers and followings whose nodes are online during the restore. Messages are not restored.') }}</li>
         <li>{{ $t('Your wallet is not restored: import it with the private key you exported.') }}</li>
         <li>{{ $t('Paired phones have to pair again. Bookmarks, mutes, filters and settings stay on the old device.') }}</li>
         <li>{{ $t('Restore only if the old device is lost. If it still works, log in there.') }}</li>

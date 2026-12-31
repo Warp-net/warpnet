@@ -105,7 +105,7 @@ export default {
   "Restore account": "Восстановить аккаунт",
   "I remember my login and password": "Я помню логин и пароль",
   "I have the recovery phrase": "У меня есть фраза восстановления",
-  "Your account comes back from what other nodes keep: your profile, the tweets your followers saw, and your followers and followings whose nodes are online during the restore. Messages are not restored yet.": "Аккаунт возвращается из того, что хранят другие узлы: профиль, твиты, которые видели ваши подписчики, и те подписчики и подписки, чьи узлы в сети во время восстановления. Сообщения пока не восстанавливаются.",
+  "Your account comes back from what other nodes keep: your profile, the tweets your followers saw, and your followers and followings whose nodes are online during the restore. Messages are not restored.": "Аккаунт возвращается из того, что хранят другие узлы: профиль, твиты, которые видели ваши подписчики, и те подписчики и подписки, чьи узлы в сети во время восстановления. Сообщения не восстанавливаются.",
   "Your wallet is not restored: import it with the private key you exported.": "Кошелёк не восстанавливается: импортируйте его по экспортированному приватному ключу.",
   "Paired phones have to pair again. Bookmarks, mutes, filters and settings stay on the old device.": "Телефоны придётся сопрячь заново. Закладки, скрытые пользователи, фильтры и настройки остаются на старом устройстве.",
   "Restore only if the old device is lost. If it still works, log in there.": "Восстанавливайте, только если старое устройство потеряно. Если оно работает, войдите на нём.",
