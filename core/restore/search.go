@@ -63,7 +63,8 @@ func (r *Restorer) searchPeers(nodeIds []string, userId string) error {
 		clear(r.peersRetries)
 		r.searchedNodeIds = nodeIds
 	}
-	isFound := slices.ContainsFunc(slices.Concat(r.peersCopies.Values()...), func(u domain.User) bool {
+	copies := slices.Concat(r.peersCopies.Values()...)
+	isFound := slices.ContainsFunc(copies, func(u domain.User) bool {
 		return u.Id == userId
 	})
 	if isFound {

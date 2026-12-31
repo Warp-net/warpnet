@@ -210,7 +210,8 @@ func newRestoreHandler(
 	auth *restoreAuthDouble, users *restoreUsersDouble, tweets *restoreTweetsDouble,
 	media *restoreMediaDouble, follows *restoreFollowsDouble, peers restorePeersDouble,
 ) warpnet.WarpHandlerFunc {
-	return StreamRestoreHandler(auth, restore.NewRestorer(auth, users, tweets, media, follows, peers))
+	restorer := restore.NewRestorer(auth, users, tweets, media, follows, peers)
+	return StreamRestoreHandler(auth, restorer)
 }
 
 func newRestoreKey(t *testing.T) (ed25519.PrivateKey, string) {

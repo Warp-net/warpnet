@@ -1003,6 +1003,7 @@ func (m *MemberNode) userHandlers(
 	followRepo FollowStorer,
 	r *memberRepos,
 ) []warpnet.WarpStreamHandler {
+	restorer := restore.NewRestorer(authRepo, userRepo, r.tweetRepo, r.mediaRepo, followRepo, m)
 	return []warpnet.WarpStreamHandler{
 		{
 			event.PUBLIC_GET_USER,
@@ -1026,7 +1027,7 @@ func (m *MemberNode) userHandlers(
 		},
 		{
 			event.PRIVATE_POST_RESTORE,
-			handler.StreamRestoreHandler(authRepo, restore.NewRestorer(authRepo, userRepo, r.tweetRepo, r.mediaRepo, followRepo, m)),
+			handler.StreamRestoreHandler(authRepo, restorer),
 		},
 		{
 			event.PUBLIC_GET_WHOTOFOLLOW,

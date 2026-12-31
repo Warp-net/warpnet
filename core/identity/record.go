@@ -110,7 +110,8 @@ func verifyRecord[T any](record *domain.SignedRecord, context string, nodeIds []
 	if record == nil || !slices.Contains(nodeIds, record.NodeId) {
 		return content, ErrBadSignedRecord
 	}
-	publicKey := warpnet.FromIDToPubKey(warpnet.FromStringToPeerID(record.NodeId))
+	peerId := warpnet.FromStringToPeerID(record.NodeId)
+	publicKey := warpnet.FromIDToPubKey(peerId)
 	if len(publicKey) != ed25519.PublicKeySize ||
 		!ed25519.Verify(publicKey, []byte(context+"\x00"+record.Body), record.Sig) {
 		return content, ErrBadSignedRecord

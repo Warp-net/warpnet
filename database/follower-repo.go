@@ -187,12 +187,14 @@ func (repo *FollowRepo) SetSignedFollow(fromUserId, toUserId string, signed doma
 	if err != nil {
 		return err
 	}
-	return repo.db.Set(buildSignedFollowKey(fromUserId, toUserId), data)
+	signedFollowKey := buildSignedFollowKey(fromUserId, toUserId)
+	return repo.db.Set(signedFollowKey, data)
 }
 
 // GetSignedFollow returns the follow as the follower signed it, nil when never.
 func (repo *FollowRepo) GetSignedFollow(fromUserId, toUserId string) (*domain.SignedRecord, error) {
-	data, err := repo.db.Get(buildSignedFollowKey(fromUserId, toUserId))
+	signedFollowKey := buildSignedFollowKey(fromUserId, toUserId)
+	data, err := repo.db.Get(signedFollowKey)
 	if local_store.IsNotFoundError(err) {
 		return nil, nil //nolint:nilnil
 	}
@@ -258,7 +260,8 @@ func (repo *FollowRepo) Unfollow(fromUserId, toUserId string) error {
 	if err := txn.Delete(fixedFollowerKey); err != nil {
 		return err
 	}
-	if err := txn.Delete(buildSignedFollowKey(fromUserId, toUserId)); err != nil {
+	signedFollowKey := buildSignedFollowKey(fromUserId, toUserId)
+	if err := txn.Delete(signedFollowKey); err != nil {
 		return err
 	}
 	if len(sortableFollowerKey) != 0 {

@@ -296,7 +296,8 @@ func addTweet(
 		return tweet, nil
 	}
 
-	teaser := signOwnTweet(authRepo, tweet.Teaser())
+	teaser := tweet.Teaser()
+	teaser = signOwnTweet(authRepo, teaser)
 	respTweetEvent := event.NewTweetEvent{
 		CreatedAt:   teaser.CreatedAt,
 		Id:          teaser.Id,
@@ -570,7 +571,8 @@ func StreamGetTweetHandler(
 			if warpnet.VerifyAuthorship(s, owner.NodeId) == nil {
 				return tweet, nil
 			}
-			return signOwnTweet(authRepo, tweet.Teaser()), nil
+			teaser := tweet.Teaser()
+			return signOwnTweet(authRepo, teaser), nil
 		}
 
 		authorId := ev.UserId
@@ -775,7 +777,8 @@ func StreamGetTweetsHandler(
 
 		if warpnet.VerifyAuthorship(s, streamer.NodeInfo().ID.String()) != nil {
 			for i := range tweets {
-				tweets[i] = signOwnTweet(authRepo, tweets[i].Teaser())
+				teaser := tweets[i].Teaser()
+				tweets[i] = signOwnTweet(authRepo, teaser)
 			}
 		}
 

@@ -151,7 +151,8 @@ func (r *Restorer) FindCandidates(ev event.RestoreEvent) (event.RestoreResponse,
 		return event.RestoreResponse{}, err
 	}
 
-	candidates, err := r.identity.ListRestoreCandidates(nodeIds, slices.Concat(r.peersCopies.Values()...))
+	copies := slices.Concat(r.peersCopies.Values()...)
+	candidates, err := r.identity.ListRestoreCandidates(nodeIds, copies)
 	if errors.Is(err, identity.ErrUnknownNodeId) {
 		log.Infof("restore: %d peers asked, none knows the account yet", r.peersCopies.Len())
 		return event.RestoreResponse{}, nil
@@ -186,7 +187,8 @@ func (r *Restorer) RestoreAccount(ev event.RestoreEvent) (event.RestoreResponse,
 	}
 
 	// find the picked user and its node
-	candidates, err := r.identity.ListRestoreCandidates(nodeIds, slices.Concat(r.peersCopies.Values()...))
+	copies := slices.Concat(r.peersCopies.Values()...)
+	candidates, err := r.identity.ListRestoreCandidates(nodeIds, copies)
 	if err != nil {
 		return event.RestoreResponse{}, err
 	}

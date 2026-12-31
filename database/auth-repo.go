@@ -200,7 +200,8 @@ func (repo *AuthRepo) RestoreAccess(phrase, login, password string) error {
 	// an empty device, or a restore on one cut short
 	if err == nil && owner.UserId == "" && len(oldKey) == 0 {
 		if oldKey, err = security.DeriveNodePrivateKey(oldStoreKey, repo.network); err == nil {
-			err = repo.db.Set(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodePrivateKeyName).Build(), oldKey)
+			dbKey := local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodePrivateKeyName).Build()
+			err = repo.db.Set(dbKey, oldKey)
 		}
 	}
 	if err == nil && owner.UserId == "" && owner.Login == "" {
@@ -485,7 +486,8 @@ func (repo *AuthRepo) DeriveNodePrivateKey() (ed25519.PrivateKey, error) {
 // ListOldDerivedNodePrivateKeys returns the node private keys the login and
 // password derived for older accounts.
 func (repo *AuthRepo) ListOldDerivedNodePrivateKeys() ([]ed25519.PrivateKey, error) {
-	data, err := repo.db.Get(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(oldDerivedKeysName).Build())
+	dbKey := local_store.NewPrefixBuilder(AuthRepoName).AddRootID(oldDerivedKeysName).Build()
+	data, err := repo.db.Get(dbKey)
 	if local_store.IsNotFoundError(err) {
 		return nil, nil
 	}
@@ -675,7 +677,8 @@ func (repo *AuthRepo) markPairRestore(storeKey []byte, login, password string) e
 		oldDerivedKeysName: oldKeysData,
 		DefaultOwnerKey:    ownerData,
 	} {
-		if err = txn.Set(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(name).Build(), data); err != nil {
+		dbKey := local_store.NewPrefixBuilder(AuthRepoName).AddRootID(name).Build()
+		if err = txn.Set(dbKey, data); err != nil {
 			return err
 		}
 	}
