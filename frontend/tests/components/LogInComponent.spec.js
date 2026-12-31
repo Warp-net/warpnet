@@ -489,6 +489,18 @@ describe('LogInComponent on a device with no account', () => {
     ]);
   });
 
+  it('picks an account the ordinary search found without the older ones, whatever was asked for next', async () => {
+    let answer;
+    warpnetService.restoreAccount.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; })).mockResolvedValueOnce(found);
+    await startRestore();
+    await fireEvent.click(await screen.findByRole('button', { name: 'My account is older' }));
+    answer(search);
+    await pick();
+
+    await waitFor(() => expect(routerPush).toHaveBeenCalledWith({ name: 'Home' }));
+    expect(warpnetService.restoreAccount.mock.calls).toEqual([['', { isOldAccount: false }], ['user', { isOldAccount: false }]]);
+  });
+
   it('lets the user search further when no account is theirs', async () => {
     const signed = { candidates: [{ user: { id: 'mine', username: 'real alice' }, peers_count: 1, is_signed: true, is_online: true }] };
     warpnetService.restoreAccount.mockResolvedValueOnce(search).mockResolvedValueOnce(signed);
@@ -537,6 +549,34 @@ describe('LogInComponent on a device with no account', () => {
     await waitFor(() => expect(routerPush).toHaveBeenCalledWith({ name: 'Home' }));
     expect(warpnetService.restoreAccount).toHaveBeenLastCalledWith('user', { isOldAccount: false });
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('waits for a restore the node goes on with after the page lost its answer, then logs in', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const running = () => new Error('a restore is already running on this node');
+    warpnetService.restoreAccount
+      .mockResolvedValueOnce(search)
+      .mockRejectedValueOnce(new Error('Connection to your Warpnet node was lost.'))
+      .mockRejectedValueOnce(running())
+      .mockRejectedValueOnce(running())
+      .mockRejectedValueOnce(new Error('the account is already on this node'));
+    try {
+      await startRestore();
+      await pick();
+      expect(await screen.findByRole('alert')).toHaveTextContent('Connection to your Warpnet node was lost.');
+
+      await pick();
+      expect(await screen.findByText(/^The node goes on with the restore it began\./)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Stop and delete the data on this device' })).not.toBeInTheDocument();
+      expect(routerPush).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(5000);
+
+      await waitFor(() => expect(routerPush).toHaveBeenCalledWith({ name: 'Home' }));
+      expect(warpnetService.logoutUser).toHaveBeenCalledTimes(1);
+      expect(warpnetService.signInUser).toHaveBeenLastCalledWith({ username: 'alice', password: 'Old1234$' });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('shows why the nodes refused the restore and offers to start over', async () => {

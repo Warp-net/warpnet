@@ -59,6 +59,9 @@ resulting from the use or misuse of this software.
         </button>
       </div>
       <p v-else-if="restoreError" class="text-red-700 text-sm font-medium" role="alert">{{ restoreError }}</p>
+      <p v-else-if="isNodeRestoring" class="font-normal">
+        <i class="fas fa-circle-notch fa-spin mr-2" aria-hidden="true"></i>{{ $t('The node goes on with the restore it began. Wait: you get in as soon as it ends.') }}
+      </p>
       <template v-else>
         <p class="font-normal">
           <i class="fas fa-circle-notch fa-spin mr-2" aria-hidden="true"></i>{{ $t('Looking for your account on {network}…', { network: restoreNetwork }) }}
@@ -74,11 +77,11 @@ resulting from the use or misuse of this software.
       <p v-if="!restoreError && !isConfirmingFollowings" class="font-bold mt-4 text-sm" data-testid="restore-stay-on">
         <i class="fas fa-exclamation-triangle mr-1" aria-hidden="true"></i>{{ isDesktop ? $t('Do not turn off the computer, put it to sleep or close the app until the restore is over: it can take up to half an hour.') : $t('Do not turn off or put to sleep the computer the node runs on, and do not stop the node, until the restore is over: it can take up to half an hour.') }}
       </p>
-      <div v-if="!found && !picked" class="mt-4">
+      <div v-if="!found && !picked && !isNodeRestoring" class="mt-4">
         <button v-if="isDesktop" type="button" @click="cancelRestore" class="text-blue text-sm flat-btn">
           {{ $t('Stop and delete the data on this device') }}
         </button>
-        <p v-else-if="dataLocation" class="text-sm">{{ $t('To start over, stop the node and remove its data folder: {path}', { path: dataLocation }) }}</p>
+        <p v-else-if="dataLocation" class="text-sm break-words">{{ $t('To start over, stop the node and remove its data folder: {path}', { path: dataLocation }) }}</p>
       </div>
     </div>
     <div v-else-if="newPhrase" class="mt-10 p-3 rounded-lg bg-lightblue text-center" role="status">
@@ -216,6 +219,12 @@ resulting from the use or misuse of this software.
 import {defineAsyncComponent} from "vue";
 import {warpnetService} from "@/service/service";
 import {t} from "@/i18n";
+
+// what core/handler/restore.go answers
+const restoreRunningError = "a restore is already running on this node";
+const accountRestoredError = "the account is already on this node";
+const restoreCheckMs = 5000;
+
 export default {
   name: "LogInComponent",
   components: {
@@ -243,6 +252,7 @@ export default {
       searchRounds: 0,
       isOldAccount: false,
       isSearchingOldAccounts: false,
+      isNodeRestoring: false,
       candidates: [],
       picked: null,
       found: null,
@@ -347,11 +357,24 @@ export default {
       try {
         while (this.searching && !this.candidates.length) {
           this.isSearchingOldAccounts = this.isOldAccount;
-          const result = await warpnetService.restoreAccount("", { isOldAccount: this.isOldAccount });
-          this.candidates = result?.candidates || [];
-          this.searchRounds++;
+          try {
+            const result = await warpnetService.restoreAccount("", { isOldAccount: this.isOldAccount });
+            this.candidates = result?.candidates || [];
+            this.searchRounds++;
+            this.isNodeRestoring = false;
+          } catch (error) {
+            if (error?.message !== restoreRunningError) throw error;
+            // the page lost the answer, but the node goes on with the restore
+            this.isNodeRestoring = true;
+            await new Promise((resolve) => setTimeout(resolve, restoreCheckMs));
+          }
         }
       } catch (error) {
+        this.isNodeRestoring = false;
+        if (error?.message === accountRestoredError) {
+          await this.enterRestoredAccount();
+          return;
+        }
         console.log("error searching for the account", error);
         this.restoreError = error?.message || t("Unknown error during sign-in.");
       }
@@ -360,7 +383,8 @@ export default {
       this.picked = user;
       this.restoreError = "";
       try {
-        this.found = await warpnetService.restoreAccount(user.id, { isOldAccount: this.isOldAccount });
+        // as the search that found it: another flag starts the search over and tells peers the old node IDs
+        this.found = await warpnetService.restoreAccount(user.id, { isOldAccount: this.isSearchingOldAccounts });
         await warpnetService.logoutUser();
         await warpnetService.signInUser({username: this.username, password: this.password});
         this.username = "";
@@ -373,6 +397,20 @@ export default {
       } catch (error) {
         console.log("error restoring", error);
         this.picked = null;
+        if ([restoreRunningError, accountRestoredError].includes(error?.message)) {
+          await this.searchAccount();
+          return;
+        }
+        this.restoreError = error?.message || t("Unknown error during sign-in.");
+      }
+    },
+    async enterRestoredAccount() {
+      try {
+        await warpnetService.logoutUser();
+        await warpnetService.signInUser({username: this.username, password: this.password});
+        this.finishRestore();
+      } catch (error) {
+        console.log("error signing in to the restored account", error);
         this.restoreError = error?.message || t("Unknown error during sign-in.");
       }
     },
