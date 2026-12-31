@@ -49,6 +49,7 @@ resulting from the use or misuse of this software.
       ref="tweetRoot"
       class="w-full p-2 pt-1 pb-1 md:p-4 md:pt-2 md:pb-2 border-b hover:bg-lightest transition-colors duration-150 flex cursor-pointer"
       @click="onBodyClick"
+      @contextmenu="offerMenuItems"
   >
     <div class="flex-none mr-2 md:mr-4 pt-1">
       <button type="button" @click.stop="gotoProfile(tweet.user_id)" class="flat-btn grid" :aria-label="$t('View profile')">
@@ -496,6 +497,7 @@ resulting from the use or misuse of this software.
 import {defineAsyncComponent} from "vue";
 import {warpnetService} from "@/service/service";
 import {toast} from "@/lib/toast";
+import {copyText} from "@/lib/clipboard";
 import {watchOrder} from "@/lib/order-worker";
 import {hasWalletNetwork, walletOn} from "@/lib/wallet";
 import {extractYoutubeId} from "@/lib/youtube";
@@ -957,6 +959,28 @@ export default {
         return;
       }
       this.openTweetPage();
+    },
+    offerMenuItems(event) {
+      // The tweet's own dialogs and image view sit inside its element.
+      const overlay = event.target.closest(".fixed");
+      if (overlay && this.$refs.tweetRoot.contains(overlay)) return;
+      const items = [];
+      if (this.canReply) items.push({ label: t("Reply"), run: () => this.replyToTweet() });
+      items.push({ label: this.retweeted ? t("Undo retweet") : t("Retweet"), run: () => this.retweet() });
+      if (this.displayText && (!this.tweet.moderation || this.tweet.moderation.is_ok)) {
+        items.push({ label: t("Copy text"), run: () => this.copyTweetText() });
+      }
+      if (this.isOwner || this.canDeleteReply) {
+        items.push({
+          label: this.canDeleteReply ? t("Delete reply") : t("Delete tweet"),
+          isDestructive: true,
+          run: () => this.deleteTweet(),
+        });
+      }
+      event.menuItems = items;
+    },
+    async copyTweetText() {
+      if (!(await copyText(this.displayText))) toast.error(t("Couldn't copy"));
     },
     toggleDropdown() {
       this.showDropdown = !this.showDropdown;

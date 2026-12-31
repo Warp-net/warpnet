@@ -42,3 +42,30 @@ export async function pastedFiles(event) {
     }
     return images;
 }
+
+// copyText puts text on the clipboard and reports whether it got there. The
+// Clipboard API only exists in a secure context, and a node served over plain
+// HTTP is not one, so fall back to the legacy selection copy.
+export async function copyText(text) {
+    try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(text);
+            return true;
+        }
+    } catch { /* the legacy path below still has a chance */ }
+    try {
+        const area = document.createElement("textarea");
+        area.value = text;
+        area.setAttribute("readonly", "");
+        area.style.position = "fixed";
+        area.style.top = "0";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        const copied = document.execCommand && document.execCommand("copy");
+        document.body.removeChild(area);
+        return Boolean(copied);
+    } catch {
+        return false;
+    }
+}

@@ -87,6 +87,16 @@ export function OpenURL(url) {
   window.open(url, "_blank", "noopener");
 }
 
+// ReadClipboard returns the clipboard's text. The browser dashboard can only
+// read it in a secure context, which CanReadClipboard reports.
+export function CanReadClipboard() {
+  return Boolean(hasWailsRuntime() || navigator.clipboard?.readText);
+}
+
+export async function ReadClipboard() {
+  return hasWailsRuntime() ? WailsRuntime.ClipboardGetText() : navigator.clipboard.readText();
+}
+
 export function EventsOff(eventName, ...additional) {
   if (hasWailsRuntime()) {
     WailsRuntime.EventsOff(eventName, ...additional);

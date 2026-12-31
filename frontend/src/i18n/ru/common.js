@@ -18,4 +18,16 @@ export default {
   "Sending": "Отправляется",
   "Delivered": "Доставлено",
   "Not delivered": "Не доставлено",
+
+  // Context menu
+  "Cut": "Вырезать",
+  "Copy": "Копировать",
+  "Paste": "Вставить",
+  "Select all": "Выделить всё",
+  "Open": "Открыть",
+  "Copy link": "Копировать ссылку",
+  "Copy text": "Копировать текст",
+  "Couldn't copy": "Не удалось скопировать",
+  "Couldn't read the clipboard": "Не удалось прочитать буфер обмена",
+  "There is no text to paste": "В буфере нет текста для вставки",
 };
