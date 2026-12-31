@@ -231,6 +231,14 @@ func (t *Tweet) Teaser() Tweet {
 	return teaser
 }
 
+// Content returns only what the author wrote, without what each node adds itself.
+func (t *Tweet) Content() Tweet {
+	content := *t
+	content.Username, content.Network, content.Pinned = "", "", false
+	content.Moderation, content.Recommendation, content.SignedRecord = nil, nil, nil
+	return content
+}
+
 const PriceDecimals = 6
 
 type Price struct {

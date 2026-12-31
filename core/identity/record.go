@@ -63,10 +63,8 @@ func (r *Record) SignProfile(key ed25519.PrivateKey, user domain.User) error {
 // SignTweet fills the record with a tweet the way other nodes see it: a sponsored one
 // as its teaser.
 func (r *Record) SignTweet(key ed25519.PrivateKey, tweet domain.Tweet) error {
-	tweet = tweet.Teaser()
-	tweet.Username, tweet.Network, tweet.Pinned = "", "", false
-	tweet.Moderation, tweet.Recommendation, tweet.SignedRecord = nil, nil, nil
-	return r.sign(key, tweetContext, tweet)
+	teaser := tweet.Teaser()
+	return r.sign(key, tweetContext, teaser.Content())
 }
 
 // VerifyProfile returns the profile one of nodeIds signed.
