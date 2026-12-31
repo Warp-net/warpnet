@@ -53,9 +53,23 @@ func (e authError) Error() string {
 	return string(e)
 }
 
-// defaultUsername is the public name of a new profile: the login is half of the
-// database and identity key secret, so it never becomes the profile name.
-const defaultUsername = "Anonymous"
+const (
+	// defaultUsername is the public name of a new profile: the login is half of the
+	// database and identity key secret, so it never becomes the profile name.
+	defaultUsername = "Anonymous"
+
+	minPasswordLength = 8
+	maxPasswordLength = 32
+
+	errEmptyPassword             authError = "empty password"
+	errMinPasswordLength         authError = "password must be at least 8 characters"
+	errMaxPasswordLength         authError = "password must be at least 32 characters"
+	errPasswordUpperCaseRequired authError = "password must have at least one uppercase letter"
+	errPasswordLowerCaseRequired authError = "password must have at least one lowercase letter"
+	errPasswordDigitRequired     authError = "password must have at least one digit"
+	errPasswordSpecialRequired   authError = "password must have at least one special character"
+	errPasswordEasyToGuess       authError = "the password is easy to guess: take several words that have nothing to do with each other, or random characters"
+)
 
 type UserPersistencyLayer interface {
 	Create(user domain.User) (domain.User, error)
@@ -303,20 +317,6 @@ func (as *AuthService) AuthLogout() {
 func (as *AuthService) Reset() {
 	as.isAuthenticated.Store(false)
 }
-
-const (
-	minPasswordLength = 8
-	maxPasswordLength = 32
-
-	errEmptyPassword             authError = "empty password"
-	errMinPasswordLength         authError = "password must be at least 8 characters"
-	errMaxPasswordLength         authError = "password must be at least 32 characters"
-	errPasswordUpperCaseRequired authError = "password must have at least one uppercase letter"
-	errPasswordLowerCaseRequired authError = "password must have at least one lowercase letter"
-	errPasswordDigitRequired     authError = "password must have at least one digit"
-	errPasswordSpecialRequired   authError = "password must have at least one special character"
-	errPasswordEasyToGuess       authError = "the password is easy to guess: take several words that have nothing to do with each other, or random characters"
-)
 
 func validatePassword(pw string) error {
 	if pw == "" {
