@@ -119,7 +119,6 @@ export default {
         { key: 'message', label: 'Direct messages' },
         { key: 'moderation', label: 'Moderation results' },
         { key: 'new_user', label: 'New user discovered' },
-        { key: 'account_restored', label: 'Your account restored on another device' },
         { key: 'order_limit', label: 'A buyer reaching the hourly order limit' },
       ],
       settings: {

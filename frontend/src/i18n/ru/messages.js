@@ -91,7 +91,6 @@ export default {
   "replied to your tweet": "ответил(а) на ваш твит",
   "mentioned you": "упомянул(а) вас",
   "sent you a message": "отправил(а) вам сообщение",
-  "Your account was restored on another device. If it was not you, someone has your login and password or your recovery phrase: change your login and password on this device now to take the account back": "Ваш аккаунт восстановили на другом устройстве. Если это были не вы, кто-то знает ваш логин и пароль или фразу восстановления: сейчас же смените логин и пароль на этом устройстве, чтобы вернуть аккаунт",
   "joined Warpnet": "присоединился(-ась) к Warpnet",
   "bought {n} of your tweets within an hour; their next orders wait": [
     "купил(а) {n} ваш твит за час; следующие заказы ждут очереди",

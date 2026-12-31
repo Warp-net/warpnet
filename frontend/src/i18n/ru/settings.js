@@ -160,7 +160,6 @@ export default {
   "Direct messages": "Личные сообщения",
   "Moderation results": "Результаты модерации",
   "New user discovered": "Обнаружен новый пользователь",
-  "Your account restored on another device": "Ваш аккаунт восстановили на другом устройстве",
   "A buyer reaching the hourly order limit": "Покупатель достиг часового лимита заказов",
   "Failed to save notification settings.": "Не удалось сохранить настройки уведомлений.",
 

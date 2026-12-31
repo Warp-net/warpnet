@@ -245,20 +245,6 @@ func (i *Identity) UpdateNodeId(user domain.User) (domain.User, error) {
 	return saved, err
 }
 
-// IsNodeIdChangedElsewhere reports whether another node's record of own has a
-// change of its NodeId that own's node did not make.
-func (i *Identity) IsNodeIdChangedElsewhere(own, claimed domain.User) bool {
-	if Chain(claimed.NodeIdChanges).Verify(own.Id) != nil {
-		return false
-	}
-	return slices.ContainsFunc(claimed.NodeIdChanges, func(change domain.NodeIdChange) bool {
-		isKnown := slices.ContainsFunc(own.NodeIdChanges, func(known domain.NodeIdChange) bool {
-			return bytes.Equal(known.ToSig, change.ToSig)
-		})
-		return change.From == own.NodeId && !isKnown
-	})
-}
-
 // ListRestoreCandidates returns the users who may be the account on ownNodeIds,
 // the one most peers keep first. peersCopies has one copy of a user per peer.
 func (i *Identity) ListRestoreCandidates(ownNodeIds []string, peersCopies []domain.User) ([]Candidate, error) {

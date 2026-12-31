@@ -484,16 +484,15 @@ func (n NotificationType) String() string {
 }
 
 const (
-	NotificationModerationType      NotificationType = "moderation"
-	NotificationRetweetType         NotificationType = "retweet"
-	NotificationFollowType          NotificationType = "follow"
-	NotificationReactionType        NotificationType = "reaction"
-	NotificationMentionType         NotificationType = "mention"
-	NotificationReplyType           NotificationType = "reply"
-	NotificationMessageType         NotificationType = "message"
-	NotificationNewUserType         NotificationType = "new_user"
-	NotificationOrderLimitType      NotificationType = "order_limit"
-	NotificationAccountRestoredType NotificationType = "account_restored"
+	NotificationModerationType NotificationType = "moderation"
+	NotificationRetweetType    NotificationType = "retweet"
+	NotificationFollowType     NotificationType = "follow"
+	NotificationReactionType   NotificationType = "reaction"
+	NotificationMentionType    NotificationType = "mention"
+	NotificationReplyType      NotificationType = "reply"
+	NotificationMessageType    NotificationType = "message"
+	NotificationNewUserType    NotificationType = "new_user"
+	NotificationOrderLimitType NotificationType = "order_limit"
 )
 
 type Notification struct {

@@ -446,24 +446,6 @@ func TestTwoChainsThatPartFreezeTheCandidate(t *testing.T) {
 	require.False(t, candidates[0].User.IsFrozen, "a stranger's own chains prove nothing")
 }
 
-func TestIsNodeIdChangedElsewhereNeedsAnUnknownChangeSignedByOurKey(t *testing.T) {
-	a, b, c := newNodeKey(t), newNodeKey(t), newNodeKey(t)
-	ownChain := signChain(t, a, b, a)
-	ownUser := domain.User{Id: "user", NodeId: nodeIdOf(t, a), NodeIdChanges: ownChain}
-	i := NewIdentity(nil)
-
-	extendedChain, err := ownChain.Extend("user", nil, a, b, a, c)
-	require.NoError(t, err)
-	require.True(t, i.IsNodeIdChangedElsewhere(ownUser, domain.User{Id: "user", NodeIdChanges: extendedChain}))
-
-	require.False(t, i.IsNodeIdChangedElsewhere(ownUser, domain.User{Id: "user"}), "a bare claim proves nothing")
-	require.False(t, i.IsNodeIdChangedElsewhere(ownUser, domain.User{Id: "user", NodeIdChanges: ownChain[:1]}), "our own older change is known")
-	require.False(t, i.IsNodeIdChangedElsewhere(ownUser, domain.User{Id: "user", NodeIdChanges: signChain(t, c, b)}))
-	forgedChain := signChain(t, a, c)
-	forgedChain[0].FromSig[0] ^= 1
-	require.False(t, i.IsNodeIdChangedElsewhere(ownUser, domain.User{Id: "user", NodeIdChanges: forgedChain}))
-}
-
 // signedChain signs the changes of keys with nodeIdChangeKey.
 func signedChain(t *testing.T, nodeIdChangeKey ed25519.PrivateKey, keys ...ed25519.PrivateKey) Chain {
 	t.Helper()
