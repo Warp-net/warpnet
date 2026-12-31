@@ -399,6 +399,22 @@ describe('LogInComponent recovery edge cases', () => {
     expect(screen.queryByText('alice')).not.toBeInTheDocument();
   });
 
+  it('scrolls to the reason when a change is refused', async () => {
+    const scrolled = vi.fn();
+    window.HTMLElement.prototype.scrollIntoView = scrolled;
+    warpnetService.signInUser.mockRejectedValueOnce(new Error('the password is easy to guess'));
+    renderLogin({ mode: 'change-password' });
+    await fireEvent.update(screen.getByLabelText('Login'), 'alice');
+    await fireEvent.update(screen.getByLabelText('Current password'), 'Old1234$');
+    await fireEvent.update(screen.getByLabelText('New login'), 'carol');
+    await fireEvent.update(screen.getByLabelText('New password'), 'Summer2026!');
+    await fireEvent.click(screen.getByRole('button', { name: 'Change login and password' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('the password is easy to guess');
+    await waitFor(() => expect(scrolled).toHaveBeenCalled());
+    delete window.HTMLElement.prototype.scrollIntoView;
+  });
+
   it('uses password fields for every password, and reveals them all together', async () => {
     renderLogin({ mode: 'change-password' });
     const secrets = ['Current password', 'New password'].map((label) => screen.getByLabelText(label));

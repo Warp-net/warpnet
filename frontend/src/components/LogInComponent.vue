@@ -206,7 +206,7 @@ resulting from the use or misuse of this software.
           <ProgressBar/>
         </div>
       </div>
-      <div v-if="showErrorModal" class="mt-4 p-3 rounded-lg bg-red-50 border border-red-200 text-center" role="alert">
+      <div v-if="showErrorModal" ref="error" class="mt-4 p-3 rounded-lg bg-red-50 border border-red-200 text-center" role="alert">
         <p class="text-red-700 text-sm font-medium">{{ errorMessage }}</p>
         <button type="button" @click="showErrorModal = false" class="mt-2 text-xs text-red-500 hover:text-red-700 underline flat-btn">
           {{ $t('Dismiss') }}
@@ -333,6 +333,7 @@ export default {
         console.log("error signing in", error);
         this.errorMessage = error?.message || t("Unknown error during sign-in.");
         this.showErrorModal = true;
+        this.$nextTick(() => this.$refs.error?.scrollIntoView?.({ block: "nearest" }));
         this.$emit("failed");
       } finally {
         this.isLoading = false;
