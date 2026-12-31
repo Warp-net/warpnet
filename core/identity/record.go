@@ -68,7 +68,7 @@ func VerifyProfile(record *domain.SignedRecord, nodeIds []string) (domain.User, 
 func SignTweet(key ed25519.PrivateKey, tweet domain.Tweet) (*domain.SignedRecord, error) {
 	tweet = tweet.Teaser()
 	tweet.Username, tweet.Network, tweet.Pinned = "", "", false
-	tweet.Moderation, tweet.Recommendation, tweet.Signed = nil, nil, nil
+	tweet.Moderation, tweet.Recommendation, tweet.SignedRecord = nil, nil, nil
 	return signRecord(key, tweetContext, tweet)
 }
 

@@ -39,21 +39,21 @@ import (
 	log "github.com/sirupsen/logrus"
 )
 
-const followsTime = 19 * time.Minute
+const followsDeadline = 19 * time.Minute
 
-// pullFollows asks the members whether their owners and the user follow each
+// restoreFollows asks the members whether their owners and the user follow each
 // other. It stores the new followers and returns the followings, which wait for
 // the user's word: a member may pass for a friend of the user.
-func (r *Restorer) pullFollows(
+func (r *Restorer) restoreFollows(
 	user domain.User, nodeIds []string, start time.Time,
-) (followersCount int, followings []domain.RestoredFollowing, err error) {
-	members, err := r.listMembers(nodeIds)
+) (followersCount int, followings []domain.FollowingCandidate, err error) {
+	members, err := r.listOnlineMembers(nodeIds)
 	if err != nil {
 		return 0, nil, err
 	}
 	request := event.GetIsFollowingEvent{UserId: user.Id}
 	for _, member := range members {
-		if time.Since(start) > followsTime {
+		if time.Since(start) > followsDeadline {
 			break
 		}
 		if member.Id == user.Id {
@@ -62,7 +62,7 @@ func (r *Restorer) pullFollows(
 
 		// a member whose owner follows the user is a follower
 		var following event.IsFollowingResponse
-		if err := r.askPeer(member.NodeId, event.PUBLIC_POST_IS_FOLLOWING, request, &following); err != nil {
+		if err := r.requestPeer(member.NodeId, event.PUBLIC_POST_IS_FOLLOWING, request, &following); err != nil {
 			continue
 		}
 		if following.IsFollowing {
@@ -77,7 +77,7 @@ func (r *Restorer) pullFollows(
 
 		// a member whose owner the user follows is a following
 		var follower event.IsFollowerResponse
-		if err := r.askPeer(member.NodeId, event.PUBLIC_POST_IS_FOLLOWER, request, &follower); err != nil {
+		if err := r.requestPeer(member.NodeId, event.PUBLIC_POST_IS_FOLLOWER, request, &follower); err != nil {
 			continue
 		}
 		if !follower.IsFollower || r.followRepo.IsFollowing(user.Id, member.Id) {
@@ -85,13 +85,13 @@ func (r *Restorer) pullFollows(
 		}
 
 		// a follow the user signed names the followed node: another node only repeats it
-		follow, err := identity.VerifyFollow(follower.Signed, user.ListNodeIds())
+		follow, err := identity.VerifyFollow(follower.SignedRecord, user.ListNodeIds())
 		isSigned := err == nil && follow.FollowerId == user.Id && follow.FollowingId == member.Id
 		if isSigned && !slices.Contains(member.ListNodeIds(), follow.FollowingNodeId) {
 			log.Warnf("restore: node %s shows a follow of another node", member.NodeId)
 			continue
 		}
-		followings = append(followings, domain.RestoredFollowing{User: member, IsSigned: isSigned})
+		followings = append(followings, domain.FollowingCandidate{User: member, IsSigned: isSigned})
 	}
 	return followersCount, followings, nil
 }

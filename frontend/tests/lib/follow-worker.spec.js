@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 vi.mock('@/service/service', () => ({ warpnetService: { listFollowingIds: vi.fn(), followUser: vi.fn() } }));
 
-import { watchFollows } from '@/lib/follow-worker';
+import { startFollowWorker } from '@/lib/follow-worker';
 import { warpnetService } from '@/service/service';
 
 const minute = 60 * 1000;
@@ -16,13 +16,13 @@ beforeEach(() => {
   warpnetService.listFollowingIds.mockResolvedValue(['bob', '@ann@mastodon.social', 'carol']);
 });
 afterEach(() => {
-  watchFollows(null);
+  startFollowWorker(null);
   vi.useRealTimers();
 });
 
 describe('follow worker', () => {
   it('follows everyone again once a week, one by one, without bridged users', async () => {
-    watchFollows('me');
+    startFollowWorker('me');
     await vi.advanceTimersByTimeAsync(9 * minute);
     expect(warpnetService.followUser).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(minute + 1500);
@@ -38,18 +38,18 @@ describe('follow worker', () => {
 
   it('does not start over after a reload', async () => {
     localStorage.setItem('warpnet.follows.resent.me', String(Date.now()));
-    watchFollows('me');
+    startFollowWorker('me');
     await vi.advanceTimersByTimeAsync(24 * 60 * minute);
     expect(warpnetService.listFollowingIds).not.toHaveBeenCalled();
   });
 
   it('stops at the logout and tries again later when the node fails', async () => {
     warpnetService.listFollowingIds.mockRejectedValueOnce(new Error('node unreachable'));
-    watchFollows('me');
+    startFollowWorker('me');
     await vi.advanceTimersByTimeAsync(11 * minute);
     expect(warpnetService.followUser).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(60 * minute + 1500);
-    watchFollows(null);
+    startFollowWorker(null);
     const calls = warpnetService.followUser.mock.calls.length;
     await vi.advanceTimersByTimeAsync(week * 2);
     expect(warpnetService.followUser).toHaveBeenCalledTimes(calls);

@@ -130,7 +130,7 @@ describe('Settings/Recovery.vue', () => {
   });
 
   it('advises an account with an old node ID to change the login and password', async () => {
-    warpnetService.getRecoveryPhrase.mockResolvedValueOnce({ phrase: 'first second', isOldNodeId: true });
+    warpnetService.getRecoveryPhrase.mockResolvedValueOnce({ phrase: 'first second', isSimpleNodeId: true });
     renderPage();
     await fireEvent.update(screen.getByLabelText('Login'), 'alice');
     await fireEvent.update(screen.getByLabelText('Password'), 'Right1234$');

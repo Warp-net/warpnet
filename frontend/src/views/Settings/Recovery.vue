@@ -24,7 +24,7 @@
         <p v-if="phrase && isOnlyForThisDevice" class="mb-4 text-sm font-medium text-red-600" role="alert">
           {{ $t('This phrase works only on this device: your account is older than recovery phrases, and no new device will find it by these words. To fix that, change your login and password below, then come back for the new phrase.') }}
         </p>
-        <p v-else-if="phrase && isOldNodeId" class="mb-4 text-sm font-medium text-red-600" role="alert">
+        <p v-else-if="phrase && isSimpleNodeId" class="mb-4 text-sm font-medium text-red-600" role="alert">
           {{ $t('Your node ID was made the old way: with it, anyone can try passwords for your account quickly. Change your login and password below to make that far slower.') }}
         </p>
         <RecoveryPhrase v-if="phrase" :phrase="phrase" @confirmed="confirm" />
@@ -71,21 +71,21 @@
         <p class="text-sm text-dark mt-1">
           {{ $t('If a restore did not bring everything, ask other nodes again for your tweets, images and follows. Tweets you deleted may come back. It can take up to half an hour: stay on this page.') }}
         </p>
-        <RestoredFollowings v-if="followings.length" class="mt-3" :followings="followings" @done="followings = []" />
+        <ConfirmFollowings v-if="followings.length" class="mt-3" :followings="followings" @done="followings = []" />
         <label v-if="!followings.length" class="mt-3 flex items-start gap-2 text-sm">
-          <input v-model="isUnsignedAllowed" type="checkbox" class="mt-1" :disabled="isBringingBack" />
+          <input v-model="isUnsignedAllowed" type="checkbox" class="mt-1" :disabled="isRestoringMissing" />
           <span>{{ $t('Also take tweets without your signature. They are older than signatures, or forged: check your profile afterwards.') }}</span>
         </label>
         <button
           v-if="!followings.length"
           type="button"
-          :disabled="isBringingBack"
-          @click="bringBack"
+          :disabled="isRestoringMissing"
+          @click="restoreMissing"
           class="mt-3 text-blue rounded-full font-semibold px-5 py-2 hover:bg-lightblue disabled:opacity-50"
         >
-          {{ isBringingBack ? $t('Asking other nodes…') : $t('Ask other nodes') }}
+          {{ isRestoringMissing ? $t('Asking other nodes…') : $t('Ask other nodes') }}
         </button>
-        <p v-if="broughtBack" class="mt-3 text-sm font-medium" role="status">{{ broughtBack }}</p>
+        <p v-if="restoreMissingResult" class="mt-3 text-sm font-medium" role="status">{{ restoreMissingResult }}</p>
       </div>
     </div>
     <DefaultRightBar :profile="ownerProfile" />
@@ -114,7 +114,7 @@ export default {
     DefaultRightBar: defineAsyncComponent(() => import('@/components/DefaultRightBar.vue')),
     RecoveryPhrase: defineAsyncComponent(() => import('@/components/RecoveryPhrase.vue')),
     ConfirmDialog: defineAsyncComponent(() => import('@/components/ConfirmDialog.vue')),
-    RestoredFollowings: defineAsyncComponent(() => import('@/components/RestoredFollowings.vue')),
+    ConfirmFollowings: defineAsyncComponent(() => import('@/components/ConfirmFollowings.vue')),
   },
   data() {
     return {
@@ -123,9 +123,9 @@ export default {
       password: '',
       phrase: '',
       isOnlyForThisDevice: false,
-      isOldNodeId: false,
-      isBringingBack: false,
-      broughtBack: '',
+      isSimpleNodeId: false,
+      isRestoringMissing: false,
+      restoreMissingResult: '',
       isUnsignedAllowed: false,
       followings: [],
       isBusy: false,
@@ -142,7 +142,7 @@ export default {
       this.isBusy = true;
       this.message = '';
       try {
-        ({ phrase: this.phrase, isOnlyForThisDevice: this.isOnlyForThisDevice, isOldNodeId: this.isOldNodeId } = await warpnetService.getRecoveryPhrase(this.login, this.password));
+        ({ phrase: this.phrase, isOnlyForThisDevice: this.isOnlyForThisDevice, isSimpleNodeId: this.isSimpleNodeId } = await warpnetService.getRecoveryPhrase(this.login, this.password));
         this.login = '';
         this.password = '';
       } catch (error) {
@@ -157,23 +157,23 @@ export default {
       this.message = t('Recovery is on: keep the words offline');
       this.isError = false;
     },
-    async bringBack() {
-      this.isBringingBack = true;
-      this.broughtBack = '';
+    async restoreMissing() {
+      this.isRestoringMissing = true;
+      this.restoreMissingResult = '';
       try {
         const result = await warpnetService.restoreAccount(this.ownerProfile.user_id, { isUnsignedAllowed: this.isUnsignedAllowed });
         this.followings = result?.followings || [];
-        this.broughtBack = t('Tweets back: {tweets}, followers back: {followers}.', {
+        this.restoreMissingResult = t('Tweets back: {tweets}, followers back: {followers}.', {
           tweets: result?.tweets_count || 0,
           followers: result?.followers_count || 0,
         });
         if (result?.unsigned_tweets_count) {
-          this.broughtBack += ' ' + t('Left out without a signature: {n}.', { n: result.unsigned_tweets_count });
+          this.restoreMissingResult += ' ' + t('Left out without a signature: {n}.', { n: result.unsigned_tweets_count });
         }
       } catch (error) {
-        this.broughtBack = error?.message || t('Failed to ask other nodes');
+        this.restoreMissingResult = error?.message || t('Failed to ask other nodes');
       } finally {
-        this.isBringingBack = false;
+        this.isRestoringMissing = false;
       }
     },
     async changePassword() {

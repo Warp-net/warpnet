@@ -41,46 +41,46 @@ import (
 )
 
 const (
-	tweetsTime = 12 * time.Minute
+	tweetsDeadline = 12 * time.Minute
 
 	// what one peer may take
-	tweetsPageLimit  = uint64(100)
-	tweetsPagesLimit = 100
-	tweetsSizeLimit  = 16 << 20
-	tweetsPeerTime   = 5 * time.Minute
+	tweetsPageLimit = uint64(100)
+	peerPagesLimit  = 100
+	peerSizeLimit   = 16 << 20
+	peerTimeLimit   = 5 * time.Minute
 )
 
 // tweetSource is a peer and how much of its tweets is read.
 type tweetSource struct {
-	peer       string
-	cursor     string
-	spent      time.Duration
-	size       int
-	seenIds    map[string]bool
-	isFinished bool
+	peer         string
+	cursor       string
+	requestsTime time.Duration
+	receivedSize int
+	receivedIds  map[string]bool
+	isFinished   bool
 }
 
 // tweetVersion is a tweet as some of the peers keep it.
 type tweetVersion struct {
-	tweet      domain.Tweet
-	changedAt  time.Time
-	signedBy   int // the place of the signer among the user's NodeIds, -1 with no signature
-	peersCount int
+	tweet       domain.Tweet
+	changedAt   time.Time
+	signerIndex int // of the signer among the user's NodeIds, -1 with no signature
+	peersCount  int
 }
 
-// pullTweets takes the user's tweets from the peers, a page from each in turn. Of
+// requestTweets takes the user's tweets from the peers, a page from each in turn. Of
 // one tweet the newest signed version stays, or with none the most kept one.
-func (r *Restorer) pullTweets(peers []string, user domain.User, start time.Time) (signed, unsigned []domain.Tweet) {
+func (r *Restorer) requestTweets(peers []string, user domain.User, start time.Time) (signedTweets, unsignedTweets []domain.Tweet) {
 	sources := make([]*tweetSource, 0, len(peers))
 	for _, peer := range peers {
-		sources = append(sources, &tweetSource{peer: peer, seenIds: map[string]bool{}})
+		sources = append(sources, &tweetSource{peer: peer, receivedIds: map[string]bool{}})
 	}
 
 	// the versions of each tweet by their content
 	versionsById := map[string]map[string]*tweetVersion{}
-	for range tweetsPagesLimit {
+	for range peerPagesLimit {
 		for _, source := range sources {
-			if source.isFinished || time.Since(start) > tweetsTime {
+			if source.isFinished || time.Since(start) > tweetsDeadline {
 				continue
 			}
 
@@ -88,31 +88,31 @@ func (r *Restorer) pullTweets(peers []string, user domain.User, start time.Time)
 			asked, limit := time.Now(), tweetsPageLimit
 			var page event.TweetsResponse
 			request := event.GetAllTweetsEvent{UserId: user.Id, Limit: &limit, Cursor: &source.cursor}
-			err := r.askPeer(source.peer, event.PUBLIC_GET_TWEETS, request, &page)
+			err := r.requestPeer(source.peer, event.PUBLIC_GET_TWEETS, request, &page)
 			if err != nil {
 				log.Debugf("restore: tweets of %s from %s: %v", user.Id, source.peer, err)
 				source.isFinished = true
 				continue
 			}
-			source.spent += time.Since(asked)
+			source.requestsTime += time.Since(asked)
 
 			for _, tweet := range page.Tweets {
-				version := readTweetVersion(tweet, user)
+				version := buildTweetVersion(tweet, user)
 				content, err := json.Marshal(version.tweet)
-				source.size += len(content)
+				source.receivedSize += len(content)
 
 				// peers keep only the price of a sponsored tweet, so there is nothing to restore
 				isOwn := tweet.Id != "" && tweet.UserId == user.Id
-				if err != nil || !isOwn || source.seenIds[tweet.Id] || version.tweet.IsSponsored() {
+				if err != nil || !isOwn || source.receivedIds[tweet.Id] || version.tweet.IsSponsored() {
 					continue
 				}
-				source.seenIds[tweet.Id] = true
+				source.receivedIds[tweet.Id] = true
 
 				if versionsById[tweet.Id] == nil {
 					versionsById[tweet.Id] = map[string]*tweetVersion{}
 				}
 				if known, ok := versionsById[tweet.Id][string(content)]; ok {
-					known.signedBy = max(known.signedBy, version.signedBy)
+					known.signerIndex = max(known.signerIndex, version.signerIndex)
 					known.peersCount++
 					continue
 				}
@@ -121,7 +121,7 @@ func (r *Restorer) pullTweets(peers []string, user domain.User, start time.Time)
 
 			// go on until the last page or the peer's limits
 			isLast := len(page.Tweets) == 0 || page.Cursor == "" || page.Cursor == event.EndCursor || page.Cursor == source.cursor
-			source.isFinished = isLast || source.size > tweetsSizeLimit || source.spent > tweetsPeerTime
+			source.isFinished = isLast || source.receivedSize > peerSizeLimit || source.requestsTime > peerTimeLimit
 			source.cursor = page.Cursor
 		}
 	}
@@ -129,34 +129,34 @@ func (r *Restorer) pullTweets(peers []string, user domain.User, start time.Time)
 	// pick one version of each tweet
 	for _, versions := range versionsById {
 		sorted := slices.SortedFunc(maps.Values(versions), func(a, b *tweetVersion) int {
-			if a.signedBy < 0 && b.signedBy < 0 {
+			if a.signerIndex < 0 && b.signerIndex < 0 {
 				return cmp.Compare(b.peersCount, a.peersCount)
 			}
-			return cmp.Or(cmp.Compare(b.signedBy, a.signedBy), b.changedAt.Compare(a.changedAt))
+			return cmp.Or(cmp.Compare(b.signerIndex, a.signerIndex), b.changedAt.Compare(a.changedAt))
 		})
 		best := sorted[0]
 		isTied := len(sorted) > 1 && best.peersCount == sorted[1].peersCount
 		switch {
-		case best.signedBy >= 0:
-			signed = append(signed, best.tweet)
+		case best.signerIndex >= 0:
+			signedTweets = append(signedTweets, best.tweet)
 		case !isTied:
-			unsigned = append(unsigned, best.tweet)
+			unsignedTweets = append(unsignedTweets, best.tweet)
 		}
 	}
-	return signed, unsigned
+	return signedTweets, unsignedTweets
 }
 
-// readTweetVersion returns the tweet as the user signed it, or with no signature as
+// buildTweetVersion returns the tweet as the user signed it, or with no signature as
 // the peer tells it, without what the peer adds itself.
-func readTweetVersion(tweet domain.Tweet, user domain.User) tweetVersion {
-	version := tweetVersion{tweet: tweet, signedBy: -1, peersCount: 1}
+func buildTweetVersion(tweet domain.Tweet, user domain.User) tweetVersion {
+	version := tweetVersion{tweet: tweet, signerIndex: -1, peersCount: 1}
 	nodeIds := user.ListNodeIds()
-	signed, err := identity.VerifyTweet(tweet.Signed, nodeIds)
-	if err == nil && signed.Id == tweet.Id && signed.UserId == tweet.UserId {
-		version.tweet = signed
-		for place, nodeId := range nodeIds {
-			if nodeId == tweet.Signed.NodeId {
-				version.signedBy = place
+	signedTweet, err := identity.VerifyTweet(tweet.SignedRecord, nodeIds)
+	if err == nil && signedTweet.Id == tweet.Id && signedTweet.UserId == tweet.UserId {
+		version.tweet = signedTweet
+		for index, nodeId := range nodeIds {
+			if nodeId == tweet.SignedRecord.NodeId {
+				version.signerIndex = index
 			}
 		}
 	}
@@ -164,7 +164,7 @@ func readTweetVersion(tweet domain.Tweet, user domain.User) tweetVersion {
 	if version.tweet.UpdatedAt != nil {
 		version.changedAt = *version.tweet.UpdatedAt
 	}
-	if version.signedBy < 0 {
+	if version.signerIndex < 0 {
 		version.tweet.UpdatedAt = nil
 	}
 	version.tweet.Username = user.Username
@@ -172,6 +172,6 @@ func readTweetVersion(tweet domain.Tweet, user domain.User) tweetVersion {
 	version.tweet.Pinned = false
 	version.tweet.Moderation = nil
 	version.tweet.Recommendation = nil
-	version.tweet.Signed = nil
+	version.tweet.SignedRecord = nil
 	return version
 }

@@ -38,14 +38,14 @@ import (
 )
 
 const (
-	imagesTime        = 25 * time.Minute
+	imagesDeadline    = 25 * time.Minute
 	slowRequestTime   = 10 * time.Second
 	slowRequestsLimit = 3
 )
 
-// pullImages stores the images of the profile and the tweets this node lacks. A
+// restoreImages stores the images of the profile and the tweets this node lacks. A
 // copy counts only when one of the user's NodeIds signed it.
-func (r *Restorer) pullImages(peers []string, user domain.User, tweets []domain.Tweet, start time.Time) error {
+func (r *Restorer) restoreImages(peers []string, user domain.User, tweets []domain.Tweet, start time.Time) error {
 	keys := []string{user.AvatarKey, user.BackgroundImageKey}
 	for _, tweet := range tweets {
 		keys = append(keys, tweet.ImageKeys...)
@@ -58,12 +58,12 @@ func (r *Restorer) pullImages(peers []string, user domain.User, tweets []domain.
 		}
 		for _, peer := range peers {
 			// leave out a peer that was slow for nothing too often
-			if slowRequests[peer] >= slowRequestsLimit || time.Since(start) > imagesTime {
+			if slowRequests[peer] >= slowRequestsLimit || time.Since(start) > imagesDeadline {
 				continue
 			}
 			asked := time.Now()
 			var image event.GetImageResponse
-			err := r.askPeer(peer, event.PUBLIC_GET_IMAGE, event.GetImageEvent{UserId: user.Id, Key: key}, &image)
+			err := r.requestPeer(peer, event.PUBLIC_GET_IMAGE, event.GetImageEvent{UserId: user.Id, Key: key}, &image)
 			if err == nil && image.File != "" {
 				err = media_meta.VerifyForeignImage(user, key, image.File)
 			}

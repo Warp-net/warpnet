@@ -496,8 +496,8 @@ func (f *fakeAuthStore) SetNodeIdChanges([]domain.NodeIdChange) error     { retu
 func (f *fakeAuthStore) ListSimpleNodePrivateKeys() ([]ed25519.PrivateKey, error) {
 	return nil, nil
 }
-func (f *fakeAuthStore) IsOldNodeId(string, string) (bool, error) { return false, nil }
-func (f *fakeAuthStore) IsSignUp() bool                           { return false }
+func (f *fakeAuthStore) IsSimpleNodeId(string, string) (bool, error) { return false, nil }
+func (f *fakeAuthStore) IsFirstLogin() bool                          { return false }
 
 func (f *fakeAuthStore) GetNodeIdChangeKey() (ed25519.PrivateKey, error) {
 	return ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize)), nil

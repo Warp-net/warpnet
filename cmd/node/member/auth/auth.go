@@ -76,8 +76,8 @@ type AuthPersistencyLayer interface {
 	ListNodePrivateKeys() []ed25519.PrivateKey
 	DeriveNodePrivateKey() (ed25519.PrivateKey, error)
 	ListSimpleNodePrivateKeys() ([]ed25519.PrivateKey, error)
-	IsOldNodeId(login, password string) (bool, error)
-	IsSignUp() bool
+	IsSimpleNodeId(login, password string) (bool, error)
+	IsFirstLogin() bool
 	SetNodePrivateKey(key ed25519.PrivateKey) error
 	SessionToken() string
 	GetOwner() domain.Owner
@@ -139,19 +139,19 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 
 	login := message.Username
 	isRestore := message.RecoveryPhrase != "" || message.IsRestore
-	isChange := message.NewLogin != "" || message.NewPassword != ""
-	isNewPair := message.RecoveryPhrase != "" || (!isRestore && !isChange && as.authPersistence.IsSignUp())
-	if isNewPair && security.IsEasyToGuess(login, message.Password) {
+	isPasswordChange := message.NewLogin != "" || message.NewPassword != ""
+	isNewPassword := message.RecoveryPhrase != "" || (!isRestore && !isPasswordChange && as.authPersistence.IsFirstLogin())
+	if isNewPassword && security.IsPasswordEasyToGuess(login, message.Password) {
 		return authInfo, errPasswordEasyToGuess
 	}
 	switch {
 	case isRestore:
 		err = as.authPersistence.RestoreAccess(message.RecoveryPhrase, login, message.Password)
-	case isChange:
+	case isPasswordChange:
 		if err = validatePassword(message.NewPassword); err != nil {
 			return authInfo, err
 		}
-		if security.IsEasyToGuess(message.NewLogin, message.NewPassword) {
+		if security.IsPasswordEasyToGuess(message.NewLogin, message.NewPassword) {
 			return authInfo, errPasswordEasyToGuess
 		}
 		err = as.authPersistence.ChangePassword(login, message.Password, message.NewLogin, message.NewPassword)

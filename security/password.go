@@ -80,9 +80,9 @@ var (
 	lookalikes     = strings.NewReplacer("0", "o", "1", "i", "3", "e", "4", "a", "5", "s", "7", "t", "@", "a", "$", "s", "!", "i")
 )
 
-// IsEasyToGuess reports whether a password is mostly made of what attackers try
+// IsPasswordEasyToGuess reports whether a password is mostly made of what attackers try
 // first: the login, common words, years and keyboard rows.
-func IsEasyToGuess(login, password string) bool {
+func IsPasswordEasyToGuess(login, password string) bool {
 	login = strings.ToLower(login)
 	lower := strings.ToLower(password)
 	bits := 0.0
@@ -112,7 +112,7 @@ func IsEasyToGuess(login, password string) bool {
 				length, partBits = len(word), wordBits
 			}
 		}
-		if sequence := countSequence(rest); sequence >= minSequenceLength && sequence >= length {
+		if sequence := countSequenceLength(rest); sequence >= minSequenceLength && sequence >= length {
 			length, partBits = sequence, sequenceBits
 		}
 		isLogin := strings.HasPrefix(rest, login) || strings.HasPrefix(readable, login)
@@ -126,9 +126,9 @@ func IsEasyToGuess(login, password string) bool {
 	return bits < minPasswordBits
 }
 
-// countSequence returns how many first characters of s repeat one character or
+// countSequenceLength returns how many first characters of s repeat one character or
 // walk along a keyboard sequence, either way.
-func countSequence(s string) int {
+func countSequenceLength(s string) int {
 	longest := len(s) - len(strings.TrimLeft(s, s[:1]))
 	for _, sequence := range keyboardSequences {
 		backward := []byte(sequence)

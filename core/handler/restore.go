@@ -48,7 +48,7 @@ type RestoreAuthStorer interface {
 type AccountRestorer interface {
 	FindCandidates(ev event.RestoreEvent) (event.RestoreResponse, error)
 	RestoreAccount(ev event.RestoreEvent) (event.RestoreResponse, error)
-	CompleteAccount(ev event.RestoreEvent) (event.RestoreResponse, error)
+	RestoreMissingContent(ev event.RestoreEvent) (event.RestoreResponse, error)
 }
 
 // StreamRestoreHandler finds the accounts this one may be, and with a UserId
@@ -73,7 +73,7 @@ func StreamRestoreHandler(authRepo RestoreAuthStorer, restorer AccountRestorer) 
 
 		switch {
 		case ownerId != "":
-			return restorer.CompleteAccount(ev)
+			return restorer.RestoreMissingContent(ev)
 		case ev.UserId != "":
 			return restorer.RestoreAccount(ev)
 		default:

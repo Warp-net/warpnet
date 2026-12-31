@@ -1525,7 +1525,7 @@ export const warpnetService = {
         if (!resp || resp.code || !resp.phrase) {
             throw new Error(resp?.message || t('Failed to get the recovery phrase'));
         }
-        return { phrase: resp.phrase, isOnlyForThisDevice: Boolean(resp.is_only_for_this_device), isOldNodeId: Boolean(resp.is_old_node_id) };
+        return { phrase: resp.phrase, isOnlyForThisDevice: Boolean(resp.is_only_for_this_device), isSimpleNodeId: Boolean(resp.is_simple_node_id) };
     },
 
     async getSponsoredSettings() {

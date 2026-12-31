@@ -190,8 +190,8 @@ func (c Chain) hash(i int) []byte {
 	return sum[:]
 }
 
-// findFirstDifference returns the place where the chains part.
-func (c Chain) findFirstDifference(other Chain) (place int, isFound bool) {
+// findFirstDifference returns the index of the first change the chains don't share.
+func (c Chain) findFirstDifference(other Chain) (index int, isFound bool) {
 	for n := range min(len(c), len(other)) {
 		if !bytes.Equal(c.hash(n), other.hash(n)) {
 			return n, true
@@ -214,7 +214,7 @@ func NewIdentity(users UserStorer) *Identity {
 }
 
 // UpdateNodeId moves the stored user to the NodeId of user when its chain
-// passes through the NodeId the store knows. Of two chains that part, the one
+// passes through the NodeId the store knows. Of two different changes of one NodeId, the one
 // signed by the NodeId change key wins; with none, the user is frozen. It returns the
 // user as stored; an error means user is not the stored one's record.
 func (i *Identity) UpdateNodeId(user domain.User) (domain.User, error) {
@@ -280,12 +280,12 @@ func (i *Identity) applyNodeIdChanges(stored, incoming domain.User) (domain.User
 		return stored, err
 	}
 
-	// of two chains that part, the one signed by the NodeId change key wins
-	if place, isFound := known.findFirstDifference(chain); isFound {
-		isKnownSigned := known.isSignedByNodeIdChangeKey(place, stored.NodeIdChangeKey)
-		isIncomingSigned := chain.isSignedByNodeIdChangeKey(place, stored.NodeIdChangeKey)
+	// of two different changes of one NodeId, the one signed by the NodeId change key wins
+	if index, isFound := known.findFirstDifference(chain); isFound {
+		isKnownSigned := known.isSignedByNodeIdChangeKey(index, stored.NodeIdChangeKey)
+		isIncomingSigned := chain.isSignedByNodeIdChangeKey(index, stored.NodeIdChangeKey)
 		switch {
-		case known[place].From != chain[place].From:
+		case known[index].From != chain[index].From:
 			return stored, ErrBadNodeIdChange
 		case isKnownSigned && !isIncomingSigned:
 			return stored, ErrUserOfAnotherNode

@@ -33,11 +33,11 @@ func TestTheOwnersNodeSignsWhatLeavesIt(t *testing.T) {
 			marshal(t, event.GetAllTweetsEvent{UserId: "user"}), nil)
 		require.NoError(t, err)
 		tweets := resp.(event.TweetsResponse).Tweets
-		signed, err := identity.VerifyTweet(tweets[0].Signed, signerNodeIds)
+		signed, err := identity.VerifyTweet(tweets[0].SignedRecord, signerNodeIds)
 		require.NoError(t, err)
 		require.Equal(t, "edited text", signed.Text)
 		require.True(t, signed.UpdatedAt.Equal(edited))
-		require.Nil(t, tweets[1].Signed, "the owner never signs another author's tweet")
+		require.Nil(t, tweets[1].SignedRecord, "the owner never signs another author's tweet")
 	})
 
 	t.Run("one tweet", func(t *testing.T) {
@@ -45,7 +45,7 @@ func TestTheOwnersNodeSignsWhatLeavesIt(t *testing.T) {
 		resp, err := StreamGetTweetHandler(repo, auth, stubTweetUserRepo{}, stubStreamer{})(
 			marshal(t, event.GetTweetEvent{UserId: "user", TweetId: "t1"}), nil)
 		require.NoError(t, err)
-		_, err = identity.VerifyTweet(resp.(domain.Tweet).Signed, signerNodeIds)
+		_, err = identity.VerifyTweet(resp.(domain.Tweet).SignedRecord, signerNodeIds)
 		require.NoError(t, err)
 	})
 
@@ -58,7 +58,7 @@ func TestTheOwnersNodeSignsWhatLeavesIt(t *testing.T) {
 		}}, stubTimelineRepo{}, stubFollowChecker{}, stubTweetUserRepo{}, stubModerationNotifier{}, stubStreamer{}, nil)
 		_, err := h(marshal(t, event.NewTweetEvent{UserId: "user", Text: "hello"}), nil)
 		require.NoError(t, err)
-		signed, err := identity.VerifyTweet(published.Signed, signerNodeIds)
+		signed, err := identity.VerifyTweet(published.SignedRecord, signerNodeIds)
 		require.NoError(t, err)
 		require.Equal(t, "new", signed.Id)
 		require.Equal(t, "hello", signed.Text)
@@ -71,7 +71,7 @@ func TestTheOwnersNodeSignsWhatLeavesIt(t *testing.T) {
 		resp, err := StreamGetUserHandler(stubUserTweetsCounter{}, stubUserFollowsCounter{}, repo, auth, stubUserStreamer{})(
 			marshal(t, event.GetUserEvent{UserId: "user"}), nil)
 		require.NoError(t, err)
-		signed, err := identity.VerifyProfile(resp.(domain.User).Signed, signerNodeIds)
+		signed, err := identity.VerifyProfile(resp.(domain.User).SignedRecord, signerNodeIds)
 		require.NoError(t, err)
 		require.Equal(t, "alice", signed.Username)
 		require.Empty(t, signed.Network)
@@ -84,7 +84,7 @@ func TestAPeerKeepsTheSignedProfileThroughItsOwnMerges(t *testing.T) {
 	sign := func(u domain.User) domain.User {
 		signed, err := identity.SignProfile(testSignerKey, u)
 		require.NoError(t, err)
-		u.Signed = signed
+		u.SignedRecord = signed
 		return u
 	}
 	storeUsers(users, []domain.User{sign(account)}, account.NodeId, stubStreamer{}.NodeInfo())
@@ -97,7 +97,7 @@ func TestAPeerKeepsTheSignedProfileThroughItsOwnMerges(t *testing.T) {
 	kept, err := users.Get("user")
 	require.NoError(t, err)
 	require.Equal(t, "cats", kept.Bio, "a merge keeps the old bio")
-	signed, err := identity.VerifyProfile(kept.Signed, signerNodeIds)
+	signed, err := identity.VerifyProfile(kept.SignedRecord, signerNodeIds)
 	require.NoError(t, err)
 	require.Empty(t, signed.Bio, "the signed profile is the user's last word")
 }
@@ -131,7 +131,7 @@ func TestAFollowedNodeKeepsOnlyAGoodSignedFollow(t *testing.T) {
 			h := StreamFollowHandler(stubFollowBroadcaster{}, repo, auth, stubFollowUserRepo{getFn: func(id string) (domain.User, error) {
 				return domain.User{Id: id, NodeId: testSignerID.String()}, nil
 			}}, stubModerationNotifier{}, stubFollowStreamer{})
-			_, err = h(marshal(t, event.NewFollowEvent{FollowerId: "fan", FollowingId: "me", Signed: signed}), streamFrom(testSignerID))
+			_, err = h(marshal(t, event.NewFollowEvent{FollowerId: "fan", FollowingId: "me", SignedRecord: signed}), streamFrom(testSignerID))
 			require.NoError(t, err, "the follow itself stands either way")
 			require.Equal(t, tt.isKept, len(repo.signed) == 1)
 		})
@@ -153,7 +153,7 @@ func TestAFollowSentAgainCarriesTheSignature(t *testing.T) {
 	_, err := h(marshal(t, event.NewFollowEvent{FollowerId: "me", FollowingId: "friend"}), streamFrom(testSignerID))
 	require.NoError(t, err)
 
-	follow, err := identity.VerifyFollow((<-sent).Signed, signerNodeIds)
+	follow, err := identity.VerifyFollow((<-sent).SignedRecord, signerNodeIds)
 	require.NoError(t, err)
 	require.Equal(t, "friend", follow.FollowingId)
 	require.Equal(t, "friend-node", follow.FollowingNodeId)

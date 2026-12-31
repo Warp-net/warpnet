@@ -299,19 +299,19 @@ func addTweet(
 	teaser := tweet.Teaser()
 	teaser = signOwnTweet(authRepo, teaser)
 	respTweetEvent := event.NewTweetEvent{
-		CreatedAt:   teaser.CreatedAt,
-		Id:          teaser.Id,
-		ParentId:    teaser.ParentId,
-		RootId:      teaser.RootId,
-		Text:        teaser.Text,
-		UserId:      teaser.UserId,
-		Username:    teaser.Username,
-		ImageKeys:   teaser.ImageKeys,
-		ImageHashes: teaser.ImageHashes,
-		VideoKey:    teaser.VideoKey,
-		Poll:        teaser.Poll,
-		Price:       teaser.Price,
-		Signed:      teaser.Signed,
+		CreatedAt:    teaser.CreatedAt,
+		Id:           teaser.Id,
+		ParentId:     teaser.ParentId,
+		RootId:       teaser.RootId,
+		Text:         teaser.Text,
+		UserId:       teaser.UserId,
+		Username:     teaser.Username,
+		ImageKeys:    teaser.ImageKeys,
+		ImageHashes:  teaser.ImageHashes,
+		VideoKey:     teaser.VideoKey,
+		Poll:         teaser.Poll,
+		Price:        teaser.Price,
+		SignedRecord: teaser.SignedRecord,
 	}
 	bt, _ := json.Marshal(respTweetEvent)
 	if err := broadcaster.PublishUpdateToFollowers(owner.UserId, event.PUBLIC_POST_TIMELINE, bt); err != nil {
@@ -720,7 +720,7 @@ func refreshTweetBackground(
 
 	stored.Text = fresh.Text
 	stored.UpdatedAt = fresh.UpdatedAt
-	stored.Signed = fresh.Signed
+	stored.SignedRecord = fresh.SignedRecord
 	if stored.IsReply() {
 		_, err = repo.AddReply(stored, false)
 	} else {
@@ -1618,6 +1618,6 @@ func signOwnTweet(authRepo OwnerTweetStorer, tweet domain.Tweet) domain.Tweet {
 		log.Errorf("sign tweet %s: %v", tweet.Id, err)
 		return tweet
 	}
-	tweet.Signed = signed
+	tweet.SignedRecord = signed
 	return tweet
 }

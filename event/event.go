@@ -166,8 +166,8 @@ type IsFollowingResponse struct {
 }
 
 type IsFollowerResponse struct {
-	IsFollower bool                 `json:"is_follower"`
-	Signed     *domain.SignedRecord `json:"signed,omitempty"`
+	IsFollower   bool                 `json:"is_follower"`
+	SignedRecord *domain.SignedRecord `json:"signed_record,omitempty"`
 }
 
 type FollowersResponse struct {
@@ -377,12 +377,12 @@ type RestoreEvent struct {
 // RestoreResponse defines model for RestoreResponse: no Candidates means no peer
 // knows the account yet. Followings wait for the user to confirm them.
 type RestoreResponse struct {
-	Candidates          []domain.RestoreCandidate  `json:"candidates,omitempty"`
-	User                domain.User                `json:"user"`
-	TweetsCount         int                        `json:"tweets_count"`
-	UnsignedTweetsCount int                        `json:"unsigned_tweets_count"`
-	FollowersCount      int                        `json:"followers_count"`
-	Followings          []domain.RestoredFollowing `json:"followings,omitempty"`
+	Candidates          []domain.RestoreCandidate   `json:"candidates,omitempty"`
+	User                domain.User                 `json:"user"`
+	TweetsCount         int                         `json:"tweets_count"`
+	UnsignedTweetsCount int                         `json:"unsigned_tweets_count"`
+	FollowersCount      int                         `json:"followers_count"`
+	Followings          []domain.FollowingCandidate `json:"followings,omitempty"`
 }
 
 // RecoveryPhraseResponse defines model for RecoveryPhraseResponse.
@@ -390,7 +390,7 @@ type RecoveryPhraseResponse struct {
 	Phrase string `json:"phrase"`
 	// IsOnlyForThisDevice: another device can't find the account by the phrase.
 	IsOnlyForThisDevice bool `json:"is_only_for_this_device,omitempty"`
-	IsOldNodeId         bool `json:"is_old_node_id,omitempty"`
+	IsSimpleNodeId      bool `json:"is_simple_node_id,omitempty"`
 }
 
 // GetRecoveryPhraseEvent defines model for GetRecoveryPhraseEvent.
@@ -458,9 +458,9 @@ type NewChatEvent struct {
 
 // NewFollowEvent defines model for NewFollowEvent.
 type NewFollowEvent = struct {
-	FollowerId  domain.ID            `json:"follower_id"`
-	FollowingId domain.ID            `json:"following_id"`
-	Signed      *domain.SignedRecord `json:"signed,omitempty"`
+	FollowerId   domain.ID            `json:"follower_id"`
+	FollowingId  domain.ID            `json:"following_id"`
+	SignedRecord *domain.SignedRecord `json:"signed_record,omitempty"`
 }
 
 // NewMessageEvent defines model for NewMessageEvent.

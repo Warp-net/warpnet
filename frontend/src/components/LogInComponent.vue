@@ -29,7 +29,7 @@ resulting from the use or misuse of this software.
         <p class="font-normal mt-1 text-sm">{{ $t('Followers back: {n}.', { n: found.followers_count || 0 }) }}</p>
         <p v-if="found.unsigned_tweets_count" class="font-normal mt-1 text-sm">{{ $t('Tweets left out because nobody signed them: {n}. You can bring them back in Settings, Recovery phrase.', { n: found.unsigned_tweets_count }) }}</p>
         <p v-if="restoreError" class="text-red-700 text-sm font-medium mt-2" role="alert">{{ restoreError }}</p>
-        <RestoredFollowings v-else-if="isConfirmingFollowings" class="mt-4" :followings="found.followings" @done="finishRestore" />
+        <ConfirmFollowings v-else-if="isConfirmingFollowings" class="mt-4" :followings="found.followings" @done="finishRestore" />
       </template>
       <p v-else-if="restoreError" class="text-red-700 text-sm font-medium" role="alert">{{ restoreError }}</p>
       <p v-else-if="picked" class="font-normal">
@@ -220,7 +220,7 @@ export default {
     ProgressBar: defineAsyncComponent(() => import('./ProgressBar.vue')),
     PasswordRules: defineAsyncComponent(() => import('./PasswordRules.vue')),
     RecoveryPhrase: defineAsyncComponent(() => import('./RecoveryPhrase.vue')),
-    RestoredFollowings: defineAsyncComponent(() => import('./RestoredFollowings.vue')),
+    ConfirmFollowings: defineAsyncComponent(() => import('./ConfirmFollowings.vue')),
   },
   props: {
     isNewDevice: { type: Boolean, default: false },

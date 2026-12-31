@@ -95,12 +95,12 @@ type UserIdentity interface {
 	ListRestoreCandidates(ownNodeIds []string, peersCopies []domain.User) ([]domain.RestoreCandidate, error)
 }
 
-// ownNode is a node the account may live on: this device has its key.
-type ownNode struct {
+// possibleNode is a node the account may be on: this device has its key.
+type possibleNode struct {
 	id  string
 	key ed25519.PrivateKey
-	// isLeft: the account has changed its login and password since
-	isLeft bool
+	// isReplaced: a change of the login and password gave the account another node
+	isReplaced bool
 }
 
 // Restorer runs one restore at a time.
@@ -143,11 +143,11 @@ func NewRestorer(
 // FindCandidates asks peers who the account may be. An empty answer means no peer
 // knows it yet.
 func (r *Restorer) FindCandidates(ev event.RestoreEvent) (event.RestoreResponse, error) {
-	nodes, nodeIds, err := r.listOwnNodes(ev.IsOldAccount)
+	nodes, nodeIds, err := r.listPossibleNodes(ev.IsOldAccount)
 	if err != nil {
 		return event.RestoreResponse{}, err
 	}
-	if err = r.searchPeers(nodeIds, ""); err != nil {
+	if err = r.requestUsers(nodeIds, ""); err != nil {
 		return event.RestoreResponse{}, err
 	}
 
@@ -168,7 +168,7 @@ func (r *Restorer) FindCandidates(ev event.RestoreEvent) (event.RestoreResponse,
 			continue
 		}
 		var info warpnet.NodeInfo
-		err := r.askPeer(candidate.User.NodeId, event.PUBLIC_GET_INFO, nil, &info)
+		err := r.requestPeer(candidate.User.NodeId, event.PUBLIC_GET_INFO, nil, &info)
 		candidates[i].IsOnline = err == nil
 	}
 	return event.RestoreResponse{Candidates: candidates}, nil
@@ -178,11 +178,11 @@ func (r *Restorer) FindCandidates(ev event.RestoreEvent) (event.RestoreResponse,
 // this node.
 func (r *Restorer) RestoreAccount(ev event.RestoreEvent) (event.RestoreResponse, error) {
 	start := time.Now()
-	nodes, nodeIds, err := r.listOwnNodes(ev.IsOldAccount)
+	nodes, nodeIds, err := r.listPossibleNodes(ev.IsOldAccount)
 	if err != nil {
 		return event.RestoreResponse{}, err
 	}
-	if err = r.searchPeers(nodeIds, ev.UserId); err != nil {
+	if err = r.requestUsers(nodeIds, ev.UserId); err != nil {
 		return event.RestoreResponse{}, err
 	}
 
@@ -198,13 +198,13 @@ func (r *Restorer) RestoreAccount(ev event.RestoreEvent) (event.RestoreResponse,
 	}
 	user := candidates[picked].User
 	node := nodes[slices.Index(nodeIds, user.NodeId)]
-	if node.isLeft && user.IsFrozen {
+	if node.isReplaced && user.IsFrozen {
 		return event.RestoreResponse{}, identity.ErrNodeIdChangeConflict
 	}
 
 	// an account with a signed profile signs its tweets too, so the unsigned ones need the user's word
 	isUnsignedAllowed := ev.IsUnsignedAllowed || !candidates[picked].IsProfileSigned
-	resp, err := r.pullAccount(user, nodeIds, isUnsignedAllowed, start)
+	resp, err := r.restoreContent(user, nodeIds, isUnsignedAllowed, start)
 	if err != nil {
 		return event.RestoreResponse{}, err
 	}
@@ -227,7 +227,7 @@ func (r *Restorer) RestoreAccount(ev event.RestoreEvent) (event.RestoreResponse,
 	if err = r.authRepo.SetNodeIdChanges(user.NodeIdChanges); err != nil {
 		return event.RestoreResponse{}, err
 	}
-	if !node.isLeft {
+	if !node.isReplaced {
 		if err = r.authRepo.SetNodePrivateKey(node.key); err != nil {
 			return event.RestoreResponse{}, err
 		}
@@ -240,26 +240,26 @@ func (r *Restorer) RestoreAccount(ev event.RestoreEvent) (event.RestoreResponse,
 	return resp, err
 }
 
-// CompleteAccount brings the owner of this node what an earlier restore missed.
-func (r *Restorer) CompleteAccount(ev event.RestoreEvent) (event.RestoreResponse, error) {
+// RestoreMissingContent stores the owner's content an earlier restore missed.
+func (r *Restorer) RestoreMissingContent(ev event.RestoreEvent) (event.RestoreResponse, error) {
 	start := time.Now()
 	owner, err := r.userRepo.Get(ev.UserId)
 	if err != nil {
 		return event.RestoreResponse{}, err
 	}
-	_, nodeIds, err := r.listOwnNodes(ev.IsOldAccount)
+	_, nodeIds, err := r.listPossibleNodes(ev.IsOldAccount)
 	if err != nil {
 		return event.RestoreResponse{}, err
 	}
-	if err = r.searchPeers(nodeIds, owner.Id); err != nil {
+	if err = r.requestUsers(nodeIds, owner.Id); err != nil {
 		return event.RestoreResponse{}, err
 	}
-	return r.pullAccount(owner, nodeIds, ev.IsUnsignedAllowed, start)
+	return r.restoreContent(owner, nodeIds, ev.IsUnsignedAllowed, start)
 }
 
-// pullAccount stores the user's tweets, followers and images this node lacks. The
+// restoreContent stores the user's tweets, followers and images this node lacks. The
 // followings are only returned: the user confirms them.
-func (r *Restorer) pullAccount(
+func (r *Restorer) restoreContent(
 	user domain.User, nodeIds []string, isUnsignedAllowed bool, start time.Time,
 ) (event.RestoreResponse, error) {
 	// the peers that keep the user on our NodeIds
@@ -276,7 +276,7 @@ func (r *Restorer) pullAccount(
 	resp := event.RestoreResponse{User: user}
 
 	// store the missing tweets and count the unsigned ones left out
-	signedTweets, unsignedTweets := r.pullTweets(peers, user, start)
+	signedTweets, unsignedTweets := r.requestTweets(peers, user, start)
 	tweets := signedTweets
 	if isUnsignedAllowed {
 		tweets = slices.Concat(signedTweets, unsignedTweets)
@@ -297,10 +297,10 @@ func (r *Restorer) pullAccount(
 	}
 
 	var err error
-	if resp.FollowersCount, resp.Followings, err = r.pullFollows(user, nodeIds, start); err != nil {
+	if resp.FollowersCount, resp.Followings, err = r.restoreFollows(user, nodeIds, start); err != nil {
 		return resp, err
 	}
-	if err = r.pullImages(peers, user, tweets, start); err != nil {
+	if err = r.restoreImages(peers, user, tweets, start); err != nil {
 		return resp, err
 	}
 	log.Infof(
@@ -310,12 +310,12 @@ func (r *Restorer) pullAccount(
 	return resp, nil
 }
 
-// listOwnNodes returns the nodes the account may live on, the running one first.
+// listPossibleNodes returns the nodes the account may be on, the running one first.
 // The NodeIds an old account had make a guess at its password cheap for the peers
 // asked, so they are listed only on the user's word.
-func (r *Restorer) listOwnNodes(isOldAccount bool) (nodes []ownNode, nodeIds []string, err error) {
+func (r *Restorer) listPossibleNodes(isOldAccount bool) (nodes []possibleNode, nodeIds []string, err error) {
 	for i, key := range r.authRepo.ListNodePrivateKeys() {
-		nodes = append(nodes, ownNode{key: key, isLeft: i > 0})
+		nodes = append(nodes, possibleNode{key: key, isReplaced: i > 0})
 	}
 	if isOldAccount {
 		simpleKeys, err := r.authRepo.ListSimpleNodePrivateKeys()
@@ -323,7 +323,7 @@ func (r *Restorer) listOwnNodes(isOldAccount bool) (nodes []ownNode, nodeIds []s
 			return nil, nil, err
 		}
 		for _, key := range simpleKeys {
-			nodes = append(nodes, ownNode{key: key})
+			nodes = append(nodes, possibleNode{key: key})
 		}
 	}
 	for i := range nodes {
@@ -337,8 +337,8 @@ func (r *Restorer) listOwnNodes(isOldAccount bool) (nodes []ownNode, nodeIds []s
 	return nodes, nodeIds, nil
 }
 
-// askPeer sends a peer one request, paced to stay under its limits.
-func (r *Restorer) askPeer(nodeId string, path stream.WarpRoute, request, response any) error {
+// requestPeer sends a peer one request after a pause that keeps under its limits.
+func (r *Restorer) requestPeer(nodeId string, path stream.WarpRoute, request, response any) error {
 	time.Sleep(requestDelay)
 	data, err := r.streamer.GenericStream(nodeId, path, request)
 	if err != nil {

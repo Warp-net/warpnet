@@ -48,15 +48,15 @@ const (
 
 // peerRetry is when to ask again a peer that failed to answer.
 type peerRetry struct {
-	delay time.Duration
-	at    time.Time
+	delay       time.Duration
+	nextAttempt time.Time
 }
 
-// searchPeers asks the members this node meets for the users on nodeIds and keeps
-// the answers in peersCopies. It takes the whole search time, because the first
+// requestUsers asks the online members for the users on nodeIds and keeps the
+// answers in peersCopies. It takes the whole search time, because the first
 // to answer may all belong to one stranger; with userId already found it is over
 // at once.
-func (r *Restorer) searchPeers(nodeIds []string, userId string) error {
+func (r *Restorer) requestUsers(nodeIds []string, userId string) error {
 	// answers about other NodeIds are of no use
 	if !slices.Equal(nodeIds, r.searchedNodeIds) {
 		r.peersCopies.Purge()
@@ -74,7 +74,7 @@ func (r *Restorer) searchPeers(nodeIds []string, userId string) error {
 	deadline := time.Now().Add(searchTime)
 	for time.Now().Before(deadline) {
 		// in a random order: a peer picks its NodeId, so it must not pick its place
-		members, err := r.listMembers(nodeIds)
+		members, err := r.listOnlineMembers(nodeIds)
 		if err != nil {
 			return err
 		}
@@ -82,15 +82,15 @@ func (r *Restorer) searchPeers(nodeIds []string, userId string) error {
 
 		for _, member := range members {
 			peer := member.NodeId
-			isAsked := r.peersCopies.Contains(peer) || time.Now().Before(r.peersRetries[peer].at)
+			isAsked := r.peersCopies.Contains(peer) || time.Now().Before(r.peersRetries[peer].nextAttempt)
 			if isAsked || time.Now().After(deadline) {
 				continue
 			}
-			copies, err := r.searchPeer(peer, nodeIds)
+			copies, err := r.requestPeerUsers(peer, nodeIds)
 			if err != nil {
 				// ask again later, each time after a longer pause
 				delay := min(max(r.peersRetries[peer].delay, searchRoundDelay)*2, maxRetryDelay)
-				r.peersRetries[peer] = peerRetry{delay: delay, at: time.Now().Add(delay)}
+				r.peersRetries[peer] = peerRetry{delay: delay, nextAttempt: time.Now().Add(delay)}
 				log.Debugf("restore: ask %s: %v", peer, err)
 				continue
 			}
@@ -103,15 +103,15 @@ func (r *Restorer) searchPeers(nodeIds []string, userId string) error {
 	return nil
 }
 
-// searchPeer returns the peer's copies of the users on nodeIds, one per user.
-func (r *Restorer) searchPeer(peer string, nodeIds []string) ([]domain.User, error) {
+// requestPeerUsers returns the peer's copies of the users on nodeIds, one per user.
+func (r *Restorer) requestPeerUsers(peer string, nodeIds []string) ([]domain.User, error) {
 	var copies []domain.User
 	for _, nodeId := range slices.Compact(slices.Sorted(slices.Values(nodeIds))) {
 		limit, cursor := searchPageLimit, ""
 		for range searchPagesLimit {
 			var page event.SearchUsersResponse
 			request := event.SearchUsersEvent{Query: nodeId, Limit: &limit, Cursor: &cursor}
-			if err := r.askPeer(peer, event.PUBLIC_GET_USERS_SEARCH, request, &page); err != nil {
+			if err := r.requestPeer(peer, event.PUBLIC_GET_USERS_SEARCH, request, &page); err != nil {
 				return nil, err
 			}
 
@@ -135,9 +135,9 @@ func (r *Restorer) searchPeer(peer string, nodeIds []string) ([]domain.User, err
 	return copies, nil
 }
 
-// listMembers returns the online members this node knows, one per NodeId, without
+// listOnlineMembers returns the online members this node knows, one per NodeId, without
 // our own NodeIds, bridged users and the gateway.
-func (r *Restorer) listMembers(ownNodeIds []string) ([]domain.User, error) {
+func (r *Restorer) listOnlineMembers(ownNodeIds []string) ([]domain.User, error) {
 	var members []domain.User
 	listedNodeIds := map[string]bool{}
 	limit, cursor := searchPageLimit, ""

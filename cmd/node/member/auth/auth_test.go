@@ -47,8 +47,8 @@ import (
 const testNodeID = "12D3KooWMKZFrp1BDKg9amtkv5zWnLhuUXN32nhqMvbtMdV2hz7j"
 
 type fakeAuthRepo struct {
-	isSignUp bool
-	mu       sync.Mutex
+	isFirstLogin bool
+	mu           sync.Mutex
 
 	authErr   error
 	authCalls []string
@@ -91,8 +91,8 @@ func (f *fakeAuthRepo) ChangePassword(username, password, newUsername, newPasswo
 func (f *fakeAuthRepo) GetNodeIdChanges() ([]domain.NodeIdChange, error)         { return nil, nil }
 func (f *fakeAuthRepo) SetNodeIdChanges([]domain.NodeIdChange) error             { return nil }
 func (f *fakeAuthRepo) ListSimpleNodePrivateKeys() ([]ed25519.PrivateKey, error) { return nil, nil }
-func (f *fakeAuthRepo) IsOldNodeId(string, string) (bool, error)                 { return false, nil }
-func (f *fakeAuthRepo) IsSignUp() bool                                           { return f.isSignUp }
+func (f *fakeAuthRepo) IsSimpleNodeId(string, string) (bool, error)              { return false, nil }
+func (f *fakeAuthRepo) IsFirstLogin() bool                                       { return f.isFirstLogin }
 
 func (f *fakeAuthRepo) GetNodeIdChangeKey() (ed25519.PrivateKey, error) {
 	return ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize)), nil
@@ -363,7 +363,7 @@ func TestAuthLogin_RefusesANewPasswordThatIsEasyToGuess(t *testing.T) {
 		"a phrase":  {Username: "carol", Password: "Summer2026!", RecoveryPhrase: "twenty four words"},
 	} {
 		repo := newFakeAuthRepo()
-		repo.isSignUp = true
+		repo.isFirstLogin = true
 		_, err := newService(t, repo, &fakeUserRepo{}, &domain.AuthNodeInfo{ID: testNodeID}).AuthLogin(message, security.PSK{})
 		assert.ErrorIs(t, err, errPasswordEasyToGuess, name)
 		assert.Empty(t, repo.authCalls, name)

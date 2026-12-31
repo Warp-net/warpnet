@@ -31,7 +31,9 @@ func (s *stubRecoveryPhraseRepo) ListNodePrivateKeys() []ed25519.PrivateKey {
 	return []ed25519.PrivateKey{s.nodePrivateKey}
 }
 
-func (s *stubRecoveryPhraseRepo) IsOldNodeId(string, string) (bool, error) { return s.isOldNodeId, nil }
+func (s *stubRecoveryPhraseRepo) IsSimpleNodeId(string, string) (bool, error) {
+	return s.isOldNodeId, nil
+}
 
 func (s *stubRecoveryPhraseRepo) DeriveNodePrivateKey() (ed25519.PrivateKey, error) {
 	return testSignerKey, nil
@@ -140,7 +142,7 @@ func TestStreamGetRecoveryPhraseHandler(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
-			if resp.(event.RecoveryPhraseResponse).IsOldNodeId {
+			if resp.(event.RecoveryPhraseResponse).IsSimpleNodeId {
 				t.Fatal("the repo says the NodeId is a new one")
 			}
 			if got := resp.(event.RecoveryPhraseResponse).IsOnlyForThisDevice; got != want {

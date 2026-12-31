@@ -147,7 +147,7 @@ func TestDeriveNodePrivateKey_FollowsTheStoreKeyAndTheNetwork(t *testing.T) {
 }
 
 func TestTheStoreKeyIsDearToGuessOutsideTests(t *testing.T) {
-	require.GreaterOrEqual(t, databaseKeyTime*databaseKeyMemory, 64*argonTime*argonMemory,
+	require.GreaterOrEqual(t, databaseKeyPasses*databaseKeyMemory, 64*argonTime*argonMemory,
 		"a guess at the login and password costs at least 64 times the old one")
 	require.LessOrEqual(t, databaseKeyMemory, 128*1024, "small servers have no more memory to spare")
 }

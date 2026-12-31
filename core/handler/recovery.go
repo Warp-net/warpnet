@@ -41,7 +41,7 @@ type RecoveryPhraseGetter interface {
 	GetRecoveryPhrase(login, password string) (string, error)
 	ListNodePrivateKeys() []ed25519.PrivateKey
 	DeriveNodePrivateKey() (ed25519.PrivateKey, error)
-	IsOldNodeId(login, password string) (bool, error)
+	IsSimpleNodeId(login, password string) (bool, error)
 }
 
 func StreamGetRecoveryPhraseHandler(authRepo RecoveryPhraseGetter) warpnet.WarpHandlerFunc {
@@ -63,7 +63,7 @@ func StreamGetRecoveryPhraseHandler(authRepo RecoveryPhraseGetter) warpnet.WarpH
 		if err != nil {
 			return nil, err
 		}
-		isOldNodeId, err := authRepo.IsOldNodeId(ev.Login, password)
+		isOldNodeId, err := authRepo.IsSimpleNodeId(ev.Login, password)
 		if err != nil {
 			return nil, err
 		}
@@ -71,7 +71,7 @@ func StreamGetRecoveryPhraseHandler(authRepo RecoveryPhraseGetter) warpnet.WarpH
 		return event.RecoveryPhraseResponse{
 			Phrase:              phrase,
 			IsOnlyForThisDevice: !phraseKey.Equal(nodePrivateKeys[0]),
-			IsOldNodeId:         isOldNodeId,
+			IsSimpleNodeId:      isOldNodeId,
 		}, nil
 	}
 }

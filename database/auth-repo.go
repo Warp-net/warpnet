@@ -110,7 +110,7 @@ func (repo *AuthRepo) Authenticate(username, password string) (err error) {
 		return ErrEmptyCredentials
 	}
 	isNewStore := repo.db.IsFirstRun() && !repo.db.IsInMemory()
-	key, err := repo.runStore(username, password)
+	key, err := repo.openStore(username, password)
 	if err != nil {
 		return err
 	}
@@ -133,7 +133,7 @@ func (repo *AuthRepo) Authenticate(username, password string) (err error) {
 		}
 		owner := repo.GetOwner()
 		if len(nodePrivateKey) == 0 && owner.UserId == "" && owner.Login == "" {
-			if err = repo.markPairRestore(key, username, password); err != nil {
+			if err = repo.prepareRestore(key, username, password); err != nil {
 				return err
 			}
 		}
@@ -167,11 +167,11 @@ func (repo *AuthRepo) RestoreAccess(phrase, login, password string) error {
 		return ErrEmptyCredentials
 	}
 	if phrase == "" {
-		storeKey, err := repo.runStore(login, password)
+		storeKey, err := repo.openStore(login, password)
 		if err != nil {
 			return err
 		}
-		if err = repo.markPairRestore(storeKey, login, password); err != nil {
+		if err = repo.prepareRestore(storeKey, login, password); err != nil {
 			repo.db.Close()
 			return err
 		}
@@ -497,9 +497,9 @@ func (repo *AuthRepo) ListSimpleNodePrivateKeys() ([]ed25519.PrivateKey, error) 
 	return keys, json.Unmarshal(data, &keys)
 }
 
-// IsOldNodeId reports whether the login and password derive another node private
-// key now.
-func (repo *AuthRepo) IsOldNodeId(login, password string) (bool, error) {
+// IsSimpleNodeId reports whether the node private key comes from the simple store
+// key, or an even older one.
+func (repo *AuthRepo) IsSimpleNodeId(login, password string) (bool, error) {
 	storeKey, err := security.DeriveDatabaseKey(login, password)
 	if err != nil {
 		return false, err
@@ -509,8 +509,8 @@ func (repo *AuthRepo) IsOldNodeId(login, password string) (bool, error) {
 	return !key.Equal(repo.PrivateKey()), err
 }
 
-// IsSignUp reports whether a login now would make a new account.
-func (repo *AuthRepo) IsSignUp() bool {
+// IsFirstLogin reports whether this device has no account yet.
+func (repo *AuthRepo) IsFirstLogin() bool {
 	return repo.db.IsFirstRun() && !repo.db.IsInMemory()
 }
 
@@ -614,10 +614,10 @@ func (repo *AuthRepo) readOldNodePrivateKeys() ([]ed25519.PrivateKey, error) {
 	return oldKeys, json.Unmarshal(data, &oldKeys)
 }
 
-// runStore opens the store with the key the login and password derive. Older
+// openStore opens the store with the key the login and password derive. Older
 // stores and stores in memory have the simple one. An opened store keeps the key,
 // so it is not wiped.
-func (repo *AuthRepo) runStore(login, password string) ([]byte, error) {
+func (repo *AuthRepo) openStore(login, password string) ([]byte, error) {
 	isNewStore := repo.db.IsFirstRun() && !repo.db.IsInMemory()
 	if !isNewStore {
 		simpleKey, err := security.DeriveSimpleDatabaseKey(login, password)
@@ -636,10 +636,10 @@ func (repo *AuthRepo) runStore(login, password string) ([]byte, error) {
 	return key, repo.db.Run(key)
 }
 
-// markPairRestore marks the open store as a restore by the login and password. The
-// simple node private keys are kept apart until the user says the account is an
-// old one.
-func (repo *AuthRepo) markPairRestore(storeKey []byte, login, password string) error {
+// prepareRestore writes what a restore by the login and password needs: the node
+// private keys and an owner with no UserId. The simple keys are kept apart until
+// the user says the account is an old one.
+func (repo *AuthRepo) prepareRestore(storeKey []byte, login, password string) error {
 	nodePrivateKey, err := security.DeriveNodePrivateKey(storeKey, repo.network)
 	if err != nil {
 		return err

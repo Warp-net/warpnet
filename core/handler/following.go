@@ -135,11 +135,11 @@ func StreamFollowHandler(
 			if err != nil && !errors.Is(err, database.ErrAlreadyFollowed) {
 				return nil, err
 			}
-			follow, signErr := identity.VerifyFollow(ev.Signed, followerUser.ListNodeIds())
+			follow, signErr := identity.VerifyFollow(ev.SignedRecord, followerUser.ListNodeIds())
 			isSigned := signErr == nil && follow.FollowerId == ev.FollowerId &&
 				follow.FollowingId == ownerUserId && follow.FollowingNodeId == owner.NodeId
 			if isSigned {
-				signErr = followRepo.SetSignedFollow(ev.FollowerId, ownerUserId, *ev.Signed)
+				signErr = followRepo.SetSignedFollow(ev.FollowerId, ownerUserId, *ev.SignedRecord)
 				if signErr != nil {
 					log.Errorf("follow handler: storing signed follow: %v", signErr)
 				}
@@ -182,9 +182,9 @@ func StreamFollowHandler(
 				return nil, err
 			}
 			go notifyFollowedNode(streamer, followingUser.NodeId, event.PUBLIC_POST_FOLLOW, event.NewFollowEvent{
-				FollowingId: ev.FollowingId,
-				FollowerId:  ev.FollowerId,
-				Signed:      signed,
+				FollowingId:  ev.FollowingId,
+				FollowerId:   ev.FollowerId,
+				SignedRecord: signed,
 			})
 		}
 		if isAlreadyFollowed {
@@ -251,7 +251,7 @@ func StreamIsFollowerHandler(
 		if err != nil {
 			log.Errorf("is follower: signed follow of %s: %v", ev.UserId, err)
 		}
-		return event.IsFollowerResponse{IsFollower: true, Signed: signed}, nil
+		return event.IsFollowerResponse{IsFollower: true, SignedRecord: signed}, nil
 	}
 }
 

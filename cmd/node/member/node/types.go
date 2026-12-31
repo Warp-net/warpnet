@@ -199,7 +199,7 @@ type AuthProvider interface {
 	ListNodePrivateKeys() []ed25519.PrivateKey
 	DeriveNodePrivateKey() (ed25519.PrivateKey, error)
 	ListSimpleNodePrivateKeys() ([]ed25519.PrivateKey, error)
-	IsOldNodeId(login, password string) (bool, error)
+	IsSimpleNodeId(login, password string) (bool, error)
 	SetNodePrivateKey(key ed25519.PrivateKey) error
 	SetNodeIdChanges(chain []domain.NodeIdChange) error
 }

@@ -146,7 +146,7 @@ func StreamGetUserHandler(
 			u.FollowersCount = int64(followersCount)   //nolint:gosec
 			u.FollowingsCount = int64(followingsCount) //nolint:gosec
 
-			u.Signed, err = identity.SignProfile(authRepo.PrivateKey(), u)
+			u.SignedRecord, err = identity.SignProfile(authRepo.PrivateKey(), u)
 			return u, err
 		}
 

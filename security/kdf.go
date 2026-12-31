@@ -58,7 +58,7 @@ func DeriveIdentityKey(username, password, network string) (ed25519.PrivateKey, 
 // The price of one guess at a login and password: about 0.9 s on a laptop and 5 s
 // on a Raspberry Pi 4.
 const (
-	databaseKeyTime    = 32
+	databaseKeyPasses  = 32
 	databaseKeyMemory  = 128 * 1024
 	databaseKeyThreads = 4
 	databaseKeySize    = 32
@@ -74,7 +74,7 @@ func DeriveDatabaseKey(username, password string) ([]byte, error) {
 		return deriveKey([]byte(password), salt), nil
 	}
 	return argon2.IDKey(
-		[]byte(password), salt, databaseKeyTime, databaseKeyMemory, databaseKeyThreads, databaseKeySize,
+		[]byte(password), salt, databaseKeyPasses, databaseKeyMemory, databaseKeyThreads, databaseKeySize,
 	), nil
 }
 

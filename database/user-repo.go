@@ -245,8 +245,8 @@ func (repo *UserRepo) Update(userId string, newUser domain.User) (domain.User, e
 	if newUser.NodeId != "" {
 		existingUser.NodeId = newUser.NodeId
 	}
-	if newUser.Signed != nil {
-		existingUser.Signed = newUser.Signed
+	if newUser.SignedRecord != nil {
+		existingUser.SignedRecord = newUser.SignedRecord
 	}
 	if newUser.Network != "" {
 		existingUser.Network = newUser.Network

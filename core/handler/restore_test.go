@@ -746,7 +746,7 @@ func signedAccount(t *testing.T) domain.User {
 	account := domain.User{Id: "user", NodeId: testSignerID.String(), Username: "alice"}
 	signed, err := identity.SignProfile(testSignerKey, account)
 	require.NoError(t, err)
-	account.Signed = signed
+	account.SignedRecord = signed
 	return account
 }
 
@@ -754,7 +754,7 @@ func signedTweet(t *testing.T, key ed25519.PrivateKey, tweet domain.Tweet) domai
 	t.Helper()
 	signed, err := identity.SignTweet(key, tweet)
 	require.NoError(t, err)
-	tweet.Signed = signed
+	tweet.SignedRecord = signed
 	return tweet
 }
 
@@ -772,7 +772,7 @@ func TestRestoreTrustsOneSignedTweetAgainstAnyNumberOfLiars(t *testing.T) {
 	carrier := signedTweet(t, testSignerKey, second)
 	carrier.Text, carrier.ImageKeys = "a peer's own words", []string{"swapped"}
 	borrowed := junk
-	borrowed.Signed = carrier.Signed // a signature of another tweet
+	borrowed.SignedRecord = carrier.SignedRecord // a signature of another tweet
 
 	peers := restorePeersDouble{users: map[string][]domain.User{}, tweets: map[string][]domain.Tweet{
 		members[0].NodeId: {signedTweet(t, testSignerKey, first)},
@@ -790,7 +790,7 @@ func TestRestoreTrustsOneSignedTweetAgainstAnyNumberOfLiars(t *testing.T) {
 	require.Equal(t, "one, edited", tweets.created[0].Text, "the newest signed version wins")
 	require.Empty(t, tweets.created[0].ImageKeys)
 	require.Equal(t, "alice", tweets.created[0].Username)
-	require.Nil(t, tweets.created[0].Signed)
+	require.Nil(t, tweets.created[0].SignedRecord)
 	require.Equal(t, 1, resp.UnsignedTweetsCount, "an unsigned tweet is only counted")
 
 	resp, tweets = signedRestore(t, `{"user_id":"user","is_unsigned_allowed":true}`, members, peers)
@@ -823,7 +823,7 @@ func TestRestoreMarksOnlyTheFollowsTheUserSigned(t *testing.T) {
 	}
 	peers := restorePeersDouble{users: map[string][]domain.User{friend.NodeId: {signedAccount(t)}}, answer: func(peer string, path stream.WarpRoute, _ any) (any, error) {
 		if path == event.PUBLIC_POST_IS_FOLLOWER {
-			return event.IsFollowerResponse{IsFollower: true, Signed: follows[peer]}, nil
+			return event.IsFollowerResponse{IsFollower: true, SignedRecord: follows[peer]}, nil
 		}
 		return nil, nil
 	}}

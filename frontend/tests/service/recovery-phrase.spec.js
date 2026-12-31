@@ -11,7 +11,7 @@ describe("recovery phrase requests", () => {
   it("asks for the phrase with the login and the password, nothing else", async () => {
     const send = vi.spyOn(warpnetService, "sendToNode").mockResolvedValue({ phrase: "twenty four words" });
 
-    await expect(warpnetService.getRecoveryPhrase("alice", "Right1234$")).resolves.toEqual({ phrase: "twenty four words", isOnlyForThisDevice: false, isOldNodeId: false });
+    await expect(warpnetService.getRecoveryPhrase("alice", "Right1234$")).resolves.toEqual({ phrase: "twenty four words", isOnlyForThisDevice: false, isSimpleNodeId: false });
     expect(send).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[0][0].path).toBe("/private/get/settings/recovery/0.0.0");
     expect(send.mock.calls[0][0].body).toEqual({ login: "alice", password: "Right1234$" });

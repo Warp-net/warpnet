@@ -28,22 +28,22 @@ import { warpnetService } from "@/service/service";
 import { isBridgedUser } from "@/lib/network";
 
 const firstCheckMs = 10 * 60 * 1000;
-const checkMs = 60 * 60 * 1000;
+const nextCheckMs = 60 * 60 * 1000;
 const resendMs = 7 * 24 * 60 * 60 * 1000;
 const pauseMs = 1000;
 const storageKey = "warpnet.follows.resent";
 
 let timer = null;
 
-export function watchFollows(ownerId) {
+export function startFollowWorker(ownerId) {
   clearTimeout(timer);
   if (ownerId) {
-    timer = setTimeout(() => check(ownerId), firstCheckMs);
+    timer = setTimeout(() => resendFollows(ownerId), firstCheckMs);
   }
 }
 
-async function check(ownerId) {
-  const current = timer;
+async function resendFollows(ownerId) {
+  const ownTimer = timer;
   let resentAt = 0;
   try {
     resentAt = Number(localStorage.getItem(`${storageKey}.${ownerId}`)) || 0;
@@ -55,7 +55,7 @@ async function check(ownerId) {
       for (const id of await warpnetService.listFollowingIds(ownerId)) {
         if (isBridgedUser({ id })) continue;
         await new Promise((resolve) => setTimeout(resolve, pauseMs));
-        if (timer !== current) return; // signed out or another owner
+        if (timer !== ownTimer) return; // signed out or another owner
         await warpnetService.followUser(id);
       }
       localStorage.setItem(`${storageKey}.${ownerId}`, String(Date.now()));
@@ -63,7 +63,7 @@ async function check(ownerId) {
       console.warn("follow worker: sending follows again", err);
     }
   }
-  if (timer === current) {
-    timer = setTimeout(() => check(ownerId), checkMs);
+  if (timer === ownTimer) {
+    timer = setTimeout(() => resendFollows(ownerId), nextCheckMs);
   }
 }

@@ -175,7 +175,7 @@ type Tweet struct {
 
 	Recommendation *TweetRecommendation `json:"recommendation,omitempty"`
 
-	Signed *SignedRecord `json:"signed,omitempty"`
+	SignedRecord *SignedRecord `json:"signed_record,omitempty"`
 }
 
 // SignedRecord is a record in the text its author's node signed.
@@ -407,8 +407,8 @@ type User struct {
 	// NodeIdChangeKey is the public NodeId change key of the user's first NodeId.
 	NodeIdChangeKey []byte `json:"node_id_change_key,omitempty"`
 	// IsFrozen: two NodeId changes left one NodeId, so the NodeId no longer changes.
-	IsFrozen bool          `json:"is_frozen,omitempty"`
-	Signed   *SignedRecord `json:"signed,omitempty"`
+	IsFrozen     bool          `json:"is_frozen,omitempty"`
+	SignedRecord *SignedRecord `json:"signed_record,omitempty"`
 }
 
 // NodeIdChange records that a user's NodeId changed, as it does with a new
@@ -452,8 +452,8 @@ type RestoreCandidate struct {
 	IsOnline bool `json:"is_online"`
 }
 
-// RestoredFollowing is a user a member says the account follows.
-type RestoredFollowing struct {
+// FollowingCandidate is a user whose node says that the account follows it.
+type FollowingCandidate struct {
 	User User `json:"user"`
 	// IsSigned: the account itself signed this follow.
 	IsSigned bool `json:"is_signed"`
