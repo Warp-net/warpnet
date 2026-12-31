@@ -43,7 +43,7 @@ type userCopies struct {
 
 // merge makes one user of its copies. A signature decides; without one, what most
 // peers keep does.
-func (c userCopies) merge(ownNodeIds []string) domain.RestoreCandidate {
+func (c userCopies) merge(ownNodeIds []string) Candidate {
 	longestChainCopy := slices.MaxFunc(c.users, func(a, b domain.User) int {
 		return cmp.Compare(len(a.NodeIdChanges), len(b.NodeIdChanges))
 	})
@@ -62,7 +62,7 @@ func (c userCopies) merge(ownNodeIds []string) domain.RestoreCandidate {
 		user.NodeIdChanges = longestChainCopy.NodeIdChanges
 		user.NodeIdChangeKey = c.findMostCommonNodeIdChangeKey()
 	}
-	return domain.RestoreCandidate{
+	return Candidate{
 		User:            user,
 		PeersCount:      len(c.users),
 		IsSigned:        hasChain || isProfileSigned,

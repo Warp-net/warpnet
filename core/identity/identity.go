@@ -201,6 +201,14 @@ func (c Chain) findFirstDifference(other Chain) (index int, isDifferent bool) {
 	return 0, false
 }
 
+// Candidate is a user who may be the account on the NodeIds of this device's keys.
+type Candidate struct {
+	User            domain.User
+	PeersCount      int
+	IsSigned        bool // the account's own key names the user
+	IsProfileSigned bool
+}
+
 type UserStorer interface {
 	Get(userId string) (domain.User, error)
 	UpdateNodeId(userId, oldNodeId string, user domain.User) (domain.User, error)
@@ -253,7 +261,7 @@ func (i *Identity) IsNodeIdChangedElsewhere(own, claimed domain.User) bool {
 
 // ListRestoreCandidates returns the users who may be the account on ownNodeIds,
 // the one most peers keep first. peersCopies has one copy of a user per peer.
-func (i *Identity) ListRestoreCandidates(ownNodeIds []string, peersCopies []domain.User) ([]domain.RestoreCandidate, error) {
+func (i *Identity) ListRestoreCandidates(ownNodeIds []string, peersCopies []domain.User) ([]Candidate, error) {
 	users := slices.DeleteFunc(slices.Clone(peersCopies), func(u domain.User) bool {
 		chain := Chain(u.NodeIdChanges)
 		return len(chain) > 0 && (chain[len(chain)-1].To != u.NodeId || chain.Verify(u.Id) != nil)
@@ -277,7 +285,7 @@ func (i *Identity) ListRestoreCandidates(ownNodeIds []string, peersCopies []doma
 	for _, u := range usersOnOwnNodeIds {
 		usersById[u.Id] = append(usersById[u.Id], u)
 	}
-	var signedCandidates, unsignedCandidates []domain.RestoreCandidate
+	var signedCandidates, unsignedCandidates []Candidate
 	for _, sameUser := range usersById {
 		sameUserCopies := userCopies{users: sameUser}
 		candidate := sameUserCopies.merge(ownNodeIds)
@@ -294,7 +302,7 @@ func (i *Identity) ListRestoreCandidates(ownNodeIds []string, peersCopies []doma
 	if len(candidates) == 0 {
 		candidates = unsignedCandidates
 	}
-	slices.SortFunc(candidates, func(a, b domain.RestoreCandidate) int {
+	slices.SortFunc(candidates, func(a, b Candidate) int {
 		return cmp.Or(cmp.Compare(b.PeersCount, a.PeersCount), cmp.Compare(a.User.Id, b.User.Id))
 	})
 	return candidates, nil

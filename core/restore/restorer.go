@@ -72,7 +72,7 @@ type UserStorer interface {
 }
 
 type UserIdentity interface {
-	ListRestoreCandidates(ownNodeIds []string, peersCopies []domain.User) ([]domain.RestoreCandidate, error)
+	ListRestoreCandidates(ownNodeIds []string, peersCopies []domain.User) ([]identity.Candidate, error)
 }
 
 // Restorer runs one restore at a time.
@@ -128,15 +128,22 @@ func (r *Restorer) FindCandidates(ev event.RestoreEvent) (event.RestoreResponse,
 		return event.RestoreResponse{}, err
 	}
 
-	resp := event.RestoreResponse{Candidates: candidates[:min(len(candidates), candidatesLimit)]}
-	for i, candidate := range resp.Candidates {
+	var resp event.RestoreResponse
+	for _, candidate := range candidates[:min(len(candidates), candidatesLimit)] {
 		// on this node's own NodeId there is nobody to ask
-		if candidate.User.NodeId == nodes[0].id {
-			continue
+		isOnline := false
+		if candidate.User.NodeId != nodes[0].id {
+			var info warpnet.NodeInfo
+			err := r.requester.request(candidate.User.NodeId, event.PUBLIC_GET_INFO, nil, &info)
+			isOnline = err == nil
 		}
-		var info warpnet.NodeInfo
-		err := r.requester.request(candidate.User.NodeId, event.PUBLIC_GET_INFO, nil, &info)
-		resp.Candidates[i].IsOnline = err == nil
+		resp.Candidates = append(resp.Candidates, event.RestoreCandidate{
+			User:            candidate.User,
+			PeersCount:      candidate.PeersCount,
+			IsSigned:        candidate.IsSigned,
+			IsProfileSigned: candidate.IsProfileSigned,
+			IsOnline:        isOnline,
+		})
 	}
 	return resp, nil
 }
@@ -199,17 +206,17 @@ func (r *Restorer) listPossibleNodes(isOldAccount bool) (possibleNodes, error) {
 	return newPossibleNodes(nodePrivateKeys, simpleNodePrivateKeys)
 }
 
-func (r *Restorer) findCandidate(userId string, nodeIds []string) (domain.RestoreCandidate, error) {
+func (r *Restorer) findCandidate(userId string, nodeIds []string) (identity.Candidate, error) {
 	if err := r.search.runUnlessKnown(userId, nodeIds); err != nil {
-		return domain.RestoreCandidate{}, err
+		return identity.Candidate{}, err
 	}
 	candidates, err := r.identity.ListRestoreCandidates(nodeIds, r.search.listCopies())
 	if err != nil {
-		return domain.RestoreCandidate{}, err
+		return identity.Candidate{}, err
 	}
-	index := slices.IndexFunc(candidates, func(c domain.RestoreCandidate) bool { return c.User.Id == userId })
+	index := slices.IndexFunc(candidates, func(c identity.Candidate) bool { return c.User.Id == userId })
 	if index < 0 {
-		return domain.RestoreCandidate{}, ErrUnknownCandidate
+		return identity.Candidate{}, ErrUnknownCandidate
 	}
 	return candidates[index], nil
 }

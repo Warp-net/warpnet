@@ -459,17 +459,6 @@ func (u User) Profile() User {
 	}
 }
 
-// RestoreCandidate is a user peers keep on the NodeId a restore looks for.
-type RestoreCandidate struct {
-	User       User `json:"user"`
-	PeersCount int  `json:"peers_count"`
-	// IsSigned: the account's own key names the user.
-	IsSigned        bool `json:"is_signed"`
-	IsProfileSigned bool `json:"is_profile_signed"`
-	// IsOnline: the old device still answers.
-	IsOnline bool `json:"is_online"`
-}
-
 type UserModeration struct {
 	IsModerated bool      `json:"is_moderated"`
 	Model       ModelType `json:"model"`

@@ -373,15 +373,24 @@ type RestoreEvent struct {
 	IsOldAccount bool `json:"is_old_account,omitempty"`
 }
 
+// RestoreCandidate defines model for RestoreCandidate.
+type RestoreCandidate struct {
+	User            domain.User `json:"user"`
+	PeersCount      int         `json:"peers_count"`
+	IsSigned        bool        `json:"is_signed"` // the account's own key names the user
+	IsProfileSigned bool        `json:"is_profile_signed"`
+	IsOnline        bool        `json:"is_online"` // the old device still answers
+}
+
 // RestoreResponse defines model for RestoreResponse: no Candidates means no peer
 // knows the account yet. Followings wait for the user to confirm them.
 type RestoreResponse struct {
-	Candidates         []domain.RestoreCandidate `json:"candidates,omitempty"`
-	User               domain.User               `json:"user"`
-	TweetsCount        int                       `json:"tweets_count"`
-	SkippedTweetsCount int                       `json:"skipped_tweets_count"` // unsigned ones the user did not allow
-	FollowersCount     int                       `json:"followers_count"`
-	Followings         []domain.User             `json:"followings,omitempty"`
+	Candidates         []RestoreCandidate `json:"candidates,omitempty"`
+	User               domain.User        `json:"user"`
+	TweetsCount        int                `json:"tweets_count"`
+	SkippedTweetsCount int                `json:"skipped_tweets_count"` // unsigned ones the user did not allow
+	FollowersCount     int                `json:"followers_count"`
+	Followings         []domain.User      `json:"followings,omitempty"`
 }
 
 // RecoveryPhraseResponse defines model for RecoveryPhraseResponse.
