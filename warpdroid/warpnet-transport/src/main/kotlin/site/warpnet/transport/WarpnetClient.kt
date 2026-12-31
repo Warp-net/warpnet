@@ -346,6 +346,19 @@ class WarpnetClient(
         }
     }
 
+    /**
+     * Forget a failed [connect] once the node is reachable anyway, e.g.
+     * through the background dial of [resume].
+     */
+    suspend fun recoverFromFailure() = withContext(Dispatchers.IO) {
+        if (_state.value !is ConnectionState.Failed) return@withContext
+        mutex.withLock {
+            if (_state.value is ConnectionState.Failed && binding.isConnected()) {
+                _state.value = ConnectionState.Connected
+            }
+        }
+    }
+
     /** Close the native host. After this the client must be discarded. */
     suspend fun shutdown() = withContext(Dispatchers.IO) {
         mutex.withLock {
