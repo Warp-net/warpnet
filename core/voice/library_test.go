@@ -575,7 +575,7 @@ func TestLibrary_Status(t *testing.T) {
 	own, err := l.GetStatus(me)
 	require.NoError(t, err)
 	require.Equal(t, voice.Id, own.Id)
-	l.ownStatusUntil = time.Now()
+	l.ownStatusUntil = time.Now().Add(-time.Second)
 	require.Nil(t, l.GetOwnStatus())
 	require.NoError(t, l.SetStatus(&voice))
 	require.NoError(t, l.SetStatus(nil))

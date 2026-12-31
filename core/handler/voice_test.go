@@ -433,9 +433,9 @@ func TestRetweetKeepsTheVoices(t *testing.T) {
 	f := newOwnRetweetFixture(t)
 	source, err := f.tweetRepo.Create("bob", domain.Tweet{UserId: "bob", Text: voiceLine, Voices: []domain.Voice{newAttachableVoice()}, CreatedAt: time.Now()})
 	require.NoError(t, err)
-	by := f.owner
+	by, later := f.owner, time.Now().Add(time.Minute) // the clock of Windows is too coarse to put it on top
 	h := StreamNewReTweetHandler(f.users, f.tweetRepo, f.timeline, stubModerationNotifier{}, f.streamer)
-	_, err = h(marshal(t, event.NewRetweetEvent{Id: source.Id, UserId: "bob", Text: source.Text, RetweetedBy: &by, CreatedAt: time.Now()}), f.conn)
+	_, err = h(marshal(t, event.NewRetweetEvent{Id: source.Id, UserId: "bob", Text: source.Text, RetweetedBy: &by, CreatedAt: later}), f.conn)
 	require.NoError(t, err)
 	feed, _, err := f.timeline.GetTimeline(f.owner, nil, nil)
 	require.NoError(t, err)
