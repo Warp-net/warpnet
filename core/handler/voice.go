@@ -28,6 +28,8 @@ resulting from the use or misuse of this software.
 package handler
 
 import (
+	"time"
+
 	"github.com/Warp-net/warpnet/core/audio"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
@@ -58,8 +60,8 @@ type VoiceLibrary interface {
 	Upload(fileName string, data []byte) (voice domain.Voice, isDuplicate bool, err error)
 	Voices(userId string, limit *uint64, cursor *string) (event.VoicesResponse, error)
 	Voice(userId, voiceId string) (domain.Voice, error)
-	Sound(userId, audioKey string, offset int64) (event.VoiceSoundResponse, error)
-	StoredSound(audioKey string, offset int64) (event.VoiceSoundResponse, error)
+	Audio(userId, audioKey string, offset int64) (event.VoiceAudioResponse, error)
+	StoredAudio(audioKey string, offset int64) (event.VoiceAudioResponse, error)
 	Copy(card domain.Voice) (voice domain.Voice, isDuplicate bool, err error)
 	AddUpdate(authorId string, voices []domain.Voice) error
 	Updates(limit *uint64, cursor *string) (event.VoicesResponse, error)
@@ -94,7 +96,7 @@ func StreamUploadVoiceHandler(library VoiceLibrary) warpnet.WarpHandlerFunc {
 	}
 }
 
-func StreamEditVoiceHandler(owner VoiceOwnerFetcher, repo VoiceStorer) warpnet.WarpHandlerFunc {
+func StreamEditVoiceHandler(ownerFetcher VoiceOwnerFetcher, repo VoiceStorer) warpnet.WarpHandlerFunc {
 	return func(buf []byte, _ warpnet.WarpStream) (any, error) {
 		var ev event.EditVoiceEvent
 		if err := json.Unmarshal(buf, &ev); err != nil {
@@ -103,19 +105,19 @@ func StreamEditVoiceHandler(owner VoiceOwnerFetcher, repo VoiceStorer) warpnet.W
 		if ev.VoiceId == "" {
 			return nil, ErrEmptyVoiceId
 		}
-		title := audio.CleanName(ev.Title)
+		title := audio.Name(ev.Title).Clean()
 		if title == "" {
 			return nil, ErrEmptyVoiceTitle
 		}
-		return repo.UpdateVoice(owner.GetOwner().UserId, ev.VoiceId, func(voice *domain.Voice) {
-			voice.Speaker = audio.CleanName(ev.Speaker)
+		return repo.UpdateVoice(ownerFetcher.GetOwner().UserId, ev.VoiceId, func(voice *domain.Voice) {
+			voice.Speaker = audio.Name(ev.Speaker).Clean()
 			voice.Title = title
-			voice.Album = audio.CleanName(ev.Album)
+			voice.Album = audio.Name(ev.Album).Clean()
 		})
 	}
 }
 
-func StreamMoveVoiceHandler(owner VoiceOwnerFetcher, repo VoiceStorer) warpnet.WarpHandlerFunc {
+func StreamMoveVoiceHandler(ownerFetcher VoiceOwnerFetcher, repo VoiceStorer) warpnet.WarpHandlerFunc {
 	return func(buf []byte, _ warpnet.WarpStream) (any, error) {
 		var ev event.MoveVoiceEvent
 		if err := json.Unmarshal(buf, &ev); err != nil {
@@ -124,14 +126,14 @@ func StreamMoveVoiceHandler(owner VoiceOwnerFetcher, repo VoiceStorer) warpnet.W
 		if ev.VoiceId == "" {
 			return nil, ErrEmptyVoiceId
 		}
-		if err := repo.MoveVoice(owner.GetOwner().UserId, ev.VoiceId, ev.BeforeId); err != nil {
+		if err := repo.MoveVoice(ownerFetcher.GetOwner().UserId, ev.VoiceId, ev.BeforeId); err != nil {
 			return nil, err
 		}
 		return event.Accepted, nil
 	}
 }
 
-func StreamDeleteVoiceHandler(owner VoiceOwnerFetcher, repo VoiceStorer) warpnet.WarpHandlerFunc {
+func StreamDeleteVoiceHandler(ownerFetcher VoiceOwnerFetcher, repo VoiceStorer) warpnet.WarpHandlerFunc {
 	return func(buf []byte, _ warpnet.WarpStream) (any, error) {
 		var ev event.DeleteVoiceEvent
 		if err := json.Unmarshal(buf, &ev); err != nil {
@@ -140,7 +142,7 @@ func StreamDeleteVoiceHandler(owner VoiceOwnerFetcher, repo VoiceStorer) warpnet
 		if ev.VoiceId == "" {
 			return nil, ErrEmptyVoiceId
 		}
-		if err := repo.DeleteVoice(owner.GetOwner().UserId, ev.VoiceId); err != nil {
+		if err := repo.DeleteVoice(ownerFetcher.GetOwner().UserId, ev.VoiceId); err != nil {
 			return nil, err
 		}
 		return event.Accepted, nil
@@ -161,7 +163,7 @@ func StreamCopyVoiceHandler(library VoiceLibrary) warpnet.WarpHandlerFunc {
 	}
 }
 
-func StreamGetVoicesHandler(info VoiceNodeInformer, repo VoiceStorer, library VoiceLibrary) warpnet.WarpHandlerFunc {
+func StreamGetVoicesHandler(nodeInformer VoiceNodeInformer, repo VoiceStorer, library VoiceLibrary) warpnet.WarpHandlerFunc {
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
 		var ev event.GetVoicesEvent
 		if err := json.Unmarshal(buf, &ev); err != nil {
@@ -170,11 +172,11 @@ func StreamGetVoicesHandler(info VoiceNodeInformer, repo VoiceStorer, library Vo
 		if ev.UserId == "" {
 			return nil, ErrEmptyVoiceOwner
 		}
-		own := info.NodeInfo()
-		if warpnet.VerifyAuthorship(s, own.ID.String()) == nil {
+		ownNodeInfo := nodeInformer.NodeInfo()
+		if warpnet.VerifyAuthorship(s, ownNodeInfo.ID.String()) == nil {
 			return library.Voices(ev.UserId, ev.Limit, ev.Cursor)
 		}
-		if ev.UserId != own.OwnerId {
+		if ev.UserId != ownNodeInfo.OwnerId {
 			return event.VoicesResponse{UserId: ev.UserId, Voices: []domain.Voice{}, Cursor: event.EndCursor}, nil
 		}
 		voices, total, cursor, err := repo.ListReadyVoices(ev.UserId, ev.Limit, ev.Cursor)
@@ -185,7 +187,7 @@ func StreamGetVoicesHandler(info VoiceNodeInformer, repo VoiceStorer, library Vo
 	}
 }
 
-func StreamGetVoiceHandler(info VoiceNodeInformer, repo VoiceStorer, library VoiceLibrary) warpnet.WarpHandlerFunc {
+func StreamGetVoiceHandler(nodeInformer VoiceNodeInformer, repo VoiceStorer, library VoiceLibrary) warpnet.WarpHandlerFunc {
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
 		var ev event.GetVoiceEvent
 		if err := json.Unmarshal(buf, &ev); err != nil {
@@ -197,11 +199,11 @@ func StreamGetVoiceHandler(info VoiceNodeInformer, repo VoiceStorer, library Voi
 		if ev.VoiceId == "" {
 			return nil, ErrEmptyVoiceId
 		}
-		own := info.NodeInfo()
-		if warpnet.VerifyAuthorship(s, own.ID.String()) == nil {
+		ownNodeInfo := nodeInformer.NodeInfo()
+		if warpnet.VerifyAuthorship(s, ownNodeInfo.ID.String()) == nil {
 			return library.Voice(ev.UserId, ev.VoiceId)
 		}
-		if ev.UserId != own.OwnerId {
+		if ev.UserId != ownNodeInfo.OwnerId {
 			return nil, database.ErrVoiceNotFound
 		}
 		voice, err := repo.GetVoice(ev.UserId, ev.VoiceId)
@@ -215,26 +217,175 @@ func StreamGetVoiceHandler(info VoiceNodeInformer, repo VoiceStorer, library Voi
 	}
 }
 
-func StreamGetVoiceSoundHandler(info VoiceNodeInformer, repo VoiceStorer, library VoiceLibrary) warpnet.WarpHandlerFunc {
+func StreamGetVoiceAudioHandler(nodeInformer VoiceNodeInformer, repo VoiceStorer, library VoiceLibrary) warpnet.WarpHandlerFunc {
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
-		var ev event.GetVoiceSoundEvent
+		var ev event.GetVoiceAudioEvent
 		if err := json.Unmarshal(buf, &ev); err != nil {
 			return nil, err
 		}
 		if ev.AudioKey == "" {
 			return nil, ErrEmptyVoiceAudio
 		}
-		own := info.NodeInfo()
-		if warpnet.VerifyAuthorship(s, own.ID.String()) == nil {
-			return library.Sound(ev.UserId, ev.AudioKey, ev.Offset)
+		ownNodeInfo := nodeInformer.NodeInfo()
+		if warpnet.VerifyAuthorship(s, ownNodeInfo.ID.String()) == nil {
+			return library.Audio(ev.UserId, ev.AudioKey, ev.Offset)
 		}
-		voice, err := repo.FindVoiceByAudio(own.OwnerId, ev.AudioKey)
+		voice, err := repo.FindVoiceByAudio(ownNodeInfo.OwnerId, ev.AudioKey)
 		if err != nil {
 			return nil, err
 		}
 		if voice.IsCopying {
 			return nil, database.ErrVoiceNotFound
 		}
-		return library.StoredSound(ev.AudioKey, ev.Offset)
+		return library.StoredAudio(ev.AudioKey, ev.Offset)
+	}
+}
+
+const (
+	maxQueryLetters = 200
+
+	ErrLongSearchQuery warpnet.WarpError = "The search text is too long"
+)
+
+type VoiceSearcher interface {
+	SearchLocal(query string) (event.FoundVoicesResponse, error)
+	SearchNetwork(query string) (event.FoundVoicesResponse, error)
+	SearchOwn(query string, isLastUnfinished bool) (event.SearchVoicesResponse, error)
+	NodeAudioTags(since time.Time, cursor string) (event.NodeAudioTagsResponse, error)
+}
+
+func StreamSearchVoicesHandler(searcher VoiceSearcher) warpnet.WarpHandlerFunc {
+	return func(buf []byte, _ warpnet.WarpStream) (any, error) {
+		var ev event.SearchVoicesEvent
+		if err := json.Unmarshal(buf, &ev); err != nil {
+			return nil, err
+		}
+		if len([]rune(ev.Query)) > maxQueryLetters {
+			return nil, ErrLongSearchQuery
+		}
+		if ev.IsNetwork {
+			return searcher.SearchNetwork(ev.Query)
+		}
+		return searcher.SearchLocal(ev.Query)
+	}
+}
+
+func StreamSearchOwnVoicesHandler(searcher VoiceSearcher) warpnet.WarpHandlerFunc {
+	return func(buf []byte, _ warpnet.WarpStream) (any, error) {
+		var ev event.SearchVoicesEvent
+		if err := json.Unmarshal(buf, &ev); err != nil {
+			return nil, err
+		}
+		if len([]rune(ev.Query)) > maxQueryLetters {
+			return nil, ErrLongSearchQuery
+		}
+		return searcher.SearchOwn(ev.Query, ev.IsLastPartial)
+	}
+}
+
+func StreamGetNodeAudioTagsHandler(searcher VoiceSearcher) warpnet.WarpHandlerFunc {
+	return func(buf []byte, _ warpnet.WarpStream) (any, error) {
+		var ev event.GetNodeAudioTagsEvent
+		if err := json.Unmarshal(buf, &ev); err != nil {
+			return nil, err
+		}
+		return searcher.NodeAudioTags(ev.Since, ev.Cursor)
+	}
+}
+
+func StreamRenameAlbumHandler(ownerFetcher VoiceOwnerFetcher, repo VoiceStorer) warpnet.WarpHandlerFunc {
+	return func(buf []byte, _ warpnet.WarpStream) (any, error) {
+		var ev event.RenameAlbumEvent
+		if err := json.Unmarshal(buf, &ev); err != nil {
+			return nil, err
+		}
+		title := audio.Name(ev.Title).Clean()
+		if title == "" || ev.Album == "" {
+			return nil, ErrEmptyAlbumTitle
+		}
+		if err := repo.RenameAlbum(ownerFetcher.GetOwner().UserId, ev.Speaker, ev.Album, title); err != nil {
+			return nil, err
+		}
+		return event.Accepted, nil
+	}
+}
+
+func StreamDeleteAlbumHandler(ownerFetcher VoiceOwnerFetcher, repo VoiceStorer) warpnet.WarpHandlerFunc {
+	return func(buf []byte, _ warpnet.WarpStream) (any, error) {
+		var ev event.DeleteAlbumEvent
+		if err := json.Unmarshal(buf, &ev); err != nil {
+			return nil, err
+		}
+		if ev.Album == "" {
+			return nil, ErrEmptyAlbumTitle
+		}
+		if err := repo.RenameAlbum(ownerFetcher.GetOwner().UserId, ev.Speaker, ev.Album, ""); err != nil {
+			return nil, err
+		}
+		return event.Accepted, nil
+	}
+}
+
+func StreamVoiceUpdateHandler(userRepo VoiceUserFetcher, library VoiceLibrary) warpnet.WarpHandlerFunc {
+	return func(buf []byte, s warpnet.WarpStream) (any, error) {
+		var ev event.VoiceUpdateEvent
+		if err := json.Unmarshal(buf, &ev); err != nil {
+			return nil, err
+		}
+		author, _ := userRepo.Get(ev.UserId)
+		if err := warpnet.VerifyAuthorship(s, author.NodeId); err != nil {
+			return nil, err
+		}
+		if err := library.AddUpdate(ev.UserId, ev.Voices); err != nil {
+			return nil, err
+		}
+		return event.Accepted, nil
+	}
+}
+
+func StreamGetVoiceUpdatesHandler(library VoiceLibrary) warpnet.WarpHandlerFunc {
+	return func(buf []byte, _ warpnet.WarpStream) (any, error) {
+		var ev event.GetVoiceUpdatesEvent
+		if err := json.Unmarshal(buf, &ev); err != nil {
+			return nil, err
+		}
+		return library.Updates(ev.Limit, ev.Cursor)
+	}
+}
+
+func StreamSetVoiceStatusHandler(library VoiceLibrary) warpnet.WarpHandlerFunc {
+	return func(buf []byte, _ warpnet.WarpStream) (any, error) {
+		var ev event.SetVoiceStatusEvent
+		if err := json.Unmarshal(buf, &ev); err != nil {
+			return nil, err
+		}
+		if err := library.SetStatus(ev.Voice); err != nil {
+			return nil, err
+		}
+		return event.Accepted, nil
+	}
+}
+
+func StreamGetVoiceStatusHandler(nodeInformer VoiceNodeInformer, library VoiceLibrary) warpnet.WarpHandlerFunc {
+	return func(buf []byte, s warpnet.WarpStream) (any, error) {
+		var ev event.GetVoiceStatusEvent
+		if err := json.Unmarshal(buf, &ev); err != nil {
+			return nil, err
+		}
+		if ev.UserId == "" {
+			return nil, ErrEmptyVoiceOwner
+		}
+		ownNodeInfo := nodeInformer.NodeInfo()
+		if warpnet.VerifyAuthorship(s, ownNodeInfo.ID.String()) == nil {
+			voice, err := library.Status(ev.UserId)
+			if err != nil {
+				return nil, err
+			}
+			return event.VoiceStatusResponse{UserId: ev.UserId, Voice: voice}, nil
+		}
+		if ev.UserId != ownNodeInfo.OwnerId {
+			return event.VoiceStatusResponse{UserId: ev.UserId}, nil
+		}
+		return event.VoiceStatusResponse{UserId: ev.UserId, Voice: library.OwnStatus()}, nil
 	}
 }

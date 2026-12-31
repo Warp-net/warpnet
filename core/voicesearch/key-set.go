@@ -25,7 +25,7 @@ resulting from the use or misuse of this software.
 // Copyright 2025 Vadim Filin
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package voicenote
+package voicesearch
 
 import (
 	"crypto/sha256"
@@ -35,47 +35,48 @@ import (
 )
 
 const (
-	bitsPerWord    = 16
-	hashesPerWord  = 11
-	minWordSet     = 64
-	maxWordSet     = 128 << 10
-	maxWordSetFill = 0.6
+	bitsPerKey     = 16
+	hashesPerKey   = 11
+	minKeySetBytes = 64
+	maxKeySetBytes = 128 << 10
+	maxKeySetFill  = 0.6
 
-	maxDigestWords = maxWordSet * 8 / bitsPerWord
+	maxSetKeys = maxKeySetBytes * 8 / bitsPerKey
 )
 
-type wordSet []byte
+// keySet is a Bloom filter: it may take a missing word for a present one, but never the other way round.
+type keySet []byte
 
-type wordHash struct {
+type keyHash struct {
 	first, step uint64
 }
 
-func hashWord(word string) wordHash {
-	sum := sha256.Sum256([]byte(word))
-	return wordHash{first: binary.BigEndian.Uint64(sum[:8]), step: binary.BigEndian.Uint64(sum[8:16]) | 1}
+func hashKey(key string) keyHash {
+	sum := sha256.Sum256([]byte(key))
+	return keyHash{first: binary.BigEndian.Uint64(sum[:8]), step: binary.BigEndian.Uint64(sum[8:16]) | 1}
 }
 
-type askedHashes [][]wordHash
+type askedHashes [][]keyHash
 
-func hashAsked(words []word) askedHashes {
-	asked := make(askedHashes, 0, len(words))
-	for _, w := range words {
-		keys := w.keys()
-		hashes := make([]wordHash, 0, len(keys))
-		for _, key := range keys {
-			hashes = append(hashes, hashWord(key))
+func hashAudioTags(tags []audioTag) askedHashes {
+	asked := make(askedHashes, 0, len(tags))
+	for _, tag := range tags {
+		forms := tag.forms()
+		formHashes := make([]keyHash, 0, len(forms))
+		for _, form := range forms {
+			formHashes = append(formHashes, hashKey(form))
 		}
-		asked = append(asked, hashes)
+		asked = append(asked, formHashes)
 	}
 	return asked
 }
 
-func newWordSet(words []string) wordSet {
-	words = words[:min(len(words), maxDigestWords)]
-	set := make(wordSet, max(minWordSet, (len(words)*bitsPerWord+7)/8))
-	for _, word := range words {
-		hash := hashWord(word)
-		for i := range uint64(hashesPerWord) {
+func newKeySet(keys []string) keySet {
+	keys = keys[:min(len(keys), maxSetKeys)]
+	set := make(keySet, max(minKeySetBytes, (len(keys)*bitsPerKey+7)/8))
+	for _, key := range keys {
+		hash := hashKey(key)
+		for i := range uint64(hashesPerKey) {
 			index, mask := set.position(hash, i)
 			set[index] |= mask
 		}
@@ -83,13 +84,13 @@ func newWordSet(words []string) wordSet {
 	return set
 }
 
-func (s wordSet) position(hash wordHash, i uint64) (index uint64, mask byte) {
+func (s keySet) position(hash keyHash, i uint64) (index uint64, mask byte) {
 	bit := (hash.first + i*hash.step) % (uint64(len(s)) * 8)
 	return bit / 8, 1 << (bit % 8)
 }
 
-func (s wordSet) has(hash wordHash) bool {
-	for i := range uint64(hashesPerWord) {
+func (s keySet) has(hash keyHash) bool {
+	for i := range uint64(hashesPerKey) {
 		if index, mask := s.position(hash, i); s[index]&mask == 0 {
 			return false
 		}
@@ -97,22 +98,22 @@ func (s wordSet) has(hash wordHash) bool {
 	return true
 }
 
-func (s wordSet) hasAll(asked askedHashes) bool {
-	for _, hashes := range asked {
-		if !slices.ContainsFunc(hashes, s.has) {
+func (s keySet) hasAll(asked askedHashes) bool {
+	for _, formHashes := range asked {
+		if !slices.ContainsFunc(formHashes, s.has) {
 			return false
 		}
 	}
 	return true
 }
 
-func (s wordSet) isValid() bool {
-	if len(s) < minWordSet || len(s) > maxWordSet {
+func (s keySet) isValid() bool {
+	if len(s) < minKeySetBytes || len(s) > maxKeySetBytes {
 		return false
 	}
 	filled := 0
 	for _, b := range s {
 		filled += bits.OnesCount8(b)
 	}
-	return float64(filled) <= maxWordSetFill*float64(len(s)*8)
+	return float64(filled) <= maxKeySetFill*float64(len(s)*8)
 }

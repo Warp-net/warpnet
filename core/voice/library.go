@@ -25,13 +25,12 @@ resulting from the use or misuse of this software.
 // Copyright 2025 Vadim Filin
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package voicenote
+package voice
 
 import (
 	"errors"
 	"fmt"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -47,25 +46,22 @@ import (
 )
 
 const (
-	minFreeDisk   = units.GiB
-	firstPart     = 256 * units.KiB
-	nextPart      = 2 * units.MiB
-	maxOpenSounds = 4
-	openSoundTTL  = 10 * time.Minute
+	minFreeDisk  = units.GiB
+	firstPart    = 256 * units.KiB
+	nextPart     = 2 * units.MiB
+	maxOpenAudio = 4
+	openAudioTTL = 10 * time.Minute
 
 	maxForeignVoices = 10000
 	maxVoicesPage    = 100
-	maxDuration      = 24 * time.Hour
-	audioKeyLen      = 64
 	maxCacheSize     = 2 * units.GiB
 	cacheAge         = 7 * 24 * time.Hour
 
-	ErrMalformedVoice   warpnet.WarpError = "voices: malformed voice"
 	ErrAlreadyOwn       warpnet.WarpError = "This voice message is already in your voices"
 	ErrLowDiskSpace     warpnet.WarpError = "Less than 1 GB of free disk space is left, the voice message was not added"
 	ErrUnsupportedVoice warpnet.WarpError = "Only mp3 files can be added"
 	ErrTooLargeVoice    warpnet.WarpError = "The voice message is too large: 36 MB is the maximum"
-	ErrBadOffset        warpnet.WarpError = "voices: no sound at this offset"
+	ErrBadOffset        warpnet.WarpError = "voices: no audio at this offset"
 )
 
 type Storer interface {
@@ -78,16 +74,17 @@ type Storer interface {
 	ListVoiceOwners(audioKey string) (userIds []string, err error)
 	ListCopying(userId string) ([]domain.Voice, error)
 	FinishCopying(userId, voiceId string) error
-	AddSound(audioKey string, sound []byte) error
-	GetSound(audioKey string) ([]byte, error)
+	AddAudio(audioKey string, data []byte) error
+	GetAudio(audioKey string) ([]byte, error)
 	MarkPlayed(audioKey string) error
-	CleanCachedSounds(maxSize int64, maxAge time.Duration) error
+	CleanCachedAudio(maxSize int64, maxAge time.Duration) error
 	AddUpdates(authorId string, voices []domain.Voice) error
-	ListUpdates(isWanted func(authorId string) bool, limit *uint64, cursor *string) (voices []domain.Voice, total int, next string, err error)
+	ListUpdates(isFollowed func(authorId string) bool, limit *uint64, cursor *string) (voices []domain.Voice, total int, next string, err error)
 }
 
-type HoldersFinder interface {
+type Searcher interface {
 	Holders(audioKey string) (nodeIds []string)
+	StartPublishing()
 }
 
 type FollowsReader interface {
@@ -98,44 +95,35 @@ type FollowersPublisher interface {
 	PublishUpdateToFollowers(ownerId, dest string, bt []byte) error
 }
 
-type FreeSpaceFunc func() (uint64, error)
-
-func (f FreeSpaceFunc) Check() error {
-	free, err := f()
-	if err != nil {
-		return fmt.Errorf("voices: free disk space: %w", err)
-	}
-	if free < minFreeDisk {
-		return ErrLowDiskSpace
-	}
-	return nil
-}
-
 type Library struct {
 	ownerId   string
 	nodeId    string
 	repo      Storer
 	users     UsersReader
 	follows   FollowsReader
-	streamer  NodeStreamer
+	nodes     *Requester
 	publisher FollowersPublisher
-	freeSpace FreeSpaceFunc
-	holders   HoldersFinder
-	open      *expirable.LRU[string, []byte]
+	searcher  Searcher
+	dbPath    string
+	minFree   uint64
+	openAudio *expirable.LRU[string, []byte]
 	downloads *downloads
-	pause     time.Duration
+	partPause time.Duration
 
-	adding  sync.Mutex
-	reading sync.Mutex
+	addMx  sync.Mutex
+	readMx sync.Mutex
 
-	mx          sync.Mutex
-	fresh       []freshVoice
-	status      *domain.Voice
-	statusUntil time.Time
+	mx                  sync.Mutex
+	unannounced         []unannouncedVoice
+	isAnnounceScheduled bool
+	isCopyingRunning    bool
+	ownStatus           *domain.Voice
+	ownStatusUntil      time.Time
 
-	wake      chan struct{}
-	stop      chan struct{}
-	closeOnce sync.Once
+	copyRequested chan struct{}
+	stop          chan struct{}
+	resumeOnce    sync.Once
+	closeOnce     sync.Once
 }
 
 func NewLibrary(
@@ -145,29 +133,42 @@ func NewLibrary(
 	follows FollowsReader,
 	streamer NodeStreamer,
 	publisher FollowersPublisher,
-	freeSpace FreeSpaceFunc,
-	holders HoldersFinder,
+	searcher Searcher,
+	dbPath string,
 ) *Library {
 	return &Library{
-		ownerId:   ownerId,
-		nodeId:    nodeId,
-		repo:      repo,
-		users:     users,
-		follows:   follows,
-		streamer:  streamer,
-		publisher: publisher,
-		freeSpace: freeSpace,
-		holders:   holders,
-		open:      expirable.NewLRU[string, []byte](maxOpenSounds, nil, openSoundTTL),
-		downloads: newDownloads(),
-		pause:     copyPause,
-		wake:      make(chan struct{}, 1),
-		stop:      make(chan struct{}),
+		ownerId:       ownerId,
+		nodeId:        nodeId,
+		repo:          repo,
+		users:         users,
+		follows:       follows,
+		nodes:         NewRequester(streamer),
+		publisher:     publisher,
+		searcher:      searcher,
+		dbPath:        dbPath,
+		minFree:       minFreeDisk,
+		openAudio:     expirable.NewLRU[string, []byte](maxOpenAudio, nil, openAudioTTL),
+		downloads:     newDownloads(),
+		partPause:     copyPause,
+		copyRequested: make(chan struct{}, 1),
+		stop:          make(chan struct{}),
 	}
+}
+
+func (l *Library) checkFreeSpace() error {
+	free, err := freeSpace(l.dbPath)
+	if err != nil {
+		return fmt.Errorf("voices: free disk space: %w", err)
+	}
+	if free < l.minFree {
+		return ErrLowDiskSpace
+	}
+	return nil
 }
 
 func (l *Library) Voices(userId string, limit *uint64, cursor *string) (event.VoicesResponse, error) {
 	if userId == l.ownerId {
+		l.resumeOnce.Do(l.startCopying)
 		return l.storedVoices(userId, limit, cursor)
 	}
 	offset := 0
@@ -195,7 +196,7 @@ func (l *Library) Voices(userId string, limit *uint64, cursor *string) (event.Vo
 		return event.VoicesResponse{}, err
 	}
 
-	voices := cleanCards(userId, resp.Voices, maxVoicesPage)
+	voices := Cards(resp.Voices).Clean(userId, maxVoicesPage)
 	if err := l.repo.SetForeignVoices(userId, offset, voices); err != nil {
 		log.Warnf("voices: remembering voices of %s: %v", userId, err)
 	}
@@ -230,57 +231,6 @@ func (l *Library) markAdded(voices []domain.Voice) []domain.Voice {
 	return voices
 }
 
-func cleanCards(ownerId string, voices []domain.Voice, limit int) []domain.Voice {
-	clean := make([]domain.Voice, 0, min(len(voices), limit))
-	for _, voice := range voices {
-		if len(clean) == limit {
-			break
-		}
-		card, err := cleanVoice(ownerId, voice)
-		if err != nil {
-			log.Warnf("voices: a voice of %s is skipped: %v", ownerId, err)
-			continue
-		}
-		clean = append(clean, card)
-	}
-	return clean
-}
-
-func cleanVoice(userId string, voice domain.Voice) (domain.Voice, error) {
-	if _, err := ulid.ParseStrict(voice.Id); err != nil {
-		return voice, fmt.Errorf("%w: id: %w", ErrMalformedVoice, err)
-	}
-	title := audio.CleanName(voice.Title)
-	if title == "" || userId == "" || !isAudioKey(voice.AudioKey) {
-		return voice, fmt.Errorf("%w: no title, owner or audio", ErrMalformedVoice)
-	}
-	if voice.Size <= 0 || voice.Size > audio.MaxSize {
-		return voice, fmt.Errorf("%w: size", ErrMalformedVoice)
-	}
-	if voice.DurationMs <= 0 || voice.DurationMs > maxDuration.Milliseconds() {
-		return voice, fmt.Errorf("%w: duration", ErrMalformedVoice)
-	}
-	if _, err := ulid.ParseStrict(voice.SourceUserId); err != nil {
-		voice.SourceUserId = ""
-	}
-	return domain.Voice{
-		Id:           voice.Id,
-		UserId:       userId,
-		AudioKey:     voice.AudioKey,
-		Speaker:      audio.CleanName(voice.Speaker),
-		Title:        title,
-		Album:        audio.CleanName(voice.Album),
-		DurationMs:   voice.DurationMs,
-		Size:         voice.Size,
-		SourceUserId: voice.SourceUserId,
-		CreatedAt:    voice.CreatedAt,
-	}, nil
-}
-
-func isAudioKey(key string) bool {
-	return len(key) == audioKeyLen && strings.Trim(key, "0123456789abcdef") == ""
-}
-
 func (l *Library) Voice(userId, voiceId string) (domain.Voice, error) {
 	if userId == l.ownerId {
 		return l.repo.GetVoice(userId, voiceId)
@@ -293,19 +243,19 @@ func (l *Library) Voice(userId, voiceId string) (domain.Voice, error) {
 	if voice.Id != voiceId {
 		return voice, fmt.Errorf("%w: another voice in the answer", ErrMalformedVoice)
 	}
-	voice, err = cleanVoice(userId, voice)
+	voice, err = Card(voice).Clean(userId)
 	if err != nil {
 		return voice, err
 	}
 	return l.markAdded([]domain.Voice{voice})[0], nil
 }
 
-func (l *Library) Sound(userId, audioKey string, offset int64) (event.VoiceSoundResponse, error) {
+func (l *Library) Audio(userId, audioKey string, offset int64) (event.VoiceAudioResponse, error) {
 	own, ownErr := l.repo.FindVoiceByAudio(l.ownerId, audioKey)
 	if ownErr != nil && !errors.Is(ownErr, database.ErrVoiceNotFound) {
-		return event.VoiceSoundResponse{}, ownErr
+		return event.VoiceAudioResponse{}, ownErr
 	}
-	stored, err := l.StoredSound(audioKey, offset)
+	stored, err := l.StoredAudio(audioKey, offset)
 	if err == nil {
 		if ownErr != nil && offset == 0 {
 			if err := l.repo.MarkPlayed(audioKey); err != nil {
@@ -315,7 +265,7 @@ func (l *Library) Sound(userId, audioKey string, offset int64) (event.VoiceSound
 		return stored, nil
 	}
 	if !errors.Is(err, database.ErrAudioNotFound) {
-		return event.VoiceSoundResponse{}, err
+		return event.VoiceAudioResponse{}, err
 	}
 	if userId == l.ownerId {
 		userId = own.SourceUserId
@@ -327,7 +277,7 @@ func (l *Library) Upload(fileName string, data []byte) (_ domain.Voice, isDuplic
 	if len(data) > audio.MaxSize {
 		return domain.Voice{}, false, ErrTooLargeVoice
 	}
-	track, err := audio.ParseMP3(data)
+	track, err := audio.NewTrack(fileName, data)
 	if errors.Is(err, audio.ErrNotMP3) {
 		return domain.Voice{}, false, ErrUnsupportedVoice
 	}
@@ -335,10 +285,10 @@ func (l *Library) Upload(fileName string, data []byte) (_ domain.Voice, isDuplic
 		return domain.Voice{}, false, err
 	}
 
-	l.adding.Lock()
-	defer l.adding.Unlock()
+	l.addMx.Lock()
+	defer l.addMx.Unlock()
 
-	audioKey := audio.Key(track.Sound)
+	audioKey := track.Data().Key()
 	existing, err := l.repo.FindVoiceByAudio(l.ownerId, audioKey)
 	if err == nil && !existing.IsCopying {
 		return existing, true, nil
@@ -346,11 +296,11 @@ func (l *Library) Upload(fileName string, data []byte) (_ domain.Voice, isDuplic
 	if err != nil && !errors.Is(err, database.ErrVoiceNotFound) {
 		return domain.Voice{}, false, err
 	}
-	if err := l.freeSpace.Check(); err != nil {
+	if err := l.checkFreeSpace(); err != nil {
 		return domain.Voice{}, false, err
 	}
-	if err := l.repo.AddSound(audioKey, track.Sound); err != nil {
-		return domain.Voice{}, false, fmt.Errorf("voices: storing the sound: %w", err)
+	if err := l.repo.AddAudio(audioKey, track.Data()); err != nil {
+		return domain.Voice{}, false, fmt.Errorf("voices: storing the audio: %w", err)
 	}
 	if existing.IsCopying {
 		if err := l.repo.FinishCopying(l.ownerId, existing.Id); err != nil {
@@ -360,7 +310,7 @@ func (l *Library) Upload(fileName string, data []byte) (_ domain.Voice, isDuplic
 		existing.IsCopying, existing.IsWaiting = false, false
 		return existing, true, nil
 	}
-	voice, err := l.repo.AddVoice(newCard(l.ownerId, fileName, audioKey, track))
+	voice, err := l.repo.AddVoice(newCard(l.ownerId, track))
 	if err != nil {
 		return domain.Voice{}, false, fmt.Errorf("voices: adding a voice: %w", err)
 	}
@@ -368,56 +318,49 @@ func (l *Library) Upload(fileName string, data []byte) (_ domain.Voice, isDuplic
 	return voice, false, nil
 }
 
-func newCard(ownerId, fileName, audioKey string, track audio.Track) domain.Voice {
-	speaker, title := audio.NameFromFile(fileName)
-	if speaker == "" {
-		speaker = track.Artist
-	}
-	if title == "" {
-		title = track.Title
-	}
+func newCard(ownerId string, track *audio.Track) domain.Voice {
 	return domain.Voice{
 		Id:         ulid.Make().String(),
 		UserId:     ownerId,
-		AudioKey:   audioKey,
-		Speaker:    speaker,
-		Title:      title,
-		DurationMs: track.Duration.Milliseconds(),
-		Size:       int64(len(track.Sound)),
+		AudioKey:   track.Data().Key(),
+		Speaker:    track.Speaker(),
+		Title:      track.Title(),
+		DurationMs: track.Duration().Milliseconds(),
+		Size:       track.Size(),
 		CreatedAt:  time.Now(),
 	}
 }
 
-func (l *Library) StoredSound(audioKey string, offset int64) (event.VoiceSoundResponse, error) {
-	sound, err := l.openSound(audioKey)
+func (l *Library) StoredAudio(audioKey string, offset int64) (event.VoiceAudioResponse, error) {
+	data, err := l.openStoredAudio(audioKey)
 	if err != nil {
-		return event.VoiceSoundResponse{}, err
+		return event.VoiceAudioResponse{}, err
 	}
-	return partOf(sound, offset)
+	return cutPart(data, offset)
 }
 
-func (l *Library) openSound(audioKey string) ([]byte, error) {
-	l.reading.Lock()
-	defer l.reading.Unlock()
-	if sound, ok := l.open.Get(audioKey); ok {
-		return sound, nil
+func (l *Library) openStoredAudio(audioKey string) ([]byte, error) {
+	l.readMx.Lock()
+	defer l.readMx.Unlock()
+	if data, ok := l.openAudio.Get(audioKey); ok {
+		return data, nil
 	}
-	sound, err := l.repo.GetSound(audioKey)
+	data, err := l.repo.GetAudio(audioKey)
 	if err != nil {
 		return nil, err
 	}
-	l.open.Add(audioKey, sound)
-	return sound, nil
+	l.openAudio.Add(audioKey, data)
+	return data, nil
 }
 
-func partOf(sound []byte, offset int64) (event.VoiceSoundResponse, error) {
-	size := int64(len(sound))
+func cutPart(data []byte, offset int64) (event.VoiceAudioResponse, error) {
+	size := int64(len(data))
 	if offset < 0 || offset >= size {
-		return event.VoiceSoundResponse{}, ErrBadOffset
+		return event.VoiceAudioResponse{}, ErrBadOffset
 	}
 	part := int64(nextPart)
 	if offset == 0 {
 		part = firstPart
 	}
-	return event.VoiceSoundResponse{Offset: offset, Size: size, Data: sound[offset:min(offset+part, size)]}, nil
+	return event.VoiceAudioResponse{Offset: offset, Size: size, Data: data[offset:min(offset+part, size)]}, nil
 }

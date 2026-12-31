@@ -149,7 +149,7 @@ export const PRIVATE_DELETE_VOICE = "/private/delete/voice/0.0.0"
 export const PUBLIC_GET_VOICES = "/public/get/voices/0.0.0"
 export const PUBLIC_GET_VOICE = "/public/get/voice/0.0.0"
 export const PUBLIC_GET_VOICE_STATUS = "/public/get/voice/status/0.0.0"
-export const PUBLIC_GET_VOICE_SOUND = "/public/get/voice/sound/0.0.0"
+export const PUBLIC_GET_VOICE_AUDIO = "/public/get/voice/audio/0.0.0"
 export const PRIVATE_POST_UPLOAD_CHAT_IMAGE = "/private/post/chat/image/0.0.0"
 export const PUBLIC_GET_CHAT_IMAGE = "/public/get/chat/image/0.0.0"
 export const PRIVATE_POST_UPLOAD_CHAT_VIDEO = "/private/post/chat/video/0.0.0"
@@ -1016,7 +1016,7 @@ export const warpnetService = {
     },
 
     async getVoiceSound({userId, audioKey, offset}) {
-        const result = await this.sendVoiceRequest(PUBLIC_GET_VOICE_SOUND, {user_id: userId, audio_key: audioKey, offset});
+        const result = await this.sendVoiceRequest(PUBLIC_GET_VOICE_AUDIO, {user_id: userId, audio_key: audioKey, offset});
         return {size: result.size || 0, data: new Uint8Array(Buffer.from(result.data || '', 'base64'))};
     },
 

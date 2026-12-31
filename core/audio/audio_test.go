@@ -85,7 +85,7 @@ func id3v23(frames map[string][]byte) []byte {
 	}, body)
 }
 
-func id3v1(title, artist []byte) []byte {
+func id3v1Tag(title, artist []byte) []byte {
 	tag := make([]byte, 128)
 	copy(tag, "TAG")
 	copy(tag[3:33], title)
@@ -93,61 +93,61 @@ func id3v1(title, artist []byte) []byte {
 	return tag
 }
 
-func TestParseMP3_TagsDoNotChangeTheSound(t *testing.T) {
+func TestTrack_TagsDoNotChangeTheSound(t *testing.T) {
 	raw := sound(200)
-	plain, err := ParseMP3(raw)
+	plain, err := NewTrack("", raw)
 	if err != nil {
 		t.Fatal(err)
 	}
 	tagged := append(id3v23(map[string][]byte{"TIT2": append([]byte{1}, utf16le("Маяк")...)}), raw...)
 	tagged = append(tagged, []byte("APETAGEX some binary garbage")...)
-	tagged = append(tagged, id3v1([]byte("x"), []byte("y"))...)
-	got, err := ParseMP3(tagged)
+	tagged = append(tagged, id3v1Tag([]byte("x"), []byte("y"))...)
+	got, err := NewTrack("", tagged)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Equal(got.Sound, plain.Sound) || !bytes.Equal(got.Sound, raw) {
-		t.Fatalf("sound differs: %d vs %d vs %d", len(got.Sound), len(plain.Sound), len(raw))
+	if !bytes.Equal(got.Data(), plain.Data()) || !bytes.Equal(got.Data(), raw) {
+		t.Fatalf("sound differs: %d vs %d vs %d", len(got.Data()), len(plain.Data()), len(raw))
 	}
-	if Key(plain.Sound) != Key(got.Sound) {
+	if plain.Data().Key() != got.Data().Key() {
 		t.Fatal("the same sound must have the same key")
 	}
-	if got.Title != "Маяк" || got.Artist != "y" {
-		t.Fatalf("tags: %q %q", got.Title, got.Artist)
+	if got.Title() != "Маяк" || got.Speaker() != "y" {
+		t.Fatalf("tags: %q %q", got.Title(), got.Speaker())
 	}
 	want := 200 * 1152 * time.Second / 44100
-	if d := got.Duration - want; d > time.Millisecond || d < -time.Millisecond {
-		t.Fatalf("duration %s, want %s", got.Duration, want)
+	if d := got.Duration() - want; d > time.Millisecond || d < -time.Millisecond {
+		t.Fatalf("duration %s, want %s", got.Duration(), want)
 	}
 }
 
-func TestParseMP3_InfoFrameIsNotCounted(t *testing.T) {
+func TestTrack_InfoFrameIsNotCounted(t *testing.T) {
 	info := silentFrame(0)
 	copy(info[36:], "Xing")
-	track, err := ParseMP3(append(info, sound(100)...))
+	track, err := NewTrack("", append(info, sound(100)...))
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := 100 * 1152 * time.Second / 44100
-	if d := track.Duration - want; d > time.Millisecond || d < -time.Millisecond {
-		t.Fatalf("duration %s, want %s", track.Duration, want)
+	if d := track.Duration() - want; d > time.Millisecond || d < -time.Millisecond {
+		t.Fatalf("duration %s, want %s", track.Duration(), want)
 	}
 }
 
-func TestParseMP3_ResyncsAfterDamage(t *testing.T) {
+func TestTrack_ResyncsAfterDamage(t *testing.T) {
 	data := append(sound(50), bytes.Repeat([]byte{0x11}, 500_000)...)
 	data = append(data, sound(50)...)
-	track, err := ParseMP3(data)
+	track, err := NewTrack("", data)
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := 100 * 1152 * time.Second / 44100
-	if d := track.Duration - want; d > time.Millisecond || d < -time.Millisecond {
-		t.Fatalf("duration %s, want %s", track.Duration, want)
+	if d := track.Duration() - want; d > time.Millisecond || d < -time.Millisecond {
+		t.Fatalf("duration %s, want %s", track.Duration(), want)
 	}
 }
 
-func TestParseMP3_Refuses(t *testing.T) {
+func TestTrack_Refuses(t *testing.T) {
 	for name, data := range map[string][]byte{
 		"empty":       nil,
 		"text":        bytes.Repeat([]byte("hello "), 10_000),
@@ -159,13 +159,13 @@ func TestParseMP3_Refuses(t *testing.T) {
 		"cut header":  {0xFF, 0xFB},
 		"id3 no body": []byte("ID3"),
 	} {
-		if _, err := ParseMP3(data); !errors.Is(err, ErrNotMP3) {
+		if _, err := NewTrack("", data); !errors.Is(err, ErrNotMP3) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 }
 
-func TestDecodeText(t *testing.T) {
+func TestTagText(t *testing.T) {
 	mojibake, _ := charmap.Windows1252.NewDecoder().Bytes(cp1251(t, "Ария"))
 	double, _ := charmap.ISO8859_1.NewDecoder().Bytes([]byte("Маэстро"))
 	latin, _ := charmap.Windows1252.NewEncoder().Bytes([]byte("Motörhead"))
@@ -185,13 +185,13 @@ func TestDecodeText(t *testing.T) {
 		{"french in utf16", encodingUTF16, utf16le("Café del Mar"), "Café del Mar"},
 		{"ascii", encodingLatin1, []byte("Night Tram"), "Night Tram"},
 	} {
-		if got := decodeText(tc.encoding, tc.in); got != tc.want {
+		if got := (tagText{encoding: tc.encoding, text: tc.in}).decode(); got != tc.want {
 			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
 		}
 	}
 }
 
-func TestNameFromFile(t *testing.T) {
+func TestFileName(t *testing.T) {
 	for in, want := range map[string][2]string{
 		"Северный ветер - Маяк.mp3": {"Северный ветер", "Маяк"},
 		"Старый_порт_—_Чайки.MP3":   {"Старый порт", "Чайки"},
@@ -205,18 +205,18 @@ func TestNameFromFile(t *testing.T) {
 		"Мр. Смит - Речь":                {"Мр. Смит", "Речь"},
 		"Андреи\u0306 - Чаи\u0306.mp3":   {"Андрей", "Чай"},
 	} {
-		if artist, title := NameFromFile(in); artist != want[0] || title != want[1] {
+		if artist, title := fileName(in).split(); artist != want[0] || title != want[1] {
 			t.Errorf("%s: %q %q", in, artist, title)
 		}
 	}
 }
 
-func FuzzParseMP3(f *testing.F) {
+func FuzzTrack(f *testing.F) {
 	f.Add(sound(20))
 	f.Add(append(id3v23(map[string][]byte{"TPE1": {1, 0xFF, 0xFE, 65, 0}, "USLT": {1, 'e', 'n', 'g', 0, 0}}), sound(20)...))
 	f.Fuzz(func(t *testing.T, data []byte) {
-		track, err := ParseMP3(data)
-		if err == nil && (len(track.Sound) == 0 || track.Duration <= 0) {
+		track, err := NewTrack("", data)
+		if err == nil && (len(track.Data()) == 0 || track.Duration() <= 0) {
 			t.Fatal("accepted an empty track")
 		}
 	})

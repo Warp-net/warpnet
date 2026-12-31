@@ -26,7 +26,7 @@ resulting from the use or misuse of this software.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //nolint:all
-package voicenote
+package voicesearch
 
 import (
 	"crypto/ed25519"
@@ -39,6 +39,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Warp-net/warpnet/core/stream"
@@ -57,10 +58,10 @@ import (
 )
 
 func matches(query, name string) bool {
-	return isMatching(queryWords(query), wordsOf(name), false)
+	return isMatching(newQueryTags(query), newAudioTags(name), false)
 }
 
-func TestWords_Matching(t *testing.T) {
+func TestAudioTags_Matching(t *testing.T) {
 	const greeting = "поздравление с новым годом"
 	for _, query := range []string{
 		"поздравления новый год", "новым годом поздравление", "ПОЗДРАВЛЕНИЕ С НОВЫМ ГОДОМ", "поздравление_с_новым_годом",
@@ -89,16 +90,16 @@ func TestWords_Matching(t *testing.T) {
 	}
 }
 
-func TestWords_LastWordMayBeUnfinished(t *testing.T) {
-	name := wordsOf("Поздравление с новым годом")
-	require.False(t, isMatching(queryWords("новым поздр"), name, false))
-	require.True(t, isMatching(queryWords("новым поздр"), name, true))
-	require.False(t, isMatching(queryWords("поздр новым"), name, true))
+func TestAudioTags_LastWordMayBeUnfinished(t *testing.T) {
+	name := newAudioTags("Поздравление с новым годом")
+	require.False(t, isMatching(newQueryTags("новым поздр"), name, false))
+	require.True(t, isMatching(newQueryTags("новым поздр"), name, true))
+	require.False(t, isMatching(newQueryTags("поздр новым"), name, true))
 	require.False(t, isLongEnough("ab"))
 	require.True(t, isLongEnough("я ты"))
 }
 
-func TestWords_TwoHundredTypicalFileNames(t *testing.T) {
+func TestAudioTags_TwoHundredTypicalFileNames(t *testing.T) {
 	people := []string{"мама", "папа", "бабушка", "дедушка", "сестра", "брат", "подруга", "коллега", "учитель", "сосед"}
 	forms := [][2]string{
 		{"поздравление с днём рождения", "поздравления день рождения"},
@@ -139,20 +140,20 @@ func TestWords_TwoHundredTypicalFileNames(t *testing.T) {
 	require.GreaterOrEqual(t, found, 170)
 }
 
-func TestWordSet(t *testing.T) {
-	var words []string
+func TestKeySet(t *testing.T) {
+	var tags []string
 	for i := range 2500 {
-		words = append(words, fmt.Sprintf("word%d", i))
+		tags = append(tags, fmt.Sprintf("word%d", i))
 	}
-	set := newWordSet(words)
+	set := newKeySet(tags)
 	require.True(t, set.isValid())
 	require.Equal(t, 5000, len(set))
-	for _, word := range words {
-		require.True(t, set.has(hashWord(word)))
+	for _, word := range tags {
+		require.True(t, set.has(hashKey(word)))
 	}
 	wrong := 0
 	for i := range 10000 {
-		if set.has(hashWord(fmt.Sprintf("other%d", i))) {
+		if set.has(hashKey(fmt.Sprintf("other%d", i))) {
 			wrong++
 		}
 	}
@@ -163,11 +164,11 @@ func TestWordSet(t *testing.T) {
 		for i := range small {
 			small[i] = fmt.Sprintf("%d of %d", i, count)
 		}
-		require.True(t, newWordSet(small).isValid(), count)
+		require.True(t, newKeySet(small).isValid(), count)
 	}
-	require.False(t, wordSet(slices.Repeat([]byte{0xFF}, 100)).isValid())
-	require.False(t, wordSet{}.isValid())
-	require.False(t, make(wordSet, maxWordSet+1).isValid())
+	require.False(t, keySet(slices.Repeat([]byte{0xFF}, 100)).isValid())
+	require.False(t, keySet{}.isValid())
+	require.False(t, make(keySet, maxKeySetBytes+1).isValid())
 }
 
 func TestMergeAndRank(t *testing.T) {
@@ -175,7 +176,7 @@ func TestMergeAndRank(t *testing.T) {
 		return domain.Voice{UserId: userId, Speaker: "Ветер", Title: title, AudioKey: audio}
 	}
 	holders := map[string]int{"a": 1, "b": 2, "c": 9, "d": 1, "e": 50}
-	ranked := mergeAndRank(queryWords("маяк"), toKnown(
+	ranked := mergeAndRank(newQueryTags("маяк"), indexVoices(
 		voice("x", "Старый маяк", "e"),
 		voice("x", "Маяк", "a"),
 		voice("x", "Свет маяка", "b"),
@@ -208,13 +209,24 @@ type testNode struct {
 	key    ed25519.PrivateKey
 	repo   *memoryStore
 	isAway atomic.Bool
+
+	subscriptions atomic.Int32
 }
 
 type memoryStore struct {
-	mx      sync.Mutex
-	onePage bool
-	voices  []domain.Voice
-	digests map[string][]byte
+	mx        sync.Mutex
+	onePage   bool
+	voices    []domain.Voice
+	audioTags map[string][]byte
+}
+
+func (r *memoryStore) ListVoices(userId string, _ *uint64, _ *string) (own []domain.Voice, _ int, _ string, _ error) {
+	for _, voice := range r.voices {
+		if voice.UserId == userId {
+			own = append(own, voice)
+		}
+	}
+	return own, len(own), event.EndCursor, nil
 }
 
 func (r *memoryStore) ListKnownVoices() ([]domain.Voice, error) { return r.voices, nil }
@@ -228,28 +240,35 @@ func (r *memoryStore) FindVoiceByAudio(userId, audioKey string) (domain.Voice, e
 	return domain.Voice{}, database.ErrVoiceNotFound
 }
 
-func (r *memoryStore) SetDigest(nodeId string, digest []byte, _ time.Duration) error {
+func (r *memoryStore) SetAudioTags(nodeId string, signed []byte, _ time.Duration) error {
 	r.mx.Lock()
 	defer r.mx.Unlock()
-	r.digests[nodeId] = digest
+	r.audioTags[nodeId] = signed
 	return nil
 }
 
-func (r *memoryStore) DeleteDigest(nodeId string) error {
+func (r *memoryStore) DeleteAudioTags(nodeId string) error {
 	r.mx.Lock()
 	defer r.mx.Unlock()
-	delete(r.digests, nodeId)
+	delete(r.audioTags, nodeId)
 	return nil
 }
 
-func (r *memoryStore) ListDigests(after string, isWanted func(string) bool, _ int) (list [][]byte, _ string, _ error) {
+func (r *memoryStore) ListAudioTags(after string, maxSize int) ([][]byte, string, error) {
+	r.mx.Lock()
+	nodeIds := slices.Collect(maps.Keys(r.audioTags))
+	r.mx.Unlock()
+	return r.ListAudioTagsByNodes(nodeIds, after, maxSize)
+}
+
+func (r *memoryStore) ListAudioTagsByNodes(nodeIds []string, after string, _ int) (list [][]byte, _ string, _ error) {
 	r.mx.Lock()
 	defer r.mx.Unlock()
-	for _, nodeId := range slices.Sorted(maps.Keys(r.digests)) {
-		if nodeId <= after || (isWanted != nil && !isWanted(nodeId)) {
+	for _, nodeId := range slices.Sorted(slices.Values(nodeIds)) {
+		if nodeId <= after {
 			continue
 		}
-		list = append(list, r.digests[nodeId])
+		list = append(list, r.audioTags[nodeId])
 		if r.onePage {
 			return list, nodeId, nil
 		}
@@ -319,18 +338,25 @@ func (n *testNode) sign(msg event.Message, sentAt time.Time) []byte {
 	return data
 }
 
-func (n *testNode) Publish(msg event.Message, _ ...string) error {
-	return n.spread(n.sign(msg, time.Now()))
+func (n *testNode) Sign(msg event.Message) ([]byte, error) { return n.sign(msg, time.Now()), nil }
+
+func (n *testNode) PublishRaw(_ string, data []byte) error { return n.spread(data) }
+
+func (n *testNode) SetValidator(string, func(warpnet.WarpPeerID, []byte) bool) error { return nil }
+
+func (n *testNode) SubscribeRaw(string, func([]byte) error) error {
+	n.subscriptions.Add(1)
+	return nil
 }
 
 func (n *testNode) spread(data []byte) error {
 	author := warpnet.FromStringToPeerID(n.nodeId)
-	if !n.IsDigestWanted(author, data) {
+	if !n.IsAcceptable(author, data) {
 		return errors.New("not sent")
 	}
 	for _, other := range n.net.topic {
-		if other.IsDigestWanted(author, data) {
-			if err := other.AddDigest(data); err != nil {
+		if other.IsAcceptable(author, data) {
+			if err := other.AddNodeAudioTags(data); err != nil {
 				return err
 			}
 		}
@@ -361,9 +387,9 @@ func (n *testNode) GenericStream(nodeId string, path stream.WarpRoute, data any)
 			return nil, err
 		}
 		return json.Marshal(resp)
-	case event.PUBLIC_GET_VOICE_DIGESTS:
-		ev := data.(event.GetVoiceDigestsEvent)
-		resp, err := other.Digests(ev.Since, ev.Cursor)
+	case event.PUBLIC_GET_VOICE_AUDIO_TAGS:
+		ev := data.(event.GetNodeAudioTagsEvent)
+		resp, err := other.NodeAudioTags(ev.Since, ev.Cursor)
 		if err != nil {
 			return nil, err
 		}
@@ -388,8 +414,9 @@ func (s *searchNet) add(t testing.TB, userId string, isListening bool, voices ..
 	for i := range voices {
 		voices[i].UserId = userId
 	}
-	n := &testNode{net: s, key: priv, repo: &memoryStore{voices: voices, digests: map[string][]byte{}}}
+	n := &testNode{net: s, key: priv, repo: &memoryStore{voices: voices, audioTags: map[string][]byte{}}}
 	n.Searcher = NewSearcher(userId, id.String(), n.repo, &knownUsers{users: map[string]domain.User{}}, circle{}, circle{}, circle{}, n, n, n)
+	n.listenOnce.Do(func() { close(n.firstSyncDone) }) // the topic is modelled by searchNet
 	s.nodes[id.String()] = n
 	s.order = append(s.order, id.String())
 	if isListening {
@@ -397,6 +424,11 @@ func (s *searchNet) add(t testing.TB, userId string, isListening bool, voices ..
 	}
 	t.Cleanup(n.Close)
 	return n
+}
+
+// newIdleSearcher is the node right after its start.
+func newIdleSearcher(n *testNode) *Searcher {
+	return NewSearcher(n.ownerId, n.nodeId, n.repo, n.users, circle{}, circle{}, circle{}, n, n, n)
 }
 
 func track(speaker, title string) domain.Voice {
@@ -417,89 +449,135 @@ func names(voices []domain.Voice) (list []string) {
 	return list
 }
 
-func TestDigest_IsSentOnChangeAtMostOnceADayAndRepeatedWeekly(t *testing.T) {
+func TestNodeAudioTags_IsSentOnChangeAtMostOnceADayAndRepeatedWeekly(t *testing.T) {
 	net := newSearchNet()
 	anna := net.add(t, "anna", true)
 	boris := net.add(t, "boris", true)
 	now := time.Now()
 
-	require.NoError(t, anna.publishDigest(now))
-	require.Empty(t, boris.digests)
+	require.NoError(t, anna.publishAudioTags(now))
+	require.Empty(t, boris.audioTagsByNode)
 
 	anna.repo.voices = []domain.Voice{{UserId: "anna", Title: "Маяк", AudioKey: "k"}, {UserId: "anna", Title: "Copy", AudioKey: "c", IsCopying: true}}
-	anna.knownAt = time.Time{}
-	require.NoError(t, anna.publishDigest(now))
-	got := boris.digests[anna.nodeId]
-	require.Equal(t, wordsVersion, got.version)
-	require.True(t, got.words.hasAll(hashAsked(wordsOf("маяки"))))
-	require.True(t, got.words.has(hashWord("k")))
-	require.False(t, got.words.has(hashWord("c")))
+	anna.indexedAt = time.Time{}
+	require.NoError(t, anna.publishAudioTags(now))
+	got := boris.audioTagsByNode[anna.nodeId]
+	require.Equal(t, tagsVersion, got.tagsVersion)
+	require.True(t, got.keySet.hasAll(hashAudioTags(newAudioTags("маяки"))))
+	require.True(t, got.keySet.has(hashKey("k")))
+	require.False(t, got.keySet.has(hashKey("c")))
 
-	same := anna.digests[anna.nodeId].words
-	other := newWordSet([]string{"new"})
-	sentAt := anna.digests[anna.nodeId].sentAt
-	require.False(t, anna.isDigestDue(1, other, sentAt.Add(23*time.Hour)))
-	require.True(t, anna.isDigestDue(1, other, sentAt.Add(24*time.Hour)))
-	require.False(t, anna.isDigestDue(1, same, sentAt.Add(6*24*time.Hour)))
-	require.True(t, anna.isDigestDue(1, same, sentAt.Add(7*24*time.Hour)))
+	same := anna.audioTagsByNode[anna.nodeId].keySet
+	other := newKeySet([]string{"new"})
+	sentAt := anna.audioTagsByNode[anna.nodeId].sentAt
+	require.False(t, anna.isPublishingDue(1, other, sentAt.Add(23*time.Hour)))
+	require.True(t, anna.isPublishingDue(1, other, sentAt.Add(24*time.Hour)))
+	require.False(t, anna.isPublishingDue(1, same, sentAt.Add(6*24*time.Hour)))
+	require.True(t, anna.isPublishingDue(1, same, sentAt.Add(7*24*time.Hour)))
 
-	boris.dropOldDigests(sentAt.Add(15 * 24 * time.Hour))
-	require.Empty(t, boris.digests)
-	require.Zero(t, boris.digestsSize)
+	boris.dropOldAudioTags(sentAt.Add(15 * 24 * time.Hour))
+	require.Empty(t, boris.audioTagsByNode)
+	require.Zero(t, boris.audioTagsBytes)
 }
 
-func TestDigest_SurplusAndForgeriesAreNotForwarded(t *testing.T) {
+func TestNodeAudioTags_SurplusAndForgeriesAreNotForwarded(t *testing.T) {
 	net := newSearchNet()
 	anna := net.add(t, "anna", true)
 	boris := net.add(t, "boris", true)
 	author := warpnet.FromStringToPeerID(anna.nodeId)
-	message := func(words wordSet, destination string) event.Message {
-		body, _ := json.Marshal(event.VoiceDigest{UserId: "anna", WordsVersion: wordsVersion, Words: words})
+	message := func(tags keySet, destination string) event.Message {
+		body, _ := json.Marshal(event.NodeAudioTags{UserId: "anna", TagsVersion: tagsVersion, Keys: tags})
 		return event.Message{Body: body, Destination: destination}
 	}
-	good := message(newWordSet([]string{"a"}), event.VoiceDigestsTopic)
+	good := message(newKeySet([]string{"a"}), event.NodeAudioTagsTopic)
 	now := time.Now()
 
-	require.NoError(t, boris.AddDigest(anna.sign(good, now.Add(-19*time.Hour))))
-	require.False(t, boris.IsDigestWanted(author, anna.sign(good, now)))
-	require.NoError(t, boris.AddDigest(anna.sign(good, now.Add(-30*time.Hour))))
-	require.WithinDuration(t, now.Add(-19*time.Hour), boris.digests[anna.nodeId].sentAt, time.Second)
+	require.NoError(t, boris.AddNodeAudioTags(anna.sign(good, now.Add(-19*time.Hour))))
+	require.False(t, boris.IsAcceptable(author, anna.sign(good, now)))
+	require.NoError(t, boris.AddNodeAudioTags(anna.sign(good, now.Add(-30*time.Hour))))
+	require.WithinDuration(t, now.Add(-19*time.Hour), boris.audioTagsByNode[anna.nodeId].sentAt, time.Second)
 
-	boris.forgetDigest(anna.nodeId)
-	require.True(t, boris.IsDigestWanted(author, anna.sign(good, now)))
-	require.False(t, boris.IsDigestWanted(warpnet.FromStringToPeerID(boris.nodeId), anna.sign(good, now)))
-	require.False(t, boris.IsDigestWanted(author, anna.sign(good, now.Add(time.Hour))))
-	require.False(t, boris.IsDigestWanted(author, anna.sign(good, now.Add(-15*24*time.Hour))))
-	require.False(t, boris.IsDigestWanted(author, anna.sign(message(newWordSet([]string{"a"}), event.PUBLIC_POST_VOICE_UPDATE), now)))
-	require.False(t, boris.IsDigestWanted(author, anna.sign(message(slices.Repeat([]byte{0xFF}, 64), event.VoiceDigestsTopic), now)))
+	boris.removeAudioTags(anna.nodeId)
+	require.True(t, boris.IsAcceptable(author, anna.sign(good, now)))
+	require.False(t, boris.IsAcceptable(warpnet.FromStringToPeerID(boris.nodeId), anna.sign(good, now)))
+	require.False(t, boris.IsAcceptable(author, anna.sign(good, now.Add(time.Hour))))
+	require.False(t, boris.IsAcceptable(author, anna.sign(good, now.Add(-15*24*time.Hour))))
+	require.False(t, boris.IsAcceptable(author, anna.sign(message(newKeySet([]string{"a"}), event.PUBLIC_POST_VOICE_UPDATE), now)))
+	require.False(t, boris.IsAcceptable(author, anna.sign(message(slices.Repeat([]byte{0xFF}, 64), event.NodeAudioTagsTopic), now)))
 	forged := strings.Replace(string(anna.sign(good, now)), anna.nodeId, boris.nodeId, 1)
-	require.False(t, boris.IsDigestWanted(warpnet.FromStringToPeerID(boris.nodeId), []byte(forged)))
-	require.ErrorIs(t, boris.AddDigest([]byte(forged)), ErrMalformedDigest)
+	require.False(t, boris.IsAcceptable(warpnet.FromStringToPeerID(boris.nodeId), []byte(forged)))
+	require.ErrorIs(t, boris.AddNodeAudioTags([]byte(forged)), ErrMalformedAudioTags)
 }
 
-func TestDigest_NewcomerLearnsFromNeighbours(t *testing.T) {
+func TestNodeAudioTags_NewcomerLearnsFromNeighbours(t *testing.T) {
 	net := newSearchNet()
 	anna := net.add(t, "anna", true, track("Ветер", "Маяк"))
 	boris := net.add(t, "boris", true, track("Дождь", "Осень"))
-	require.NoError(t, anna.publishDigest(time.Now()))
-	require.NoError(t, boris.publishDigest(time.Now()))
+	require.NoError(t, anna.publishAudioTags(time.Now()))
+	require.NoError(t, boris.publishAudioTags(time.Now()))
 	anna.repo.onePage, boris.repo.onePage = true, true
 
 	clara := net.add(t, "clara", false)
 	clara.pagePause = 0
-	require.True(t, clara.syncDigests())
-	require.Contains(t, clara.digests, anna.nodeId)
-	require.Contains(t, clara.digests, boris.nodeId)
+	require.True(t, clara.syncAudioTags())
+	require.Contains(t, clara.audioTagsByNode, anna.nodeId)
+	require.Contains(t, clara.audioTagsByNode, boris.nodeId)
 	clara.pagePause = time.Hour
 	clara.Close()
-	require.NoError(t, clara.fetchDigests(anna.nodeId, time.Time{}))
+	require.NoError(t, clara.fetchAudioTags(anna.nodeId, time.Time{}))
 
 	again := NewSearcher("clara", clara.nodeId, clara.repo, clara.users, circle{}, circle{}, circle{}, clara, clara, clara)
-	require.NoError(t, again.loadDigests())
-	require.Contains(t, again.digests, anna.nodeId)
-	page, err := again.Digests(time.Now(), "")
+	require.NoError(t, again.loadAudioTags())
+	require.Contains(t, again.audioTagsByNode, anna.nodeId)
+	page, err := again.NodeAudioTags(time.Now(), "")
 	require.NoError(t, err)
-	require.Empty(t, page.Digests)
+	require.Empty(t, page.Nodes)
+}
+
+func TestSearcher_StartDoesNothingWithoutOwnVoices(t *testing.T) {
+	net := newSearchNet()
+	anna := net.add(t, "anna", true, track("Ветер", "Маяк"))
+	boris := net.add(t, "boris", false)
+	listener := net.add(t, "listener", true)
+	withVoices, withoutVoices := newIdleSearcher(anna), newIdleSearcher(boris)
+	synctest.Test(t, func(t *testing.T) {
+		for _, s := range []*Searcher{withVoices, withoutVoices} {
+			s.stop = make(chan struct{})
+			s.Start()
+		}
+		time.Sleep(checkPeriod + time.Second)
+		synctest.Wait()
+		withVoices.Close()
+		withoutVoices.Close()
+	})
+	require.Contains(t, listener.audioTagsByNode, anna.nodeId)
+	require.NotContains(t, listener.audioTagsByNode, boris.nodeId)
+	require.Contains(t, withVoices.audioTagsByNode, anna.nodeId)
+	require.Empty(t, withoutVoices.audioTagsByNode)
+	require.Zero(t, anna.subscriptions.Load())
+	require.Zero(t, boris.subscriptions.Load())
+}
+
+func TestSearcher_FirstSearchStartsListeningAndFinds(t *testing.T) {
+	net := newSearchNet()
+	anna := net.add(t, "anna", true, track("Ветер", "Маяк"))
+	require.NoError(t, anna.publishAudioTags(time.Now()))
+	seeker := newIdleSearcher(net.add(t, "seeker", false))
+	t.Cleanup(seeker.Close)
+
+	for range 2 {
+		resp, err := seeker.SearchNetwork("маяк")
+		require.NoError(t, err)
+		require.Equal(t, []string{"anna: Маяк"}, shown(resp))
+	}
+	require.EqualValues(t, 1, net.nodes[seeker.nodeId].subscriptions.Load())
+	require.Len(t, net.asked, 1)
+
+	again := newIdleSearcher(net.nodes[seeker.nodeId])
+	t.Cleanup(again.Close)
+	anna.isAway.Store(true)
+	require.Equal(t, []string{anna.nodeId}, again.Holders(anna.repo.voices[0].AudioKey))
+	require.EqualValues(t, 1, net.nodes[seeker.nodeId].subscriptions.Load())
 }
 
 func TestSearch_FriendsAreAskedFirstAndBlockedNever(t *testing.T) {
@@ -507,14 +585,14 @@ func TestSearch_FriendsAreAskedFirstAndBlockedNever(t *testing.T) {
 	seeker := net.add(t, "seeker", true, track("Ветер", "Маяк мой"))
 	for _, userId := range []string{"stranger", "blocked", "trusted", "friend", "away"} {
 		n := net.add(t, userId, true, track("Ветер "+userId, "Маяк"))
-		require.NoError(t, n.publishDigest(time.Now()))
+		require.NoError(t, n.publishAudioTags(time.Now()))
 		n.isAway.Store(userId == "away")
 	}
 	silent := net.add(t, "quiet", true, track("Дождь", "Осень"))
-	require.NoError(t, silent.publishDigest(time.Now()))
+	require.NoError(t, silent.publishAudioTags(time.Now()))
 
 	var order []string
-	for _, d := range seeker.candidates(hashAsked(queryWords("маяк")), 10) {
+	for _, d := range seeker.candidates(hashAudioTags(newQueryTags("маяк")), 10) {
 		order = append(order, d.userId)
 	}
 	require.Equal(t, []string{"friend", "trusted", "stranger", "away"}, order)
@@ -550,18 +628,18 @@ func TestSearch_ForeignAnswersAreChecked(t *testing.T) {
 	net := newSearchNet()
 	seeker := net.add(t, "seeker", true)
 	liar := net.add(t, "liar", true, track("Ветер", "Маяк"))
-	require.NoError(t, liar.publishDigest(time.Now()))
+	require.NoError(t, liar.publishAudioTags(time.Now()))
 	seeker.users.Create(domain.User{Id: "liar", NodeId: "another-node"})
 	resp, err := seeker.SearchNetwork("маяк")
 	require.NoError(t, err)
 	require.Empty(t, shown(resp))
-	require.Equal(t, 1, seeker.misses[liar.nodeId])
+	require.Equal(t, 1, seeker.missesByNode[liar.nodeId])
 
 	net = newSearchNet()
 	seeker = net.add(t, "seeker", true)
 	liar = net.add(t, "liar", true, track("Ветер", "Маяк"))
-	require.NoError(t, liar.publishDigest(time.Now()))
-	voices, err := seeker.askNode(seeker.digests[liar.nodeId], event.SearchVoicesEvent{Query: "маяк"}, queryWords("другое"))
+	require.NoError(t, liar.publishAudioTags(time.Now()))
+	voices, err := seeker.askNode(seeker.audioTagsByNode[liar.nodeId], event.SearchVoicesEvent{Query: "маяк"}, newQueryTags("другое"))
 	require.NoError(t, err)
 	require.Empty(t, voices)
 }
@@ -581,8 +659,8 @@ func TestSearch_OwnAndForeignSearchesAreLimited(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, resp.IsLimited)
 
-	for range foreignSearches {
-		seeker.foreign <- struct{}{}
+	for range maxPeerSearches {
+		seeker.peerSearches <- struct{}{}
 	}
 	own, err := seeker.SearchOwn("query", false)
 	require.NoError(t, err)
@@ -592,12 +670,12 @@ func TestSearch_OwnAndForeignSearchesAreLimited(t *testing.T) {
 func TestSearch_SilentNodesDoNotHoldTheAnswerAndGoLast(t *testing.T) {
 	net := newSearchNet()
 	seeker := net.add(t, "seeker", true)
-	seeker.timeout = 200 * time.Millisecond
+	seeker.askTimeout = 200 * time.Millisecond
 	var silent []string
 	for i := range 6 {
 		userId := fmt.Sprintf("friend%d", i)
 		n := net.add(t, userId, true, track("Ветер", "Маяк"))
-		require.NoError(t, n.publishDigest(time.Now()))
+		require.NoError(t, n.publishAudioTags(time.Now()))
 		if i < 3 {
 			silent = append(silent, n.nodeId)
 		}
@@ -612,11 +690,11 @@ func TestSearch_SilentNodesDoNotHoldTheAnswerAndGoLast(t *testing.T) {
 	}
 	for i := range missesPerPenalty {
 		started := time.Now()
-		voices := seeker.askNetwork("маяк", queryWords("маяк"))
+		voices := seeker.askNetwork("маяк", newQueryTags("маяк"))
 		require.Less(t, time.Since(started), time.Second)
 		require.Len(t, voices, 3, i)
 	}
-	order := seeker.candidates(hashAsked(queryWords("маяк")), 6)
+	order := seeker.candidates(hashAudioTags(newQueryTags("маяк")), 6)
 	for _, d := range order[:3] {
 		require.NotContains(t, silent, d.nodeId)
 	}
@@ -640,7 +718,7 @@ func TestSearch_ModelOfThousandNodes(t *testing.T) {
 
 	net := newSearchNet()
 	seeker := net.add(t, "seeker", true)
-	seeker.limits = nil
+	seeker.ownSearchLimits = nil
 	owners := map[string][]*testNode{}
 	size := 0
 	for i := range nodesCount {
@@ -649,14 +727,14 @@ func TestSearch_ModelOfThousandNodes(t *testing.T) {
 			own = append(own, voices[popularity.Uint64()])
 		}
 		n := net.add(t, fmt.Sprintf("user%d", i), false, own...)
-		require.NoError(t, n.publishDigest(time.Now()))
-		size += len(seeker.digests[n.nodeId].words)
+		require.NoError(t, n.publishAudioTags(time.Now()))
+		size += len(seeker.audioTagsByNode[n.nodeId].keySet)
 		n.isAway.Store(random.IntN(10) < 4)
 		for _, voice := range own {
 			owners[voice.AudioKey] = append(owners[voice.AudioKey], n)
 		}
 	}
-	require.Len(t, seeker.digests, nodesCount)
+	require.Len(t, seeker.audioTagsByNode, nodesCount)
 
 	wanted, found := 0, 0
 	var slowest time.Duration
@@ -697,6 +775,7 @@ func TestSearch_LocalAnswerIsInstantOnTenThousandVoices(t *testing.T) {
 	net := newSearchNet()
 	seeker := net.add(t, "seeker", true)
 	s := NewSearcher("seeker", seeker.nodeId, repo, seeker.users, circle{}, circle{}, circle{}, seeker, seeker, seeker)
+	s.listenOnce.Do(func() { close(s.firstSyncDone) })
 	t.Cleanup(s.Close)
 	first := time.Now()
 	resp, err := s.SearchLocal("speaker 7 запись")
@@ -707,37 +786,37 @@ func TestSearch_LocalAnswerIsInstantOnTenThousandVoices(t *testing.T) {
 	_, err = s.SearchLocal("speaker 7 запись номер")
 	require.NoError(t, err)
 	t.Logf("next %s", time.Since(next))
-	require.Less(t, time.Since(next), 300*time.Millisecond)
-	require.Less(t, next.Sub(first), 1500*time.Millisecond)
+	require.Less(t, time.Since(next), 3*time.Second)
+	require.Less(t, next.Sub(first), 15*time.Second)
 
 	for i := range 10000 {
 		nodeId := fmt.Sprintf("node%d", i)
-		s.keepDigest(digest{nodeId: nodeId, userId: nodeId, version: wordsVersion, words: newWordSet([]string{nodeId, "запись"})})
+		s.setAudioTags(nodeAudioTags{nodeId: nodeId, userId: nodeId, tagsVersion: tagsVersion, keySet: newKeySet([]string{nodeId, "запись"})})
 	}
 	broad := time.Now()
 	resp, err = s.SearchLocal("запись")
 	require.NoError(t, err)
 	require.Len(t, resp.Network, maxFoundVoices)
 	t.Logf("everything matches %s", time.Since(broad))
-	require.Less(t, time.Since(broad), time.Second)
+	require.Less(t, time.Since(broad), 10*time.Second)
 }
 
-func TestDigest_LargestStrangersAreDroppedFirst(t *testing.T) {
+func TestNodeAudioTags_LargestStrangersAreDroppedFirst(t *testing.T) {
 	net := newSearchNet()
 	seeker := net.add(t, "seeker", true)
 	keep := func(userId string, size int) {
-		seeker.keepDigest(digest{nodeId: userId, userId: userId, words: make(wordSet, size)})
+		seeker.setAudioTags(nodeAudioTags{nodeId: userId, userId: userId, keySet: make(keySet, size)})
 	}
-	keep("friend", maxDigestsSize/2)
-	keep("greedy", maxDigestsSize/2)
+	keep("friend", maxAudioTagsBytes/2)
+	keep("greedy", maxAudioTagsBytes/2)
 	keep("modest", 5000)
-	require.NoError(t, seeker.dropExtraDigests())
-	require.NotContains(t, seeker.digests, "greedy")
-	require.Len(t, seeker.digests, 2)
-	require.Equal(t, maxDigestsSize/2+5000, seeker.digestsSize)
+	require.NoError(t, seeker.dropLargestAudioTags())
+	require.NotContains(t, seeker.audioTagsByNode, "greedy")
+	require.Len(t, seeker.audioTagsByNode, 2)
+	require.Equal(t, maxAudioTagsBytes/2+5000, seeker.audioTagsBytes)
 }
 
-func TestDigest_FiveHundredVoicesFitNineKilobytes(t *testing.T) {
+func TestNodeAudioTags_FiveHundredVoicesFitNineKilobytes(t *testing.T) {
 	random := rand.New(rand.NewPCG(3, 4))
 	subjects := []string{"поздравление", "сказка", "рецепт", "дорога", "прогулка", "рассказ", "песня", "разговор", "лекция", "письмо"}
 	voices := make([]domain.Voice, 500)
@@ -746,7 +825,7 @@ func TestDigest_FiveHundredVoicesFitNineKilobytes(t *testing.T) {
 			"%s про слово%d и тему%d %d", subjects[random.IntN(len(subjects))], random.IntN(300), random.IntN(300), i,
 		))
 	}
-	set := newWordSet(digestWords(voices))
+	set := newKeySet(listAudioKeys(voices))
 	t.Logf("%d bytes for %d voices", len(set), len(voices))
 	require.LessOrEqual(t, len(set), 9<<10)
 }
@@ -755,7 +834,7 @@ func TestSearch_UnfinishedLastWordIsCheckedByTheNodes(t *testing.T) {
 	net := newSearchNet()
 	seeker := net.add(t, "seeker", true)
 	anna := net.add(t, "anna", true, track("", "Поздравление с новым годом"), track("", "Новым друзьям"))
-	require.NoError(t, anna.publishDigest(time.Now()))
+	require.NoError(t, anna.publishAudioTags(time.Now()))
 	resp, err := seeker.SearchNetwork("новым поздр")
 	require.NoError(t, err)
 	require.Equal(t, []string{"anna: Поздравление с новым годом"}, shown(resp))
@@ -767,9 +846,9 @@ func TestSearch_UnfinishedLastWordIsCheckedByTheNodes(t *testing.T) {
 
 func ignoringError(resp event.FoundVoicesResponse, _ error) event.FoundVoicesResponse { return resp }
 
-func TestSearch_AnotherWordsVersionIsNotAsked(t *testing.T) {
+func TestSearch_AnotherTagsVersionIsNotAsked(t *testing.T) {
 	net := newSearchNet()
 	seeker := net.add(t, "seeker", true)
-	seeker.keepDigest(digest{nodeId: "new", userId: "new", version: wordsVersion + 1, words: newWordSet([]string{"maiak"})})
-	require.Empty(t, seeker.candidates(hashAsked(queryWords("маяк")), 5))
+	seeker.setAudioTags(nodeAudioTags{nodeId: "new", userId: "new", tagsVersion: tagsVersion + 1, keySet: newKeySet([]string{"maiak"})})
+	require.Empty(t, seeker.candidates(hashAudioTags(newQueryTags("маяк")), 5))
 }

@@ -25,7 +25,7 @@ resulting from the use or misuse of this software.
 // Copyright 2025 Vadim Filin
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package voicenote
+package voice
 
 import (
 	"errors"
@@ -55,19 +55,28 @@ type NodeStreamer interface {
 	IsRouteUnknown(nodeId string, path stream.WarpRoute) bool
 }
 
-func (l *Library) request(userId string, path stream.WarpRoute, data, out any) error {
+func (l *Library) request(userId string, path stream.WarpRoute, request, response any) error {
 	user, err := l.users.Get(userId)
 	if err != nil {
 		return err
 	}
-	return requestNode(l.streamer, user.NodeId, path, data, out)
+	return l.nodes.Request(user.NodeId, path, request, response)
 }
 
-func requestNode(streamer NodeStreamer, nodeId string, path stream.WarpRoute, data, out any) error {
-	if streamer.IsRouteUnknown(nodeId, path) {
+// Requester asks other nodes and tells apart the reasons they do not answer.
+type Requester struct {
+	streamer NodeStreamer
+}
+
+func NewRequester(streamer NodeStreamer) *Requester {
+	return &Requester{streamer: streamer}
+}
+
+func (r *Requester) Request(nodeId string, path stream.WarpRoute, request, response any) error {
+	if r.streamer.IsRouteUnknown(nodeId, path) {
 		return ErrOldVersion
 	}
-	resp, err := streamer.GenericStream(nodeId, path, data)
+	answer, err := r.streamer.GenericStream(nodeId, path, request)
 	if errors.Is(err, warpnet.ErrNodeIsOffline) {
 		return ErrOwnerOffline
 	}
@@ -77,12 +86,12 @@ func requestNode(streamer NodeStreamer, nodeId string, path stream.WarpRoute, da
 	if err != nil {
 		return err
 	}
-	if stream.IsRateLimited(resp) {
+	if stream.IsRateLimited(answer) {
 		return ErrRateLimited
 	}
 	var refusal event.ResponseError
-	if err := json.Unmarshal(resp, &refusal); err == nil && refusal.Code != 0 {
+	if err := json.Unmarshal(answer, &refusal); err == nil && refusal.Code != 0 {
 		return refusal
 	}
-	return json.Unmarshal(resp, out)
+	return json.Unmarshal(answer, response)
 }

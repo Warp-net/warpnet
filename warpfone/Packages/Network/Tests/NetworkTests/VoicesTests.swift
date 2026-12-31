@@ -104,12 +104,12 @@ final class VoicesTests: XCTestCase {
     async let second = voices.sound(of: voice("a", size: 300), part)
     let loaded = try await [first, second]
     XCTAssertEqual(loaded, [sound, sound])
-    XCTAssertEqual(binding.calls(to: ProtocolIds.PUBLIC_GET_VOICE_SOUND).count, 1)
+    XCTAssertEqual(binding.calls(to: ProtocolIds.PUBLIC_GET_VOICE_AUDIO).count, 1)
 
     let silent = ScriptedBinding { _, _ in "{}" }
     let saved = try await makeVoices(silent).sound(of: voice("a", size: 300), part)
     XCTAssertEqual(saved, sound)
-    XCTAssertTrue(silent.calls(to: ProtocolIds.PUBLIC_GET_VOICE_SOUND).isEmpty)
+    XCTAssertTrue(silent.calls(to: ProtocolIds.PUBLIC_GET_VOICE_AUDIO).isEmpty)
   }
 
   func testReplacedSoundIsForgotten() async {

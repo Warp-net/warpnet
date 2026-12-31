@@ -25,7 +25,7 @@ resulting from the use or misuse of this software.
 // Copyright 2025 Vadim Filin
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package voicenote
+package voicesearch
 
 import (
 	"cmp"
@@ -41,50 +41,57 @@ type foundVoice struct {
 	isFriend bool
 }
 
-func isExactName(query []word, known knownVoice) bool {
-	isSame := func(words []word) bool {
-		return len(words) == len(query) && !slices.ContainsFunc(words, func(w word) bool {
-			return !slices.ContainsFunc(query, func(asked word) bool { return asked.full == w.full })
-		})
+func isExactName(query []audioTag, found indexedVoice) bool {
+	return hasOnlyTags(query, found.titleTags) || hasOnlyTags(query, found.nameTags)
+}
+
+func hasOnlyTags(query, tags []audioTag) bool {
+	if len(tags) != len(query) {
+		return false
 	}
-	return isSame(known.title) || isSame(known.words)
+	for _, tag := range tags {
+		if !slices.ContainsFunc(query, func(asked audioTag) bool { return asked.spelling == tag.spelling }) {
+			return false
+		}
+	}
+	return true
 }
 
 func mergeAndRank(
-	query []word, voices []knownVoice, countHolders func(audioKey string) int, isFriend func(userId string) bool,
+	query []audioTag, voices []indexedVoice, countHolders func(audioKey string) int, isFriend func(userId string) bool,
 ) []domain.Voice {
 	var (
-		found  []foundVoice
-		places = map[string]int{}
-		owners = map[string]map[string]bool{}
+		found         []foundVoice
+		indexByAudio  = map[string]int{}
+		ownersByAudio = map[string]map[string]bool{}
 	)
-	for _, known := range voices {
-		voice, key := known.voice, known.voice.AudioKey
-		if owners[key] == nil {
-			owners[key] = map[string]bool{}
+	for _, candidate := range voices {
+		voice, audioKey := candidate.voice, candidate.voice.AudioKey
+		if ownersByAudio[audioKey] == nil {
+			ownersByAudio[audioKey] = map[string]bool{}
 		}
-		owners[key][voice.UserId] = true
-		f := foundVoice{voice: voice, isExact: isExactName(query, known), isFriend: isFriend(voice.UserId)}
-		place, isKnown := places[key]
-		if !isKnown {
-			places[key] = len(found)
+		ownersByAudio[audioKey][voice.UserId] = true
+		f := foundVoice{voice: voice, isExact: isExactName(query, candidate), isFriend: isFriend(voice.UserId)}
+		index, isRepeated := indexByAudio[audioKey]
+		if !isRepeated {
+			indexByAudio[audioKey] = len(found)
 			found = append(found, f)
 			continue
 		}
-		if f.isExact && !found[place].isExact {
-			f.isFriend = f.isFriend || found[place].isFriend
-			found[place] = f
+		if f.isExact && !found[index].isExact {
+			f.isFriend = f.isFriend || found[index].isFriend
+			found[index] = f
 		}
 	}
-	slices.SortStableFunc(found, func(a, b foundVoice) int { return compareFlags(a.isExact, b.isExact) })
+	slices.SortStableFunc(found, func(a, b foundVoice) int { return trueFirst(a.isExact, b.isExact) })
 	found = found[:min(len(found), maxFoundVoices)]
 	for i := range found {
-		key := found[i].voice.AudioKey
-		found[i].holders = max(countHolders(key), len(owners[key]))
+		audioKey := found[i].voice.AudioKey
+		found[i].holders = max(countHolders(audioKey), len(ownersByAudio[audioKey]))
 	}
 	slices.SortStableFunc(found, func(a, b foundVoice) int {
 		return cmp.Or(
-			compareFlags(a.isExact, b.isExact), cmp.Compare(b.holders, a.holders), compareFlags(a.isFriend, b.isFriend),
+			trueFirst(a.isExact, b.isExact), cmp.Compare(b.holders, a.holders), trueFirst(a.isFriend, b.isFriend),
 		)
 	})
 	ranked := make([]domain.Voice, 0, len(found))
@@ -95,7 +102,7 @@ func mergeAndRank(
 	return ranked
 }
 
-func compareFlags(a, b bool) int {
+func trueFirst(a, b bool) int {
 	if a == b {
 		return 0
 	}

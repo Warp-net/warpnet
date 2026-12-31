@@ -25,7 +25,7 @@ resulting from the use or misuse of this software.
 // Copyright 2025 Vadim Filin
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package voicenote
+package voicesearch
 
 import (
 	"slices"
@@ -33,21 +33,20 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/Warp-net/warpnet/domain"
 	"github.com/kljensen/snowball/russian"
 	"golang.org/x/text/unicode/norm"
 )
 
 const (
-	wordsVersion = 1
+	tagsVersion = 1
 
-	maxNameWords    = 64
-	maxQueryWords   = 10
-	maxWordLength   = 64
-	minWordLetters  = 3
-	minQueryLetters = 3
+	maxNameTags       = 64
+	maxQueryTags      = 10
+	maxSpellingLength = 64
+	minTokenLetters   = 3
+	minQueryLetters   = 3
 
-	stemMark = "~"
+	rootMark = "~"
 )
 
 var cyrillic = map[rune]string{
@@ -57,40 +56,52 @@ var cyrillic = map[rune]string{
 	'я': "ia", 'і': "i", 'ї': "i", 'є': "e", 'ґ': "g", 'ў': "u", 'ђ': "dj", 'ј': "i", 'љ': "l", 'њ': "n", 'ћ': "ch", 'џ': "dzh",
 }
 
-var latinSpelling = strings.NewReplacer("shch", "sh", "sch", "sh", "kh", "h", "ph", "f", "x", "ks", "y", "i", "j", "i", "w", "v")
+var commonSpelling = strings.NewReplacer("shch", "sh", "sch", "sh", "kh", "h", "ph", "f", "x", "ks", "y", "i", "j", "i", "w", "v")
 
-type word struct {
-	full string
-	stem string
+// audioTag is a word of the speaker or the title, spelled the same way whatever its
+// letters and ending are: "маяки" finds "Маяк" and "Kino" finds "Кино".
+type audioTag struct {
+	spelling string // the whole word in Latin letters
+	root     string // the word without its ending, only for Cyrillic
 }
 
-func (w word) keys() []string {
-	if w.stem == "" {
-		return []string{w.full}
+func (t audioTag) forms() []string {
+	if t.root == "" {
+		return []string{t.spelling}
 	}
-	return []string{w.full, w.stem}
+	return []string{t.spelling, t.root}
 }
 
-func (w word) matches(asked word) bool {
-	return w.full == asked.full || (asked.stem != "" && w.stem == asked.stem)
+func (t audioTag) matches(asked audioTag) bool {
+	return t.spelling == asked.spelling || (asked.root != "" && t.root == asked.root)
 }
 
-func wordsOf(names ...string) (words []word) {
-	isSeparator := func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }
+func newAudioTags(names ...string) (tags []audioTag) {
 	text := strings.ToLower(norm.NFKC.String(strings.Join(names, " ")))
 	for _, token := range strings.FieldsFunc(withoutMarks(text), isSeparator) {
-		if utf8.RuneCountInString(token) < minWordLetters && !strings.ContainsFunc(token, unicode.IsDigit) {
+		if utf8.RuneCountInString(token) < minTokenLetters && !strings.ContainsFunc(token, unicode.IsDigit) {
 			continue
 		}
-		w := word{full: folded(token)}
+		tag := audioTag{spelling: spelledInLatin(token)}
 		if strings.ContainsFunc(token, isCyrillic) {
-			w.stem = stemMark + folded(russian.Stem(token, true))
+			tag.root = rootMark + spelledInLatin(russian.Stem(token, true))
 		}
-		if w.full != "" && len(words) < maxNameWords && !slices.Contains(words, w) {
-			words = append(words, w)
+		if tag.spelling != "" && len(tags) < maxNameTags && !slices.Contains(tags, tag) {
+			tags = append(tags, tag)
 		}
 	}
-	return words
+	return tags
+}
+
+func listForms(tags []audioTag) (forms []string) {
+	for _, tag := range tags {
+		forms = append(forms, tag.forms()...)
+	}
+	return forms
+}
+
+func isSeparator(r rune) bool {
+	return !unicode.IsLetter(r) && !unicode.IsDigit(r)
 }
 
 func withoutMarks(text string) string {
@@ -115,7 +126,7 @@ func withoutMarks(text string) string {
 
 func isCyrillic(r rune) bool { return unicode.Is(unicode.Cyrillic, r) }
 
-func folded(token string) string {
+func spelledInLatin(token string) string {
 	var latin strings.Builder
 	for _, r := range token {
 		if letters, ok := cyrillic[r]; ok {
@@ -128,11 +139,11 @@ func folded(token string) string {
 		out      strings.Builder
 		previous rune
 	)
-	for _, r := range latinSpelling.Replace(latin.String()) {
+	for _, r := range commonSpelling.Replace(latin.String()) {
 		if r == previous && unicode.IsLetter(r) {
 			continue
 		}
-		if out.Len() >= maxWordLength {
+		if out.Len() >= maxSpellingLength {
 			break
 		}
 		out.WriteRune(r)
@@ -141,9 +152,9 @@ func folded(token string) string {
 	return out.String()
 }
 
-func queryWords(query string) []word {
-	words := wordsOf(query)
-	return words[:min(len(words), maxQueryWords)]
+func newQueryTags(query string) []audioTag {
+	tags := newAudioTags(query)
+	return tags[:min(len(tags), maxQueryTags)]
 }
 
 func isLongEnough(query string) bool {
@@ -156,19 +167,16 @@ func isLongEnough(query string) bool {
 	return letters >= minQueryLetters
 }
 
-func isMatching(query, words []word, isLastPartial bool) bool {
+// isMatching tells whether every asked audioTag is there. The last one may be still being typed.
+func isMatching(query, tags []audioTag, isLastUnfinished bool) bool {
 	for i, asked := range query {
-		isPartial := isLastPartial && i == len(query)-1
-		isFound := slices.ContainsFunc(words, func(w word) bool {
-			return w.matches(asked) || (isPartial && strings.HasPrefix(w.full, asked.full))
+		isUnfinished := isLastUnfinished && i == len(query)-1
+		isFound := slices.ContainsFunc(tags, func(tag audioTag) bool {
+			return tag.matches(asked) || (isUnfinished && strings.HasPrefix(tag.spelling, asked.spelling))
 		})
 		if !isFound {
 			return false
 		}
 	}
 	return len(query) > 0
-}
-
-func wordsOfVoice(voice domain.Voice) []word {
-	return wordsOf(voice.Speaker, voice.Title)
 }

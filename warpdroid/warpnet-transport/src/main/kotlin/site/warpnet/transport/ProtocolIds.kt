@@ -44,7 +44,7 @@ object ProtocolIds {
     const val PUBLIC_GET_CHAT_VIDEO = "/public/get/chat/video/0.0.0"
     const val PUBLIC_GET_VOICES = "/public/get/voices/0.0.0"
     const val PUBLIC_GET_VOICE = "/public/get/voice/0.0.0"
-    const val PUBLIC_GET_VOICE_SOUND = "/public/get/voice/sound/0.0.0"
+    const val PUBLIC_GET_VOICE_AUDIO = "/public/get/voice/audio/0.0.0"
     const val PUBLIC_GET_VOICE_STATUS = "/public/get/voice/status/0.0.0"
 
     // public writes

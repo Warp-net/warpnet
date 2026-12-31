@@ -25,7 +25,7 @@ resulting from the use or misuse of this software.
 // Copyright 2025 Vadim Filin
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package voicenote
+package voice
 
 import (
 	"slices"
@@ -36,58 +36,66 @@ import (
 )
 
 const (
-	maxAttachedVoices = 10
-	maxNamesLength    = 2048
+	maxAttachments = 10
+	maxNamesLength = 2048
 
 	ErrTooManyAttached   warpnet.WarpError = "No more than 10 voice messages can be attached"
 	ErrAttachedSponsored warpnet.WarpError = "sponsored tweet: voices are not allowed"
 	ErrAttachedQuote     warpnet.WarpError = "quote: voices are not allowed"
 )
 
-func CleanAttached(authorId string, voices []domain.Voice) []domain.Voice {
-	if len(voices) == 0 {
-		return nil
-	}
-	ready := slices.DeleteFunc(slices.Clone(voices), func(voice domain.Voice) bool { return voice.IsCopying })
-	return cleanCards(authorId, ready, maxAttachedVoices)
+// Attachments are the voices attached to a tweet.
+type Attachments struct {
+	tweet *domain.Tweet
 }
 
-func Attach(tweet *domain.Tweet) error {
-	if len(tweet.Voices) == 0 {
+func NewAttachments(tweet *domain.Tweet) *Attachments {
+	return &Attachments{tweet: tweet}
+}
+
+// Attach checks the voices of a new tweet. A tweet with no text of its own gets their names as the text.
+func (a *Attachments) Attach() error {
+	if len(a.tweet.Voices) == 0 {
 		return nil
 	}
-	if tweet.IsSponsored() {
+	if a.tweet.IsSponsored() {
 		return ErrAttachedSponsored
 	}
-	if tweet.QuotedTweetId != nil && *tweet.QuotedTweetId != "" {
+	if a.tweet.QuotedTweetId != nil && *a.tweet.QuotedTweetId != "" {
 		return ErrAttachedQuote
 	}
-	if len(tweet.Voices) > maxAttachedVoices {
+	if len(a.tweet.Voices) > maxAttachments {
 		return ErrTooManyAttached
 	}
-	tweet.Voices = CleanAttached(tweet.UserId, tweet.Voices)
-	tweet.Text = TextOrNames(tweet.Text, tweet.Voices)
+	a.Clean()
+	if strings.TrimSpace(a.tweet.Text) == "" {
+		a.tweet.Text = a.names()
+	}
 	return nil
 }
 
-func TextOrNames(text string, voices []domain.Voice) string {
-	if strings.TrimSpace(text) != "" {
-		return text
+// Clean leaves only the voices that can be played, as the author's.
+func (a *Attachments) Clean() {
+	if len(a.tweet.Voices) == 0 {
+		a.tweet.Voices = nil
+		return
 	}
+	ready := slices.DeleteFunc(slices.Clone(a.tweet.Voices), func(voice domain.Voice) bool { return voice.IsCopying })
+	a.tweet.Voices = Cards(ready).Clean(a.tweet.UserId, maxAttachments)
+}
+
+func (a *Attachments) names() string {
 	names := ""
-	for _, voice := range voices {
-		longer := strings.TrimPrefix(names+"\n"+fullName(voice), "\n")
+	for _, voice := range a.tweet.Voices {
+		name := voice.Title
+		if voice.Speaker != "" {
+			name = voice.Speaker + " — " + voice.Title
+		}
+		longer := strings.TrimPrefix(names+"\n"+name, "\n")
 		if len(longer) > maxNamesLength {
 			break
 		}
 		names = longer
 	}
 	return names
-}
-
-func fullName(voice domain.Voice) string {
-	if voice.Speaker == "" {
-		return voice.Title
-	}
-	return voice.Speaker + " — " + voice.Title
 }

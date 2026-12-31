@@ -25,7 +25,7 @@ resulting from the use or misuse of this software.
 // Copyright 2025 Vadim Filin
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package voicenote
+package voice
 
 import (
 	"errors"
@@ -54,23 +54,23 @@ func (l *Library) SetStatus(voice *domain.Voice) error {
 func (l *Library) setStatus(voice *domain.Voice) {
 	l.mx.Lock()
 	defer l.mx.Unlock()
-	l.status, l.statusUntil = voice, time.Now().Add(statusTTL)
+	l.ownStatus, l.ownStatusUntil = voice, time.Now().Add(statusTTL)
 }
 
 func cleanStatus(voice domain.Voice) (domain.Voice, error) {
 	if voice.UserId == "" {
 		return voice, fmt.Errorf("%w: no owner", ErrMalformedVoice)
 	}
-	return cleanVoice(voice.UserId, voice)
+	return Card(voice).Clean(voice.UserId)
 }
 
 func (l *Library) OwnStatus() *domain.Voice {
 	l.mx.Lock()
 	defer l.mx.Unlock()
-	if l.status == nil || time.Now().After(l.statusUntil) {
+	if l.ownStatus == nil || time.Now().After(l.ownStatusUntil) {
 		return nil
 	}
-	voice := *l.status
+	voice := *l.ownStatus
 	return &voice
 }
 

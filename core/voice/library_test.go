@@ -26,15 +26,18 @@ resulting from the use or misuse of this software.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //nolint:all
-package voicenote
+package voice
 
 import (
 	"bytes"
 	"errors"
+	"math"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Warp-net/warpnet/core/audio"
@@ -71,12 +74,24 @@ func (onlyFriend) IsFollowing(ownerId, otherUserId string) bool {
 	return ownerId == me && otherUserId == friend
 }
 
-type spares struct{ nodeIds []string }
+type spares struct {
+	nodeIds         []string
+	publishingCount atomic.Int32
+}
 
 func (s *spares) Holders(string) []string { return s.nodeIds }
 
+func (s *spares) StartPublishing() { s.publishingCount.Add(1) }
+
 type followers struct {
+	mx      sync.Mutex
 	updates []event.VoiceUpdateEvent
+}
+
+func (f *followers) count() int {
+	f.mx.Lock()
+	defer f.mx.Unlock()
+	return len(f.updates)
 }
 
 func (f *followers) PublishUpdateToFollowers(ownerId, dest string, bt []byte) error {
@@ -87,6 +102,8 @@ func (f *followers) PublishUpdateToFollowers(ownerId, dest string, bt []byte) er
 	if err := json.Unmarshal(bt, &update); err != nil {
 		return err
 	}
+	f.mx.Lock()
+	defer f.mx.Unlock()
 	f.updates = append(f.updates, update)
 	return nil
 }
@@ -136,8 +153,8 @@ func (n *fakeNetwork) IsRouteUnknown(nodeId string, _ stream.WarpRoute) bool {
 }
 
 func (n *fakeNetwork) GenericStream(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
-	if path == event.PUBLIC_GET_VOICE_SOUND && n.before != nil {
-		n.before(ask{nodeId, data.(event.GetVoiceSoundEvent).Offset})
+	if path == event.PUBLIC_GET_VOICE_AUDIO && n.before != nil {
+		n.before(ask{nodeId, data.(event.GetVoiceAudioEvent).Offset})
 	}
 	n.mx.Lock()
 	defer n.mx.Unlock()
@@ -153,13 +170,13 @@ func (n *fakeNetwork) GenericStream(nodeId string, path stream.WarpRoute, data a
 		return json.Marshal(event.VoicesResponse{UserId: "liar", Voices: n.voices, Total: len(n.voices), Cursor: "50"})
 	case event.PUBLIC_GET_VOICE_STATUS:
 		return json.Marshal(event.VoiceStatusResponse{UserId: "liar", Voice: n.status})
-	case event.PUBLIC_GET_VOICE_SOUND:
-		offset := data.(event.GetVoiceSoundEvent).Offset
+	case event.PUBLIC_GET_VOICE_AUDIO:
+		offset := data.(event.GetVoiceAudioEvent).Offset
 		n.asked = append(n.asked, ask{nodeId, offset})
 		if h.err != nil {
 			return nil, h.err
 		}
-		part, err := partOf(h.sound, offset)
+		part, err := cutPart(h.sound, offset)
 		if err != nil {
 			return json.Marshal(event.ResponseError{Code: 500, Message: err.Error()})
 		}
@@ -168,16 +185,14 @@ func (n *fakeNetwork) GenericStream(nodeId string, path stream.WarpRoute, data a
 	return nil, errors.New("unknown path")
 }
 
-func testSound(size int) []byte { return bytes.Repeat([]byte("sound"), size/5+1)[:size] }
+func newTestAudio(size int) []byte { return bytes.Repeat([]byte("sound"), size/5+1)[:size] }
 
-func cardOf(sound []byte) domain.Voice {
+func newTestCard(sound []byte) domain.Voice {
 	return domain.Voice{
-		Id: ulid.Make().String(), UserId: friend, AudioKey: audio.Key(sound), Speaker: "Артист", Title: "Запись",
+		Id: ulid.Make().String(), UserId: friend, AudioKey: audio.Data(sound).Key(), Speaker: "Артист", Title: "Запись",
 		DurationMs: 1000, Size: int64(len(sound)),
 	}
 }
-
-func space() (uint64, error) { return 100 * units.GiB, nil }
 
 func newLibrary(t *testing.T, node NodeStreamer) (*Library, *database.VoiceRepo) {
 	t.Helper()
@@ -186,19 +201,20 @@ func newLibrary(t *testing.T, node NodeStreamer) (*Library, *database.VoiceRepo)
 	t.Cleanup(db.Close)
 	require.NoError(t, database.NewAuthRepo(db, "test").Authenticate("test", "test"))
 	repo := database.NewVoiceRepo(db)
-	l := NewLibrary(me, "node-me", repo, users{}, onlyFriend{}, node, &followers{}, space, &spares{})
-	l.pause = 0
+	l := NewLibrary(me, "node-me", repo, users{}, onlyFriend{}, node, &followers{}, &spares{}, db.Path())
+	l.partPause, l.minFree = 0, 0
+	l.isCopyingRunning = true // most tests copy step by step
 	t.Cleanup(l.Close)
 	return l, repo
 }
 
 func newNetwork(sound []byte) *fakeNetwork {
-	return &fakeNetwork{holders: map[string]*holder{"node-" + friend: {sound: sound}}, voices: []domain.Voice{cardOf(sound)}}
+	return &fakeNetwork{holders: map[string]*holder{"node-" + friend: {sound: sound}}, voices: []domain.Voice{newTestCard(sound)}}
 }
 
 func listen(l *Library, userId, audioKey string) (heard []byte, err error) {
 	for {
-		part, err := l.Sound(userId, audioKey, int64(len(heard)))
+		part, err := l.Audio(userId, audioKey, int64(len(heard)))
 		if err != nil {
 			return heard, err
 		}
@@ -209,7 +225,7 @@ func listen(l *Library, userId, audioKey string) (heard []byte, err error) {
 }
 
 func TestLibrary_ForeignListIsCleanedAndRemembered(t *testing.T) {
-	network := newNetwork(testSound(10))
+	network := newNetwork(newTestAudio(10))
 	network.voices[0].IsCopying = true
 	network.voices = append(network.voices, domain.Voice{Id: "../x"})
 	l, _ := newLibrary(t, network)
@@ -240,31 +256,31 @@ func TestLibrary_ForeignListIsCleanedAndRemembered(t *testing.T) {
 }
 
 func TestLibrary_ListenedVoicePlaysWithoutItsOwner(t *testing.T) {
-	sound := testSound(3 * units.MiB)
+	sound := newTestAudio(3 * units.MiB)
 	network := newNetwork(sound)
 	l, repo := newLibrary(t, network)
-	heard, err := listen(l, friend, audio.Key(sound))
+	heard, err := listen(l, friend, audio.Data(sound).Key())
 	require.NoError(t, err)
 	require.True(t, bytes.Equal(sound, heard))
 	require.Equal(t, []int64{0, 256 << 10, 256<<10 + 2<<20}, network.offsets(friend))
 
 	network.set(friend, &holder{err: warpnet.ErrNodeIsOffline})
-	heard, err = listen(l, friend, audio.Key(sound))
+	heard, err = listen(l, friend, audio.Data(sound).Key())
 	require.NoError(t, err)
 	require.True(t, bytes.Equal(sound, heard))
 	require.Len(t, network.offsets(friend), 3)
 
-	require.NoError(t, repo.CleanCachedSounds(1, time.Hour))
-	l.open.Purge()
-	_, err = listen(l, friend, audio.Key(sound))
+	require.NoError(t, repo.CleanCachedAudio(1, time.Hour))
+	l.openAudio.Purge()
+	_, err = listen(l, friend, audio.Data(sound).Key())
 	require.ErrorIs(t, err, ErrOwnerOffline)
 }
 
 func TestLibrary_BrokenDownloadContinuesFromAnotherHolder(t *testing.T) {
-	sound := testSound(5 * units.MiB)
+	sound := newTestAudio(5 * units.MiB)
 	network := newNetwork(sound)
 	l, repo := newLibrary(t, network)
-	card := cardOf(sound)
+	card := newTestCard(sound)
 	card.UserId = second
 	require.NoError(t, repo.SetForeignVoices(second, 0, []domain.Voice{card}))
 	network.set(second, &holder{sound: sound})
@@ -273,28 +289,28 @@ func TestLibrary_BrokenDownloadContinuesFromAnotherHolder(t *testing.T) {
 			network.set(friend, &holder{err: warpnet.ErrNodeIsOffline})
 		}
 	}
-	heard, err := listen(l, friend, audio.Key(sound))
+	heard, err := listen(l, friend, audio.Data(sound).Key())
 	require.NoError(t, err)
 	require.True(t, bytes.Equal(sound, heard))
 	require.Equal(t, []int64{256<<10 + 2<<20, 256<<10 + 4<<20}, network.offsets(second))
 }
 
 func TestLibrary_ReplacedSoundIsDroppedAndTakenFromAnotherOwner(t *testing.T) {
-	sound := testSound(3 * units.MiB)
+	sound := newTestAudio(3 * units.MiB)
 	forged := bytes.Clone(sound)
 	forged[len(forged)-1] ^= 1
 	network := newNetwork(forged)
 	l, repo := newLibrary(t, network)
-	key := audio.Key(sound)
+	key := audio.Data(sound).Key()
 
 	_, err := listen(l, friend, key)
 	require.ErrorIs(t, err, ErrReplaced)
-	_, err = repo.GetSound(key)
+	_, err = repo.GetAudio(key)
 	require.ErrorIs(t, err, database.ErrAudioNotFound)
 	_, err = listen(l, friend, key)
 	require.ErrorIs(t, err, ErrNoHolders)
 
-	card := cardOf(sound)
+	card := newTestCard(sound)
 	card.UserId, card.SourceUserId = "stranger", second
 	require.NoError(t, repo.SetForeignVoices("stranger", 0, []domain.Voice{card}))
 	network.set(second, &holder{sound: sound})
@@ -305,12 +321,12 @@ func TestLibrary_ReplacedSoundIsDroppedAndTakenFromAnotherOwner(t *testing.T) {
 }
 
 func TestLibrary_MixedReplacedSoundIsTakenWholeFromOneOwner(t *testing.T) {
-	sound := testSound(3 * units.MiB)
+	sound := newTestAudio(3 * units.MiB)
 	forged := bytes.Clone(sound)
 	forged[0] ^= 1
 	network := newNetwork(forged)
 	l, repo := newLibrary(t, network)
-	card := cardOf(sound)
+	card := newTestCard(sound)
 	card.UserId = second
 	require.NoError(t, repo.SetForeignVoices(second, 0, []domain.Voice{card}))
 	network.set(second, &holder{sound: sound})
@@ -321,33 +337,33 @@ func TestLibrary_MixedReplacedSoundIsTakenWholeFromOneOwner(t *testing.T) {
 			network.set(friend, &holder{err: warpnet.ErrNodeIsOffline})
 		}
 	}
-	_, err := listen(l, friend, audio.Key(sound))
+	_, err := listen(l, friend, audio.Data(sound).Key())
 	require.ErrorIs(t, err, ErrReplaced)
 	network.set(friend, &holder{sound: forged})
 
-	_, err = listen(l, friend, audio.Key(sound))
+	_, err = listen(l, friend, audio.Data(sound).Key())
 	require.ErrorIs(t, err, ErrReplaced)
-	heard, err := listen(l, friend, audio.Key(sound))
+	heard, err := listen(l, friend, audio.Data(sound).Key())
 	require.NoError(t, err)
 	require.True(t, bytes.Equal(sound, heard))
 }
 
 func TestLibrary_FullDiskStillPlays(t *testing.T) {
-	sound := testSound(units.MiB)
+	sound := newTestAudio(units.MiB)
 	network := newNetwork(sound)
 	l, repo := newLibrary(t, network)
-	l.freeSpace = func() (uint64, error) { return units.MiB, nil }
-	heard, err := listen(l, friend, audio.Key(sound))
+	l.minFree = math.MaxUint64
+	heard, err := listen(l, friend, audio.Data(sound).Key())
 	require.NoError(t, err)
 	require.True(t, bytes.Equal(sound, heard))
-	_, err = repo.GetSound(audio.Key(sound))
+	_, err = repo.GetAudio(audio.Data(sound).Key())
 	require.ErrorIs(t, err, database.ErrAudioNotFound)
-	_, _, err = l.Copy(cardOf(sound))
+	_, _, err = l.Copy(newTestCard(sound))
 	require.ErrorIs(t, err, ErrLowDiskSpace)
 }
 
 func TestLibrary_InterruptedCopyContinuesFromTheSamePlace(t *testing.T) {
-	sound := testSound(5 * units.MiB)
+	sound := newTestAudio(5 * units.MiB)
 	network := newNetwork(sound)
 	l, repo := newLibrary(t, network)
 	voice, isDuplicate, err := l.Copy(network.voices[0])
@@ -362,14 +378,16 @@ func TestLibrary_InterruptedCopyContinuesFromTheSamePlace(t *testing.T) {
 			network.set(friend, &holder{err: warpnet.ErrNodeIsOffline})
 		}
 	}
-	require.NoError(t, l.copyQueued())
+	_, err = l.copyQueued()
+	require.NoError(t, err)
 	voice, err = repo.GetVoice(me, voice.Id)
 	require.NoError(t, err)
 	require.True(t, voice.IsWaiting)
 
 	network.before = nil
 	network.set(friend, &holder{sound: sound})
-	require.NoError(t, l.copyQueued())
+	_, err = l.copyQueued()
+	require.NoError(t, err)
 	require.Equal(t, 1, len(slices.DeleteFunc(network.offsets(friend), func(o int64) bool { return o != 0 })))
 	voice, err = repo.GetVoice(me, voice.Id)
 	require.NoError(t, err)
@@ -377,7 +395,7 @@ func TestLibrary_InterruptedCopyContinuesFromTheSamePlace(t *testing.T) {
 	require.False(t, voice.IsWaiting)
 
 	network.set(friend, &holder{err: warpnet.ErrNodeIsOffline})
-	require.NoError(t, repo.CleanCachedSounds(0, 0))
+	require.NoError(t, repo.CleanCachedAudio(0, 0))
 	heard, err := listen(l, me, voice.AudioKey)
 	require.NoError(t, err)
 	require.True(t, bytes.Equal(sound, heard))
@@ -393,10 +411,10 @@ func TestLibrary_InterruptedCopyContinuesFromTheSamePlace(t *testing.T) {
 }
 
 func TestLibrary_ListenedVoiceIsAddedAtOnce(t *testing.T) {
-	sound := testSound(10)
+	sound := newTestAudio(10)
 	network := newNetwork(sound)
 	l, _ := newLibrary(t, network)
-	_, err := listen(l, friend, audio.Key(sound))
+	_, err := listen(l, friend, audio.Data(sound).Key())
 	require.NoError(t, err)
 	network.set(friend, &holder{err: warpnet.ErrNodeIsOffline})
 	voice, _, err := l.Copy(network.voices[0])
@@ -405,7 +423,7 @@ func TestLibrary_ListenedVoiceIsAddedAtOnce(t *testing.T) {
 }
 
 func TestLibrary_VoiceDeletedWhileCopied(t *testing.T) {
-	sound := testSound(5 * units.MiB)
+	sound := newTestAudio(5 * units.MiB)
 	network := newNetwork(sound)
 	l, repo := newLibrary(t, network)
 	voice, _, err := l.Copy(network.voices[0])
@@ -415,30 +433,89 @@ func TestLibrary_VoiceDeletedWhileCopied(t *testing.T) {
 			require.NoError(t, repo.DeleteVoice(me, voice.Id))
 		}
 	}
-	require.NoError(t, l.copyQueued())
+	_, err = l.copyQueued()
+	require.NoError(t, err)
 	require.Len(t, network.offsets(friend), 2)
-	_, err = repo.GetSound(voice.AudioKey)
+	_, err = repo.GetAudio(voice.AudioKey)
 	require.ErrorIs(t, err, database.ErrAudioNotFound)
 }
 
-func TestLibrary_BackgroundCopy(t *testing.T) {
-	sound := testSound(3 * units.MiB)
-	network := newNetwork(sound)
-	l, repo := newLibrary(t, network)
-	l.Start()
+func isCopied(l *Library, voiceId string) func() bool {
+	return func() bool {
+		stored, err := l.repo.GetVoice(me, voiceId)
+		l.mx.Lock()
+		defer l.mx.Unlock()
+		return err == nil && !stored.IsCopying && !l.isCopyingRunning
+	}
+}
+
+func TestLibrary_CopyingRunsOnlyWhileThereIsSomethingToCopy(t *testing.T) {
+	first, second := newTestAudio(3*units.MiB), newTestAudio(units.MiB)
+	network := newNetwork(first)
+	l, _ := newLibrary(t, network)
+	l.isCopyingRunning = false
 	voice, _, err := l.Copy(network.voices[0])
 	require.NoError(t, err)
-	require.Eventually(t, func() bool {
-		stored, err := repo.GetVoice(me, voice.Id)
-		return err == nil && !stored.IsCopying
-	}, 5*time.Second, 10*time.Millisecond)
+	require.Eventually(t, isCopied(l, voice.Id), 5*time.Second, 10*time.Millisecond)
+
+	network.set(friend, &holder{sound: second})
+	voice, _, err = l.Copy(newTestCard(second))
+	require.NoError(t, err)
+	require.Eventually(t, isCopied(l, voice.Id), 5*time.Second, 10*time.Millisecond)
 	l.Close()
 	l.Close()
 }
 
+func TestLibrary_InterruptedCopyResumesWhenOwnVoicesAreOpened(t *testing.T) {
+	sound := newTestAudio(3 * units.MiB)
+	network := newNetwork(sound)
+	l, _ := newLibrary(t, network)
+	voice, _, err := l.Copy(network.voices[0])
+	require.NoError(t, err)
+
+	l.isCopyingRunning = false
+	_, err = l.Voices(friend, nil, nil)
+	require.NoError(t, err)
+	require.False(t, l.isCopyingRunning)
+	_, err = l.Voices(me, nil, nil)
+	require.NoError(t, err)
+	require.Eventually(t, isCopied(l, voice.Id), 5*time.Second, 10*time.Millisecond)
+}
+
+func TestLibrary_AnnouncesByItselfAndStops(t *testing.T) {
+	l, repo := newLibrary(t, newNetwork(newTestAudio(10)))
+	sent := l.publisher.(*followers)
+	voice, err := repo.AddVoice(newCardFor(me))
+	require.NoError(t, err)
+	synctest.Test(t, func(t *testing.T) {
+		l.stop = make(chan struct{})
+		for range maxUpdateVoices + 1 {
+			l.announce(voice.Id)
+		}
+		time.Sleep(announceDelay - time.Second)
+		synctest.Wait()
+		require.Zero(t, sent.count())
+		time.Sleep(2 * time.Second)
+		synctest.Wait()
+		require.Equal(t, 1, sent.count())
+		time.Sleep(announcePause)
+		synctest.Wait()
+		require.Equal(t, 2, sent.count())
+		l.Close()
+	})
+	require.False(t, l.isAnnounceScheduled)
+	require.Positive(t, l.searcher.(*spares).publishingCount.Load())
+}
+
+func newCardFor(userId string) domain.Voice {
+	card := newTestCard(newTestAudio(10))
+	card.UserId = userId
+	return card
+}
+
 func TestLibrary_CopyRefuses(t *testing.T) {
-	l, _ := newLibrary(t, newNetwork(testSound(10)))
-	own := cardOf(testSound(10))
+	l, _ := newLibrary(t, newNetwork(newTestAudio(10)))
+	own := newTestCard(newTestAudio(10))
 	own.UserId = me
 	_, _, err := l.Copy(own)
 	require.ErrorIs(t, err, ErrAlreadyOwn)
@@ -450,7 +527,7 @@ func TestLibrary_CopyRefuses(t *testing.T) {
 		"size":     func(v *domain.Voice) { v.Size = audio.MaxSize + 1 },
 		"duration": func(v *domain.Voice) { v.DurationMs = 0 },
 	} {
-		card := cardOf(testSound(10))
+		card := newTestCard(newTestAudio(10))
 		change(&card)
 		_, _, err := l.Copy(card)
 		require.ErrorIs(t, err, ErrMalformedVoice, name)
@@ -458,13 +535,13 @@ func TestLibrary_CopyRefuses(t *testing.T) {
 }
 
 func TestLibrary_HolderFromDigestsServesAStrangersVoice(t *testing.T) {
-	sound := testSound(units.MiB)
+	sound := newTestAudio(units.MiB)
 	network := newNetwork(sound)
 	l, _ := newLibrary(t, network)
-	_, err := listen(l, "stranger", audio.Key(sound))
+	_, err := listen(l, "stranger", audio.Data(sound).Key())
 	require.ErrorIs(t, err, database.ErrUserNotFound)
-	l.holders = &spares{nodeIds: []string{"node-gone", "node-" + friend}}
-	heard, err := listen(l, "stranger", audio.Key(sound))
+	l.searcher = &spares{nodeIds: []string{"node-gone", "node-" + friend}}
+	heard, err := listen(l, "stranger", audio.Data(sound).Key())
 	require.NoError(t, err)
 	require.True(t, bytes.Equal(sound, heard))
 }

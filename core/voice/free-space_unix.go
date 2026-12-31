@@ -1,3 +1,5 @@
+//go:build !windows
+
 /*
 
 Warpnet - Decentralized Social Network
@@ -25,18 +27,14 @@ resulting from the use or misuse of this software.
 // Copyright 2025 Vadim Filin
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package voicenote
+package voice
 
-import "golang.org/x/sys/windows"
+import "golang.org/x/sys/unix"
 
-func FreeSpace(path string) (uint64, error) {
-	dir, err := windows.UTF16PtrFromString(path)
-	if err != nil {
+func freeSpace(path string) (uint64, error) {
+	var stat unix.Statfs_t
+	if err := unix.Statfs(path, &stat); err != nil {
 		return 0, err
 	}
-	var free uint64
-	if err := windows.GetDiskFreeSpaceEx(dir, &free, nil, nil); err != nil {
-		return 0, err
-	}
-	return free, nil
+	return uint64(stat.Bavail) * uint64(stat.Bsize), nil //#nosec
 }

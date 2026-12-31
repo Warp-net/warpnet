@@ -29,16 +29,13 @@ package audio
 
 import (
 	"bytes"
-	"cmp"
-	"encoding/hex"
-	"errors"
 	"time"
 
-	"github.com/Warp-net/warpnet/security"
+	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/docker/go-units"
 )
 
-var ErrNotMP3 = errors.New("audio: not an mp3 file")
+const ErrNotMP3 warpnet.WarpError = "audio: not an mp3 file"
 
 const MaxSize = 36 * units.MiB
 
@@ -78,88 +75,71 @@ type frame struct {
 	infoOffset int
 }
 
-type Track struct {
-	Sound    []byte
-	Duration time.Duration
-	Artist   string
-	Title    string
+type mp3Stream []byte
+
+type mp3Info struct {
+	start    int
+	end      int
+	duration time.Duration
 }
 
-func ParseMP3(data []byte) (Track, error) {
-	tags, body := readID3v2(data)
-
-	start, ok := findSync(body, 0)
+func (s mp3Stream) info() (mp3Info, error) {
+	start, ok := s.findSync(0)
 	if !ok {
-		return Track{}, ErrNotMP3
+		return mp3Info{}, ErrNotMP3
 	}
-
-	var (
-		pos      = start
-		end      = start
-		frames   int
-		duration time.Duration
-	)
-	for pos+frameHeaderSize <= len(body) {
-		f, ok := parseFrame(body[pos:])
+	info := mp3Info{start: start, end: start}
+	pos, frames := start, 0
+	for pos+frameHeaderSize <= len(s) {
+		f, ok := s.frameAt(pos)
 		if !ok {
-			next, found := findSync(body, pos)
+			next, found := s.findSync(pos)
 			if !found {
 				break
 			}
 			pos = next
 			continue
 		}
-		if pos+f.size > len(body) {
+		if pos+f.size > len(s) {
 			break
 		}
-		if frames != 0 || !isInfoFrame(body[pos:pos+f.size], f) {
-			duration += time.Duration(f.samples) * time.Second / time.Duration(f.sampleRate)
+		if frames != 0 || !f.isInfo(s[pos:pos+f.size]) {
+			info.duration += f.duration()
 		}
 		frames++
 		pos += f.size
-		end = pos
+		info.end = pos
 	}
 	if frames < minFrames {
-		return Track{}, ErrNotMP3
+		return mp3Info{}, ErrNotMP3
 	}
-
-	tail := readID3v1(body[end:])
-	return Track{
-		Sound:    body[start:end:end],
-		Duration: duration,
-		Artist:   cmp.Or(tags.artist, tail.artist),
-		Title:    cmp.Or(tags.title, tail.title),
-	}, nil
+	return info, nil
 }
 
-func Key(sound []byte) string {
-	return hex.EncodeToString(security.ConvertToSHA256(sound))
-}
-
-func findSync(body []byte, from int) (int, bool) {
-	limit := min(len(body)-frameHeaderSize, from+maxResync)
+func (s mp3Stream) findSync(from int) (int, bool) {
+	limit := min(len(s)-frameHeaderSize, from+maxResync)
 	for i := from; i <= limit; i++ {
-		next := bytes.IndexByte(body[i:limit+1], 0xFF)
+		next := bytes.IndexByte(s[i:limit+1], 0xFF)
 		if next < 0 {
 			return 0, false
 		}
 		i += next
-		if isSynced(body, i) {
+		if s.isSynced(i) {
 			return i, true
 		}
 	}
 	return 0, false
 }
 
-func isSynced(body []byte, pos int) bool {
+func (s mp3Stream) isSynced(pos int) bool {
 	for range syncChain {
-		if pos == len(body) {
+		if pos == len(s) {
 			return true
 		}
-		if pos > len(body) {
+		if pos > len(s) {
 			return false
 		}
-		f, ok := parseFrame(body[pos:])
+		f, ok := s.frameAt(pos)
 		if !ok {
 			return false
 		}
@@ -168,7 +148,8 @@ func isSynced(body []byte, pos int) bool {
 	return true
 }
 
-func parseFrame(b []byte) (frame, bool) {
+func (s mp3Stream) frameAt(pos int) (frame, bool) {
+	b := s[pos:]
 	if len(b) < frameHeaderSize || b[0] != 0xFF || b[1]&0xE0 != 0xE0 {
 		return frame{}, false
 	}
@@ -203,12 +184,16 @@ func parseFrame(b []byte) (frame, bool) {
 	}, true
 }
 
-func isInfoFrame(b []byte, f frame) bool {
-	mark := markAt(b, f.infoOffset)
-	return mark == "Xing" || mark == "Info" || markAt(b, vbriOffset) == "VBRI"
+func (f frame) duration() time.Duration {
+	return time.Duration(f.samples) * time.Second / time.Duration(f.sampleRate)
 }
 
-func markAt(b []byte, offset int) string {
+func (f frame) isInfo(b []byte) bool {
+	mark := f.markAt(b, f.infoOffset)
+	return mark == "Xing" || mark == "Info" || f.markAt(b, vbriOffset) == "VBRI"
+}
+
+func (frame) markAt(b []byte, offset int) string {
 	if len(b) < offset+4 {
 		return ""
 	}

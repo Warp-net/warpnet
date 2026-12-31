@@ -41,7 +41,7 @@ import (
 	"github.com/Warp-net/warpnet/core/identity"
 	"github.com/Warp-net/warpnet/core/media-meta"
 	"github.com/Warp-net/warpnet/core/stream"
-	"github.com/Warp-net/warpnet/core/voicenote"
+	"github.com/Warp-net/warpnet/core/voice"
 	"github.com/Warp-net/warpnet/core/wallet"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
@@ -167,7 +167,7 @@ func StreamNewTweetHandler(
 			return nil, warpnet.WarpError("tweet: a priced tweet goes through the sponsored route")
 		}
 
-		if err := voicenote.Attach(ev); err != nil {
+		if err := voice.NewAttachments(ev).Attach(); err != nil {
 			return nil, err
 		}
 		if err := validateTweetEvent(*ev); err != nil {
@@ -346,7 +346,7 @@ func validateTweetEvent(ev event.NewTweetEvent) error {
 			return warpnet.WarpError("sponsored tweet: poll is not allowed")
 		}
 		if len(ev.Voices) > 0 {
-			return voicenote.ErrAttachedSponsored
+			return voice.ErrAttachedSponsored
 		}
 	}
 	return validatePoll(ev.Poll)
@@ -410,7 +410,7 @@ func StreamNewReplyHandler(
 		if ev.Moderation != nil && !ev.Moderation.IsOk {
 			return nil, tweetRepo.Blocklist(ev.Id)
 		}
-		if err := voicenote.Attach(ev); err != nil {
+		if err := voice.NewAttachments(ev).Attach(); err != nil {
 			return nil, err
 		}
 		if err := validateTweetEvent(*ev); err != nil {

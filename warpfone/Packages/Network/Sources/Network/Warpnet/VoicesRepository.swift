@@ -177,7 +177,7 @@ public actor VoicesRepository {
     }
     let event = GetVoiceSoundEvent(userId: voice.userId, audioKey: voice.audioKey, offset: part.offset)
     do {
-      let raw = try await client.requestBytes(ProtocolIds.PUBLIC_GET_VOICE_SOUND, body: WarpnetJSON.encode(event))
+      let raw = try await client.requestBytes(ProtocolIds.PUBLIC_GET_VOICE_AUDIO, body: WarpnetJSON.encode(event))
       guard let sound = Self.sound(from: raw), sound.count == part.size else { throw VoiceError.damaged }
       await store.write(voice.audioKey, part, sound)
       return sound

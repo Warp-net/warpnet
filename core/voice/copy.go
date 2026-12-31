@@ -25,7 +25,7 @@ resulting from the use or misuse of this software.
 // Copyright 2025 Vadim Filin
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package voicenote
+package voice
 
 import (
 	"errors"
@@ -39,7 +39,6 @@ import (
 )
 
 const (
-	cleanInterval    = time.Hour
 	copyRetry        = 30 * time.Second
 	copyPause        = 100 * time.Millisecond
 	copyLimitedPause = 10 * time.Second
@@ -51,13 +50,13 @@ func (l *Library) Copy(card domain.Voice) (_ domain.Voice, isDuplicate bool, err
 	if card.UserId == l.ownerId {
 		return domain.Voice{}, false, ErrAlreadyOwn
 	}
-	card, err = cleanVoice(card.UserId, card)
+	card, err = Card(card).Clean(card.UserId)
 	if err != nil {
 		return domain.Voice{}, false, err
 	}
 
-	l.adding.Lock()
-	defer l.adding.Unlock()
+	l.addMx.Lock()
+	defer l.addMx.Unlock()
 
 	existing, err := l.repo.FindVoiceByAudio(l.ownerId, card.AudioKey)
 	if err == nil {
@@ -66,7 +65,7 @@ func (l *Library) Copy(card domain.Voice) (_ domain.Voice, isDuplicate bool, err
 	if !errors.Is(err, database.ErrVoiceNotFound) {
 		return domain.Voice{}, false, err
 	}
-	if err := l.freeSpace.Check(); err != nil {
+	if err := l.checkFreeSpace(); err != nil {
 		return domain.Voice{}, false, err
 	}
 	card.Id = ulid.Make().String()
@@ -81,16 +80,8 @@ func (l *Library) Copy(card domain.Voice) (_ domain.Voice, isDuplicate bool, err
 		l.announce(voice.Id)
 		return voice, false, nil
 	}
-	select {
-	case l.wake <- struct{}{}:
-	default:
-	}
+	l.startCopying()
 	return voice, false, nil
-}
-
-func (l *Library) Start() {
-	go l.run()
-	go l.runAnnouncing()
 }
 
 func (l *Library) Close() {
@@ -100,26 +91,49 @@ func (l *Library) Close() {
 	l.closeOnce.Do(func() { close(l.stop) })
 }
 
-func (l *Library) run() {
+// startCopying copies the queued voices in the background until none is left.
+func (l *Library) startCopying() {
+	l.mx.Lock()
+	defer l.mx.Unlock()
+	if !l.isCopyingRunning {
+		l.isCopyingRunning = true
+		go l.runCopying()
+		return
+	}
+	select {
+	case l.copyRequested <- struct{}{}:
+	default:
+	}
+}
+
+func (l *Library) runCopying() {
 	retry := time.NewTicker(copyRetry)
 	defer retry.Stop()
-	clean := time.NewTicker(cleanInterval)
-	defer clean.Stop()
 	for {
-		if err := l.copyQueued(); err != nil && !errors.Is(err, errStopped) {
+		leftCount, err := l.copyQueued()
+		if errors.Is(err, errStopped) {
+			return
+		}
+		if err != nil {
 			log.Errorf("voices: copying voices: %v", err)
+		}
+		if err == nil && leftCount == 0 && l.isCopyingOver() {
+			return
 		}
 		select {
 		case <-l.stop:
 			return
-		case <-clean.C:
-			if err := l.repo.CleanCachedSounds(maxCacheSize, cacheAge); err != nil {
-				log.Errorf("voices: cleaning listened voices: %v", err)
-			}
-		case <-l.wake:
+		case <-l.copyRequested:
 		case <-retry.C:
 		}
 	}
+}
+
+func (l *Library) isCopyingOver() bool {
+	l.mx.Lock()
+	defer l.mx.Unlock()
+	l.isCopyingRunning = len(l.copyRequested) > 0
+	return !l.isCopyingRunning
 }
 
 func (l *Library) sleep(d time.Duration) error {
@@ -133,25 +147,26 @@ func (l *Library) sleep(d time.Duration) error {
 	}
 }
 
-func (l *Library) copyQueued() error {
+func (l *Library) copyQueued() (leftCount int, err error) {
 	voices, err := l.repo.ListCopying(l.ownerId)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	for _, voice := range voices {
-		err := l.copySound(voice)
+		err := l.copyAudio(voice)
 		if err == nil || errors.Is(err, database.ErrVoiceNotFound) {
 			continue
 		}
 		if errors.Is(err, errStopped) {
-			return err
+			return leftCount, err
 		}
+		leftCount++
 		log.Warnf("voices: copying %s from %s: %v", voice.Id, voice.SourceUserId, err)
 		if err := l.setWaiting(voice, true); err != nil && !errors.Is(err, database.ErrVoiceNotFound) {
-			return err
+			return leftCount, err
 		}
 	}
-	return nil
+	return leftCount, nil
 }
 
 func (l *Library) setWaiting(voice domain.Voice, isWaiting bool) error {
@@ -162,13 +177,13 @@ func (l *Library) setWaiting(voice domain.Voice, isWaiting bool) error {
 	return err
 }
 
-func (l *Library) copySound(voice domain.Voice) error {
+func (l *Library) copyAudio(voice domain.Voice) error {
 	restarts := 0
 	for offset := int64(0); ; {
 		if _, err := l.repo.GetVoice(l.ownerId, voice.Id); err != nil {
 			return err
 		}
-		part, err := l.Sound(voice.SourceUserId, voice.AudioKey, offset)
+		part, err := l.Audio(voice.SourceUserId, voice.AudioKey, offset)
 		if errors.Is(err, ErrRateLimited) {
 			if err := l.sleep(copyLimitedPause); err != nil {
 				return err
@@ -190,7 +205,7 @@ func (l *Library) copySound(voice domain.Voice) error {
 		if offset += int64(len(part.Data)); offset >= part.Size {
 			break
 		}
-		if err := l.sleep(l.pause); err != nil {
+		if err := l.sleep(l.partPause); err != nil {
 			return err
 		}
 	}

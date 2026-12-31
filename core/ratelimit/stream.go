@@ -47,14 +47,14 @@ const (
 
 const (
 	videoStreamsPerPeer = 2
-	soundStreamsPerPeer = 4
+	audioStreamsPerPeer = 4
 )
 
 var peerInboundStreams = map[warpnet.WarpProtocolID]int{
 	event.PUBLIC_GET_VIDEO:           videoStreamsPerPeer,
 	event.PUBLIC_GET_CHAT_VIDEO:      videoStreamsPerPeer,
 	event.PUBLIC_GET_SPONSORED_VIDEO: videoStreamsPerPeer,
-	event.PUBLIC_GET_VOICE_SOUND:     soundStreamsPerPeer,
+	event.PUBLIC_GET_VOICE_AUDIO:     audioStreamsPerPeer,
 }
 
 func NewConfigurableLimiter(input io.Reader) rcmgr.Limiter {
@@ -84,7 +84,7 @@ var (
 	report    = PerMinute(10, 30)
 	pairing   = PerMinute(5, 15)
 	search    = PerMinute(10, 30)
-	digests   = PerMinute(10, 20)
+	audioTags = PerMinute(10, 20)
 	gateway   = PerMinute(600, 6000)
 )
 
@@ -119,7 +119,7 @@ func NewStreamLimiter(s Settings, ratings PeersRatings) *StreamLimiter {
 			event.PUBLIC_GET_CHAT_VIDEO:      media,
 			event.PUBLIC_GET_SPONSORED_IMAGE: media,
 			event.PUBLIC_GET_SPONSORED_VIDEO: media,
-			event.PUBLIC_GET_VOICE_SOUND:     media,
+			event.PUBLIC_GET_VOICE_AUDIO:     media,
 
 			event.PRIVATE_POST_UPLOAD_IMAGE:      upload,
 			event.PRIVATE_POST_UPLOAD_VIDEO:      upload,
@@ -140,9 +140,9 @@ func NewStreamLimiter(s Settings, ratings PeersRatings) *StreamLimiter {
 
 			event.PUBLIC_POST_REPORT: report,
 
-			event.PUBLIC_GET_USERS_SEARCH:  search,
-			event.PUBLIC_GET_VOICE_SEARCH:  search,
-			event.PUBLIC_GET_VOICE_DIGESTS: digests,
+			event.PUBLIC_GET_USERS_SEARCH:     search,
+			event.PUBLIC_GET_VOICE_SEARCH:     search,
+			event.PUBLIC_GET_VOICE_AUDIO_TAGS: audioTags,
 
 			event.PRIVATE_POST_PAIR:          pairing,
 			event.PUBLIC_POST_NODE_CHALLENGE: pairing,

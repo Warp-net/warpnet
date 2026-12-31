@@ -55,7 +55,7 @@ func addVoice(t *testing.T, repo *VoiceRepo, voice domain.Voice) {
 	if voice.AudioKey == "" {
 		voice.AudioKey = "audio-" + voice.Id
 	}
-	require.NoError(t, repo.AddSound(voice.AudioKey, []byte("sound")))
+	require.NoError(t, repo.AddAudio(voice.AudioKey, []byte("sound")))
 	_, err := repo.AddVoice(voice)
 	require.NoError(t, err)
 }
@@ -133,7 +133,7 @@ func TestVoiceRepo_SoundLivesWhileAVoiceUsesIt(t *testing.T) {
 	addVoice(t, repo, domain.Voice{Id: "b", AudioKey: "shared"})
 
 	require.NoError(t, repo.DeleteVoice(voiceOwner, "a"))
-	sound, err := repo.GetSound("shared")
+	sound, err := repo.GetAudio("shared")
 	require.NoError(t, err)
 	require.Equal(t, "sound", string(sound))
 	found, err := repo.FindVoiceByAudio(voiceOwner, "shared")
@@ -141,7 +141,7 @@ func TestVoiceRepo_SoundLivesWhileAVoiceUsesIt(t *testing.T) {
 	require.Equal(t, "b", found.Id)
 
 	require.NoError(t, repo.DeleteVoice(voiceOwner, "b"))
-	_, err = repo.GetSound("shared")
+	_, err = repo.GetAudio("shared")
 	require.ErrorIs(t, err, ErrAudioNotFound)
 	_, err = repo.FindVoiceByAudio(voiceOwner, "shared")
 	require.ErrorIs(t, err, ErrVoiceNotFound)
@@ -161,7 +161,7 @@ func TestVoiceRepo_Update(t *testing.T) {
 	require.ErrorIs(t, err, ErrVoiceNotFound)
 	_, err = repo.AddVoice(domain.Voice{Id: "x"})
 	require.Error(t, err)
-	require.Error(t, repo.AddSound("", nil))
+	require.Error(t, repo.AddAudio("", nil))
 }
 
 func TestVoiceRepo_Copying(t *testing.T) {
@@ -178,7 +178,7 @@ func TestVoiceRepo_Copying(t *testing.T) {
 	require.Equal(t, 1, total)
 
 	require.ErrorIs(t, repo.FinishCopying(voiceOwner, "copy"), ErrAudioNotFound)
-	require.NoError(t, repo.AddSound("foreign", []byte("one")))
+	require.NoError(t, repo.AddAudio("foreign", []byte("one")))
 	require.NoError(t, repo.FinishCopying(voiceOwner, "copy"))
 	queue, err = repo.ListCopying(voiceOwner)
 	require.NoError(t, err)
@@ -197,20 +197,20 @@ func TestVoiceRepo_CleanCachedSounds(t *testing.T) {
 	repo := newVoiceRepo(t)
 	addVoice(t, repo, domain.Voice{Id: "own"})
 	for _, key := range []string{"old", "middle", "new"} {
-		require.NoError(t, repo.AddSound(key, []byte("12345")))
+		require.NoError(t, repo.AddAudio(key, []byte("12345")))
 	}
 	require.NoError(t, repo.MarkPlayed("old"))
-	require.NoError(t, repo.CleanCachedSounds(10, time.Hour))
-	_, err := repo.GetSound("middle")
+	require.NoError(t, repo.CleanCachedAudio(10, time.Hour))
+	_, err := repo.GetAudio("middle")
 	require.ErrorIs(t, err, ErrAudioNotFound)
 	for _, key := range []string{"old", "new", "audio-own"} {
-		_, err := repo.GetSound(key)
+		_, err := repo.GetAudio(key)
 		require.NoError(t, err)
 	}
-	require.NoError(t, repo.CleanCachedSounds(100, 0))
-	_, err = repo.GetSound("old")
+	require.NoError(t, repo.CleanCachedAudio(100, 0))
+	_, err = repo.GetAudio("old")
 	require.ErrorIs(t, err, ErrAudioNotFound)
-	_, err = repo.GetSound("audio-own")
+	_, err = repo.GetAudio("audio-own")
 	require.NoError(t, err)
 	require.ErrorIs(t, repo.MarkPlayed("old"), ErrAudioNotFound)
 }
@@ -242,4 +242,45 @@ func TestVoiceRepo_ForeignVoicesAndOwners(t *testing.T) {
 	require.Equal(t, []string{"friend", "source"}, owners)
 	_, err = repo.FindVoiceByAudio(voiceOwner, "a")
 	require.ErrorIs(t, err, ErrVoiceNotFound)
+}
+
+func TestVoiceRepo_Digests(t *testing.T) {
+	repo := newVoiceRepo(t)
+	require.Error(t, repo.SetAudioTags("", []byte("x"), time.Hour))
+	for _, nodeId := range []string{"c", "a", "b"} {
+		require.NoError(t, repo.SetAudioTags(nodeId, []byte(nodeId+"-digest"), time.Hour))
+	}
+
+	first, next, err := repo.ListAudioTags("", 10)
+	require.NoError(t, err)
+	require.Equal(t, [][]byte{[]byte("a-digest"), []byte("b-digest")}, first)
+	require.Equal(t, "b", next)
+	rest, next, err := repo.ListAudioTags(next, 10)
+	require.NoError(t, err)
+	require.Equal(t, [][]byte{[]byte("c-digest")}, rest)
+	require.Equal(t, local_store.EndCursor, next)
+
+	wanted, _, err := repo.ListAudioTagsByNodes([]string{"b", "gone"}, "", 100)
+	require.NoError(t, err)
+	require.Equal(t, [][]byte{[]byte("b-digest")}, wanted)
+
+	require.NoError(t, repo.DeleteAudioTags("b"))
+	left, _, err := repo.ListAudioTags("", 100)
+	require.NoError(t, err)
+	require.Len(t, left, 2)
+}
+
+func TestVoiceRepo_KnownVoices(t *testing.T) {
+	repo := newVoiceRepo(t)
+	_, err := repo.AddVoice(domain.Voice{Id: "m1", UserId: "me", Title: "Mine", AudioKey: "1"})
+	require.NoError(t, err)
+	require.NoError(t, repo.SetForeignVoices("friend", 0, []domain.Voice{{Id: "f1", UserId: "friend", Title: "Hers", AudioKey: "2"}}))
+
+	voices, err := repo.ListKnownVoices()
+	require.NoError(t, err)
+	titles := map[string]string{}
+	for _, voice := range voices {
+		titles[voice.Title] = voice.UserId
+	}
+	require.Equal(t, map[string]string{"Mine": "me", "Hers": "friend"}, titles)
 }

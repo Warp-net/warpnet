@@ -31,14 +31,12 @@ import (
 
 	"github.com/Warp-net/warpnet/cmd/node/member/pubsub"
 	"github.com/Warp-net/warpnet/core/discovery"
-	"github.com/Warp-net/warpnet/core/handler"
 	"github.com/Warp-net/warpnet/core/holepunch"
 	"github.com/Warp-net/warpnet/core/mdns"
 	"github.com/Warp-net/warpnet/core/meshrelay"
 	"github.com/Warp-net/warpnet/core/ratelimit"
 	"github.com/Warp-net/warpnet/core/rating"
 	"github.com/Warp-net/warpnet/core/video"
-	"github.com/Warp-net/warpnet/core/voicenote"
 	"github.com/Warp-net/warpnet/core/wallet"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database/datastore"
@@ -348,23 +346,55 @@ type MediaProvider interface {
 }
 
 type VoiceProvider interface {
-	handler.VoiceStorer
-	voicenote.Storer
-	voicenote.SearchStorer
+	AddVoice(voice domain.Voice) (domain.Voice, error)
+	UpdateVoice(userId, voiceId string, change func(voice *domain.Voice)) (domain.Voice, error)
+	GetVoice(userId, voiceId string) (domain.Voice, error)
+	FindVoiceByAudio(userId, audioKey string) (domain.Voice, error)
+	MoveVoice(userId, voiceId, beforeId string) error
+	DeleteVoice(userId, voiceId string) error
+	RenameAlbum(userId, speaker, album, title string) error
+	ListVoices(userId string, limit *uint64, cursor *string) (voices []domain.Voice, total int, next string, err error)
+	ListReadyVoices(userId string, limit *uint64, cursor *string) (voices []domain.Voice, total int, next string, err error)
+	ListKnownVoices() ([]domain.Voice, error)
+	SetForeignVoices(userId string, offset int, voices []domain.Voice) error
+	ListVoiceOwners(audioKey string) (userIds []string, err error)
+	ListCopying(userId string) ([]domain.Voice, error)
+	FinishCopying(userId, voiceId string) error
+	AddAudio(audioKey string, data []byte) error
+	GetAudio(audioKey string) ([]byte, error)
+	MarkPlayed(audioKey string) error
+	CleanCachedAudio(maxSize int64, maxAge time.Duration) error
+	AddUpdates(authorId string, voices []domain.Voice) error
+	ListUpdates(isFollowed func(authorId string) bool, limit *uint64, cursor *string) (voices []domain.Voice, total int, next string, err error)
+	SetAudioTags(nodeId string, signed []byte, ttl time.Duration) error
+	DeleteAudioTags(nodeId string) error
+	ListAudioTags(after string, maxSize int) (signed [][]byte, next string, err error)
+	ListAudioTagsByNodes(nodeIds []string, after string, maxSize int) (signed [][]byte, next string, err error)
 }
 
 type VoiceSearcher interface {
-	handler.VoiceSearcher
-	voicenote.HoldersFinder
-	IsDigestWanted(author warpnet.WarpPeerID, data []byte) bool
-	AddDigest(data []byte) error
+	SearchLocal(query string) (event.FoundVoicesResponse, error)
+	SearchNetwork(query string) (event.FoundVoicesResponse, error)
+	SearchOwn(query string, isLastUnfinished bool) (event.SearchVoicesResponse, error)
+	NodeAudioTags(since time.Time, cursor string) (event.NodeAudioTagsResponse, error)
+	Holders(audioKey string) (nodeIds []string)
 	Start()
+	StartPublishing()
 	Close()
 }
 
 type VoiceLibrary interface {
-	handler.VoiceLibrary
-	Start()
+	Upload(fileName string, data []byte) (voice domain.Voice, isDuplicate bool, err error)
+	Voices(userId string, limit *uint64, cursor *string) (event.VoicesResponse, error)
+	Voice(userId, voiceId string) (domain.Voice, error)
+	Audio(userId, audioKey string, offset int64) (event.VoiceAudioResponse, error)
+	StoredAudio(audioKey string, offset int64) (event.VoiceAudioResponse, error)
+	Copy(card domain.Voice) (voice domain.Voice, isDuplicate bool, err error)
+	AddUpdate(authorId string, voices []domain.Voice) error
+	Updates(limit *uint64, cursor *string) (event.VoicesResponse, error)
+	SetStatus(voice *domain.Voice) error
+	OwnStatus() *domain.Voice
+	Status(userId string) (*domain.Voice, error)
 	Close()
 }
 

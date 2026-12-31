@@ -140,7 +140,7 @@ class VoicesRepository @Inject constructor(
         withTimeoutOrNull(CONNECTION_WAIT_MS) { client.state.first { it is ConnectionState.Connected } }
         val answer = try {
             client.requestBytes(
-                ProtocolIds.PUBLIC_GET_VOICE_SOUND,
+                ProtocolIds.PUBLIC_GET_VOICE_AUDIO,
                 moshi.adapter<GetVoiceSoundEvent>().toJson(GetVoiceSoundEvent(userId, audioKey, part.offset)),
             )
         } catch (e: Exception) {

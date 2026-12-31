@@ -750,13 +750,13 @@ type CopyVoiceResponse struct {
 	IsDuplicate bool         `json:"is_duplicate,omitempty"`
 }
 
-type GetVoiceSoundEvent struct {
+type GetVoiceAudioEvent struct {
 	UserId   domain.ID `json:"user_id"`
 	AudioKey string    `json:"audio_key"`
 	Offset   int64     `json:"offset"`
 }
 
-type VoiceSoundResponse struct {
+type VoiceAudioResponse struct {
 	Offset int64  `json:"offset"`
 	Size   int64  `json:"size"`
 	Data   []byte `json:"data"`
@@ -815,30 +815,31 @@ type ModerationEvent struct {
 	ObjectID *domain.ID                  `json:"object_id,omitempty"`
 }
 
-// ReportsTopic is the global gossip topic that carries Report events
-// from members to moderators. Single source of truth: both
-// cmd/node/member/pubsub and cmd/node/moderator/pubsub must use this
-// constant so they cannot drift.
-const ReportsTopic = "/warpnet/reports/1.0.0"
+const (
+	// ReportsTopic is the global gossip topic that carries Report events
+	// from members to moderators. Single source of truth: both
+	// cmd/node/member/pubsub and cmd/node/moderator/pubsub must use this
+	// constant so they cannot drift.
+	ReportsTopic         = "/warpnet/reports/1.0.0"
+	ModerationVotesTopic = "/warpnet/moderation/votes/1.0.0"
+	// NodeAudioTagsTopic carries what voices a node has, for the search over the network.
+	NodeAudioTagsTopic = "/warpnet/voice/audiotags/0.0.0"
+)
 
-const ModerationVotesTopic = "/warpnet/moderation/votes/1.0.0"
-
-const VoiceDigestsTopic = "/warpnet/voice/digests/1.0.0"
-
-type VoiceDigest struct {
-	UserId       domain.ID `json:"user_id"`
-	WordsVersion int       `json:"words_version"`
-	Words        []byte    `json:"words"`
+type NodeAudioTags struct {
+	UserId      domain.ID `json:"user_id"`
+	TagsVersion int       `json:"tags_version"`
+	Keys        []byte    `json:"keys"`
 }
 
-type GetVoiceDigestsEvent struct {
+type GetNodeAudioTagsEvent struct {
 	Since  time.Time `json:"since"`
 	Cursor string    `json:"cursor,omitempty"`
 }
 
-type VoiceDigestsResponse struct {
-	Digests []Message `json:"digests"`
-	Cursor  string    `json:"cursor"`
+type NodeAudioTagsResponse struct {
+	Nodes  []Message `json:"nodes"`
+	Cursor string    `json:"cursor"`
 }
 
 type SearchVoicesEvent struct {

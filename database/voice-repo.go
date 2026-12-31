@@ -45,14 +45,14 @@ import (
 const (
 	VoiceRepoName = "/VOICES"
 
-	voiceSubNamespace      = "CARDS"
-	voiceOrderSubNamespace = "ORDER"
-	voiceAudioSubNamespace = "AUDIO"
-	voiceSoundSubNamespace = "SOUND"
-	voiceUsageSubNamespace = "USAGE"
-	voiceOwnerSubNamespace = "OWNERS"
-	updatesSubNamespace    = "UPDATES"
-	digestsSubNamespace    = "DIGESTS"
+	voiceSubNamespace          = "CARDS"
+	voiceOrderSubNamespace     = "ORDER"
+	voiceAudioInfoSubNamespace = "AUDIO_INFO"
+	voiceAudioDataSubNamespace = "AUDIO_DATA"
+	voiceUsageSubNamespace     = "USAGE"
+	voiceOwnerSubNamespace     = "OWNERS"
+	updatesSubNamespace        = "UPDATES"
+	audioTagsSubNamespace      = "AUDIO_TAGS"
 
 	allVoices     = "all"
 	copyingVoices = "copying"
@@ -61,6 +61,9 @@ const (
 
 	defaultVoicesPage = 50
 	maxVoicesPage     = 100
+
+	maxAuthorUpdates = 50
+	updatesTTL       = 30 * 24 * time.Hour
 )
 
 var (
@@ -69,6 +72,7 @@ var (
 	ErrAlbumNotFound = local_store.DBError("album not found")
 
 	errOrderNotFound = local_store.DBError("voice order not found")
+	errNoUpdates     = local_store.DBError("no voice updates")
 )
 
 type VoiceStorer interface {
@@ -101,14 +105,14 @@ func voiceOrderKey(userId, listId string) local_store.DatabaseKey {
 		AddRootID(voiceOrderSubNamespace).AddParentId(userId).AddId(listId).Build()
 }
 
-func voiceAudioKey(audioKey string) local_store.DatabaseKey {
+func voiceAudioInfoKey(audioKey string) local_store.DatabaseKey {
 	return local_store.NewPrefixBuilder(VoiceRepoName).
-		AddRootID(voiceAudioSubNamespace).AddParentId(audioKey).Build()
+		AddRootID(voiceAudioInfoSubNamespace).AddParentId(audioKey).Build()
 }
 
-func voiceSoundKey(audioKey string) local_store.DatabaseKey {
+func voiceAudioDataKey(audioKey string) local_store.DatabaseKey {
 	return local_store.NewPrefixBuilder(VoiceRepoName).
-		AddRootID(voiceSoundSubNamespace).AddParentId(audioKey).Build()
+		AddRootID(voiceAudioDataSubNamespace).AddParentId(audioKey).Build()
 }
 
 func voiceUsagePrefix(audioKey string) local_store.DatabaseKey {
@@ -125,37 +129,37 @@ func voiceOwnersPrefix(audioKey string) local_store.DatabaseKey {
 		AddRootID(voiceOwnerSubNamespace).AddParentId(audioKey).Build() + local_store.Delimeter
 }
 
-func (repo *VoiceRepo) AddSound(audioKey string, sound []byte) error {
-	if audioKey == "" || len(sound) == 0 {
-		return local_store.DBError("no data for voice sound")
+func (repo *VoiceRepo) AddAudio(audioKey string, data []byte) error {
+	if audioKey == "" || len(data) == 0 {
+		return local_store.DBError("no audio data")
 	}
 	return repo.update(func(txn local_store.WarpTransactioner) error {
-		if err := txn.Set(voiceSoundKey(audioKey), sound); err != nil {
+		if err := txn.Set(voiceAudioDataKey(audioKey), data); err != nil {
 			return err
 		}
-		return setJSON(txn, voiceAudioKey(audioKey), domain.VoiceSound{Size: int64(len(sound)), PlayedAt: time.Now()})
+		return setJSON(txn, voiceAudioInfoKey(audioKey), domain.VoiceAudio{Size: int64(len(data)), PlayedAt: time.Now()})
 	})
 }
 
-func (repo *VoiceRepo) GetSound(audioKey string) ([]byte, error) {
+func (repo *VoiceRepo) GetAudio(audioKey string) ([]byte, error) {
 	if audioKey == "" {
 		return nil, ErrAudioNotFound
 	}
-	sound, err := repo.db.Get(voiceSoundKey(audioKey))
+	data, err := repo.db.Get(voiceAudioDataKey(audioKey))
 	if local_store.IsNotFoundError(err) {
 		return nil, ErrAudioNotFound
 	}
-	return sound, err
+	return data, err
 }
 
 func (repo *VoiceRepo) MarkPlayed(audioKey string) error {
 	return repo.update(func(txn local_store.WarpTransactioner) error {
-		var sound domain.VoiceSound
-		if err := getJSON(txn, voiceAudioKey(audioKey), &sound, ErrAudioNotFound); err != nil {
+		var audio domain.VoiceAudio
+		if err := getJSON(txn, voiceAudioInfoKey(audioKey), &audio, ErrAudioNotFound); err != nil {
 			return err
 		}
-		sound.PlayedAt = time.Now()
-		return setJSON(txn, voiceAudioKey(audioKey), sound)
+		audio.PlayedAt = time.Now()
+		return setJSON(txn, voiceAudioInfoKey(audioKey), audio)
 	})
 }
 
@@ -164,7 +168,7 @@ func (repo *VoiceRepo) AddVoice(voice domain.Voice) (domain.Voice, error) {
 		return voice, local_store.DBError("voice has no id, owner or audio")
 	}
 	err := repo.update(func(txn local_store.WarpTransactioner) error {
-		isStored, err := hasSound(txn, voice.AudioKey)
+		isStored, err := hasAudio(txn, voice.AudioKey)
 		if err != nil {
 			return err
 		}
@@ -174,10 +178,7 @@ func (repo *VoiceRepo) AddVoice(voice domain.Voice) (domain.Voice, error) {
 			lists = append(lists, copyingVoices)
 		}
 		for _, listId := range lists {
-			err := changeOrder(txn, voice.UserId, listId, func(order []string) []string {
-				return append(order, voice.Id)
-			})
-			if err != nil {
+			if err := addToOrder(txn, voice.UserId, listId, voice.Id); err != nil {
 				return err
 			}
 		}
@@ -189,9 +190,9 @@ func (repo *VoiceRepo) AddVoice(voice domain.Voice) (domain.Voice, error) {
 	return voice, err
 }
 
-func hasSound(txn local_store.WarpTransactioner, audioKey string) (bool, error) {
-	var sound domain.VoiceSound
-	err := getJSON(txn, voiceAudioKey(audioKey), &sound, ErrAudioNotFound)
+func hasAudio(txn local_store.WarpTransactioner, audioKey string) (bool, error) {
+	var audio domain.VoiceAudio
+	err := getJSON(txn, voiceAudioInfoKey(audioKey), &audio, ErrAudioNotFound)
 	if errors.Is(err, ErrAudioNotFound) {
 		return false, nil
 	}
@@ -204,7 +205,7 @@ func (repo *VoiceRepo) FinishCopying(userId, voiceId string) error {
 		if err := getJSON(txn, voiceKey(userId, voiceId), &voice, ErrVoiceNotFound); err != nil {
 			return err
 		}
-		isStored, err := hasSound(txn, voice.AudioKey)
+		isStored, err := hasAudio(txn, voice.AudioKey)
 		if err != nil {
 			return err
 		}
@@ -215,7 +216,7 @@ func (repo *VoiceRepo) FinishCopying(userId, voiceId string) error {
 		if err := setJSON(txn, voiceKey(userId, voiceId), voice); err != nil {
 			return err
 		}
-		return changeOrder(txn, userId, copyingVoices, without(voiceId))
+		return removeFromOrder(txn, userId, copyingVoices, voiceId)
 	})
 }
 
@@ -308,7 +309,7 @@ func (repo *VoiceRepo) FindVoiceByAudio(userId, audioKey string) (domain.Voice, 
 	}
 	defer txn.Rollback()
 
-	voiceIds, err := listUsage(txn, audioKey)
+	voiceIds, err := listVoicesWithAudio(txn, audioKey)
 	if err != nil {
 		return domain.Voice{}, err
 	}
@@ -326,15 +327,15 @@ func (repo *VoiceRepo) FindVoiceByAudio(userId, audioKey string) (domain.Voice, 
 }
 
 func (repo *VoiceRepo) ListVoices(userId string, limit *uint64, cursor *string) (voices []domain.Voice, total int, next string, err error) {
-	return repo.listVoices(userId, func(domain.Voice) bool { return true }, limit, cursor)
+	return repo.listVoices(userId, false, limit, cursor)
 }
 
 func (repo *VoiceRepo) ListReadyVoices(userId string, limit *uint64, cursor *string) (voices []domain.Voice, total int, next string, err error) {
-	return repo.listVoices(userId, func(voice domain.Voice) bool { return !voice.IsCopying }, limit, cursor)
+	return repo.listVoices(userId, true, limit, cursor)
 }
 
 func (repo *VoiceRepo) listVoices(
-	userId string, isWanted func(voice domain.Voice) bool, limit *uint64, cursor *string,
+	userId string, isReadyOnly bool, limit *uint64, cursor *string,
 ) (voices []domain.Voice, total int, next string, err error) {
 	if userId == "" {
 		return nil, 0, "", local_store.DBError("empty user id")
@@ -353,7 +354,10 @@ func (repo *VoiceRepo) listVoices(
 	if err != nil {
 		return nil, 0, "", err
 	}
-	voices = grouped(slices.DeleteFunc(voices, func(voice domain.Voice) bool { return !isWanted(voice) }))
+	if isReadyOnly {
+		voices = slices.DeleteFunc(voices, func(voice domain.Voice) bool { return voice.IsCopying })
+	}
+	voices = grouped(voices)
 	from, to, next, err := pageBounds(len(voices), limit, cursor)
 	if err != nil {
 		return nil, 0, "", err
@@ -487,7 +491,7 @@ func (repo *VoiceRepo) DeleteVoice(userId, voiceId string) error {
 			return err
 		}
 		for _, listId := range []string{allVoices, copyingVoices} {
-			if err := changeOrder(txn, userId, listId, without(voiceId)); err != nil {
+			if err := removeFromOrder(txn, userId, listId, voiceId); err != nil {
 				return err
 			}
 		}
@@ -497,29 +501,29 @@ func (repo *VoiceRepo) DeleteVoice(userId, voiceId string) error {
 		if err := txn.Delete(voiceUsageKey(voice.AudioKey, voiceId)); err != nil {
 			return err
 		}
-		return deleteUnusedSound(txn, voice.AudioKey)
+		return deleteUnusedAudio(txn, voice.AudioKey)
 	})
 }
 
-type cachedSound struct {
-	domain.VoiceSound
+type cachedAudio struct {
+	domain.VoiceAudio
 
 	audioKey string
 }
 
-func (repo *VoiceRepo) CleanCachedSounds(maxSize int64, maxAge time.Duration) error {
-	cached, err := repo.listCachedSounds()
+func (repo *VoiceRepo) CleanCachedAudio(maxSize int64, maxAge time.Duration) error {
+	cached, err := repo.listCachedAudio()
 	if err != nil {
 		return err
 	}
-	slices.SortFunc(cached, func(a, b cachedSound) int { return b.PlayedAt.Compare(a.PlayedAt) })
+	slices.SortFunc(cached, func(a, b cachedAudio) int { return b.PlayedAt.Compare(a.PlayedAt) })
 	var size int64
-	for _, sound := range cached {
-		if size += sound.Size; size <= maxSize && time.Since(sound.PlayedAt) <= maxAge {
+	for _, audio := range cached {
+		if size += audio.Size; size <= maxSize && time.Since(audio.PlayedAt) <= maxAge {
 			continue
 		}
 		err := repo.update(func(txn local_store.WarpTransactioner) error {
-			return deleteUnusedSound(txn, sound.audioKey)
+			return deleteUnusedAudio(txn, audio.audioKey)
 		})
 		if err != nil {
 			return err
@@ -528,7 +532,7 @@ func (repo *VoiceRepo) CleanCachedSounds(maxSize int64, maxAge time.Duration) er
 	return nil
 }
 
-func (repo *VoiceRepo) listCachedSounds() (cached []cachedSound, err error) {
+func (repo *VoiceRepo) listCachedAudio() (cached []cachedAudio, err error) {
 	txn, err := repo.db.NewReadTxn()
 	if err != nil {
 		return nil, err
@@ -536,39 +540,39 @@ func (repo *VoiceRepo) listCachedSounds() (cached []cachedSound, err error) {
 	defer txn.Rollback()
 
 	audioKeys, err := listIds(txn, local_store.NewPrefixBuilder(VoiceRepoName).
-		AddRootID(voiceAudioSubNamespace).Build()+local_store.Delimeter)
+		AddRootID(voiceAudioInfoSubNamespace).Build()+local_store.Delimeter)
 	if err != nil {
 		return nil, err
 	}
 	for _, audioKey := range audioKeys {
-		voiceIds, err := listUsage(txn, audioKey)
+		voiceIds, err := listVoicesWithAudio(txn, audioKey)
 		if err != nil {
 			return nil, err
 		}
 		if len(voiceIds) > 0 {
 			continue
 		}
-		sound := cachedSound{audioKey: audioKey}
-		if err := getJSON(txn, voiceAudioKey(audioKey), &sound.VoiceSound, ErrAudioNotFound); err != nil {
+		audio := cachedAudio{audioKey: audioKey}
+		if err := getJSON(txn, voiceAudioInfoKey(audioKey), &audio.VoiceAudio, ErrAudioNotFound); err != nil {
 			return nil, err
 		}
-		cached = append(cached, sound)
+		cached = append(cached, audio)
 	}
 	return cached, nil
 }
 
-func deleteUnusedSound(txn local_store.WarpTransactioner, audioKey string) error {
-	voiceIds, err := listUsage(txn, audioKey)
+func deleteUnusedAudio(txn local_store.WarpTransactioner, audioKey string) error {
+	voiceIds, err := listVoicesWithAudio(txn, audioKey)
 	if err != nil || len(voiceIds) > 0 {
 		return err
 	}
-	if err := txn.Delete(voiceSoundKey(audioKey)); err != nil {
+	if err := txn.Delete(voiceAudioDataKey(audioKey)); err != nil {
 		return err
 	}
-	return txn.Delete(voiceAudioKey(audioKey))
+	return txn.Delete(voiceAudioInfoKey(audioKey))
 }
 
-func listUsage(txn local_store.WarpTransactioner, audioKey string) (voiceIds []string, err error) {
+func listVoicesWithAudio(txn local_store.WarpTransactioner, audioKey string) (voiceIds []string, err error) {
 	return listIds(txn, voiceUsagePrefix(audioKey))
 }
 
@@ -607,18 +611,21 @@ func readOrder(txn local_store.WarpTransactioner, userId, listId string) (order 
 	return order, err
 }
 
-func changeOrder(txn local_store.WarpTransactioner, userId, listId string, change func(order []string) []string) error {
+func addToOrder(txn local_store.WarpTransactioner, userId, listId, voiceId string) error {
 	order, err := readOrder(txn, userId, listId)
 	if err != nil {
 		return err
 	}
-	return setJSON(txn, voiceOrderKey(userId, listId), change(order))
+	return setJSON(txn, voiceOrderKey(userId, listId), append(order, voiceId))
 }
 
-func without(id string) func([]string) []string {
-	return func(order []string) []string {
-		return slices.DeleteFunc(order, func(other string) bool { return other == id })
+func removeFromOrder(txn local_store.WarpTransactioner, userId, listId, voiceId string) error {
+	order, err := readOrder(txn, userId, listId)
+	if err != nil {
+		return err
 	}
+	order = slices.DeleteFunc(order, func(id string) bool { return id == voiceId })
+	return setJSON(txn, voiceOrderKey(userId, listId), order)
 }
 
 type valueGetter interface {
@@ -654,4 +661,183 @@ func setJSON(db valueSetter, key local_store.DatabaseKey, value any) error {
 		return err
 	}
 	return db.Set(key, bt)
+}
+
+func nodeAudioTagsPrefix() local_store.DatabaseKey {
+	return local_store.NewPrefixBuilder(VoiceRepoName).
+		AddRootID(audioTagsSubNamespace).Build() + local_store.Delimeter
+}
+
+func (repo *VoiceRepo) SetAudioTags(nodeId string, signed []byte, ttl time.Duration) error {
+	if nodeId == "" {
+		return local_store.DBError("empty node id")
+	}
+	return repo.update(func(txn local_store.WarpTransactioner) error {
+		return txn.SetWithTTL(nodeAudioTagsPrefix()+local_store.DatabaseKey(nodeId), signed, ttl)
+	})
+}
+
+func (repo *VoiceRepo) DeleteAudioTags(nodeId string) error {
+	return repo.update(func(txn local_store.WarpTransactioner) error {
+		return txn.Delete(nodeAudioTagsPrefix() + local_store.DatabaseKey(nodeId))
+	})
+}
+
+func (repo *VoiceRepo) ListAudioTags(after string, maxSize int) (signed [][]byte, next string, err error) {
+	txn, err := repo.db.NewReadTxn()
+	if err != nil {
+		return nil, "", err
+	}
+	defer txn.Rollback()
+
+	nodeIds, err := listIds(txn, nodeAudioTagsPrefix())
+	if err != nil {
+		return nil, "", err
+	}
+	return readAudioTags(txn, nodeIds, after, maxSize)
+}
+
+func (repo *VoiceRepo) ListAudioTagsByNodes(nodeIds []string, after string, maxSize int) (signed [][]byte, next string, err error) {
+	txn, err := repo.db.NewReadTxn()
+	if err != nil {
+		return nil, "", err
+	}
+	defer txn.Rollback()
+
+	return readAudioTags(txn, nodeIds, after, maxSize)
+}
+
+func readAudioTags(
+	txn local_store.WarpTransactioner, nodeIds []string, after string, maxSize int,
+) (signed [][]byte, next string, err error) {
+	size := 0
+	for _, nodeId := range slices.Sorted(slices.Values(nodeIds)) {
+		if nodeId <= after {
+			continue
+		}
+		if size >= maxSize {
+			return signed, after, nil
+		}
+		message, err := txn.Get(nodeAudioTagsPrefix() + local_store.DatabaseKey(nodeId))
+		if err != nil && !local_store.IsNotFoundError(err) {
+			return nil, "", err
+		}
+		if err == nil {
+			signed = append(signed, message)
+			size += len(message)
+		}
+		after = nodeId
+	}
+	return signed, local_store.EndCursor, nil
+}
+
+func (repo *VoiceRepo) ListKnownVoices() (voices []domain.Voice, err error) {
+	txn, err := repo.db.NewReadTxn()
+	if err != nil {
+		return nil, err
+	}
+	defer txn.Rollback()
+
+	limit, cursor := local_store.MaxPageLimit, ""
+	for cursor != local_store.EndCursor {
+		items, next, err := txn.List(allVoicesPrefix(), &limit, &cursor)
+		if err != nil {
+			return nil, err
+		}
+		for _, item := range items {
+			var voice domain.Voice
+			if err := json.Unmarshal(item.Value, &voice); err != nil {
+				return nil, err
+			}
+			voices = append(voices, voice)
+		}
+		cursor = next
+	}
+
+	authorIds, err := listIds(txn, voiceUpdatesPrefix())
+	if err != nil {
+		return nil, err
+	}
+	for _, authorId := range authorIds {
+		var added []domain.Voice
+		err := getJSON(txn, voiceUpdatesPrefix()+local_store.DatabaseKey(authorId), &added, errNoUpdates)
+		if err != nil && !errors.Is(err, errNoUpdates) {
+			return nil, err
+		}
+		voices = append(voices, added...)
+	}
+	return withoutRepeats(voices), nil
+}
+
+func withoutRepeats(voices []domain.Voice) []domain.Voice {
+	type key struct{ userId, voiceId string }
+	known := make(map[key]bool, len(voices))
+	unique := voices[:0]
+	for _, voice := range voices {
+		id := key{userId: voice.UserId, voiceId: voice.Id}
+		if !known[id] {
+			known[id] = true
+			unique = append(unique, voice)
+		}
+	}
+	return unique
+}
+
+func voiceUpdatesPrefix() local_store.DatabaseKey {
+	return local_store.NewPrefixBuilder(VoiceRepoName).
+		AddRootID(updatesSubNamespace).Build() + local_store.Delimeter
+}
+
+func (repo *VoiceRepo) AddUpdates(authorId string, voices []domain.Voice) error {
+	if authorId == "" {
+		return local_store.DBError("empty user id")
+	}
+	key := voiceUpdatesPrefix() + local_store.DatabaseKey(authorId)
+	return repo.update(func(txn local_store.WarpTransactioner) error {
+		var known []domain.Voice
+		if err := getJSON(txn, key, &known, errNoUpdates); err != nil && !errors.Is(err, errNoUpdates) {
+			return err
+		}
+		known = slices.DeleteFunc(known, func(old domain.Voice) bool {
+			return slices.ContainsFunc(voices, func(voice domain.Voice) bool { return voice.Id == old.Id })
+		})
+		fresh := append(slices.Clone(voices), known...)
+		bt, err := json.Marshal(fresh[:min(len(fresh), maxAuthorUpdates)])
+		if err != nil {
+			return err
+		}
+		return txn.SetWithTTL(key, bt, updatesTTL)
+	})
+}
+
+func (repo *VoiceRepo) ListUpdates(isFollowed func(authorId string) bool, limit *uint64, cursor *string) (voices []domain.Voice, total int, next string, err error) {
+	txn, err := repo.db.NewReadTxn()
+	if err != nil {
+		return nil, 0, "", err
+	}
+	defer txn.Rollback()
+
+	prefix := voiceUpdatesPrefix()
+	authorIds, err := listIds(txn, prefix)
+	if err != nil {
+		return nil, 0, "", err
+	}
+	all := []domain.Voice{}
+	for _, authorId := range authorIds {
+		if !isFollowed(authorId) {
+			continue
+		}
+		var added []domain.Voice
+		err := getJSON(txn, prefix+local_store.DatabaseKey(authorId), &added, errNoUpdates)
+		if err != nil && !errors.Is(err, errNoUpdates) {
+			return nil, 0, "", err
+		}
+		all = append(all, added...)
+	}
+	slices.SortStableFunc(all, func(a, b domain.Voice) int { return b.CreatedAt.Compare(a.CreatedAt) })
+	from, to, next, err := pageBounds(len(all), limit, cursor)
+	if err != nil {
+		return nil, 0, "", err
+	}
+	return all[from:to], len(all), next, nil
 }
