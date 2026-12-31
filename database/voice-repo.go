@@ -45,13 +45,12 @@ import (
 const (
 	VoiceRepoName = "/VOICES"
 
-	voiceSubNamespace         = "VOICE"
-	voiceOrderSubNamespace    = "ORDER"
-	voiceByAudioSubNamespace  = "BY_AUDIO"
-	voiceAudioSubNamespace    = "AUDIO"
-	voiceOwnersSubNamespace   = "OWNERS"
-	voiceUpdatesSubNamespace  = "UPDATES"
-	nodeAudioTagsSubNamespace = "NODE_TAGS"
+	voiceSubNamespace        = "VOICE"
+	voiceOrderSubNamespace   = "ORDER"
+	voiceByAudioSubNamespace = "BY_AUDIO"
+	voiceAudioSubNamespace   = "AUDIO"
+	voiceOwnersSubNamespace  = "OWNERS"
+	voiceUpdatesSubNamespace = "UPDATES"
 
 	foreignVoicesTTL = 7 * 24 * time.Hour
 	voiceUpdatesTTL  = 30 * 24 * time.Hour
@@ -573,71 +572,6 @@ func (repo *VoiceRepo) ListUpdates(isFollowed func(authorId string) bool, limit 
 	slices.SortStableFunc(voices, func(a, b domain.Voice) int { return b.CreatedAt.Compare(a.CreatedAt) })
 	page, next, err := cutVoicesPage(voices, limit, cursor)
 	return page, len(voices), next, err
-}
-
-func (repo *VoiceRepo) SetNodeAudioTags(nodeId string, signed []byte, ttl time.Duration) error {
-	if nodeId == "" {
-		return local_store.DBError("empty node id")
-	}
-	txn, err := repo.db.NewTxn()
-	if err != nil {
-		return err
-	}
-	defer txn.Rollback()
-
-	key := local_store.NewPrefixBuilder(VoiceRepoName).
-		AddRootID(nodeAudioTagsSubNamespace).
-		AddParentId(nodeId).
-		Build()
-	if err := txn.SetWithTTL(key, signed, ttl); err != nil {
-		return err
-	}
-	return txn.Commit()
-}
-
-func (repo *VoiceRepo) GetNodeAudioTags(nodeId string) ([]byte, error) {
-	key := local_store.NewPrefixBuilder(VoiceRepoName).
-		AddRootID(nodeAudioTagsSubNamespace).
-		AddParentId(nodeId).
-		Build()
-	return repo.db.Get(key)
-}
-
-func (repo *VoiceRepo) DeleteNodeAudioTags(nodeId string) error {
-	txn, err := repo.db.NewTxn()
-	if err != nil {
-		return err
-	}
-	defer txn.Rollback()
-
-	key := local_store.NewPrefixBuilder(VoiceRepoName).
-		AddRootID(nodeAudioTagsSubNamespace).
-		AddParentId(nodeId).
-		Build()
-	if err := txn.Delete(key); err != nil {
-		return err
-	}
-	return txn.Commit()
-}
-
-func (repo *VoiceRepo) ListNodeAudioTags(limit *uint64, cursor *string) (signed [][]byte, next string, err error) {
-	txn, err := repo.db.NewReadTxn()
-	if err != nil {
-		return nil, "", err
-	}
-	defer txn.Rollback()
-
-	prefix := local_store.NewPrefixBuilder(VoiceRepoName).
-		AddRootID(nodeAudioTagsSubNamespace).
-		Build()
-	items, next, err := txn.List(prefix, limit, cursor)
-	if err != nil {
-		return nil, "", err
-	}
-	for _, item := range items {
-		signed = append(signed, item.Value)
-	}
-	return signed, next, nil
 }
 
 func (repo *VoiceRepo) getVoice(txn local_store.WarpTransactioner, userId, voiceId string) (voice domain.Voice, err error) {

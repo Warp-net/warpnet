@@ -30,7 +30,6 @@ package handler
 
 import (
 	"bytes"
-	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -66,12 +65,6 @@ func (noFollows) IsFollowing(_, _ string) bool { return false }
 
 func (noFollows) PublishUpdateToFollowers(_, _ string, _ []byte) error { return nil }
 
-type noHolders struct{}
-
-func (noHolders) FindHolders(string) []string { return nil }
-
-func (noHolders) StartPublishing() {}
-
 type noUsers struct{}
 
 func (noUsers) Get(string) (domain.User, error) { return domain.User{}, database.ErrUserNotFound }
@@ -83,7 +76,7 @@ func newStrangerStream() warpnet.WarpStream {
 }
 
 func newVoiceLibrary(repo *database.VoiceRepo) *voice.Library {
-	return voice.NewLibrary("me", selfNodeID, repo, noUsers{}, noFollows{}, &voiceStreamer{}, noFollows{}, noHolders{}, ".")
+	return voice.NewLibrary("me", selfNodeID, repo, noUsers{}, noFollows{}, &voiceStreamer{}, noFollows{}, ".")
 }
 
 func newVoiceTestRepo(t *testing.T) *database.VoiceRepo {
@@ -269,9 +262,7 @@ func TestVoice_StrangersSeeOnlyReadyOwnVoices(t *testing.T) {
 }
 
 type searcherDouble struct {
-	calls  []string
-	since  time.Time
-	cursor string
+	calls []string
 }
 
 func (s *searcherDouble) answer(kind, query string) (event.FoundVoicesResponse, error) {
@@ -287,14 +278,9 @@ func (s *searcherDouble) SearchNetwork(query string) (event.FoundVoicesResponse,
 	return s.answer("network", query)
 }
 
-func (s *searcherDouble) SearchOwn(query string, isLastPartial bool) (event.SearchVoicesResponse, error) {
-	_, err := s.answer("own", fmt.Sprint(query, " ", isLastPartial))
+func (s *searcherDouble) SearchOwn(query string) (event.SearchVoicesResponse, error) {
+	_, err := s.answer("own", query)
 	return event.SearchVoicesResponse{}, err
-}
-
-func (s *searcherDouble) ListNodeAudioTags(since time.Time, cursor string) (event.NodeAudioTagsResponse, error) {
-	s.since, s.cursor = since, cursor
-	return event.NodeAudioTagsResponse{Cursor: event.EndCursor}, nil
 }
 
 func TestSearchVoicesHandlers(t *testing.T) {
@@ -304,21 +290,15 @@ func TestSearchVoicesHandlers(t *testing.T) {
 	require.NoError(t, err)
 	_, err = h(marshal(t, event.SearchVoicesEvent{Query: "маяк", IsNetwork: true}), newOwnStream())
 	require.NoError(t, err)
-	_, err = StreamSearchOwnVoicesHandler(searcher)(marshal(t, event.SearchVoicesEvent{Query: "маяк", IsLastPartial: true}), newStrangerStream())
+	_, err = StreamSearchOwnVoicesHandler(searcher)(marshal(t, event.SearchVoicesEvent{Query: "маяк"}), newStrangerStream())
 	require.NoError(t, err)
-	require.Equal(t, []string{"local: маяк", "network: маяк", "own: маяк true"}, searcher.calls)
+	require.Equal(t, []string{"local: маяк", "network: маяк", "own: маяк"}, searcher.calls)
 
 	long := marshal(t, event.SearchVoicesEvent{Query: strings.Repeat("я", 201)})
 	_, err = h(long, newOwnStream())
 	require.ErrorIs(t, err, ErrLongSearchQuery)
 	_, err = StreamSearchOwnVoicesHandler(searcher)(long, newStrangerStream())
 	require.ErrorIs(t, err, ErrLongSearchQuery)
-
-	since := time.Now().UTC()
-	_, err = StreamGetNodeAudioTagsHandler(searcher)(marshal(t, event.GetNodeAudioTagsEvent{Since: since, Cursor: "node"}), newStrangerStream())
-	require.NoError(t, err)
-	require.True(t, since.Equal(searcher.since))
-	require.Equal(t, "node", searcher.cursor)
 }
 
 const voiceLine = "Артист — Запись"

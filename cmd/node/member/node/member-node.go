@@ -342,7 +342,6 @@ func (m *MemberNode) Start() (err error) {
 	m.trustCircle.Start()
 
 	m.setupHandlers(m.authRepo, m.userRepo, m.followRepo, outboxRepo, m.db, m.statsDb)
-	m.voiceSearcher.Start()
 
 	for _, addr := range m.dHashTable.BootstrapNodes() {
 		m.SetMaxNodePriority(addr.ID)
@@ -526,11 +525,10 @@ func (m *MemberNode) setupHandlers(
 	}
 	m.timeline = timeline.NewTimeline(m.ownerId, r.timelineRepo, r.tweetRepo, followRepo, r.mutesRepo, userRepo, m, m.pubsubService)
 	m.voiceSearcher = voice.NewSearcher(
-		m.ownerId, m.node.Node().ID().String(), r.voiceRepo, userRepo, followRepo, m.trustCircle, r.blocksRepo,
-		m, m.node.Node().Network(), m.pubsubService.Gossip(),
+		m.ownerId, r.voiceRepo, userRepo, followRepo, r.blocksRepo, m, m.node.Node().Network(),
 	)
 	m.voiceLibrary = voice.NewLibrary(
-		m.ownerId, m.node.Node().ID().String(), r.voiceRepo, userRepo, followRepo, m, m.pubsubService, m.voiceSearcher, db.Path(),
+		m.ownerId, m.node.Node().ID().String(), r.voiceRepo, userRepo, followRepo, m, m.pubsubService, db.Path(),
 	)
 
 	hs := make([]warpnet.WarpStreamHandler, 0, 80)
@@ -1207,10 +1205,6 @@ func (m *MemberNode) voiceHandlers(authRepo AuthProvider, userRepo UserProvider,
 		{
 			event.PUBLIC_GET_VOICE_SEARCH,
 			handler.StreamSearchOwnVoicesHandler(m.voiceSearcher),
-		},
-		{
-			event.PUBLIC_GET_VOICE_AUDIO_TAGS,
-			handler.StreamGetNodeAudioTagsHandler(m.voiceSearcher),
 		},
 		{
 			event.PUBLIC_GET_VOICE_STATUS,

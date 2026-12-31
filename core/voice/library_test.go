@@ -35,7 +35,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -73,15 +72,6 @@ type onlyFriend struct{}
 func (onlyFriend) IsFollowing(ownerId, otherUserId string) bool {
 	return ownerId == me && otherUserId == friend
 }
-
-type spares struct {
-	nodeIds         []string
-	publishingCount atomic.Int32
-}
-
-func (s *spares) FindHolders(string) []string { return s.nodeIds }
-
-func (s *spares) StartPublishing() { s.publishingCount.Add(1) }
 
 type followers struct {
 	mx      sync.Mutex
@@ -193,7 +183,7 @@ func newLibrary(t *testing.T, node NodeStreamer) (*Library, *database.VoiceRepo)
 	t.Cleanup(db.Close)
 	require.NoError(t, database.NewAuthRepo(db, "test").Authenticate("test", "test"))
 	repo := database.NewVoiceRepo(db)
-	l := NewLibrary(me, "node-me", repo, users{}, onlyFriend{}, node, &followers{}, &spares{}, db.Path())
+	l := NewLibrary(me, "node-me", repo, users{}, onlyFriend{}, node, &followers{}, db.Path())
 	l.chunkPause, l.minFree = 0, 0
 	l.isCopyingRunning = true // most tests copy step by step
 	t.Cleanup(l.Close)
@@ -477,7 +467,6 @@ func TestLibrary_AnnouncesByItselfAndStops(t *testing.T) {
 		l.Close()
 	})
 	require.False(t, l.isAnnounceScheduled)
-	require.Positive(t, l.searcher.(*spares).publishingCount.Load())
 }
 
 func newVoiceFor(userId string) domain.Voice {
@@ -505,18 +494,6 @@ func TestLibrary_CopyRefuses(t *testing.T) {
 		_, _, err := l.Copy(voice)
 		require.ErrorIs(t, err, ErrMalformedVoice, name)
 	}
-}
-
-func TestLibrary_HolderFromAudioTagsServesAStrangersVoice(t *testing.T) {
-	sound := newTestAudio(units.MiB)
-	network := newNetwork(sound)
-	l, _ := newLibrary(t, network)
-	_, err := listen(l, "stranger", audio.HashData(sound))
-	require.ErrorIs(t, err, database.ErrUserNotFound)
-	l.searcher = &spares{nodeIds: []string{"node-gone", "node-" + friend}}
-	heard, err := listen(l, "stranger", audio.HashData(sound))
-	require.NoError(t, err)
-	require.True(t, bytes.Equal(sound, heard))
 }
 
 func TestLibrary_NewVoicesAreAnnouncedOnceAndLater(t *testing.T) {

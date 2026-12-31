@@ -364,20 +364,12 @@ type VoiceProvider interface {
 	GetAudio(audioKey string) ([]byte, error)
 	AddUpdates(authorId string, voices []domain.Voice) error
 	ListUpdates(isFollowed func(authorId string) bool, limit *uint64, cursor *string) (voices []domain.Voice, total int, next string, err error)
-	SetNodeAudioTags(nodeId string, signed []byte, ttl time.Duration) error
-	GetNodeAudioTags(nodeId string) ([]byte, error)
-	DeleteNodeAudioTags(nodeId string) error
-	ListNodeAudioTags(limit *uint64, cursor *string) (signed [][]byte, next string, err error)
 }
 
 type VoiceSearcher interface {
 	SearchLocal(query string) (event.FoundVoicesResponse, error)
 	SearchNetwork(query string) (event.FoundVoicesResponse, error)
-	SearchOwn(query string, isLastUnfinished bool) (event.SearchVoicesResponse, error)
-	ListNodeAudioTags(since time.Time, cursor string) (event.NodeAudioTagsResponse, error)
-	FindHolders(audioKey string) (nodeIds []string)
-	Start()
-	StartPublishing()
+	SearchOwn(query string) (event.SearchVoicesResponse, error)
 	Close()
 }
 

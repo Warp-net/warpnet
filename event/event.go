@@ -821,30 +821,11 @@ const (
 	// constant so they cannot drift.
 	ReportsTopic         = "/warpnet/reports/1.0.0"
 	ModerationVotesTopic = "/warpnet/moderation/votes/1.0.0"
-	// NodeAudioTagsTopic carries what voices a node has, for the search over the network.
-	NodeAudioTagsTopic = "/warpnet/voice/audiotags/0.0.0"
 )
 
-type NodeAudioTags struct {
-	UserId      domain.ID `json:"user_id"`
-	TagsVersion int       `json:"tags_version"`
-	Keys        []byte    `json:"keys"`
-}
-
-type GetNodeAudioTagsEvent struct {
-	Since  time.Time `json:"since"`
-	Cursor string    `json:"cursor,omitempty"`
-}
-
-type NodeAudioTagsResponse struct {
-	Nodes  []Message `json:"nodes"`
-	Cursor string    `json:"cursor"`
-}
-
 type SearchVoicesEvent struct {
-	Query         string `json:"query"`
-	IsNetwork     bool   `json:"is_network,omitempty"`
-	IsLastPartial bool   `json:"is_last_partial,omitempty"`
+	Query     string `json:"query"`
+	IsNetwork bool   `json:"is_network,omitempty"`
 }
 
 type FoundVoicesResponse struct {
@@ -855,7 +836,6 @@ type FoundVoicesResponse struct {
 
 type SearchVoicesResponse struct {
 	Voices []domain.Voice `json:"voices"`
-	IsBusy bool           `json:"is_busy,omitempty"`
 }
 
 // ReportEvent is published by a member node on the reports pubsub topic

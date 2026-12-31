@@ -58,7 +58,7 @@ func hasOnlyTags(query, tags []audioTag) bool {
 }
 
 func mergeAndRank(
-	query []audioTag, voices []indexedVoice, countHolders func(audioKey string) int, isFriend func(userId string) bool,
+	query []audioTag, voices []indexedVoice, isFriend func(userId string) bool,
 ) []domain.Voice {
 	var (
 		found         []foundVoice
@@ -87,7 +87,7 @@ func mergeAndRank(
 	found = found[:min(len(found), maxFoundVoices)]
 	for i := range found {
 		audioKey := found[i].voice.AudioKey
-		found[i].holders = max(countHolders(audioKey), len(ownersByAudio[audioKey]))
+		found[i].holders = len(ownersByAudio[audioKey])
 	}
 	slices.SortStableFunc(found, func(a, b foundVoice) int {
 		return cmp.Or(

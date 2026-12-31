@@ -28,8 +28,6 @@ resulting from the use or misuse of this software.
 package handler
 
 import (
-	"time"
-
 	"github.com/Warp-net/warpnet/core/audio"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
@@ -255,8 +253,7 @@ const (
 type VoiceSearcher interface {
 	SearchLocal(query string) (event.FoundVoicesResponse, error)
 	SearchNetwork(query string) (event.FoundVoicesResponse, error)
-	SearchOwn(query string, isLastUnfinished bool) (event.SearchVoicesResponse, error)
-	ListNodeAudioTags(since time.Time, cursor string) (event.NodeAudioTagsResponse, error)
+	SearchOwn(query string) (event.SearchVoicesResponse, error)
 }
 
 func StreamSearchVoicesHandler(searcher VoiceSearcher) warpnet.WarpHandlerFunc {
@@ -284,17 +281,7 @@ func StreamSearchOwnVoicesHandler(searcher VoiceSearcher) warpnet.WarpHandlerFun
 		if len([]rune(ev.Query)) > maxQueryLetters {
 			return nil, ErrLongSearchQuery
 		}
-		return searcher.SearchOwn(ev.Query, ev.IsLastPartial)
-	}
-}
-
-func StreamGetNodeAudioTagsHandler(searcher VoiceSearcher) warpnet.WarpHandlerFunc {
-	return func(buf []byte, _ warpnet.WarpStream) (any, error) {
-		var ev event.GetNodeAudioTagsEvent
-		if err := json.Unmarshal(buf, &ev); err != nil {
-			return nil, err
-		}
-		return searcher.ListNodeAudioTags(ev.Since, ev.Cursor)
+		return searcher.SearchOwn(ev.Query)
 	}
 }
 

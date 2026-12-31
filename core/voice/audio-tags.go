@@ -38,15 +38,11 @@ import (
 )
 
 const (
-	tagsVersion = 1
-
 	maxNameTags       = 64
 	maxQueryTags      = 10
 	maxSpellingLength = 64
 	minTokenLetters   = 3
 	minQueryLetters   = 3
-
-	rootMark = "~"
 )
 
 var cyrillic = map[rune]string{
@@ -65,13 +61,6 @@ type audioTag struct {
 	root     string // the word without its ending, only for Cyrillic
 }
 
-func (t audioTag) listForms() []string {
-	if t.root == "" {
-		return []string{t.spelling}
-	}
-	return []string{t.spelling, t.root}
-}
-
 func (t audioTag) matches(asked audioTag) bool {
 	return t.spelling == asked.spelling || (asked.root != "" && t.root == asked.root)
 }
@@ -88,20 +77,13 @@ func newAudioTags(names ...string) (tags []audioTag) {
 		tag := audioTag{spelling: spellInLatin(token)}
 		if strings.ContainsFunc(token, isCyrillic) {
 			root := russian.Stem(token, true)
-			tag.root = rootMark + spellInLatin(root)
+			tag.root = spellInLatin(root)
 		}
 		if tag.spelling != "" && len(tags) < maxNameTags && !slices.Contains(tags, tag) {
 			tags = append(tags, tag)
 		}
 	}
 	return tags
-}
-
-func listAllForms(tags []audioTag) (forms []string) {
-	for _, tag := range tags {
-		forms = append(forms, tag.listForms()...)
-	}
-	return forms
 }
 
 func isSeparator(r rune) bool {
@@ -171,12 +153,12 @@ func isLongEnough(query string) bool {
 	return letters >= minQueryLetters
 }
 
-// isMatching tells whether every asked audioTag is there. The last one may be still being typed.
-func isMatching(query, tags []audioTag, isLastUnfinished bool) bool {
+// isMatching tells whether every asked word is there. The last one may be still being typed.
+func isMatching(query, tags []audioTag) bool {
 	for i, asked := range query {
-		isUnfinished := isLastUnfinished && i == len(query)-1
+		isLast := i == len(query)-1
 		isFound := slices.ContainsFunc(tags, func(tag audioTag) bool {
-			return tag.matches(asked) || (isUnfinished && strings.HasPrefix(tag.spelling, asked.spelling))
+			return tag.matches(asked) || (isLast && strings.HasPrefix(tag.spelling, asked.spelling))
 		})
 		if !isFound {
 			return false

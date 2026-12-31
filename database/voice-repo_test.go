@@ -221,29 +221,6 @@ func TestVoiceRepo_ForeignVoicesAndOwners(t *testing.T) {
 	require.ErrorIs(t, err, ErrVoiceNotFound)
 }
 
-func TestVoiceRepo_NodeAudioTags(t *testing.T) {
-	repo := newVoiceRepo(t)
-	require.Error(t, repo.SetNodeAudioTags("", []byte("x"), time.Hour))
-	for _, nodeId := range []string{"c", "a", "b"} {
-		require.NoError(t, repo.SetNodeAudioTags(nodeId, []byte("tags of "+nodeId), time.Hour))
-	}
-	limit, cursor := uint64(2), ""
-	first, next, err := repo.ListNodeAudioTags(&limit, &cursor)
-	require.NoError(t, err)
-	require.Equal(t, [][]byte{[]byte("tags of a"), []byte("tags of b")}, first)
-	rest, next, err := repo.ListNodeAudioTags(&limit, &next)
-	require.NoError(t, err)
-	require.Equal(t, [][]byte{[]byte("tags of c")}, rest)
-	require.Equal(t, local_store.EndCursor, next)
-
-	require.NoError(t, repo.DeleteNodeAudioTags("b"))
-	_, err = repo.GetNodeAudioTags("b")
-	require.True(t, local_store.IsNotFoundError(err))
-	signed, err := repo.GetNodeAudioTags("c")
-	require.NoError(t, err)
-	require.Equal(t, "tags of c", string(signed))
-}
-
 func TestVoiceRepo_Updates(t *testing.T) {
 	repo := newVoiceRepo(t)
 	now := time.Now()

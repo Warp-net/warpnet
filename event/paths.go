@@ -149,7 +149,6 @@ const (
 	PRIVATE_DELETE_VOICE_ALBUM         = "/private/delete/voice/album/0.0.0"
 	PUBLIC_GET_VOICES                  = "/public/get/voices/0.0.0"
 	PUBLIC_GET_VOICE                   = "/public/get/voice/0.0.0"
-	PUBLIC_GET_VOICE_AUDIO_TAGS        = "/public/get/voice/audiotags/0.0.0"
 	PUBLIC_GET_VOICE_SEARCH            = "/public/get/voice/search/0.0.0"
 	PUBLIC_GET_VOICE_AUDIO             = "/public/get/voice/audio/0.0.0"
 	PUBLIC_GET_VOICE_STATUS            = "/public/get/voice/status/0.0.0"

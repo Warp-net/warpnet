@@ -347,37 +347,6 @@ func (g *Gossip) SubscribeRaw(topicName string, h func([]byte) error) (err error
 	return nil
 }
 
-// SetValidator drops the messages of the topic that isAcceptable refuses: they are
-// neither handled here nor passed on to other nodes.
-func (g *Gossip) SetValidator(
-	topicName string, isAcceptable func(author warpnet.WarpPeerID, data []byte) bool,
-) error {
-	if g == nil || !g.isRunning.Load() {
-		return ErrPubsubNotInit
-	}
-	g.mx.RLock()
-	defer g.mx.RUnlock()
-
-	if g.pubsub == nil {
-		return ErrPubsubNotInit
-	}
-	validator := topicValidator{isAcceptable: isAcceptable}
-	return g.pubsub.RegisterTopicValidator(topicName, validator.validate)
-}
-
-type topicValidator struct {
-	isAcceptable func(author warpnet.WarpPeerID, data []byte) bool
-}
-
-func (v topicValidator) validate(
-	_ context.Context, _ warpnet.WarpPeerID, msg *pubsub.Message,
-) pubsub.ValidationResult {
-	if v.isAcceptable(msg.GetFrom(), msg.GetData()) {
-		return pubsub.ValidationAccept
-	}
-	return pubsub.ValidationIgnore
-}
-
 func (g *Gossip) Unsubscribe(topics ...string) (err error) {
 	if g == nil || !g.isRunning.Load() {
 		return ErrPubsubNotInit
@@ -418,11 +387,12 @@ func (g *Gossip) Subscribers(topicName string) []warpnet.WarpAddrInfo {
 	g.mx.RLock()
 	defer g.mx.RUnlock()
 
-	if g.pubsub == nil {
+	topic, ok := g.topics[topicName]
+	if !ok {
 		return []warpnet.WarpAddrInfo{}
 	}
 
-	ids := g.pubsub.ListPeers(topicName)
+	ids := topic.ListPeers()
 
 	infos := make([]warpnet.WarpAddrInfo, 0, len(ids))
 	for _, id := range ids {
@@ -483,15 +453,30 @@ func (g *Gossip) Publish(msg event.Message, topics ...string) (err error) {
 		return ErrPubsubNotInit
 	}
 
-	data, err := g.Sign(msg)
-	if err != nil {
-		log.Errorf("gossip: failed to marshal owner update message: %v", err)
-		return err
-	}
-
 	for _, topicName := range topics {
 		topic, err := g.joinTopic(topicName)
 		if err != nil {
+			return err
+		}
+
+		if msg.MessageId == "" {
+			msg.MessageId = uuid.New().String()
+		}
+		if msg.NodeId == "" {
+			msg.NodeId = g.node.NodeInfo().ID.String()
+		}
+		if msg.Version == "" {
+			msg.Version = "0.0.0" // TODO
+		}
+		if msg.Timestamp.IsZero() {
+			msg.Timestamp = time.Now()
+		}
+		msg.Timestamp = msg.Timestamp.UTC()
+		msg.Signature = base64.StdEncoding.EncodeToString(ed25519.Sign(g.privKey, msg.SigningBytes()))
+
+		data, err := json.Marshal(msg)
+		if err != nil {
+			log.Errorf("gossip: failed to marshal owner update message: %v", err)
 			return err
 		}
 
@@ -504,26 +489,6 @@ func (g *Gossip) Publish(msg event.Message, topics ...string) (err error) {
 		}
 	}
 	return nil
-}
-
-// Sign fills in the empty fields of the message and signs it as this node's.
-func (g *Gossip) Sign(msg event.Message) ([]byte, error) {
-	if msg.MessageId == "" {
-		msg.MessageId = uuid.New().String()
-	}
-	if msg.NodeId == "" {
-		msg.NodeId = g.node.NodeInfo().ID.String()
-	}
-	if msg.Version == "" {
-		msg.Version = "0.0.0" // TODO
-	}
-	if msg.Timestamp.IsZero() {
-		msg.Timestamp = time.Now()
-	}
-	msg.Timestamp = msg.Timestamp.UTC()
-	msg.Signature = base64.StdEncoding.EncodeToString(ed25519.Sign(g.privKey, msg.SigningBytes()))
-
-	return json.Marshal(msg)
 }
 
 func (g *Gossip) PublishRaw(topicName string, data []byte) (err error) {

@@ -91,11 +91,6 @@ type Storer interface {
 	ListUpdates(isFollowed func(authorId string) bool, limit *uint64, cursor *string) (voices []domain.Voice, total int, next string, err error)
 }
 
-type VoiceSearcher interface {
-	FindHolders(audioKey string) (nodeIds []string)
-	StartPublishing()
-}
-
 type FollowsReader interface {
 	IsFollowing(ownerId, otherUserId string) bool
 }
@@ -121,7 +116,6 @@ type Library struct {
 	follows    FollowsReader
 	nodes      *requester
 	publisher  FollowersPublisher
-	searcher   VoiceSearcher
 	dbPath     string
 	minFree    uint64
 	openAudio  *expirable.LRU[string, []byte]
@@ -151,7 +145,6 @@ func NewLibrary(
 	follows FollowsReader,
 	streamer NodeStreamer,
 	publisher FollowersPublisher,
-	searcher VoiceSearcher,
 	dbPath string,
 ) *Library {
 	return &Library{
@@ -162,7 +155,6 @@ func NewLibrary(
 		follows:       follows,
 		nodes:         newRequester(streamer),
 		publisher:     publisher,
-		searcher:      searcher,
 		dbPath:        dbPath,
 		minFree:       minFreeDisk,
 		openAudio:     expirable.NewLRU[string, []byte](maxOpenAudio, nil, openAudioTTL),
@@ -666,7 +658,6 @@ func (l *Library) findHolders(d *download, userId, audioKey string) (nodeIds []s
 		}
 		found = append(found, user.NodeId)
 	}
-	found = append(found, l.searcher.FindHolders(audioKey)...)
 
 	var distrusted []string
 	for _, nodeId := range found {
@@ -685,8 +676,6 @@ func (l *Library) findHolders(d *download, userId, audioKey string) (nodeIds []s
 
 // announce tells the followers about an own voice a while later: it may still be renamed or deleted.
 func (l *Library) announce(voiceId string) {
-	l.searcher.StartPublishing()
-
 	l.mx.Lock()
 	defer l.mx.Unlock()
 	l.unannounced = append(l.unannounced, unannouncedVoice{id: voiceId, addedAt: time.Now()})
