@@ -46,8 +46,6 @@ import (
 )
 
 const (
-	loginFailuresLimit = 10
-
 	testUsername = "owner"
 	testPassword = "Owner1234$"
 )

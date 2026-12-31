@@ -1,5 +1,5 @@
 //nolint:all
-package ratelimit
+package remote
 
 import (
 	"testing"
@@ -14,13 +14,13 @@ func TestLoginLimiter_CountsFailuresPerSubnet(t *testing.T) {
 		"IPv6":        {"[2001:db8:1:2:aaaa::1]:1", "[2001:db8:1:2:bbbb::9]:2", "[2001:db8:1:3::1]:1"},
 		"no address":  {"pipe", "pipe", "another"},
 	} {
-		limiter := NewLoginLimiter()
+		limiter := newLoginLimiter()
 		for range loginFailuresLimit - 1 {
-			limiter.AddFailure(tt.failed)
+			limiter.addFailure(tt.failed)
 		}
-		assert.True(t, limiter.IsAllowed(tt.same), name)
-		limiter.AddFailure(tt.failed)
-		assert.False(t, limiter.IsAllowed(tt.same), name)
-		assert.True(t, limiter.IsAllowed(tt.other), name)
+		assert.True(t, limiter.isAllowed(tt.same), name)
+		limiter.addFailure(tt.failed)
+		assert.False(t, limiter.isAllowed(tt.same), name)
+		assert.True(t, limiter.isAllowed(tt.other), name)
 	}
 }

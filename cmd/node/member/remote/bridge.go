@@ -26,7 +26,6 @@ package remote
 
 import (
 	"crypto/ed25519"
-	"github.com/Warp-net/warpnet/core/ratelimit"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/security"
@@ -95,11 +94,6 @@ type Authenticator interface {
 	IsAuthenticated() bool
 }
 
-type LoginLimiter interface {
-	IsAllowed(remoteAddr string) bool
-	AddFailure(remoteAddr string)
-}
-
 type BridgeHandler struct {
 	handshake HandshakeFunc
 	auth      Authenticator
@@ -111,7 +105,7 @@ type BridgeHandler struct {
 	clients map[string]struct{}
 
 	loginMx sync.Mutex
-	limiter LoginLimiter
+	limiter *loginLimiter
 
 	dataPath string
 }
@@ -128,7 +122,7 @@ func NewBridgeHandler(
 		psk:       psk,
 		firstRun:  firstRun,
 		clients:   make(map[string]struct{}),
-		limiter:   ratelimit.NewLoginLimiter(),
+		limiter:   newLoginLimiter(),
 	}
 }
 
@@ -326,12 +320,12 @@ func (b *BridgeHandler) login(body json.RawMessage, c *clientConn) json.RawMessa
 	}
 	b.loginMx.Lock()
 	defer b.loginMx.Unlock()
-	if !b.limiter.IsAllowed(c.remoteAddr) {
+	if !b.limiter.isAllowed(c.remoteAddr) {
 		return newErrorResp("too many failed logins: try again in a minute")
 	}
 	loginResp, err := b.auth.AuthLogin(ev, b.psk)
 	if err != nil {
-		b.limiter.AddFailure(c.remoteAddr)
+		b.limiter.addFailure(c.remoteAddr)
 		log.Errorf("remote: auth: %v", err)
 		return newErrorResp(err.Error())
 	}

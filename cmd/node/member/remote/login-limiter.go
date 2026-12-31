@@ -25,7 +25,7 @@ resulting from the use or misuse of this software.
 // Copyright 2025 Vadim Filin
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package ratelimit
+package remote
 
 import (
 	"net/netip"
@@ -41,27 +41,27 @@ const (
 	ipv6SubnetBits     = 64
 )
 
-// LoginLimiter counts failed logins per IPv4 address or IPv6 subnet.
-type LoginLimiter struct {
+// loginLimiter counts failed logins per IPv4 address or IPv6 subnet.
+type loginLimiter struct {
 	failures *lru.LRU[string, int]
 }
 
-func NewLoginLimiter() *LoginLimiter {
-	return &LoginLimiter{failures: lru.NewLRU[string, int](loginFailuresSize, nil, loginFailuresTTL)}
+func newLoginLimiter() *loginLimiter {
+	return &loginLimiter{failures: lru.NewLRU[string, int](loginFailuresSize, nil, loginFailuresTTL)}
 }
 
-func (l *LoginLimiter) IsAllowed(remoteAddr string) bool {
+func (l *loginLimiter) isAllowed(remoteAddr string) bool {
 	failures, _ := l.failures.Get(l.parseSubnet(remoteAddr))
 	return failures < loginFailuresLimit
 }
 
-func (l *LoginLimiter) AddFailure(remoteAddr string) {
+func (l *loginLimiter) addFailure(remoteAddr string) {
 	subnet := l.parseSubnet(remoteAddr)
 	failures, _ := l.failures.Get(subnet)
 	l.failures.Add(subnet, failures+1)
 }
 
-func (l *LoginLimiter) parseSubnet(remoteAddr string) string {
+func (l *loginLimiter) parseSubnet(remoteAddr string) string {
 	addrPort, err := netip.ParseAddrPort(remoteAddr)
 	if err != nil {
 		return remoteAddr
