@@ -30,6 +30,7 @@ import (
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/security"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"sync"
 	"sync/atomic"
@@ -38,6 +39,7 @@ import (
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
 	"github.com/gorilla/websocket"
+	"github.com/hashicorp/golang-lru/v2/expirable"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -49,6 +51,15 @@ const (
 // maxInflightDispatches bounds the per-connection goroutines a slow client (or a
 // burst of dashboard calls) can spawn, so one connection can't exhaust memory.
 const maxInflightDispatches = 32
+
+// A login costs 64 MiB and a guess at the password, so one runs at a time and
+// an address that failed too often waits until its failures expire.
+const (
+	maxLoginFailures  = 10
+	loginFailuresTTL  = time.Minute
+	loginFailuresSize = 4096
+	ipv6SubnetBits    = 64 // one client has the whole subnet
+)
 
 var upgrader = websocket.Upgrader{
 	ReadBufferSize:  4096,
@@ -104,6 +115,9 @@ type BridgeHandler struct {
 	node    Node
 	clients map[string]struct{}
 
+	loginMx       sync.Mutex
+	loginFailures *expirable.LRU[string, int]
+
 	dataPath string
 }
 
@@ -119,6 +133,8 @@ func NewBridgeHandler(
 		psk:       psk,
 		firstRun:  firstRun,
 		clients:   make(map[string]struct{}),
+
+		loginFailures: expirable.NewLRU[string, int](loginFailuresSize, nil, loginFailuresTTL),
 	}
 }
 
@@ -149,6 +165,7 @@ func (b *BridgeHandler) unenroll(pub []byte) {
 
 type clientConn struct {
 	static     []byte
+	subnet     string
 	authorized atomic.Bool
 }
 
@@ -187,7 +204,7 @@ func (b *BridgeHandler) Handle() http.HandlerFunc {
 		var inflight sync.WaitGroup
 		sem := make(chan struct{}, maxInflightDispatches)
 
-		c := &clientConn{static: channel.RemoteStatic()}
+		c := &clientConn{static: channel.RemoteStatic(), subnet: clientSubnet(r.RemoteAddr)}
 		c.authorized.Store(b.isEnrolled(c.static))
 
 		respond := func(req event.Message) {
@@ -313,8 +330,15 @@ func (b *BridgeHandler) login(body json.RawMessage, c *clientConn) json.RawMessa
 	if err := json.Unmarshal(body, &ev); err != nil {
 		return newErrorResp(err.Error())
 	}
+	b.loginMx.Lock()
+	defer b.loginMx.Unlock()
+	failures, _ := b.loginFailures.Get(c.subnet)
+	if failures >= maxLoginFailures {
+		return newErrorResp("too many failed logins: try again in a minute")
+	}
 	loginResp, err := b.auth.AuthLogin(ev, b.psk)
 	if err != nil {
+		b.loginFailures.Add(c.subnet, failures+1)
 		log.Errorf("remote: auth: %v", err)
 		return newErrorResp(err.Error())
 	}
@@ -325,6 +349,23 @@ func (b *BridgeHandler) login(body json.RawMessage, c *clientConn) json.RawMessa
 	b.enroll(c.static)
 	c.authorized.Store(true)
 	return bt
+}
+
+// clientSubnet returns the client's IPv4 address or IPv6 subnet.
+func clientSubnet(remoteAddr string) string {
+	addrPort, err := netip.ParseAddrPort(remoteAddr)
+	if err != nil {
+		return remoteAddr
+	}
+	addr := addrPort.Addr().Unmap().WithZone("")
+	if addr.Is4() {
+		return addr.String()
+	}
+	subnet, err := addr.Prefix(ipv6SubnetBits)
+	if err != nil {
+		return remoteAddr
+	}
+	return subnet.String()
 }
 
 func (b *BridgeHandler) call(req event.Message) json.RawMessage {
