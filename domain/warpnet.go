@@ -658,7 +658,7 @@ type Voice struct {
 	CreatedAt    time.Time `json:"created_at"`
 }
 
-type VoiceSound struct {
+type VoiceAudio struct {
 	Size     int64     `json:"size"`
 	PlayedAt time.Time `json:"played_at"`
 }
