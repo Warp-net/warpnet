@@ -480,7 +480,8 @@ describe('LogInComponent on a device with no account', () => {
     await startRestore();
 
     await fireEvent.click(await screen.findByRole('button', { name: 'My account is older' }));
-    expect(screen.getByText('Searching among older accounts too.')).toBeInTheDocument();
+    expect(screen.getByText('The search among older accounts starts when this one ends: in two minutes or less.')).toBeInTheDocument();
+    expect(screen.queryByText('Searching among older accounts too.')).not.toBeInTheDocument();
     answer({});
     await pick();
     expect(warpnetService.restoreAccount.mock.calls).toEqual([
@@ -522,6 +523,20 @@ describe('LogInComponent on a device with no account', () => {
 
     await waitFor(() => expect(routerPush).toHaveBeenCalledWith({ name: 'Home' }));
     expect(warpnetService.followUser.mock.calls).toEqual([['ann'], ['bob']]);
+  });
+
+  it('lets the user pick another account after a failed restore', async () => {
+    const two = { candidates: [{ user: { id: 'liar', username: 'liar' }, peers_count: 1 }, { user: { id: 'user', username: 'alice' }, peers_count: 1 }] };
+    warpnetService.restoreAccount.mockResolvedValueOnce(two).mockRejectedValueOnce(new Error('two NodeId changes left one NodeId')).mockResolvedValueOnce(found);
+    await startRestore();
+    await fireEvent.click((await screen.findAllByRole('button', { name: 'Restore this account' }))[0]);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('two NodeId changes left one NodeId');
+    await fireEvent.click(screen.getAllByRole('button', { name: 'Restore this account' })[1]);
+
+    await waitFor(() => expect(routerPush).toHaveBeenCalledWith({ name: 'Home' }));
+    expect(warpnetService.restoreAccount).toHaveBeenLastCalledWith('user', { isOldAccount: false });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('shows why the nodes refused the restore and offers to start over', async () => {

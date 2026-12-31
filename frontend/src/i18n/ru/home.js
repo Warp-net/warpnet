@@ -121,6 +121,8 @@ export default {
   "Did you make the account in 2026 or earlier and never change its login and password since? Then it is found by its old node ID. For a newer account do not turn this on: it makes your password easier to guess.": "Вы создали аккаунт в 2026 году или раньше и с тех пор не меняли логин и пароль? Тогда он находится по старому ID узла. Для более нового аккаунта не включайте это: пароль станет легче подобрать.",
   "My account is older": "Мой аккаунт старый",
   "Not a common word, a name or a year with a few characters around: anyone can try such passwords at home. Four words that have nothing to do with each other are good.": "Не распространённое слово, имя или год с парой символов вокруг: такие пароли любой может перебрать у себя. Хорошо подходят четыре не связанных между собой слова.",
+  "The search among older accounts starts when this one ends: in two minutes or less.": "Поиск среди старых аккаунтов начнётся, когда закончится этот: не позже чем через две минуты.",
+  "The first start on this device was cut short, so nothing was saved. Sign up or restore your account again.": "Первый запуск на этом устройстве прервался, поэтому ничего не сохранилось. Зарегистрируйтесь или восстановите аккаунт ещё раз.",
   "Restoring {name}…": "Восстанавливаем {name}…",
   "Is this your account?": "Это ваш аккаунт?",
   "This is what other nodes answered, and nodes can lie. Check the name and the profile: once restored, the choice stays on this device.": "Так ответили другие узлы, а узлы могут лгать. Проверьте имя и профиль: после восстановления выбор на этом устройстве не изменить.",

@@ -74,6 +74,8 @@ const (
 	nodeIdPrefix = "12d3koow"
 	nodeIdLength = 52
 
+	maxSignedProfileSize = 64 << 10
+
 	DefaultWarpnetUserNetwork = "warpnet"
 	mastodonNetwork           = "mastodon"
 	threadsNetwork            = "threads"
@@ -107,9 +109,11 @@ func (repo *UserRepo) CreateWithTTL(user domain.User, ttl time.Duration) (domain
 	if user.Id == "" {
 		return user, local_store.DBError("user id is empty")
 	}
-	user.NodeIdChanges = nil   // only a node that knows the user follows its NodeId changes
-	user.NodeIdChangeKey = nil // only the user's own node tells its NodeId change key
-	user.IsFrozen = false      // only this node's own check freezes a user
+	user.NodeIdChanges = nil // only a node that knows the user follows its NodeId changes
+	user.IsFrozen = false    // only this node's own check freezes a user
+	if user.SignedRecord.Size() > maxSignedProfileSize {
+		user.SignedRecord = nil
+	}
 	if user.CreatedAt.IsZero() {
 		user.CreatedAt = time.Now()
 	}
@@ -249,7 +253,7 @@ func (repo *UserRepo) Update(userId string, newUser domain.User) (domain.User, e
 	if newUser.NodeId != "" {
 		existingUser.NodeId = newUser.NodeId
 	}
-	if newUser.SignedRecord != nil {
+	if newUser.SignedRecord != nil && newUser.SignedRecord.Size() <= maxSignedProfileSize {
 		existingUser.SignedRecord = newUser.SignedRecord
 	}
 	if newUser.Network != "" {

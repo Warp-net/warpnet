@@ -62,11 +62,15 @@ func (l *loginLimiter) addFailure(remoteAddr string) {
 }
 
 func (l *loginLimiter) buildKey(remoteAddr string) string {
-	addrPort, err := netip.ParseAddrPort(remoteAddr)
+	addr, err := netip.ParseAddr(remoteAddr) // a proxy gives no port
 	if err != nil {
-		return remoteAddr
+		addrPort, err := netip.ParseAddrPort(remoteAddr)
+		if err != nil {
+			return remoteAddr
+		}
+		addr = addrPort.Addr()
 	}
-	addr := addrPort.Addr().Unmap().WithZone("")
+	addr = addr.Unmap().WithZone("")
 	if addr.Is4() {
 		return addr.String()
 	}

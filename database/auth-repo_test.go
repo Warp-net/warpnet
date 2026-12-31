@@ -378,18 +378,27 @@ func TestRestoreByPairKeepsTheOldNodePrivateKeysApart(t *testing.T) {
 	require.ErrorIs(t, repo.SetNodePrivateKey(nil), ErrNoNodePrivateKey)
 }
 
-func TestARestoreThatDiesRightAfterTheStoreIsMadeGoesOn(t *testing.T) {
+func TestAFirstStartCutShortStartsAgain(t *testing.T) {
 	storeKey := mustStoreKey(t, "alice", "Old1234$")
 
 	db, err := local_store.New(t.TempDir(), local_store.DefaultOptions())
 	require.NoError(t, err)
 	t.Cleanup(db.Close)
-	require.NoError(t, db.Run(storeKey), "the app dies before it marks the restore")
+	require.NoError(t, db.Run(bytes.Clone(storeKey)), "the app dies before it writes anything")
 	db.Close()
 	pairRepo := NewAuthRepo(db, "testnet")
-	require.NoError(t, pairRepo.Authenticate("alice", "Old1234$"))
-	require.Equal(t, "alice", pairRepo.GetOwner().Login, "a login marks the restore")
-	require.Empty(t, pairRepo.GetOwner().UserId)
+	require.ErrorIs(t, pairRepo.Authenticate("alice", "Wrong1234$"), local_store.ErrWrongPassword)
+	require.False(t, pairRepo.IsFirstLogin(), "a wrong password erases nothing")
+	require.ErrorIs(t, pairRepo.Authenticate("alice", "Old1234$"), ErrFirstStartCutShort)
+	require.True(t, pairRepo.IsFirstLogin(), "the user picks a sign-up or a restore again")
+	require.NoError(t, pairRepo.Authenticate("carol", "New1234$"), "and may pick another login")
+	pairRepo.Logout()
+	require.NoError(t, db.Run(mustStoreKey(t, "carol", "New1234$")))
+	recordKey := local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodePrivateKeyName).Build()
+	require.NoError(t, db.Delete(recordKey))
+	require.NoError(t, db.Set(local_store.NewPrefixBuilder("/TWEETS").AddRootID("kept").Build(), []byte("tweet")))
+	db.Close()
+	require.NotErrorIs(t, pairRepo.Authenticate("carol", "New1234$"), ErrFirstStartCutShort, "a store with any record is never erased")
 	pairRepo.Logout()
 
 	phrase, err := security.EncodeMnemonic(storeKey)

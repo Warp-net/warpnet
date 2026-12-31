@@ -165,3 +165,27 @@ func TestAProfileRefreshTakesTheNodeIdChangeKeyFromTheUsersOwnNode(t *testing.T)
 	require.Equal(t, ownerNewNodeId, rescued.NodeId)
 	require.False(t, rescued.IsFrozen)
 }
+
+func TestAFirstMeetingTakesTheNodeIdChangeKeyOnlyFromTheUsersOwnNode(t *testing.T) {
+	const ownNodeId, strangerNodeId = "alices-node", "strangers-node"
+	key := []byte("NodeId change key")
+	answer := domain.User{Id: "alice-id", Username: "alice", NodeId: ownNodeId, NodeIdChangeKey: key}
+	streamer := stubUserStreamer{genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
+		return json.Marshal(answer)
+	}}
+	for askedNodeId, want := range map[string][]byte{ownNodeId: key, strangerNodeId: nil} {
+		users := newMemoryUserRepo(t)
+		h := StreamGetUserHandler(stubUserTweetsCounter{}, stubUserFollowsCounter{}, users, stubAuth{owner: domain.Owner{UserId: "me", NodeId: "my-node"}}, streamer)
+		_, err := h(marshal(t, event.GetUserEvent{UserId: "alice-id", NodeId: askedNodeId}), nil)
+		require.NoError(t, err)
+		stored, err := users.Get("alice-id")
+		require.NoError(t, err)
+		require.Equal(t, want, stored.NodeIdChangeKey, askedNodeId)
+
+		users = newMemoryUserRepo(t)
+		storeUsers(users, []domain.User{answer}, askedNodeId, stubStreamer{}.NodeInfo())
+		stored, err = users.Get("alice-id")
+		require.NoError(t, err)
+		require.Equal(t, want, stored.NodeIdChangeKey, "in a list of users from "+askedNodeId)
+	}
+}

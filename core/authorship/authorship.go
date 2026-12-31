@@ -80,6 +80,9 @@ func FetchActor(
 	if actor.Id == "" {
 		return domain.User{}, database.ErrUserNotFound
 	}
+	if actor.NodeId != senderNodeId {
+		actor.NodeIdChangeKey = nil // only the user's own node tells it
+	}
 	if _, err := userRepo.Create(actor); err != nil && !errors.Is(err, database.ErrUserAlreadyExists) {
 		return domain.User{}, err
 	}

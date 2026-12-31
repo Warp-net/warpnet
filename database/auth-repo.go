@@ -60,11 +60,13 @@ const (
 var (
 	ErrNilAuthRepo         = local_store.DBError("auth repo is nil")
 	ErrEmptyCredentials    = local_store.DBError("login or password is empty")
+	ErrWrongPassword       = local_store.ErrWrongPassword
 	ErrWrongRecoveryPhrase = local_store.DBError("wrong recovery phrase")
 	ErrNoAccount           = local_store.DBError("there is no account on this device")
 	ErrSamePassword        = local_store.DBError("the new login and password must differ from the old ones")
 	ErrNoNodePrivateKey    = local_store.DBError("the store has no node private key to change")
 	ErrAccountExists       = local_store.DBError("this device already has an account: log in")
+	ErrFirstStartCutShort  = local_store.DBError("the first start on this device was cut short: sign up or restore the account again")
 )
 
 type AuthStorer interface {
@@ -77,6 +79,8 @@ type AuthStorer interface {
 	Set(key local_store.DatabaseKey, value []byte) error
 	Get(key local_store.DatabaseKey) ([]byte, error)
 	NewTxn() (local_store.WarpTransactioner, error)
+	IsEmpty() (bool, error)
+	Erase() error
 	Close()
 }
 
@@ -126,16 +130,18 @@ func (repo *AuthRepo) Authenticate(username, password string) (err error) {
 		}
 	}
 	if !isNewStore && !repo.db.IsInMemory() {
-		// a store with neither a node private key nor an owner is a restore cut short
-		nodePrivateKey, err := repo.readNodePrivateKey()
+		// a store with no records is a first start cut short: nothing tells whether
+		// it was a sign-up or a restore, so the user picks again
+		isEmpty, err := repo.db.IsEmpty()
 		if err != nil {
 			return err
 		}
-		owner := repo.GetOwner()
-		if len(nodePrivateKey) == 0 && owner.UserId == "" && owner.Login == "" {
-			if err = repo.prepareRestore(storeKey, username, password); err != nil {
+		if isEmpty {
+			repo.db.Close()
+			if err = repo.db.Erase(); err != nil {
 				return err
 			}
+			return ErrFirstStartCutShort
 		}
 	}
 	return repo.startSession(username, password)

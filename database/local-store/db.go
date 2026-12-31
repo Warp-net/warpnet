@@ -1119,6 +1119,23 @@ func decodeUint64(b []byte) uint64 {
 	return binary.BigEndian.Uint64(b)
 }
 
+// IsEmpty reports whether the store has no records.
+func (db *DB) IsEmpty() (bool, error) {
+	if !db.isRunning.Load() {
+		return false, ErrNotRunning
+	}
+	isEmpty := true
+	err := db.badger.View(func(txn *badger.Txn) error {
+		it := txn.NewIterator(badger.IteratorOptions{})
+		defer it.Close()
+		for it.Rewind(); it.Valid() && isEmpty; it.Next() {
+			isEmpty = bytes.Equal(it.Item().Key(), []byte(sequenceKey)) // opening writes it
+		}
+		return nil
+	})
+	return isEmpty, err
+}
+
 func (db *DB) Erase() error {
 	if db == nil {
 		return ErrNotRunning
@@ -1142,6 +1159,7 @@ func (db *DB) Erase() error {
 			return err
 		}
 	}
+	db.hasFirstRunFlag = false
 	log.Infof("database: erased %s", db.dbPath)
 	return nil
 }

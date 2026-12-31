@@ -51,6 +51,9 @@ type faultStore struct {
 	mx     sync.Mutex
 }
 
+func (s *faultStore) IsEmpty() (bool, error) { return s.db.IsEmpty() }
+func (s *faultStore) Erase() error           { return s.db.Erase() }
+
 func newFaultStore(t *testing.T) *faultStore {
 	t.Helper()
 	return &faultStore{db: newTestDB(t), failOn: map[string]int{}, counts: map[string]int{}}

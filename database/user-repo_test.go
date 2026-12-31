@@ -179,9 +179,9 @@ func (s *UserRepoTestSuite) TestSearch_AWholeNodeIdFindsOnlyItsUser() {
 	s.Equal("z-victim", hits[0].Id)
 }
 
-func (s *UserRepoTestSuite) TestNodeIdChangeKeyComesOnlyWithUpdateNodeId() {
+func (s *UserRepoTestSuite) TestAnUpdateNeverChangesTheNodeIdChangeKey() {
 	key := []byte("NodeId change key")
-	_, err := s.repo.Create(domain.User{Id: "u-change", NodeId: "node-change", NodeIdChangeKey: key})
+	_, err := s.repo.Create(domain.User{Id: "u-change", NodeId: "node-change"})
 	s.Require().NoError(err)
 	_, err = s.repo.Update("u-change", domain.User{NodeIdChangeKey: key})
 	s.Require().NoError(err)
@@ -194,6 +194,29 @@ func (s *UserRepoTestSuite) TestNodeIdChangeKeyComesOnlyWithUpdateNodeId() {
 	stored, err = s.repo.Get("u-change")
 	s.Require().NoError(err)
 	s.Equal(key, stored.NodeIdChangeKey)
+
+	_, err = s.repo.Create(domain.User{Id: "u-met", NodeId: "node-met", NodeIdChangeKey: key})
+	s.Require().NoError(err)
+	stored, err = s.repo.Get("u-met")
+	s.Require().NoError(err)
+	s.Equal(key, stored.NodeIdChangeKey, "the first record brings it")
+}
+
+func (s *UserRepoTestSuite) TestASignedProfileOfAnySizeIsNotKept() {
+	small, huge := &domain.SignedRecord{Body: "small"}, &domain.SignedRecord{Body: strings.Repeat("x", maxSignedProfileSize+1)}
+	_, err := s.repo.Create(domain.User{Id: "u-signed", SignedRecord: huge})
+	s.Require().NoError(err)
+	stored, err := s.repo.Get("u-signed")
+	s.Require().NoError(err)
+	s.Nil(stored.SignedRecord)
+
+	_, err = s.repo.Update("u-signed", domain.User{SignedRecord: small})
+	s.Require().NoError(err)
+	_, err = s.repo.Update("u-signed", domain.User{SignedRecord: huge})
+	s.Require().NoError(err)
+	stored, err = s.repo.Get("u-signed")
+	s.Require().NoError(err)
+	s.Equal(small, stored.SignedRecord, "the last good one stays")
 }
 
 func (s *UserRepoTestSuite) TestSearch_CaseInsensitive() {

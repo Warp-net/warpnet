@@ -165,6 +165,10 @@ func StreamGetUserHandler(
 			if fetchErr != nil || fetchedUser.Username == "" {
 				return nil, fmt.Errorf("get user: other user %w", err)
 			}
+			// only the user's own node tells its NodeId change key
+			if fetchedUser.NodeId != nodeId {
+				fetchedUser.NodeIdChangeKey = nil
+			}
 			_, _ = repo.Create(fetchedUser)
 			return fetchedUser, nil
 		}
@@ -511,10 +515,10 @@ func storeUsers(userRepo UserFetcher, users []domain.User, sourceNodeId string, 
 			_, _ = userRepo.CreateWithTTL(user, bridgedUserTTL)
 			continue
 		}
-		_, _ = userRepo.Create(user)
 		if user.NodeId != sourceNodeId {
 			user.NodeIdChangeKey = nil
 		}
+		_, _ = userRepo.Create(user)
 		local, err := userRepo.Get(user.Id)
 		if err != nil {
 			continue

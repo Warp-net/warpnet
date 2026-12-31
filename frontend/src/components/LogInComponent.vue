@@ -31,11 +31,11 @@ resulting from the use or misuse of this software.
         <p v-if="restoreError" class="text-red-700 text-sm font-medium mt-2" role="alert">{{ restoreError }}</p>
         <ConfirmFollowings v-else-if="isConfirmingFollowings" class="mt-4" :followings="found.followings" @done="finishRestore" />
       </template>
-      <p v-else-if="restoreError" class="text-red-700 text-sm font-medium" role="alert">{{ restoreError }}</p>
       <p v-else-if="picked" class="font-normal">
         <i class="fas fa-circle-notch fa-spin mr-2" aria-hidden="true"></i>{{ $t('Restoring {name}…', { name: picked.username || picked.id }) }}
       </p>
       <div v-else-if="candidates.length" class="text-left">
+        <p v-if="restoreError" class="mb-3 text-red-700 text-sm font-medium" role="alert">{{ restoreError }}</p>
         <p class="font-bold">{{ $t('Is this your account?') }}</p>
         <p class="font-normal text-sm mt-1">{{ $t('This is what other nodes answered, and nodes can lie. Check the name and the profile: once restored, the choice stays on this device.') }}</p>
         <ul class="mt-3 space-y-3">
@@ -58,11 +58,13 @@ resulting from the use or misuse of this software.
           {{ $t('None of these: search further') }}
         </button>
       </div>
+      <p v-else-if="restoreError" class="text-red-700 text-sm font-medium" role="alert">{{ restoreError }}</p>
       <template v-else>
         <p class="font-normal">
           <i class="fas fa-circle-notch fa-spin mr-2" aria-hidden="true"></i>{{ $t('Looking for your account on {network}…', { network: restoreNetwork }) }}
         </p>
-        <p v-if="isOldAccount" class="font-normal mt-2 text-sm">{{ $t('Searching among older accounts too.') }}</p>
+        <p v-if="isSearchingOldAccounts" class="font-normal mt-2 text-sm">{{ $t('Searching among older accounts too.') }}</p>
+        <p v-else-if="isOldAccount" class="font-normal mt-2 text-sm">{{ $t('The search among older accounts starts when this one ends: in two minutes or less.') }}</p>
         <div v-else-if="mode !== 'restore'" class="mt-3 text-sm">
           <p class="font-normal">{{ $t('Did you make the account in 2026 or earlier and never change its login and password since? Then it is found by its old node ID. For a newer account do not turn this on: it makes your password easier to guess.') }}</p>
           <button type="button" @click="isOldAccount = true" class="mt-1 text-blue flat-btn">{{ $t('My account is older') }}</button>
@@ -72,7 +74,7 @@ resulting from the use or misuse of this software.
       <p v-if="!restoreError && !isConfirmingFollowings" class="font-bold mt-4 text-sm" data-testid="restore-stay-on">
         <i class="fas fa-exclamation-triangle mr-1" aria-hidden="true"></i>{{ isDesktop ? $t('Do not turn off the computer, put it to sleep or close the app until the restore is over: it can take up to half an hour.') : $t('Do not turn off or put to sleep the computer the node runs on, and do not stop the node, until the restore is over: it can take up to half an hour.') }}
       </p>
-      <div v-if="!found && (!picked || restoreError)" class="mt-4">
+      <div v-if="!found && !picked" class="mt-4">
         <button v-if="isDesktop" type="button" @click="cancelRestore" class="text-blue text-sm flat-btn">
           {{ $t('Stop and delete the data on this device') }}
         </button>
@@ -225,7 +227,7 @@ export default {
   props: {
     isNewDevice: { type: Boolean, default: false },
   },
-  emits: ["cancel"],
+  emits: ["cancel", "failed"],
   data() {
     return {
       username: "",
@@ -240,6 +242,7 @@ export default {
       searching: false,
       searchRounds: 0,
       isOldAccount: false,
+      isSearchingOldAccounts: false,
       candidates: [],
       picked: null,
       found: null,
@@ -320,6 +323,7 @@ export default {
         console.log("error signing in", error);
         this.errorMessage = error?.message || t("Unknown error during sign-in.");
         this.showErrorModal = true;
+        this.$emit("failed");
       } finally {
         this.isLoading = false;
       }
@@ -339,8 +343,10 @@ export default {
     async searchAccount() {
       this.candidates = [];
       this.searchRounds = 0;
+      this.restoreError = "";
       try {
         while (this.searching && !this.candidates.length) {
+          this.isSearchingOldAccounts = this.isOldAccount;
           const result = await warpnetService.restoreAccount("", { isOldAccount: this.isOldAccount });
           this.candidates = result?.candidates || [];
           this.searchRounds++;
@@ -352,6 +358,7 @@ export default {
     },
     async pickAccount(user) {
       this.picked = user;
+      this.restoreError = "";
       try {
         this.found = await warpnetService.restoreAccount(user.id, { isOldAccount: this.isOldAccount });
         await warpnetService.logoutUser();
@@ -365,6 +372,7 @@ export default {
         this.finishRestore();
       } catch (error) {
         console.log("error restoring", error);
+        this.picked = null;
         this.restoreError = error?.message || t("Unknown error during sign-in.");
       }
     },

@@ -185,6 +185,13 @@ type SignedRecord struct {
 	Sig    []byte `json:"sig"`
 }
 
+func (r *SignedRecord) Size() int {
+	if r == nil {
+		return 0
+	}
+	return len(r.Body) + len(r.NodeId) + len(r.Sig)
+}
+
 type RecommendationReason string
 
 const (
