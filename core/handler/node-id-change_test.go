@@ -33,7 +33,7 @@ func rotatedUser(t *testing.T, userId, login string) (before, after domain.User)
 	require.NoError(t, moved.ChangePassword(login, "Old1234$", login+"-moved", "New1234$"))
 	to, err := warpnet.IDFromPublicKey(moved.PrivateKey().Public().(ed25519.PublicKey))
 	require.NoError(t, err)
-	chain, err := identity.Chain(nil).Extend(userId, oldKey, moved.PrivateKey())
+	chain, err := identity.Chain(nil).Extend(userId, nil, oldKey, moved.PrivateKey())
 	require.NoError(t, err)
 	return domain.User{Id: userId, NodeId: from.String(), Username: "alice"},
 		domain.User{Id: userId, NodeId: to.String(), Username: "alice", NodeIdChanges: chain}
@@ -62,6 +62,26 @@ func TestStoreUsersFollowsANodeIdChangeFromAThirdPartyCopy(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, after.NodeId, got.NodeId, "a verified chain changes the NodeId even from a copy")
 	require.Equal(t, "alice", got.Username, "a copy changes the node and the chain, nothing else")
+}
+
+func TestStoreUsersTakesTheCancelKeyOnlyFromTheUsersNode(t *testing.T) {
+	user, _ := rotatedUser(t, "alice-id", "alice")
+	users := newMemoryUserRepo(t)
+
+	forged := user
+	forged.CancelKey = []byte("a stranger's key")
+	storeUsers(users, []domain.User{forged}, "some-other-node", warpnet.NodeInfo{})
+	got, err := users.Get("alice-id")
+	require.NoError(t, err)
+	require.Empty(t, got.CancelKey)
+
+	own := user
+	own.CancelKey = []byte("alice's key")
+	storeUsers(users, []domain.User{own}, user.NodeId, warpnet.NodeInfo{})
+	storeUsers(users, []domain.User{forged}, "some-other-node", warpnet.NodeInfo{})
+	got, err = users.Get("alice-id")
+	require.NoError(t, err)
+	require.Equal(t, own.CancelKey, got.CancelKey)
 }
 
 func TestStoreUsersIgnoresAForgedChainInACopy(t *testing.T) {

@@ -2,11 +2,13 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	stdjson "encoding/json"
 	"errors"
+	"os"
 	"sync"
 	"testing"
 	"time"
@@ -19,6 +21,7 @@ import (
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
 	"github.com/Warp-net/warpnet/security"
+	log "github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/require"
 )
 
@@ -281,8 +284,14 @@ func TestAppCall(t *testing.T) {
 	})
 
 	t.Run("routed call without an attached node", func(t *testing.T) {
+		var logged bytes.Buffer
+		log.SetOutput(&logged)
+		defer log.SetOutput(os.Stderr)
 		a := liveApp(t, &stubAuthService{}, nil)
-		resp := a.Call(AppMessage{MessageId: "1", Path: "/private/get/info", Body: []byte("{}")})
+		resp := a.Call(AppMessage{MessageId: "1", Path: "/private/get/info", Body: []byte(`{"login":"alice","password":"Secret1234$"}`)})
+		require.Contains(t, logged.String(), "/private/get/info")
+		require.NotContains(t, logged.String(), "alice")
+		require.NotContains(t, logged.String(), "Secret1234$")
 		require.Contains(t, errBody(t, resp.Body), "not attached server node")
 	})
 
@@ -481,9 +490,18 @@ func (f *fakeAuthStore) ChangePassword(_, _, _, _ string) error {
 	f.open = true
 	return nil
 }
-func (f *fakeAuthStore) GetRecoveryPhrase(string, string) (string, error)  { return "", nil }
-func (f *fakeAuthStore) GetNodeIdChanges() ([]domain.NodeIdChange, error)  { return nil, nil }
-func (f *fakeAuthStore) SetNodeIdChanges([]domain.NodeIdChange) error      { return nil }
+func (f *fakeAuthStore) GetRecoveryPhrase(string, string) (string, error) { return "", nil }
+func (f *fakeAuthStore) GetNodeIdChanges() ([]domain.NodeIdChange, error) { return nil, nil }
+func (f *fakeAuthStore) SetNodeIdChanges([]domain.NodeIdChange) error     { return nil }
+func (f *fakeAuthStore) ListOldDerivedNodePrivateKeys() ([]ed25519.PrivateKey, error) {
+	return nil, nil
+}
+func (f *fakeAuthStore) IsOldNodeId(string, string) (bool, error) { return false, nil }
+func (f *fakeAuthStore) IsSignUp() bool                           { return false }
+
+func (f *fakeAuthStore) GetCancelKey() (ed25519.PrivateKey, error) {
+	return ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize)), nil
+}
 func (f *fakeAuthStore) GetFirstNodePrivateKey() ed25519.PrivateKey        { return f.key }
 func (f *fakeAuthStore) DeriveNodePrivateKey() (ed25519.PrivateKey, error) { return f.key, nil }
 func (f *fakeAuthStore) SetNodePrivateKey(ed25519.PrivateKey) error        { return nil }

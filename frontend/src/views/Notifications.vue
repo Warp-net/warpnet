@@ -184,6 +184,7 @@ resulting from the use or misuse of this software.
                     @click.stop="openActor(group.head, group.actors[0])"
                   >{{ labelOf(group).name }}</button>{{ labelOf(group).rest }}
                 </template>
+                <template v-else-if="group.head.type === 'account_moved'">{{ $t('Your account was restored on another device. If it was not you, someone has your login and password or your recovery phrase: change your login and password on this device now to take the account back') }}</template>
                 <template v-else>{{ group.head.text }}</template>
                 <span class="text-dark"> · {{ $filters.timeago(group.head.created_at) }}</span>
               </p>
@@ -470,6 +471,7 @@ export default {
         retweet: 'fas fa-retweet text-green-500',
         follow: 'fas fa-user-plus text-blue',
         moderation: 'fas fa-shield-alt text-blue',
+        account_moved: 'fas fa-exclamation-triangle text-red-600',
         message: 'fas fa-envelope text-blue',
         order_limit: `${currencyIcon()} text-blue`,
       }[type] || 'fas fa-bell text-blue';

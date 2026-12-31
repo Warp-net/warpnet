@@ -8,6 +8,7 @@ import (
 	"time"
 
 	local_store "github.com/Warp-net/warpnet/database/local-store"
+	"github.com/Warp-net/warpnet/domain"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
@@ -28,6 +29,28 @@ func (s *FollowerRepoTestSuite) SetupSuite() {
 func (s *FollowerRepoTestSuite) TestFollow_Success() {
 	err := s.repo.Follow("user1", "user2")
 	assert.NoError(s.T(), err)
+}
+
+func (s *FollowerRepoTestSuite) TestSignedFollowGoesWithTheFollow() {
+	signed := domain.SignedRecord{Body: `{"a":1}`, NodeId: "node", Sig: []byte("sig")}
+	s.Require().NoError(s.repo.Follow("signer", "idol"))
+	none, err := s.repo.GetSignedFollow("signer", "idol")
+	s.Require().NoError(err)
+	s.Nil(none)
+
+	s.Require().NoError(s.repo.SetSignedFollow("signer", "idol", signed))
+	stored, err := s.repo.GetSignedFollow("signer", "idol")
+	s.Require().NoError(err)
+	s.Equal(&signed, stored)
+	followers, _, err := s.repo.GetFollowers("idol", nil, nil)
+	s.Require().NoError(err)
+	s.Equal([]string{"signer"}, followers, "the signature is no follower of its own")
+
+	s.Require().NoError(s.repo.Unfollow("signer", "idol"))
+	gone, err := s.repo.GetSignedFollow("signer", "idol")
+	s.Require().NoError(err)
+	s.Nil(gone)
+	s.Error(s.repo.SetSignedFollow("", "idol", signed))
 }
 
 func (s *FollowerRepoTestSuite) TestFollow_EmptyParams() {

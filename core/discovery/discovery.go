@@ -34,6 +34,7 @@ import (
 	"github.com/hashicorp/golang-lru/v2/expirable"
 	"math/rand/v2"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/Warp-net/warpnet/core/backoff"
@@ -84,6 +85,7 @@ type UserStorer interface {
 
 type UserIdentity interface {
 	UpdateNodeId(user domain.User) (domain.User, error)
+	IsMovedAway(own, claimed domain.User) bool
 }
 
 type Notifier interface {
@@ -124,6 +126,9 @@ type discoveryService struct {
 	stopChan        chan struct{}
 
 	aliasCache *expirable.LRU[warpnet.WarpPeerID, warpnet.WarpPeerID]
+
+	// isMoveNotified: the owner knows its account moved to another node
+	isMoveNotified atomic.Bool
 
 	events warpnet.PeerEmitter
 }
@@ -372,6 +377,7 @@ func (s *discoveryService) handleAsMember(peer discoveredPeer) {
 	// another node would give the owner that node's NodeId.
 	if ownerId := s.node.NodeInfo().OwnerId; ownerId != "" && info.OwnerId == ownerId {
 		log.Warnf("discovery: node %s claims this node's owner %s", pi.ID.String(), ownerId)
+		s.notifyIfMoved(pi, ownerId)
 		return
 	}
 
@@ -448,6 +454,36 @@ func (s *discoveryService) handleAsMember(peer discoveredPeer) {
 		ActorId:     newUser.Id,
 	}); err != nil {
 		log.Warnf("discovery: notify new user %s: %v", newUser.Id, err)
+	}
+}
+
+// notifyIfMoved warns the owner once when the node of pi proves with our own
+// key's signature that the account moved to it: whoever did it had the login
+// and password or the recovery phrase.
+func (s *discoveryService) notifyIfMoved(pi warpnet.WarpAddrInfo, ownerId string) {
+	if s.isMoveNotified.Load() {
+		return
+	}
+	own, err := s.userRepo.Get(ownerId)
+	if err != nil {
+		log.Warnf("discovery: get owner %s: %v", ownerId, err)
+		return
+	}
+	claimed, err := s.requestNodeUser(pi, ownerId)
+	if err != nil {
+		log.Warnf("discovery: owner's record of node %s: %v", pi.ID.String(), err)
+		return
+	}
+	if !s.identity.IsMovedAway(own, claimed) || !s.isMoveNotified.CompareAndSwap(false, true) {
+		return
+	}
+	if err := s.notifier.Add(domain.Notification{
+		Type:        domain.NotificationMovedType,
+		Text:        "Your account was restored on another device. If it was not you, someone has your login and password or your recovery phrase: change your login and password on this device now to take the account back",
+		RecepientId: ownerId,
+	}); err != nil {
+		s.isMoveNotified.Store(false)
+		log.Warnf("discovery: notify that the account moved: %v", err)
 	}
 }
 

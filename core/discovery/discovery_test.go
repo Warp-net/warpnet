@@ -646,6 +646,47 @@ func TestHandleAsMember_NotifiesOwnerOfNewUser(t *testing.T) {
 	}
 }
 
+func TestHandleAsMember_WarnsTheOwnerOnceThatTheAccountMoved(t *testing.T) {
+	newKey := func() (ed25519.PrivateKey, string) {
+		_, key, err := ed25519.GenerateKey(nil)
+		require.NoError(t, err)
+		id, err := warpnet.IDFromPublicKey(key.Public().(ed25519.PublicKey))
+		require.NoError(t, err)
+		return key, id.String()
+	}
+	ownKey, ownNodeId := newKey()
+	thiefKey, _ := newKey()
+	stranger, _ := newKey()
+
+	s, node, users, _ := newService(t)
+	notifier := &fakeNotifier{}
+	s.notifier = notifier
+	users.users["self-owner"] = domain.User{Id: "self-owner", NodeId: ownNodeId}
+	node.infoResp = infoJSON(t, warpnet.NodeInfo{OwnerId: "self-owner"})
+
+	answer := func(keys ...ed25519.PrivateKey) {
+		chain, err := identity.Chain(nil).Extend("self-owner", nil, keys...)
+		require.NoError(t, err)
+		node.userResp, err = json.Marshal(domain.User{Id: "self-owner", NodeIdChanges: chain})
+		require.NoError(t, err)
+	}
+
+	answer()
+	s.handleAsMember(discovered(peerID))
+	answer(stranger, thiefKey)
+	s.handleAsMember(discovered(peerID))
+	assert.Empty(t, notifier.added, "a claim our key never signed is no news")
+
+	answer(ownKey, thiefKey)
+	s.handleAsMember(discovered(peerID))
+	s.handleAsMember(discovered(peerID))
+	require.Len(t, notifier.added, 1)
+	assert.Equal(t, domain.NotificationMovedType, notifier.added[0].Type)
+	assert.Equal(t, "self-owner", notifier.added[0].RecepientId)
+	created, updated := users.counts()
+	assert.Zero(t, created+updated, "the owner's record stays")
+}
+
 func TestHandleAsMember_NilDependenciesAreInert(t *testing.T) {
 	var s *discoveryService
 	assert.NotPanics(t, func() { s.handleAsMember(discovered(peerID)) })
@@ -802,7 +843,7 @@ func signedNodeIdChange(t *testing.T, userId string) (from, to string, change do
 	require.NoError(t, err)
 	_, newKey, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
-	chain, err := identity.Chain(nil).Extend(userId, oldKey, newKey)
+	chain, err := identity.Chain(nil).Extend(userId, nil, oldKey, newKey)
 	require.NoError(t, err)
 	return chain[0].From, chain[0].To, chain[0]
 }
@@ -882,8 +923,6 @@ func TestHandleAsMember_AnotherNodeNeverChangesTheOwnersNodeId(t *testing.T) {
 
 	s.handleAsMember(discovered(peerID))
 
-	_, streamed, _ := node.snapshot()
-	assert.NotContains(t, streamed, string(event.PUBLIC_GET_USER), "the owner's record is not asked from another node")
 	created, updated := users.counts()
 	assert.Zero(t, created)
 	assert.Zero(t, updated, "only this node's own login writes its owner")

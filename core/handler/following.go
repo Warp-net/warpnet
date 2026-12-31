@@ -28,13 +28,17 @@ resulting from the use or misuse of this software.
 package handler
 
 import (
+	"context"
+	"crypto/ed25519"
 	"errors"
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/Warp-net/warpnet/core/authorship"
 	"github.com/Warp-net/warpnet/core/bridge"
+	"github.com/Warp-net/warpnet/core/identity"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
@@ -50,6 +54,7 @@ type FollowNodeStreamer interface {
 
 type FollowingAuthStorer interface {
 	GetOwner() domain.Owner
+	PrivateKey() ed25519.PrivateKey
 }
 
 type FollowingUserStorer interface {
@@ -70,6 +75,8 @@ type FollowingStorer interface {
 	GetFollowings(userId string, limit *uint64, cursor *string) ([]string, string, error)
 	IsFollowing(ownerId, otherUserId string) bool
 	IsFollower(ownerId, otherUserId string) bool
+	SetSignedFollow(fromUserId, toUserId string, signed domain.SignedRecord) error
+	GetSignedFollow(fromUserId, toUserId string) (*domain.SignedRecord, error)
 	AddFollowRequest(targetUserId, followerId string) error
 	RemoveFollowRequest(targetUserId, followerId string) error
 	ListFollowRequests(targetUserId string, limit *uint64, cursor *string) ([]string, string, error)
@@ -129,6 +136,12 @@ func StreamFollowHandler(
 			if err != nil && !errors.Is(err, database.ErrAlreadyFollowed) {
 				return nil, err
 			}
+			if follow, signErr := identity.VerifyFollow(ev.Signed, followerUser.ListNodeIds()); signErr == nil &&
+				follow.FollowerId == ev.FollowerId && follow.FollowingId == ownerUserId && follow.FollowingNodeId == owner.NodeId {
+				if setErr := followRepo.SetSignedFollow(ev.FollowerId, ownerUserId, *ev.Signed); setErr != nil {
+					log.Errorf("follow handler: storing signed follow: %v", setErr)
+				}
+			}
 			if err == nil {
 				if notifyErr := notifyRepo.Add(domain.Notification{
 					Type:        domain.NotificationFollowType,
@@ -157,10 +170,7 @@ func StreamFollowHandler(
 		}
 
 		if owner.NodeId != followingUser.NodeId {
-			go notifyFollowedNode(streamer, followingUser.NodeId, event.PUBLIC_POST_FOLLOW, event.NewFollowEvent{
-				FollowingId: ev.FollowingId,
-				FollowerId:  ev.FollowerId,
-			})
+			go notifyFollowedNode(streamer, followingUser.NodeId, event.PUBLIC_POST_FOLLOW, buildFollowEvent(authRepo, followingUser))
 		}
 		if isAlreadyFollowed {
 			return event.Accepted, nil
@@ -219,7 +229,14 @@ func StreamIsFollowerHandler(
 		ownerUserId := authRepo.GetOwner().UserId
 
 		isFollower := followRepo.IsFollower(ownerUserId, ev.UserId)
-		return event.IsFollowerResponse{IsFollower: isFollower}, nil
+		if !isFollower {
+			return event.IsFollowerResponse{}, nil
+		}
+		signed, err := followRepo.GetSignedFollow(ev.UserId, ownerUserId)
+		if err != nil {
+			log.Errorf("is follower: signed follow of %s: %v", ev.UserId, err)
+		}
+		return event.IsFollowerResponse{IsFollower: true, Signed: signed}, nil
 	}
 }
 
@@ -294,6 +311,82 @@ func StreamUnfollowHandler(
 		}
 
 		return event.Accepted, nil
+	}
+}
+
+// buildFollowEvent returns the owner's follow of followingUser, signed unless the
+// user is a bridged one: a bridge keeps no signatures.
+func buildFollowEvent(authRepo FollowingAuthStorer, followingUser domain.User) event.NewFollowEvent {
+	ownerId := authRepo.GetOwner().UserId
+	follow := event.NewFollowEvent{FollowerId: ownerId, FollowingId: followingUser.Id}
+	if bridge.IsBridged(followingUser.Network) {
+		return follow
+	}
+	signed, err := identity.SignFollow(authRepo.PrivateKey(), domain.Follow{
+		FollowerId:      ownerId,
+		FollowingId:     followingUser.Id,
+		FollowingNodeId: followingUser.NodeId,
+		CreatedAt:       time.Now().UTC(),
+	})
+	if err != nil {
+		log.Errorf("follow handler: sign follow of %s: %v", followingUser.Id, err)
+	}
+	follow.Signed = signed
+	return follow
+}
+
+const (
+	resendFollowsDelay    = 10 * time.Minute
+	resendFollowsInterval = 7 * 24 * time.Hour
+	resendFollowPause     = time.Second
+)
+
+// ResendSignedFollows sends the owner's follows again, one by one, to the online
+// followed nodes: a follow made before signatures, or kept by a node that did
+// not know them yet, gets its signature this way. It runs until ctx is done.
+func ResendSignedFollows(
+	ctx context.Context,
+	followRepo FollowingStorer,
+	authRepo FollowingAuthStorer,
+	userRepo FollowingUserStorer,
+	streamer FollowNodeStreamer,
+) {
+	timer := time.NewTimer(resendFollowsDelay)
+	defer timer.Stop()
+	pause := time.NewTicker(resendFollowPause)
+	defer pause.Stop()
+	limit := uint64(100)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-timer.C:
+		}
+		owner, cursor := authRepo.GetOwner(), ""
+		for owner.UserId != "" && cursor != event.EndCursor {
+			ids, next, err := followRepo.GetFollowings(owner.UserId, &limit, &cursor)
+			if err != nil {
+				log.Warnf("resend follows: %v", err)
+				break
+			}
+			for _, id := range ids {
+				user, err := userRepo.Get(id)
+				if err != nil || user.IsOffline || user.NodeId == "" || user.NodeId == owner.NodeId || bridge.IsBridged(user.Network) {
+					continue
+				}
+				select {
+				case <-ctx.Done():
+					return
+				case <-pause.C:
+				}
+				notifyFollowedNode(streamer, user.NodeId, event.PUBLIC_POST_FOLLOW, buildFollowEvent(authRepo, user))
+			}
+			if len(ids) == 0 || next == "" || next == cursor {
+				break
+			}
+			cursor = next
+		}
+		timer.Reset(resendFollowsInterval)
 	}
 }
 

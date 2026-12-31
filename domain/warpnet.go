@@ -174,6 +174,26 @@ type Tweet struct {
 	Price         *Price           `json:"price,omitempty"`
 
 	Recommendation *TweetRecommendation `json:"recommendation,omitempty"`
+
+	// Signed is the tweet as its author signed it.
+	Signed *SignedRecord `json:"signed,omitempty"`
+}
+
+// SignedRecord is a record in the text its author's node signed. Other nodes
+// only keep it: the author checks it on a restore, with its own key.
+type SignedRecord struct {
+	Body   string `json:"body"`
+	NodeId string `json:"node_id"`
+	Sig    []byte `json:"sig"`
+}
+
+// Follow is what a follower signs. It names the node of the followed user, so
+// no other node can pass for that user later.
+type Follow struct {
+	FollowerId      string    `json:"follower_id"`
+	FollowingId     string    `json:"following_id"`
+	FollowingNodeId string    `json:"following_node_id"`
+	CreatedAt       time.Time `json:"created_at"`
 }
 
 type RecommendationReason string
@@ -387,8 +407,13 @@ type User struct {
 	Locked bool `json:"locked,omitempty"`
 	// NodeIdChanges lists every change of the user's NodeId, oldest first.
 	NodeIdChanges []NodeIdChange `json:"node_id_changes,omitempty"`
+	// CancelKey is the public cancel key of the user's first NodeId; a later one
+	// is in the NodeId change that brought it.
+	CancelKey []byte `json:"cancel_key,omitempty"`
 	// IsFrozen: two NodeId changes left one NodeId, so the NodeId no longer changes.
 	IsFrozen bool `json:"is_frozen,omitempty"`
+	// Signed is the profile as the user's node signed it.
+	Signed *SignedRecord `json:"signed,omitempty"`
 }
 
 // NodeIdChange records that a user's NodeId changed, as it does with a new
@@ -403,6 +428,12 @@ type NodeIdChange struct {
 	IssuedAt time.Time `json:"issued_at"`
 	FromSig  []byte    `json:"from_sig"`
 	ToSig    []byte    `json:"to_sig"`
+	// CancelKey is the public cancel key the device has from this change on, and
+	// CancelSig the signature by the one it had before. The cancel key never
+	// leaves the device, so of two changes that left one NodeId the one it signed
+	// is the owner's, not made with a stolen login and password or phrase.
+	CancelKey []byte `json:"cancel_key,omitempty"`
+	CancelSig []byte `json:"cancel_sig,omitempty"`
 }
 
 // ListNodeIds returns every node the user has had, the current one last.
@@ -415,6 +446,25 @@ func (u User) ListNodeIds() []string {
 		ids = append(ids, h.To)
 	}
 	return ids
+}
+
+// RestoreCandidate is a user peers keep on the NodeId a restore looks for.
+type RestoreCandidate struct {
+	User       User `json:"user"`
+	PeersCount int  `json:"peers_count"`
+	// IsSigned: a NodeId change or a profile signed by the account's own key names the user.
+	IsSigned bool `json:"is_signed"`
+	// IsProfileSigned: the profile itself is signed, not the word of most peers.
+	IsProfileSigned bool `json:"is_profile_signed"`
+	// IsOnline: a node with the user's NodeId answers, so the old device still works.
+	IsOnline bool `json:"is_online"`
+}
+
+// RestoredFollowing is a user a member says the account follows.
+type RestoredFollowing struct {
+	User User `json:"user"`
+	// IsSigned: the account signed this follow, and of this very node.
+	IsSigned bool `json:"is_signed"`
 }
 
 type UserModeration struct {
@@ -451,6 +501,7 @@ const (
 	NotificationMessageType    NotificationType = "message"
 	NotificationNewUserType    NotificationType = "new_user"
 	NotificationOrderLimitType NotificationType = "order_limit"
+	NotificationMovedType      NotificationType = "account_moved"
 )
 
 type Notification struct {

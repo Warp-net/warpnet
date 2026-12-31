@@ -65,7 +65,7 @@ func nodeIdOf(t *testing.T, key ed25519.PrivateKey) string {
 
 func signChain(t *testing.T, keys ...ed25519.PrivateKey) Chain {
 	t.Helper()
-	chain, err := Chain(nil).Extend("user", keys...)
+	chain, err := Chain(nil).Extend("user", nil, keys...)
 	require.NoError(t, err)
 	return chain
 }
@@ -73,7 +73,7 @@ func signChain(t *testing.T, keys ...ed25519.PrivateKey) Chain {
 // sameNodeTwice signs a change that leaves the NodeId where it was.
 func sameNodeTwice(t *testing.T, key ed25519.PrivateKey) []domain.NodeIdChange {
 	t.Helper()
-	chain, err := Chain(nil).Extend("user", key, key)
+	chain, err := Chain(nil).Extend("user", nil, key, key)
 	require.NoError(t, err)
 	return chain
 }
@@ -82,17 +82,17 @@ func TestExtendSignsEveryKeyAfterTheChainsEnd(t *testing.T) {
 	keys := []ed25519.PrivateKey{newNodeKey(t), newNodeKey(t), newNodeKey(t)}
 	chain := signChain(t, keys[0], keys[1])
 
-	extended, err := chain.Extend("user", keys...)
+	extended, err := chain.Extend("user", nil, keys...)
 	require.NoError(t, err)
 	require.Len(t, extended, 2, "only the keys after the one the chain ends on are signed")
 	require.NoError(t, extended.Verify("user"))
 	require.Equal(t, nodeIdOf(t, keys[2]), extended[1].To)
 
-	same, err := extended.Extend("user", keys...)
+	same, err := extended.Extend("user", nil, keys...)
 	require.NoError(t, err)
 	require.Equal(t, extended, same, "a chain that ends on the newest key stays as it is")
 
-	_, err = extended.Extend("user", newNodeKey(t), newNodeKey(t))
+	_, err = extended.Extend("user", nil, newNodeKey(t), newNodeKey(t))
 	require.ErrorIs(t, err, ErrBadNodeIdChange, "the keys must reach the NodeId the chain ends on")
 
 	nodeIds, err := ListNodeIds(keys...)
@@ -163,7 +163,7 @@ func TestBadNodeIdChangesAreRefused(t *testing.T) {
 			return c
 		},
 		"signed by an intruder": func(c []domain.NodeIdChange) []domain.NodeIdChange {
-			forged, err := Chain(nil).Extend("user", intruder, k1)
+			forged, err := Chain(nil).Extend("user", nil, intruder, k1)
 			require.NoError(t, err)
 			forged[0].From = c[0].From
 			c[0] = forged[0]
@@ -247,6 +247,7 @@ func (f *fakeUsers) UpdateNodeId(_, oldNodeId string, user domain.User) (domain.
 		return f.stored, errors.New("moved meanwhile")
 	}
 	f.stored.NodeId, f.stored.NodeIdChanges, f.stored.IsFrozen = user.NodeId, user.NodeIdChanges, user.IsFrozen
+	f.stored.CancelKey = user.CancelKey
 	f.saved = append(f.saved, f.stored)
 	return f.stored, nil
 }
@@ -292,7 +293,27 @@ func TestUpdateNodeIdKeepsAChainThatArrivesOnTheSameNode(t *testing.T) {
 	require.Len(t, users.saved, 1)
 }
 
-func TestMergeAgreedCopiesTrustsTheSignedCopy(t *testing.T) {
+func TestGoingBackToAnOldKeyAddsNothingAtTheNextLogin(t *testing.T) {
+	a, b, c := newNodeKey(t), newNodeKey(t), newNodeKey(t)
+	history := []ed25519.PrivateKey{a, b, a}
+	chain := signChain(t, history...)
+	require.Len(t, chain, 2)
+
+	for range 3 {
+		var err error
+		chain, err = chain.Extend("user", nil, history...)
+		require.NoError(t, err)
+		require.Len(t, chain, 2, "a login changes no NodeId")
+	}
+
+	chain, err := chain.Extend("user", nil, append(history, c)...)
+	require.NoError(t, err)
+	require.Len(t, chain, 3)
+	require.NoError(t, chain.Verify("user"))
+	require.Equal(t, nodeIdOf(t, c), chain[2].To)
+}
+
+func TestListRestoreCandidatesTrustsTheSignedCopy(t *testing.T) {
 	k0, k1 := newNodeKey(t), newNodeKey(t)
 	n0, n1 := nodeIdOf(t, k0), nodeIdOf(t, k1)
 	toN1 := signChain(t, k0, k1)
@@ -302,47 +323,278 @@ func TestMergeAgreedCopiesTrustsTheSignedCopy(t *testing.T) {
 	fresh := domain.User{Id: "user", NodeId: n1, Username: "alice", UpdatedAt: &newer}
 	liar := domain.User{Id: "mallory", NodeId: n1, UpdatedAt: &newer}
 
-	chosen, err := NewIdentity(nil).MergeAgreedCopies([]string{n1}, []domain.User{liar, fresh, signed})
-	require.NoError(t, err, "a signed copy outweighs copies with no chain")
-	require.Equal(t, "user", chosen.Id)
-	require.Equal(t, "alice", chosen.Username, "the profile comes from the copy updated last")
-	require.Len(t, chosen.NodeIdChanges, 1, "the chain comes from the longest copy")
-	require.Equal(t, n1, chosen.NodeId)
+	candidates, err := NewIdentity(nil).ListRestoreCandidates([]string{n1}, []domain.User{liar, liar, liar, fresh, signed})
+	require.NoError(t, err)
+	require.Len(t, candidates, 1, "a signed copy outweighs copies with no chain")
+	require.True(t, candidates[0].IsSigned)
+	require.Equal(t, 2, candidates[0].PeersCount)
+	require.Equal(t, "user", candidates[0].User.Id)
+	require.Equal(t, "alice", candidates[0].User.Username, "of equal groups the profile comes from the copy updated last")
+	require.Len(t, candidates[0].User.NodeIdChanges, 1, "the chain comes from the longest copy")
+	require.Equal(t, n1, candidates[0].User.NodeId)
 
 	other := signChain(t, k0, k1)
 	other[0].UserId = "mallory"
-	_, err = NewIdentity(nil).MergeAgreedCopies([]string{n1}, []domain.User{signed, {Id: "mallory", NodeId: n1, NodeIdChanges: other}})
-	require.NoError(t, err, "a chain that does not verify for its user is dropped")
+	candidates, err = NewIdentity(nil).ListRestoreCandidates([]string{n1}, []domain.User{signed, {Id: "mallory", NodeId: n1, NodeIdChanges: other}})
+	require.NoError(t, err)
+	require.Len(t, candidates, 1, "a chain that does not verify for its user is dropped")
 
-	_, err = NewIdentity(nil).MergeAgreedCopies([]string{n0}, []domain.User{{Id: "user", NodeId: n0, NodeIdChanges: toN1}})
+	_, err = NewIdentity(nil).ListRestoreCandidates([]string{n0}, []domain.User{{Id: "user", NodeId: n0, NodeIdChanges: toN1}})
 	require.ErrorIs(t, err, ErrUnknownNodeId, "a chain must end at the copy's NodeId")
 }
 
-func TestMergeAgreedCopiesNeedsCopiesWithNoChainToAgree(t *testing.T) {
-	n0 := nodeIdOf(t, newNodeKey(t))
+func TestOneLyingPeerDoesNotRewriteTheProfile(t *testing.T) {
+	k0, k1 := newNodeKey(t), newNodeKey(t)
+	n1 := nodeIdOf(t, k1)
+	site, past, future := "https://phish.example", time.Now().Add(-time.Hour), time.Now().Add(1000*time.Hour)
 
-	chosen, err := NewIdentity(nil).MergeAgreedCopies([]string{n0}, []domain.User{{Id: "user", NodeId: n0}, {Id: "user", NodeId: n0}})
+	honest := domain.User{Id: "user", NodeId: n1, NodeIdChanges: signChain(t, k0, k1), Username: "alice"}
+	copies := []domain.User{{
+		Id: "user", NodeId: n1, Username: "alice (send USDT)", Website: &site, Network: "mastodon",
+		Moderation: &domain.UserModeration{Strikes: 255}, IsFrozen: true, UpdatedAt: &future,
+	}}
+	for i := range 5 {
+		seen := past.Add(time.Duration(i) * time.Minute)
+		kept := honest
+		kept.UpdatedAt, kept.RoundTripTime, kept.FollowersCount, kept.IsOffline = &seen, int64(i), int64(i), i%2 == 0
+		copies = append(copies, kept)
+	}
+
+	candidates, err := NewIdentity(nil).ListRestoreCandidates([]string{n1}, copies)
 	require.NoError(t, err)
-	require.Equal(t, "user", chosen.Id)
+	user := candidates[0].User
+	require.Equal(t, "alice", user.Username, "a date in the future wins nothing")
+	require.Nil(t, user.Website)
 
-	_, err = NewIdentity(nil).MergeAgreedCopies([]string{n0}, []domain.User{{Id: "user", NodeId: n0}, {Id: "mallory", NodeId: n0}})
-	require.ErrorIs(t, err, ErrUserConflict)
+	alone, err := NewIdentity(nil).ListRestoreCandidates([]string{n1}, copies[:1])
+	require.NoError(t, err)
+	for _, u := range []domain.User{user, alone[0].User} {
+		require.Empty(t, u.Network, "the network, the strikes and the freeze are never the peer's to say")
+		require.Nil(t, u.Moderation)
+		require.False(t, u.IsFrozen)
+	}
+}
 
-	_, err = NewIdentity(nil).MergeAgreedCopies([]string{n0}, []domain.User{{Id: "user", NodeId: nodeIdOf(t, newNodeKey(t))}})
+func TestListRestoreCandidatesNamesEveryUserWithNoChain(t *testing.T) {
+	n0, n1 := nodeIdOf(t, newNodeKey(t)), nodeIdOf(t, newNodeKey(t))
+	user, mallory := domain.User{Id: "user", NodeId: n0}, domain.User{Id: "mallory", NodeId: n0}
+
+	candidates, err := NewIdentity(nil).ListRestoreCandidates([]string{n0}, []domain.User{mallory, user, user})
+	require.NoError(t, err, "one lying peer does not stop the restore")
+	require.Len(t, candidates, 2)
+	require.Equal(t, "user", candidates[0].User.Id, "the one most peers keep comes first")
+	require.Equal(t, 2, candidates[0].PeersCount)
+	require.False(t, candidates[0].IsSigned)
+
+	candidates, err = NewIdentity(nil).ListRestoreCandidates([]string{n0, n1}, []domain.User{{Id: "user", NodeId: n1}, user, user})
+	require.NoError(t, err)
+	require.Equal(t, n0, candidates[0].User.NodeId, "most peers name the NodeId too")
+
+	_, err = NewIdentity(nil).ListRestoreCandidates([]string{n0}, []domain.User{{Id: "user", NodeId: nodeIdOf(t, newNodeKey(t))}})
 	require.ErrorIs(t, err, ErrUnknownNodeId, "a copy on another NodeId says nothing")
-	_, err = NewIdentity(nil).MergeAgreedCopies([]string{n0}, nil)
+	_, err = NewIdentity(nil).ListRestoreCandidates([]string{n0}, nil)
 	require.ErrorIs(t, err, ErrUnknownNodeId)
 }
 
-func TestMergeAgreedCopiesRefusesAnOldNodeId(t *testing.T) {
+func TestListRestoreCandidatesRefusesAnOldNodeId(t *testing.T) {
 	k0, k1, k2 := newNodeKey(t), newNodeKey(t), newNodeKey(t)
 	n0, n1, n2 := nodeIdOf(t, k0), nodeIdOf(t, k1), nodeIdOf(t, k2)
 	toN2 := signChain(t, k0, k1, k2)
 
-	_, err := NewIdentity(nil).MergeAgreedCopies([]string{n1}, []domain.User{{Id: "user", NodeId: n1}, {Id: "user", NodeId: n2, NodeIdChanges: toN2}})
+	_, err := NewIdentity(nil).ListRestoreCandidates([]string{n1}, []domain.User{{Id: "user", NodeId: n1}, {Id: "user", NodeId: n2, NodeIdChanges: toN2}})
 	require.ErrorIs(t, err, ErrOldNodeId, "a chain that goes on from our NodeId means we are an old one")
+	_, err = NewIdentity(nil).ListRestoreCandidates([]string{n1}, []domain.User{{Id: "user", NodeId: n1, NodeIdChanges: toN2[:1]}, {Id: "user", NodeId: n2, NodeIdChanges: toN2}})
+	require.ErrorIs(t, err, ErrOldNodeId, "so does one that goes on from an older signed copy")
 
-	frozen, err := NewIdentity(nil).MergeAgreedCopies([]string{n0, n2}, []domain.User{{Id: "user", NodeId: n2, NodeIdChanges: toN2, IsFrozen: true}})
+	ours, err := NewIdentity(nil).ListRestoreCandidates([]string{n0, n2}, []domain.User{{Id: "user", NodeId: n2, NodeIdChanges: toN2}})
 	require.NoError(t, err, "a NodeId of ours earlier in the chain is fine when the chain ends at ours")
-	require.True(t, frozen.IsFrozen)
+	require.False(t, ours[0].User.IsFrozen)
+}
+
+func TestListRestoreCandidatesIgnoresACopyFromBeforeGoingBack(t *testing.T) {
+	a, b := newNodeKey(t), newNodeKey(t)
+	nA, nB := nodeIdOf(t, a), nodeIdOf(t, b)
+	back := signChain(t, a, b, a)
+	stale := domain.User{Id: "user", NodeId: nB, NodeIdChanges: back[:1]}
+
+	candidates, err := NewIdentity(nil).ListRestoreCandidates([]string{nA}, []domain.User{stale, {Id: "user", NodeId: nA, NodeIdChanges: back}})
+	require.NoError(t, err, "the full chain goes on from the stale one")
+	require.Equal(t, nA, candidates[0].User.NodeId)
+	require.False(t, candidates[0].User.IsFrozen)
+
+	_, err = NewIdentity(nil).ListRestoreCandidates([]string{nA}, []domain.User{stale})
+	require.ErrorIs(t, err, ErrOldNodeId, "alone it still says the account has left")
+}
+
+func TestTwoChainsThatPartFreezeTheCandidate(t *testing.T) {
+	k0, k1, thief := newNodeKey(t), newNodeKey(t), newNodeKey(t)
+	n0, n1 := nodeIdOf(t, k0), nodeIdOf(t, k1)
+	stolen := signChain(t, k0, thief)
+	ours := domain.User{Id: "user", NodeId: n1, NodeIdChanges: signChain(t, k0, k1)}
+
+	candidates, err := NewIdentity(nil).ListRestoreCandidates([]string{n1, n0}, []domain.User{ours, {Id: "user", NodeId: nodeIdOf(t, thief), NodeIdChanges: stolen}})
+	require.NoError(t, err)
+	require.True(t, candidates[0].User.IsFrozen)
+
+	x, y, z := newNodeKey(t), newNodeKey(t), newNodeKey(t)
+	candidates, err = NewIdentity(nil).ListRestoreCandidates([]string{n1}, []domain.User{
+		ours,
+		{Id: "user", NodeId: nodeIdOf(t, y), NodeIdChanges: signChain(t, x, y)},
+		{Id: "user", NodeId: nodeIdOf(t, z), NodeIdChanges: signChain(t, x, z)},
+	})
+	require.NoError(t, err)
+	require.False(t, candidates[0].User.IsFrozen, "a stranger's own chains prove nothing")
+}
+
+func TestIsMovedAwayNeedsAnUnknownChangeSignedByOurKey(t *testing.T) {
+	a, b, c := newNodeKey(t), newNodeKey(t), newNodeKey(t)
+	back := signChain(t, a, b, a)
+	own := domain.User{Id: "user", NodeId: nodeIdOf(t, a), NodeIdChanges: back}
+	i := NewIdentity(nil)
+
+	moved, err := back.Extend("user", nil, a, b, a, c)
+	require.NoError(t, err)
+	require.True(t, i.IsMovedAway(own, domain.User{Id: "user", NodeIdChanges: moved}))
+
+	require.False(t, i.IsMovedAway(own, domain.User{Id: "user"}), "a bare claim proves nothing")
+	require.False(t, i.IsMovedAway(own, domain.User{Id: "user", NodeIdChanges: back[:1]}), "our own older change is known")
+	require.False(t, i.IsMovedAway(own, domain.User{Id: "user", NodeIdChanges: signChain(t, c, b)}))
+	forged := signChain(t, a, c)
+	forged[0].FromSig[0] ^= 1
+	require.False(t, i.IsMovedAway(own, domain.User{Id: "user", NodeIdChanges: forged}))
+}
+
+// signedChain signs the changes of keys with cancelKey.
+func signedChain(t *testing.T, cancelKey ed25519.PrivateKey, keys ...ed25519.PrivateKey) Chain {
+	t.Helper()
+	chain, err := Chain(nil).Extend("user", cancelKey, keys...)
+	require.NoError(t, err)
+	require.NoError(t, chain.Verify("user"))
+	return chain
+}
+
+func publicKey(key ed25519.PrivateKey) []byte { return key.Public().(ed25519.PublicKey) }
+
+func TestTheCancelKeyTakesAStolenAccountBack(t *testing.T) {
+	k0, owners, thiefs, next := newNodeKey(t), newNodeKey(t), newNodeKey(t), newNodeKey(t)
+	cancelKey, thiefsCancelKey := newNodeKey(t), newNodeKey(t)
+	record := func(chain Chain) domain.User {
+		return domain.User{Id: "user", NodeId: chain[len(chain)-1].To, NodeIdChanges: chain}
+	}
+	known := domain.User{Id: "user", NodeId: nodeIdOf(t, k0), CancelKey: publicKey(cancelKey)}
+	theft := record(signedChain(t, thiefsCancelKey, k0, thiefs))
+	theft.CancelKey = publicKey(thiefsCancelKey)
+	rescue := record(signedChain(t, cancelKey, k0, owners))
+	i := &Identity{}
+
+	t.Run("the thief comes first", func(t *testing.T) {
+		stolen, err := i.applyNodeIdChanges(known, theft)
+		require.NoError(t, err, "one change alone is no dispute")
+		require.Equal(t, publicKey(cancelKey), stolen.CancelKey, "the cancel key a node knows stays")
+		stolen, err = i.applyNodeIdChanges(stolen, theft)
+		require.NoError(t, err)
+		require.Equal(t, publicKey(cancelKey), stolen.CancelKey)
+
+		back, err := i.applyNodeIdChanges(stolen, rescue)
+		require.NoError(t, err)
+		require.Equal(t, nodeIdOf(t, owners), back.NodeId)
+		require.False(t, back.IsFrozen)
+	})
+
+	t.Run("the owner comes first", func(t *testing.T) {
+		moved, err := i.applyNodeIdChanges(known, rescue)
+		require.NoError(t, err)
+		kept, err := i.applyNodeIdChanges(moved, theft)
+		require.ErrorIs(t, err, ErrUserOfAnotherNode)
+		require.Equal(t, nodeIdOf(t, owners), kept.NodeId)
+		require.False(t, kept.IsFrozen, "a thief can't freeze the owner either")
+	})
+
+	t.Run("a frozen user is freed", func(t *testing.T) {
+		stolen, err := i.applyNodeIdChanges(known, theft)
+		require.NoError(t, err)
+		stolen.IsFrozen = true
+		back, err := i.applyNodeIdChanges(stolen, rescue)
+		require.NoError(t, err)
+		require.Equal(t, nodeIdOf(t, owners), back.NodeId)
+		require.False(t, back.IsFrozen)
+	})
+
+	t.Run("a later change is judged by the key in the chain", func(t *testing.T) {
+		stored := record(rescue.NodeIdChanges)
+		stolen, err := i.applyNodeIdChanges(stored, record(mustExtend(t, rescue.NodeIdChanges, thiefsCancelKey, k0, owners, thiefs)))
+		require.NoError(t, err)
+		require.Equal(t, nodeIdOf(t, thiefs), stolen.NodeId)
+		back, err := i.applyNodeIdChanges(stolen, record(mustExtend(t, rescue.NodeIdChanges, cancelKey, k0, owners, next)))
+		require.NoError(t, err)
+		require.Equal(t, nodeIdOf(t, next), back.NodeId)
+	})
+
+	t.Run("without a known key nobody wins", func(t *testing.T) {
+		for name, stored := range map[string]domain.User{
+			"no key":         {Id: "user", NodeId: nodeIdOf(t, k0)},
+			"another device": {Id: "user", NodeId: nodeIdOf(t, k0), CancelKey: publicKey(newNodeKey(t))},
+		} {
+			stolen, err := i.applyNodeIdChanges(stored, theft)
+			require.NoError(t, err, name)
+			require.NotEqual(t, publicKey(thiefsCancelKey), stolen.CancelKey, "a key that comes with a change is not taken: %s", name)
+			frozen, err := i.applyNodeIdChanges(stolen, rescue)
+			require.ErrorIs(t, err, ErrNodeIdChangeConflict, name)
+			require.True(t, frozen.IsFrozen, name)
+		}
+		bothSigned, err := i.applyNodeIdChanges(known, record(signedChain(t, cancelKey, k0, thiefs)))
+		require.NoError(t, err)
+		_, err = i.applyNodeIdChanges(bothSigned, rescue)
+		require.ErrorIs(t, err, ErrNodeIdChangeConflict, "two copies of the device are a dispute again")
+	})
+}
+
+func mustExtend(t *testing.T, chain Chain, cancelKey ed25519.PrivateKey, keys ...ed25519.PrivateKey) Chain {
+	t.Helper()
+	extended, err := chain.Extend("user", cancelKey, keys...)
+	require.NoError(t, err)
+	return extended
+}
+
+func TestNobodyTakesTheCancelSignatureOffAChange(t *testing.T) {
+	k0, k1, cancelKey := newNodeKey(t), newNodeKey(t), newNodeKey(t)
+	for name, mutate := range map[string]func(c *domain.NodeIdChange){
+		"no signature":      func(c *domain.NodeIdChange) { c.CancelSig = nil },
+		"no key":            func(c *domain.NodeIdChange) { c.CancelKey = nil },
+		"neither":           func(c *domain.NodeIdChange) { c.CancelKey, c.CancelSig = nil, nil },
+		"another key":       func(c *domain.NodeIdChange) { c.CancelKey = publicKey(k0) },
+		"changed signature": func(c *domain.NodeIdChange) { c.CancelSig[0] ^= 1 },
+	} {
+		chain := signedChain(t, cancelKey, k0, k1)
+		mutate(&chain[0])
+		require.ErrorIs(t, chain.Verify("user"), ErrBadNodeIdChange, name)
+	}
+	require.NoError(t, signChain(t, k0, k1).Verify("user"), "a change made before cancel keys stays valid")
+}
+
+func TestUpdateNodeIdStoresTheFirstCancelKeyOnce(t *testing.T) {
+	n0 := nodeIdOf(t, newNodeKey(t))
+	first, second := publicKey(newNodeKey(t)), publicKey(newNodeKey(t))
+	users := &fakeUsers{stored: domain.User{Id: "user", NodeId: n0}}
+
+	for _, told := range [][]byte{nil, first, second, nil} {
+		_, err := NewIdentity(users).UpdateNodeId(domain.User{Id: "user", NodeId: n0, CancelKey: told})
+		require.NoError(t, err)
+	}
+	require.Len(t, users.saved, 1)
+	require.Equal(t, first, users.stored.CancelKey)
+}
+
+func TestRestoreIsNotFrozenWhenTheCancelKeySignedOurs(t *testing.T) {
+	k0, k1, thief, cancelKey := newNodeKey(t), newNodeKey(t), newNodeKey(t), newNodeKey(t)
+	ours := domain.User{Id: "user", NodeId: nodeIdOf(t, k1), NodeIdChanges: signedChain(t, cancelKey, k0, k1), CancelKey: publicKey(cancelKey)}
+	fromOldPeer := ours
+	fromOldPeer.CancelKey = nil
+	theft := domain.User{Id: "user", NodeId: nodeIdOf(t, thief), NodeIdChanges: signChain(t, k0, thief)}
+
+	candidates, err := NewIdentity(nil).ListRestoreCandidates([]string{ours.NodeId}, []domain.User{fromOldPeer, fromOldPeer, ours, theft})
+	require.NoError(t, err)
+	require.False(t, candidates[0].User.IsFrozen)
+	require.Equal(t, ours.CancelKey, candidates[0].User.CancelKey)
+	require.Equal(t, 3, candidates[0].PeersCount)
 }

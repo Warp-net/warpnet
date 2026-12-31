@@ -104,6 +104,7 @@ func (repo *UserRepo) CreateWithTTL(user domain.User, ttl time.Duration) (domain
 		return user, local_store.DBError("user id is empty")
 	}
 	user.NodeIdChanges = nil // only a node that knows the user follows its NodeId changes
+	user.CancelKey = nil     // only the user's own node tells its cancel key
 	user.IsFrozen = false    // only this node's own check freezes a user
 	if user.CreatedAt.IsZero() {
 		user.CreatedAt = time.Now()
@@ -244,6 +245,9 @@ func (repo *UserRepo) Update(userId string, newUser domain.User) (domain.User, e
 	if newUser.NodeId != "" {
 		existingUser.NodeId = newUser.NodeId
 	}
+	if newUser.Signed != nil {
+		existingUser.Signed = newUser.Signed
+	}
 	if newUser.Network != "" {
 		existingUser.Network = newUser.Network
 	}
@@ -373,6 +377,7 @@ func (repo *UserRepo) UpdateNodeId(userId, oldNodeId string, user domain.User) (
 	}
 	existingUser.NodeId = user.NodeId
 	existingUser.NodeIdChanges = user.NodeIdChanges
+	existingUser.CancelKey = user.CancelKey
 	existingUser.IsFrozen = user.IsFrozen
 
 	bt, err := json.Marshal(existingUser)
@@ -558,7 +563,8 @@ func (repo *UserRepo) List(limit *uint64, cursor *string) ([]domain.User, string
 }
 
 // Search returns users whose Username, Bio, or NodeId contains the
-// (lower-cased) query. This is a server-side scan-and-filter — it
+// (lower-cased) query. A whole NodeId finds only the users who have it: names
+// and profile texts that carry it would push them off the first page. This is a server-side scan-and-filter — it
 // preserves the cursor for incremental pages but still touches every
 // matching record in the prefix range. A true substring index belongs
 // here later; the API shape is forward-compatible.
@@ -623,7 +629,19 @@ func (repo *UserRepo) Search(query string, limit *uint64, cursor *string) ([]dom
 	}
 }
 
+// An ed25519 NodeId in base58, as the lower-cased search query has it.
+const (
+	nodeIdPrefix = "12d3koow"
+	nodeIdLength = 52
+)
+
 func matchesUserQuery(u domain.User, q string) bool {
+	isNodeId := len(q) == nodeIdLength && strings.HasPrefix(q, nodeIdPrefix)
+	if isNodeId {
+		return slices.ContainsFunc(u.ListNodeIds(), func(nodeId string) bool {
+			return strings.EqualFold(nodeId, q)
+		})
+	}
 	if strings.Contains(strings.ToLower(u.Id), q) {
 		return true
 	}

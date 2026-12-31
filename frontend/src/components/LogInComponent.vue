@@ -26,19 +26,53 @@ resulting from the use or misuse of this software.
       <template v-if="found">
         <p class="font-normal">{{ $t('Found your account: {name}.', { name: found.user.username || found.user.id }) }}</p>
         <p class="font-normal mt-2 text-sm">{{ $t('{n} tweets came back from other nodes.', { n: found.tweets_count || 0 }) }}</p>
-        <p class="font-normal mt-1 text-sm">{{ $t('Followers back: {followers}, followings back: {followings}.', { followers: found.followers_count || 0, followings: found.followings_count || 0 }) }}</p>
+        <p class="font-normal mt-1 text-sm">{{ $t('Followers back: {n}.', { n: found.followers_count || 0 }) }}</p>
+        <p v-if="found.unsigned_tweets_count" class="font-normal mt-1 text-sm">{{ $t('Tweets left out because nobody signed them: {n}. You can bring them back in Settings, Recovery phrase.', { n: found.unsigned_tweets_count }) }}</p>
+        <p v-if="restoreError" class="text-red-700 text-sm font-medium mt-2" role="alert">{{ restoreError }}</p>
+        <RestoredFollowings v-else-if="isConfirmingFollowings" class="mt-4" :followings="found.followings" @done="finishRestore" />
       </template>
       <p v-else-if="restoreError" class="text-red-700 text-sm font-medium" role="alert">{{ restoreError }}</p>
+      <p v-else-if="picked" class="font-normal">
+        <i class="fas fa-circle-notch fa-spin mr-2" aria-hidden="true"></i>{{ $t('Restoring {name}…', { name: picked.username || picked.id }) }}
+      </p>
+      <div v-else-if="candidates.length" class="text-left">
+        <p class="font-bold">{{ $t('Is this your account?') }}</p>
+        <p class="font-normal text-sm mt-1">{{ $t('This is what other nodes answered, and nodes can lie. Check the name and the profile: once restored, the choice stays on this device.') }}</p>
+        <ul class="mt-3 space-y-3">
+          <li v-for="candidate in candidates" :key="candidate.user.id" class="rounded-lg border border-lighter bg-white p-3">
+            <p class="font-bold break-words">{{ candidate.user.username || candidate.user.id }}</p>
+            <p class="font-normal text-xs break-all">{{ candidate.user.id }}</p>
+            <p v-if="candidate.user.bio" class="font-normal text-sm mt-1 break-words">{{ candidate.user.bio }}</p>
+            <p v-if="candidate.user.website" class="font-normal text-sm mt-1 break-all">{{ candidate.user.website }}</p>
+            <p class="font-normal text-sm mt-2">{{ $t('Nodes that keep it: {n}.', { n: candidate.peers_count }) }}</p>
+            <p v-if="candidate.is_signed" class="font-normal text-sm text-green-700">{{ $t("Signed with your account's key: the account is yours.") }}</p>
+            <p v-else class="font-normal text-sm text-red-700">{{ $t('Not signed: there is only the word of these nodes.') }}</p>
+            <p v-if="candidate.is_signed && !candidate.is_profile_signed" class="font-normal text-sm text-red-700">{{ $t('The profile itself is not signed: check the name and the text.') }}</p>
+            <p v-if="candidate.is_online" class="font-normal text-sm text-red-700">{{ $t('A device with this account is online now. If it is yours, log in there instead of restoring.') }}</p>
+            <button type="button" @click="pickAccount(candidate.user)" class="mt-3 text-white bg-blue rounded-full font-semibold px-5 py-2 hover:bg-darkblue">
+              {{ $t('Restore this account') }}
+            </button>
+          </li>
+        </ul>
+        <button type="button" @click="searchAccount" class="mt-3 text-blue text-sm flat-btn">
+          {{ $t('None of these: search further') }}
+        </button>
+      </div>
       <template v-else>
         <p class="font-normal">
           <i class="fas fa-circle-notch fa-spin mr-2" aria-hidden="true"></i>{{ $t('Looking for your account on {network}…', { network: restoreNetwork }) }}
         </p>
+        <p v-if="isOldAccount" class="font-normal mt-2 text-sm">{{ $t('Searching among older accounts too.') }}</p>
+        <div v-else-if="mode !== 'restore'" class="mt-3 text-sm">
+          <p class="font-normal">{{ $t('Did you make the account in 2026 or earlier and never change its login and password since? Then it is found by its old node ID. For a newer account do not turn this on: it makes your password easier to guess.') }}</p>
+          <button type="button" @click="isOldAccount = true" class="mt-1 text-blue flat-btn">{{ $t('My account is older') }}</button>
+        </div>
         <p v-if="searchRounds > 0" class="font-normal mt-2 text-sm">{{ $t('No node knows the account yet. The nodes that know you may be offline: the search goes on.') }}</p>
       </template>
-      <p v-if="!restoreError" class="font-bold mt-4 text-sm" data-testid="restore-stay-on">
+      <p v-if="!restoreError && !isConfirmingFollowings" class="font-bold mt-4 text-sm" data-testid="restore-stay-on">
         <i class="fas fa-exclamation-triangle mr-1" aria-hidden="true"></i>{{ isDesktop ? $t('Do not turn off the computer, put it to sleep or close the app until the restore is over: it can take up to half an hour.') : $t('Do not turn off or put to sleep the computer the node runs on, and do not stop the node, until the restore is over: it can take up to half an hour.') }}
       </p>
-      <div v-if="!found" class="mt-4">
+      <div v-if="!found && (!picked || restoreError)" class="mt-4">
         <button v-if="isDesktop" type="button" @click="cancelRestore" class="text-blue text-sm flat-btn">
           {{ $t('Stop and delete the data on this device') }}
         </button>
@@ -48,7 +82,7 @@ resulting from the use or misuse of this software.
     <div v-else-if="newPhrase" class="mt-10 p-3 rounded-lg bg-lightblue text-center" role="status">
       <p class="font-normal">{{ $t('Your login and password are changed.') }}</p>
       <p class="font-normal mt-2 text-sm">{{ $t('Your node has a new ID now: paired phones have to pair again.') }}</p>
-      <p class="font-normal mt-4">{{ $t('Your old recovery phrase no longer works. Here is the new one.') }}</p>
+      <p class="font-normal mt-4">{{ $t('Here is your new recovery phrase. Destroy the old one: it no longer opens the account on this device, but nodes that have not seen the change yet may still believe whoever has it.') }}</p>
       <RecoveryPhrase class="mt-2 text-left" :phrase="newPhrase" @confirmed="$router.push({ name: 'Home' })" />
     </div>
     <template v-else>
@@ -186,6 +220,7 @@ export default {
     ProgressBar: defineAsyncComponent(() => import('./ProgressBar.vue')),
     PasswordRules: defineAsyncComponent(() => import('./PasswordRules.vue')),
     RecoveryPhrase: defineAsyncComponent(() => import('./RecoveryPhrase.vue')),
+    RestoredFollowings: defineAsyncComponent(() => import('./RestoredFollowings.vue')),
   },
   props: {
     isNewDevice: { type: Boolean, default: false },
@@ -204,7 +239,11 @@ export default {
       newPhrase: "",
       searching: false,
       searchRounds: 0,
+      isOldAccount: false,
+      candidates: [],
+      picked: null,
       found: null,
+      isConfirmingFollowings: false,
       restoreError: "",
       restoreNetwork: "",
       isDesktop: warpnetService.isDesktopNode(),
@@ -295,31 +334,46 @@ export default {
           console.log("data location", error);
         }
       }
+      await this.searchAccount();
+    },
+    async searchAccount() {
+      this.candidates = [];
+      this.searchRounds = 0;
       try {
-        while (this.searching && !this.found) {
-          const result = await warpnetService.restoreAccount();
-          if (result?.user?.id) {
-            this.found = result;
-          } else {
-            this.searchRounds++;
-          }
+        while (this.searching && !this.candidates.length) {
+          const result = await warpnetService.restoreAccount("", { isOldAccount: this.isOldAccount });
+          this.candidates = result?.candidates || [];
+          this.searchRounds++;
         }
-        if (!this.found) {
-          return;
-        }
+      } catch (error) {
+        console.log("error searching for the account", error);
+        this.restoreError = error?.message || t("Unknown error during sign-in.");
+      }
+    },
+    async pickAccount(user) {
+      this.picked = user;
+      try {
+        this.found = await warpnetService.restoreAccount(user.id, { isOldAccount: this.isOldAccount });
         await warpnetService.logoutUser();
         await warpnetService.signInUser({username: this.username, password: this.password});
         this.username = "";
         this.password = "";
-        if (this.newPhrase) {
-          this.searching = false;
+        if (this.found.followings?.length) {
+          this.isConfirmingFollowings = true;
           return;
         }
-        this.$router.push({ name: "Home" });
+        this.finishRestore();
       } catch (error) {
         console.log("error restoring", error);
         this.restoreError = error?.message || t("Unknown error during sign-in.");
       }
+    },
+    finishRestore() {
+      if (this.newPhrase) {
+        this.searching = false;
+        return;
+      }
+      this.$router.push({ name: "Home" });
     },
     async cancelRestore() {
       this.searching = false;

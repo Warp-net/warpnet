@@ -11,7 +11,7 @@ describe("recovery phrase requests", () => {
   it("asks for the phrase with the login and the password, nothing else", async () => {
     const send = vi.spyOn(warpnetService, "sendToNode").mockResolvedValue({ phrase: "twenty four words" });
 
-    await expect(warpnetService.getRecoveryPhrase("alice", "Right1234$")).resolves.toBe("twenty four words");
+    await expect(warpnetService.getRecoveryPhrase("alice", "Right1234$")).resolves.toEqual({ phrase: "twenty four words", isOnlyForThisDevice: false, isOldNodeId: false });
     expect(send).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[0][0].path).toBe("/private/get/settings/recovery/0.0.0");
     expect(send.mock.calls[0][0].body).toEqual({ login: "alice", password: "Right1234$" });
@@ -27,6 +27,18 @@ describe("recovery phrase requests", () => {
   ])("refuses %s instead of showing an empty phrase", async (_, resp, message) => {
     vi.spyOn(warpnetService, "sendToNode").mockResolvedValue(resp);
     await expect(warpnetService.getRecoveryPhrase("alice", "Right1234$")).rejects.toThrow(message);
+  });
+
+  it("searches with no user and restores the picked one", async () => {
+    const send = vi.spyOn(warpnetService, "sendToNode").mockResolvedValue({});
+    await warpnetService.restoreAccount();
+    await warpnetService.restoreAccount("user");
+    await warpnetService.restoreAccount("user", { isUnsignedAllowed: true, isOldAccount: true });
+    expect(send.mock.calls.map(([request]) => request.body)).toEqual([
+      { is_old_account: false },
+      { user_id: "user", is_unsigned_allowed: false, is_old_account: false },
+      { user_id: "user", is_unsigned_allowed: true, is_old_account: true },
+    ]);
   });
 
   it("sends a reset with the new pair and leaves the change fields out", async () => {

@@ -723,7 +723,7 @@ func TestStreamGetTweetsHandler(t *testing.T) {
 	owner := "owner-1"
 
 	t.Run("invalid payload", func(t *testing.T) {
-		h := StreamGetTweetsHandler(stubTweetRepo{}, stubTweetUserRepo{}, stubStreamer{}, &stubImageHashes{})
+		h := StreamGetTweetsHandler(stubTweetRepo{}, stubTweetUserRepo{}, stubStreamer{}, &stubImageHashes{}, stubAuth{})
 		_, err := h([]byte("{"), nil)
 		if err == nil {
 			t.Fatal("expected error")
@@ -731,7 +731,7 @@ func TestStreamGetTweetsHandler(t *testing.T) {
 	})
 
 	t.Run("empty user id", func(t *testing.T) {
-		h := StreamGetTweetsHandler(stubTweetRepo{}, stubTweetUserRepo{}, stubStreamer{}, &stubImageHashes{})
+		h := StreamGetTweetsHandler(stubTweetRepo{}, stubTweetUserRepo{}, stubStreamer{}, &stubImageHashes{}, stubAuth{})
 		_, err := h(marshal(t, event.GetAllTweetsEvent{}), nil)
 		if err == nil || err.Error() != "empty user id" {
 			t.Fatalf("unexpected err: %v", err)
@@ -741,7 +741,7 @@ func TestStreamGetTweetsHandler(t *testing.T) {
 	t.Run("tweets exist locally - returns immediately", func(t *testing.T) {
 		h := StreamGetTweetsHandler(stubTweetRepo{listFn: func(userId string, limit *uint64, cursor *string) ([]domain.Tweet, string, error) {
 			return []domain.Tweet{{Id: "t1", UserId: owner, Text: "hello"}}, "end", nil
-		}}, stubTweetUserRepo{}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}}, &stubImageHashes{})
+		}}, stubTweetUserRepo{}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}}, &stubImageHashes{}, stubAuth{})
 		resp, err := h(marshal(t, event.GetAllTweetsEvent{UserId: owner}), nil)
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)
@@ -756,7 +756,7 @@ func TestStreamGetTweetsHandler(t *testing.T) {
 		repoErr := errors.New("db error")
 		h := StreamGetTweetsHandler(stubTweetRepo{listFn: func(userId string, limit *uint64, cursor *string) ([]domain.Tweet, string, error) {
 			return nil, "", repoErr
-		}}, stubTweetUserRepo{}, stubStreamer{}, &stubImageHashes{})
+		}}, stubTweetUserRepo{}, stubStreamer{}, &stubImageHashes{}, stubAuth{})
 		_, err := h(marshal(t, event.GetAllTweetsEvent{UserId: owner}), nil)
 		if !errors.Is(err, repoErr) {
 			t.Fatalf("expected repo error: %v", err)
@@ -1249,7 +1249,8 @@ func (m *mockTweetsStorer) TweetsCount(u string) (uint64, error) {
 
 type mockOwner struct{ owner domain.Owner }
 
-func (m *mockOwner) GetOwner() domain.Owner { return m.owner }
+func (m *mockOwner) GetOwner() domain.Owner         { return m.owner }
+func (m *mockOwner) PrivateKey() ed25519.PrivateKey { return testSignerKey }
 
 type mockTimeline struct {
 	AddFunc    func(string, domain.Tweet) error
@@ -1955,7 +1956,7 @@ func TestStreamGetTweetsHandler_SponsoredTeaser(t *testing.T) {
 			{Id: "t2", UserId: userId, Text: "free"},
 		}, "end", nil
 	}}
-	h := StreamGetTweetsHandler(repo, stubTweetUserRepo{}, stubStreamer{nodeInfo: warpnet.NodeInfo{ID: own, OwnerId: owner}}, &stubImageHashes{})
+	h := StreamGetTweetsHandler(repo, stubTweetUserRepo{}, stubStreamer{nodeInfo: warpnet.NodeInfo{ID: own, OwnerId: owner}}, &stubImageHashes{}, stubAuth{owner: domain.Owner{UserId: owner}})
 	req := marshal(t, event.GetAllTweetsEvent{UserId: owner})
 
 	_, ownUI := stream.NewLoopbackStream(own, own, event.PUBLIC_GET_TWEETS)

@@ -2,6 +2,7 @@
 package handler
 
 import (
+	"crypto/ed25519"
 	"errors"
 	"strings"
 	"testing"
@@ -10,15 +11,30 @@ import (
 )
 
 type stubRecoveryPhraseRepo struct {
-	phrase   string
-	login    string
-	password string
-	err      error
+	isOldNodeId    bool
+	nodePrivateKey ed25519.PrivateKey
+	phrase         string
+	login          string
+	password       string
+	err            error
 }
 
 func (s *stubRecoveryPhraseRepo) GetRecoveryPhrase(login, password string) (string, error) {
 	s.login, s.password = login, password
 	return s.phrase, s.err
+}
+
+func (s *stubRecoveryPhraseRepo) ListNodePrivateKeys() []ed25519.PrivateKey {
+	if s.nodePrivateKey == nil {
+		return []ed25519.PrivateKey{testSignerKey}
+	}
+	return []ed25519.PrivateKey{s.nodePrivateKey}
+}
+
+func (s *stubRecoveryPhraseRepo) IsOldNodeId(string, string) (bool, error) { return s.isOldNodeId, nil }
+
+func (s *stubRecoveryPhraseRepo) DeriveNodePrivateKey() (ed25519.PrivateKey, error) {
+	return testSignerKey, nil
 }
 
 func TestStreamGetRecoveryPhraseHandler(t *testing.T) {
@@ -113,6 +129,23 @@ func TestStreamGetRecoveryPhraseHandler(t *testing.T) {
 		}
 		if got := resp.(event.RecoveryPhraseResponse); got.Phrase != "words" {
 			t.Fatalf("the payload changed the answer: %#v", got)
+		}
+	})
+
+	t.Run("tells when the phrase works only on this device", func(t *testing.T) {
+		buf := marshal(t, event.GetRecoveryPhraseEvent{Login: "alice", Password: "Password1!"})
+		older, _ := newRestoreKey(t)
+		for want, key := range map[bool]ed25519.PrivateKey{false: testSignerKey, true: older} {
+			resp, err := StreamGetRecoveryPhraseHandler(&stubRecoveryPhraseRepo{phrase: "words", nodePrivateKey: key})(buf, nil)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if resp.(event.RecoveryPhraseResponse).IsOldNodeId {
+				t.Fatal("the repo says the NodeId is a new one")
+			}
+			if got := resp.(event.RecoveryPhraseResponse).IsOnlyForThisDevice; got != want {
+				t.Fatalf("expected %v, got %v", want, got)
+			}
 		}
 	})
 }

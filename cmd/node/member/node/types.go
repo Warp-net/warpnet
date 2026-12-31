@@ -191,12 +191,15 @@ type RatingStorer interface {
 
 type AuthProvider interface {
 	GetOwner() domain.Owner
+	PrivateKey() ed25519.PrivateKey
 	SetOwner(o domain.Owner) (domain.Owner, error)
 	SessionToken() string
 	GetRecoveryPhrase(login, password string) (string, error)
 	GetFirstNodePrivateKey() ed25519.PrivateKey
 	ListNodePrivateKeys() []ed25519.PrivateKey
 	DeriveNodePrivateKey() (ed25519.PrivateKey, error)
+	ListOldDerivedNodePrivateKeys() ([]ed25519.PrivateKey, error)
+	IsOldNodeId(login, password string) (bool, error)
 	SetNodePrivateKey(key ed25519.PrivateKey) error
 	SetNodeIdChanges(chain []domain.NodeIdChange) error
 }
@@ -212,6 +215,7 @@ type OrderProvider interface {
 
 type UserProvider interface {
 	Create(user domain.User) (domain.User, error)
+	Delete(userId string) error
 	GetByNodeID(nodeID string) (user domain.User, err error)
 	Get(userId string) (user domain.User, err error)
 	List(limit *uint64, cursor *string) ([]domain.User, string, error)
@@ -244,6 +248,8 @@ type FollowStorer interface {
 	GetFollowings(userId string, limit *uint64, cursor *string) ([]domain.ID, string, error)
 	IsFollowing(ownerId, otherUserId string) bool
 	IsFollower(ownerId, otherUserId string) bool
+	SetSignedFollow(fromUserId, toUserId string, signed domain.SignedRecord) error
+	GetSignedFollow(fromUserId, toUserId string) (*domain.SignedRecord, error)
 	AddFollowRequest(targetUserId, followerId string) error
 	RemoveFollowRequest(targetUserId, followerId string) error
 	ListFollowRequests(targetUserId string, limit *uint64, cursor *string) ([]domain.ID, string, error)

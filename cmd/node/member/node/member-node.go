@@ -96,6 +96,7 @@ type MemberNode struct {
 	videoEditor      VideoEditor
 	ownerId, network string
 	rateLimits       ratelimit.Settings
+	stopFollows      context.CancelFunc
 }
 
 func NewMemberNode(
@@ -342,6 +343,10 @@ func (m *MemberNode) Start() (err error) {
 	for _, addr := range m.dHashTable.BootstrapNodes() {
 		m.SetMaxNodePriority(addr.ID)
 	}
+
+	var followsCtx context.Context
+	followsCtx, m.stopFollows = context.WithCancel(m.ctx)
+	go handler.ResendSignedFollows(followsCtx, m.followRepo, m.authRepo, m.userRepo, m)
 
 	println()
 	fmt.Printf(
@@ -644,7 +649,7 @@ func (m *MemberNode) tweetHandlers(
 		},
 		{
 			event.PUBLIC_GET_TWEETS,
-			handler.StreamGetTweetsHandler(r.tweetRepo, userRepo, m, r.copyRepo),
+			handler.StreamGetTweetsHandler(r.tweetRepo, userRepo, m, r.copyRepo, authRepo),
 		},
 		{
 			event.PUBLIC_GET_REPLIES,
@@ -1253,6 +1258,9 @@ func (m *MemberNode) SimpleConnect(info warpnet.WarpAddrInfo) error {
 func (m *MemberNode) Stop() {
 	if m == nil {
 		return
+	}
+	if m.stopFollows != nil {
+		m.stopFollows()
 	}
 	if m.rating != nil {
 		_ = m.rating.Close()

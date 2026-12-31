@@ -164,6 +164,38 @@ func (s *UserRepoTestSuite) TestSearch() {
 	s.False(ids["u-bob"], "should not match unrelated user")
 }
 
+func (s *UserRepoTestSuite) TestSearch_AWholeNodeIdFindsOnlyItsUser() {
+	const nodeId = "12D3KooWK99VoVxNE7XzyBwXEzW7xhK7Gpv85r9F3V3fyKSUKPH5"
+	for i := range 25 {
+		_, err := s.repo.Create(domain.User{Id: fmt.Sprintf("a-decoy-%d", i), Username: nodeId, Bio: "see " + nodeId})
+		s.Require().NoError(err)
+	}
+	_, err := s.repo.Create(domain.User{Id: "z-victim", Username: "victim", NodeId: nodeId})
+	s.Require().NoError(err)
+
+	hits, _, err := s.repo.Search(nodeId, nil, nil)
+	s.Require().NoError(err)
+	s.Require().Len(hits, 1)
+	s.Equal("z-victim", hits[0].Id)
+}
+
+func (s *UserRepoTestSuite) TestCancelKeyComesOnlyWithUpdateNodeId() {
+	key := []byte("cancel key")
+	_, err := s.repo.Create(domain.User{Id: "u-cancel", NodeId: "node-cancel", CancelKey: key})
+	s.Require().NoError(err)
+	_, err = s.repo.Update("u-cancel", domain.User{CancelKey: key})
+	s.Require().NoError(err)
+	stored, err := s.repo.Get("u-cancel")
+	s.Require().NoError(err)
+	s.Empty(stored.CancelKey)
+
+	_, err = s.repo.UpdateNodeId("u-cancel", "node-cancel", domain.User{NodeId: "node-cancel", CancelKey: key})
+	s.Require().NoError(err)
+	stored, err = s.repo.Get("u-cancel")
+	s.Require().NoError(err)
+	s.Equal(key, stored.CancelKey)
+}
+
 func (s *UserRepoTestSuite) TestSearch_CaseInsensitive() {
 	_, err := s.repo.Create(domain.User{Id: "u-mixed", Username: "MixedCase"})
 	s.Require().NoError(err)

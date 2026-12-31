@@ -28,6 +28,7 @@ resulting from the use or misuse of this software.
 package handler
 
 import (
+	"crypto/ed25519"
 	"strings"
 
 	"github.com/Warp-net/warpnet/core/warpnet"
@@ -38,6 +39,9 @@ import (
 
 type RecoveryPhraseGetter interface {
 	GetRecoveryPhrase(login, password string) (string, error)
+	ListNodePrivateKeys() []ed25519.PrivateKey
+	DeriveNodePrivateKey() (ed25519.PrivateKey, error)
+	IsOldNodeId(login, password string) (bool, error)
 }
 
 func StreamGetRecoveryPhraseHandler(authRepo RecoveryPhraseGetter) warpnet.WarpHandlerFunc {
@@ -55,6 +59,19 @@ func StreamGetRecoveryPhraseHandler(authRepo RecoveryPhraseGetter) warpnet.WarpH
 			log.Errorf("recovery phrase: %v", err)
 			return nil, err
 		}
-		return event.RecoveryPhraseResponse{Phrase: phrase}, nil
+		// an account older than the phrase keeps the node private key of its login and password
+		phraseKey, err := authRepo.DeriveNodePrivateKey()
+		if err != nil {
+			return nil, err
+		}
+		isOldNodeId, err := authRepo.IsOldNodeId(ev.Login, password)
+		if err != nil {
+			return nil, err
+		}
+		return event.RecoveryPhraseResponse{
+			Phrase:              phrase,
+			IsOnlyForThisDevice: !phraseKey.Equal(authRepo.ListNodePrivateKeys()[0]),
+			IsOldNodeId:         isOldNodeId,
+		}, nil
 	}
 }

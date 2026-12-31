@@ -29,6 +29,7 @@ package handler
 
 import (
 	"context"
+	"crypto/ed25519"
 	"errors"
 	"fmt"
 	"slices"
@@ -88,6 +89,7 @@ type UserFetcher interface {
 
 type UserAuthStorer interface {
 	GetOwner() domain.Owner
+	PrivateKey() ed25519.PrivateKey
 }
 
 type UserSearchLimiter interface {
@@ -144,7 +146,7 @@ func StreamGetUserHandler(
 			u.FollowersCount = int64(followersCount)   //nolint:gosec
 			u.FollowingsCount = int64(followingsCount) //nolint:gosec
 
-			return u, nil
+			return signOwnProfile(authRepo, u), nil
 		}
 
 		otherUser, err := repo.Get(ev.UserId)
@@ -178,6 +180,17 @@ func StreamGetUserHandler(
 		}(*ev)
 		return otherUser, nil
 	}
+}
+
+// signOwnProfile signs the owner's profile as it leaves, so every change is
+// signed too.
+func signOwnProfile(authRepo UserAuthStorer, user domain.User) domain.User {
+	signed, err := identity.SignProfile(authRepo.PrivateKey(), user)
+	if err != nil {
+		log.Errorf("get user: sign profile: %v", err)
+	}
+	user.Signed = signed
+	return user
 }
 
 func updateOtherUser(ev event.GetUserEvent, user domain.User, streamer UserStreamer) (domain.User, error) {
@@ -503,6 +516,9 @@ func storeUsers(userRepo UserFetcher, users []domain.User, sourceNodeId string, 
 			continue
 		}
 		_, _ = userRepo.Create(user)
+		if user.NodeId != sourceNodeId {
+			user.CancelKey = nil // nobody signs it here, so only the user's own node tells it
+		}
 		local, err := userRepo.Get(user.Id)
 		if err != nil {
 			continue

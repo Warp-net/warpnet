@@ -5,6 +5,7 @@ vi.mock('@/service/service', () => ({
   warpnetService: {
     signInUser: vi.fn(),
     restoreAccount: vi.fn(),
+    followUser: vi.fn(),
     logoutUser: vi.fn(),
     isDesktopNode: vi.fn(() => true),
     dataLocation: vi.fn(),
@@ -249,7 +250,7 @@ describe('LogInComponent', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Set new login and password' }));
 
     expect(await screen.findByText('Your login and password are changed.')).toBeInTheDocument();
-    expect(screen.getByText(/Your old recovery phrase no longer works/)).toBeInTheDocument();
+    expect(screen.getByText(/Destroy the old one: it no longer opens the account/)).toBeInTheDocument();
     expect(await screen.findByText('word23')).toBeInTheDocument();
     expect(warpnetService.signInUser).toHaveBeenCalledWith({
       recoveryPhrase: 'old words',
@@ -410,13 +411,15 @@ describe('LogInComponent recovery edge cases', () => {
 });
 
 describe('LogInComponent on a device with no account', () => {
-  const found = { user: { id: 'user', username: 'alice' }, tweets_count: 3, followers_count: 2, followings_count: 1 };
+  const found = { user: { id: 'user', username: 'alice' }, tweets_count: 3, followers_count: 2 };
+  const search = { candidates: [{ user: { id: 'user', username: 'alice', bio: 'cats' }, peers_count: 2 }] };
+  const pick = async () => fireEvent.click(await screen.findByRole('button', { name: 'Restore this account' }));
 
   it('restores by the login and password: waits for a node that knows the account, then logs in again', async () => {
     warpnetService.signInUser
       .mockResolvedValueOnce({ isRestoring: true, network: 'testnet' })
       .mockResolvedValueOnce({});
-    warpnetService.restoreAccount.mockResolvedValueOnce({}).mockResolvedValueOnce(found);
+    warpnetService.restoreAccount.mockResolvedValueOnce({}).mockResolvedValueOnce(search).mockResolvedValueOnce(found);
     renderLogin({}, { isNewDevice: true });
 
     await fireEvent.click(screen.getByRole('button', { name: 'I remember my login and password' }));
@@ -424,20 +427,27 @@ describe('LogInComponent on a device with no account', () => {
     await fireEvent.update(screen.getByLabelText('Password'), 'Old1234$');
     await fireEvent.click(screen.getByRole('button', { name: 'Restore account' }));
 
+    expect(await screen.findByText('Is this your account?')).toBeInTheDocument();
+    expect(screen.getByText('cats')).toBeInTheDocument();
+    expect(screen.getByText('Nodes that keep it: 2.')).toBeInTheDocument();
+    expect(screen.getByText('Not signed: there is only the word of these nodes.')).toBeInTheDocument();
+    expect(warpnetService.restoreAccount.mock.calls).toEqual([['', { isOldAccount: false }], ['', { isOldAccount: false }]]);
+    await pick();
+
     await waitFor(() => expect(routerPush).toHaveBeenCalledWith({ name: 'Home' }));
     expect(warpnetService.signInUser).toHaveBeenNthCalledWith(1, { username: 'alice', password: 'Old1234$', isRestore: true });
-    expect(warpnetService.restoreAccount).toHaveBeenCalledTimes(2);
+    expect(warpnetService.restoreAccount).toHaveBeenLastCalledWith('user', { isOldAccount: false });
     expect(warpnetService.logoutUser).toHaveBeenCalledTimes(1);
     expect(warpnetService.signInUser).toHaveBeenNthCalledWith(2, { username: 'alice', password: 'Old1234$' });
     expect(screen.getByText('Found your account: alice.')).toBeInTheDocument();
-    expect(screen.getByText('Followers back: 2, followings back: 1.')).toBeInTheDocument();
+    expect(screen.getByText('Followers back: 2.')).toBeInTheDocument();
   });
 
   it('restores by the phrase and shows the new phrase after the login with the new pair', async () => {
     warpnetService.signInUser
       .mockResolvedValueOnce({ isRestoring: true, recoveryPhrase: 'new words', network: 'testnet' })
       .mockResolvedValueOnce({});
-    warpnetService.restoreAccount.mockResolvedValueOnce(found);
+    warpnetService.restoreAccount.mockResolvedValueOnce(search).mockResolvedValueOnce(found);
     renderLogin({}, { isNewDevice: true });
 
     await fireEvent.update(screen.getByLabelText('Recovery phrase'), 'old words');
@@ -445,9 +455,73 @@ describe('LogInComponent on a device with no account', () => {
     await fireEvent.update(screen.getByLabelText('New password'), 'N3w!pass');
     await fireEvent.click(screen.getByRole('button', { name: 'Restore account' }));
 
-    expect(await screen.findByText('Your old recovery phrase no longer works. Here is the new one.')).toBeInTheDocument();
+    await pick();
+
+    expect(await screen.findByText(/^Here is your new recovery phrase\. Destroy the old one/)).toBeInTheDocument();
     expect(warpnetService.signInUser).toHaveBeenNthCalledWith(2, { username: 'carol', password: 'N3w!pass' });
     expect(routerPush).not.toHaveBeenCalled();
+  });
+
+  const startRestore = async () => {
+    warpnetService.signInUser.mockResolvedValueOnce({ isRestoring: true, network: 'testnet' });
+    renderLogin({}, { isNewDevice: true });
+    await fireEvent.click(screen.getByRole('button', { name: 'I remember my login and password' }));
+    await fireEvent.update(screen.getByLabelText('Login'), 'alice');
+    await fireEvent.update(screen.getByLabelText('Password'), 'Old1234$');
+    await fireEvent.click(screen.getByRole('button', { name: 'Restore account' }));
+  };
+
+  it('asks nodes for the old node ID only when the user says the account is old', async () => {
+    let answer;
+    warpnetService.restoreAccount
+      .mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }))
+      .mockResolvedValueOnce(search)
+      .mockResolvedValueOnce(found);
+    await startRestore();
+
+    await fireEvent.click(await screen.findByRole('button', { name: 'My account is older' }));
+    expect(screen.getByText('Searching among older accounts too.')).toBeInTheDocument();
+    answer({});
+    await pick();
+    expect(warpnetService.restoreAccount.mock.calls).toEqual([
+      ['', { isOldAccount: false }], ['', { isOldAccount: true }], ['user', { isOldAccount: true }],
+    ]);
+  });
+
+  it('lets the user search further when no account is theirs', async () => {
+    const signed = { candidates: [{ user: { id: 'mine', username: 'real alice' }, peers_count: 1, is_signed: true, is_online: true }] };
+    warpnetService.restoreAccount.mockResolvedValueOnce(search).mockResolvedValueOnce(signed);
+    await startRestore();
+
+    await fireEvent.click(await screen.findByRole('button', { name: 'None of these: search further' }));
+    expect(await screen.findByText('real alice')).toBeInTheDocument();
+    expect(screen.getByText("Signed with your account's key: the account is yours.")).toBeInTheDocument();
+    expect(screen.getByText('The profile itself is not signed: check the name and the text.')).toBeInTheDocument();
+    expect(screen.getByText(/^A device with this account is online now/)).toBeInTheDocument();
+    expect(warpnetService.logoutUser).not.toHaveBeenCalled();
+  });
+
+  it('follows again only the people the user ticks', async () => {
+    const followings = [
+      { user: { id: 'ann', username: 'ann' }, is_signed: true },
+      { user: { id: 'bob', username: 'bob' } },
+      { user: { id: 'eve', username: 'fake friend' } },
+    ];
+    warpnetService.restoreAccount.mockResolvedValueOnce(search).mockResolvedValueOnce({ ...found, followings, unsigned_tweets_count: 7 });
+    warpnetService.followUser.mockResolvedValue(undefined);
+    await startRestore();
+    await pick();
+
+    const follow = await screen.findByRole('button', { name: 'Follow the selected' });
+    expect(screen.getByLabelText(/^ann/)).toBeChecked();
+    expect(screen.getByLabelText(/^fake friend/)).not.toBeChecked();
+    expect(screen.getByText(/^Tweets left out because nobody signed them: 7\./)).toBeInTheDocument();
+    expect(routerPush).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByLabelText(/^bob/));
+    await fireEvent.click(follow);
+
+    await waitFor(() => expect(routerPush).toHaveBeenCalledWith({ name: 'Home' }));
+    expect(warpnetService.followUser.mock.calls).toEqual([['ann'], ['bob']]);
   });
 
   it('shows why the nodes refused the restore and offers to start over', async () => {
@@ -468,15 +542,16 @@ describe('LogInComponent on a device with no account', () => {
 
   it('goes on restoring when a login lands in a store whose account is not found yet', async () => {
     warpnetService.signInUser.mockResolvedValueOnce({ isRestoring: true, network: 'warpnet' }).mockResolvedValueOnce({});
-    warpnetService.restoreAccount.mockResolvedValueOnce(found);
+    warpnetService.restoreAccount.mockResolvedValueOnce(search).mockResolvedValueOnce(found);
     renderLogin();
 
     await fireEvent.update(screen.getByLabelText(/Login/i), 'alice');
     await fireEvent.update(screen.getByLabelText(/Password/i), 'Old1234$');
     await fireEvent.click(screen.getByRole('button', { name: /Log in/i }));
 
+    await pick();
     await waitFor(() => expect(routerPush).toHaveBeenCalledWith({ name: 'Home' }));
-    expect(warpnetService.restoreAccount).toHaveBeenCalledTimes(1);
+    expect(warpnetService.restoreAccount).toHaveBeenCalledTimes(2);
   });
 
   it('warns not to turn anything off before and while the restore runs', async () => {

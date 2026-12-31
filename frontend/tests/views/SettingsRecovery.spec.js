@@ -7,6 +7,8 @@ vi.mock('@/service/service', () => ({
     getOwnerProfile: vi.fn(),
     getRecoveryPhrase: vi.fn(),
     logoutUser: vi.fn(),
+    restoreAccount: vi.fn(),
+    followUser: vi.fn(),
   },
 }));
 
@@ -30,7 +32,7 @@ describe('Settings/Recovery.vue', () => {
 
   it('shows the phrase only for the right login and password', async () => {
     warpnetService.getRecoveryPhrase.mockRejectedValueOnce(new Error('wrong username or password'));
-    warpnetService.getRecoveryPhrase.mockResolvedValueOnce(Array.from({ length: 24 }, (_, i) => `word${i}`).join(' '));
+    warpnetService.getRecoveryPhrase.mockResolvedValueOnce({ phrase: Array.from({ length: 24 }, (_, i) => `word${i}`).join(' ') });
     renderPage();
 
     const show = screen.getByRole('button', { name: 'Show the recovery phrase' });
@@ -70,12 +72,12 @@ describe('Settings/Recovery.vue', () => {
       await fireEvent.submit(form);
     }
     expect(warpnetService.getRecoveryPhrase).toHaveBeenCalledTimes(1);
-    finish('words');
+    finish({ phrase: 'words' });
   });
 
   it('forgets the login and password once the phrase is shown, and says so after the confirm', async () => {
     const phrase = Array.from({ length: 24 }, (_, i) => `word${i}`).join(' ');
-    warpnetService.getRecoveryPhrase.mockResolvedValueOnce(phrase);
+    warpnetService.getRecoveryPhrase.mockResolvedValueOnce({ phrase });
     const { container } = renderPage();
 
     await fireEvent.update(screen.getByLabelText('Login'), 'alice');
@@ -115,5 +117,38 @@ describe('Settings/Recovery.vue', () => {
     await fireEvent.click(await screen.findByRole('button', { name: /Cancel/i }));
     expect(warpnetService.logoutUser).not.toHaveBeenCalled();
     expect(routerPush).not.toHaveBeenCalled();
+  });
+
+  it.each([[true, 1], [false, 0]])('warns that the phrase of an older account works only here: %s', async (isOnlyForThisDevice, warnings) => {
+    warpnetService.getRecoveryPhrase.mockResolvedValueOnce({ phrase: 'first second', isOnlyForThisDevice });
+    renderPage();
+    await fireEvent.update(screen.getByLabelText('Login'), 'alice');
+    await fireEvent.update(screen.getByLabelText('Password'), 'Right1234$');
+    await fireEvent.click(screen.getByRole('button', { name: 'Show the recovery phrase' }));
+    expect(await screen.findByText('second')).toBeInTheDocument();
+    expect(screen.queryAllByText(/^This phrase works only on this device/)).toHaveLength(warnings);
+  });
+
+  it('advises an account with an old node ID to change the login and password', async () => {
+    warpnetService.getRecoveryPhrase.mockResolvedValueOnce({ phrase: 'first second', isOldNodeId: true });
+    renderPage();
+    await fireEvent.update(screen.getByLabelText('Login'), 'alice');
+    await fireEvent.update(screen.getByLabelText('Password'), 'Right1234$');
+    await fireEvent.click(screen.getByRole('button', { name: 'Show the recovery phrase' }));
+    expect(await screen.findByText(/^Your node ID was made the old way/)).toBeInTheDocument();
+  });
+
+  it('brings back what a restore missed and asks before following', async () => {
+    warpnetService.getOwnerProfile.mockReturnValue({ user_id: 'user' });
+    warpnetService.restoreAccount.mockResolvedValueOnce({ tweets_count: 4, followers_count: 1, unsigned_tweets_count: 2, followings: [{ user: { id: 'bob', username: 'bob' } }] });
+    renderPage();
+    await fireEvent.click(screen.getByLabelText(/^Also take tweets without your signature/));
+    await fireEvent.click(screen.getByRole('button', { name: 'Ask other nodes' }));
+
+    expect(await screen.findByText('Tweets back: 4, followers back: 1. Left out without a signature: 2.')).toBeInTheDocument();
+    expect(warpnetService.restoreAccount).toHaveBeenCalledWith('user', { isUnsignedAllowed: true });
+    await fireEvent.click(await screen.findByRole('button', { name: 'Skip' }));
+    expect(warpnetService.followUser).not.toHaveBeenCalled();
+    expect(await screen.findByRole('button', { name: 'Ask other nodes' })).toBeEnabled();
   });
 });

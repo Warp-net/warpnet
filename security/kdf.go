@@ -32,11 +32,15 @@ import (
 	"crypto/hkdf"
 	"crypto/sha256"
 	"strings"
+	"testing"
+
+	"golang.org/x/crypto/argon2"
 )
 
 const (
 	identityKeyContext    = "warpnet/kdf/v1/identity-key"
-	databaseKeyContext    = "warpnet/kdf/v1/database-key"
+	databaseKeyContext    = "warpnet/kdf/v2/database-key"
+	oldDatabaseKeyContext = "warpnet/kdf/v1/database-key"
 	walletSeedContext     = "warpnet/kdf/v1/wallet-seed"
 	nodePrivateKeyContext = "warpnet/kdf/v2/node-key"
 )
@@ -51,11 +55,36 @@ func DeriveIdentityKey(username, password, network string) (ed25519.PrivateKey, 
 	return GenerateKeyFromSeed(seed)
 }
 
+// The NodeId is public and the login and password alone give it, so anyone can
+// check a guess at home and only its price protects the account. It is about
+// 0.85 s on a laptop and 5 s on a Raspberry Pi 4; more memory would be too much
+// for the small servers nodes run on.
+const (
+	databaseKeyTime   = 32
+	databaseKeyMemory = 128 * 1024
+)
+
+// DeriveDatabaseKey gives the store key of a login and password.
 func DeriveDatabaseKey(username, password string) ([]byte, error) {
 	if password == "" {
 		return nil, ErrEmptyPassword
 	}
-	return deriveKey([]byte(password), derivationSalt(databaseKeyContext, username)), nil
+	passes, memory := uint32(databaseKeyTime), uint32(databaseKeyMemory)
+	if testing.Testing() {
+		passes, memory = argonTime, argonMemory // tests derive hundreds of keys
+	}
+	salt := derivationSalt(databaseKeyContext, username)
+	return argon2.IDKey([]byte(password), salt, passes, memory, argonThreads, keySize), nil
+}
+
+// DeriveOldDatabaseKey gives the store key accounts made before the price of a
+// guess was raised. Such an account keeps it, and its NodeId with it, until its
+// login and password change.
+func DeriveOldDatabaseKey(username, password string) ([]byte, error) {
+	if password == "" {
+		return nil, ErrEmptyPassword
+	}
+	return deriveKey([]byte(password), derivationSalt(oldDatabaseKeyContext, username)), nil
 }
 
 // DeriveNodePrivateKey gives a v2 node private key from the store key. The
