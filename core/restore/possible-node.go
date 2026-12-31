@@ -44,15 +44,15 @@ type possibleNode struct {
 // possibleNodes has the running node first.
 type possibleNodes []possibleNode
 
-func newPossibleNodes(keys, simpleKeys []ed25519.PrivateKey) (possibleNodes, error) {
-	allKeys := slices.Concat(keys, simpleKeys)
-	ids, err := identity.ListNodeIds(allKeys...)
+func newPossibleNodes(nodePrivateKeys, simpleNodePrivateKeys []ed25519.PrivateKey) (possibleNodes, error) {
+	allNodePrivateKeys := slices.Concat(nodePrivateKeys, simpleNodePrivateKeys)
+	ids, err := identity.ListNodeIds(allNodePrivateKeys...)
 	if err != nil {
 		return nil, err
 	}
 	nodes := make(possibleNodes, 0, len(ids))
 	for i, id := range ids {
-		nodes = append(nodes, possibleNode{id: id, key: allKeys[i], isReplaced: i > 0 && i < len(keys)})
+		nodes = append(nodes, possibleNode{id: id, key: allNodePrivateKeys[i], isReplaced: i > 0 && i < len(nodePrivateKeys)})
 	}
 	return nodes, nil
 }

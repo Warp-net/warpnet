@@ -50,17 +50,18 @@ type NodeStreamer interface {
 	GenericStream(nodeId string, path stream.WarpRoute, data any) ([]byte, error)
 }
 
-type peerClient struct {
+// memberRequester asks the other nodes this node knows.
+type memberRequester struct {
 	repo     MemberStorer
 	streamer NodeStreamer
 }
 
 // listMembers returns the online members this node knows, one per NodeId.
-func (c *peerClient) listMembers(ownNodeIds []string) ([]domain.User, error) {
+func (r *memberRequester) listMembers(ownNodeIds []string) ([]domain.User, error) {
 	var members []domain.User
-	listedNodeIds := map[string]bool{"": true, bridge.GatewayNodeID(): true}
+	skippedNodeIds := map[string]bool{"": true, bridge.GatewayNodeID(): true}
 	for _, nodeId := range ownNodeIds {
-		listedNodeIds[nodeId] = true
+		skippedNodeIds[nodeId] = true
 	}
 
 	var (
@@ -68,28 +69,28 @@ func (c *peerClient) listMembers(ownNodeIds []string) ([]domain.User, error) {
 		limit  = membersPageLimit
 	)
 	for {
-		users, next, err := c.repo.List(&limit, &cursor)
+		users, nextCursor, err := r.repo.List(&limit, &cursor)
 		if err != nil {
 			return nil, err
 		}
 		for _, user := range users {
-			if user.IsOffline || bridge.IsBridged(user.Network) || listedNodeIds[user.NodeId] {
+			if user.IsOffline || bridge.IsBridged(user.Network) || skippedNodeIds[user.NodeId] {
 				continue
 			}
-			listedNodeIds[user.NodeId] = true
+			skippedNodeIds[user.NodeId] = true
 			members = append(members, user)
 		}
-		if len(users) == 0 || next == "" || next == event.EndCursor {
+		if len(users) == 0 || nextCursor == "" || nextCursor == event.EndCursor {
 			return members, nil
 		}
-		cursor = next
+		cursor = nextCursor
 	}
 }
 
 // request pauses first: a peer limits how often it is asked.
-func (c *peerClient) request(nodeId string, path stream.WarpRoute, request, response any) error {
+func (r *memberRequester) request(nodeId string, path stream.WarpRoute, request, response any) error {
 	time.Sleep(requestDelay)
-	data, err := c.streamer.GenericStream(nodeId, path, request)
+	data, err := r.streamer.GenericStream(nodeId, path, request)
 	if err != nil {
 		return err
 	}

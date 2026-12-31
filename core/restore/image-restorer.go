@@ -48,19 +48,19 @@ type MediaStorer interface {
 }
 
 type imageRestorer struct {
-	peers *peerClient
-	repo  MediaStorer
+	requester *memberRequester
+	repo      MediaStorer
 }
 
 type imageSource struct {
-	peer         string
-	slowRequests int // that brought no image
+	peerNodeId        string
+	slowRequestsCount int // that brought no image
 }
 
-func (r *imageRestorer) restore(user domain.User, tweets []domain.Tweet, peers []string, deadline time.Time) error {
-	sources := make([]*imageSource, 0, len(peers))
-	for _, peer := range peers {
-		sources = append(sources, &imageSource{peer: peer})
+func (r *imageRestorer) restore(user domain.User, tweets []domain.Tweet, peerNodeIds []string, deadline time.Time) error {
+	sources := make([]*imageSource, 0, len(peerNodeIds))
+	for _, peerNodeId := range peerNodeIds {
+		sources = append(sources, &imageSource{peerNodeId: peerNodeId})
 	}
 	for _, key := range r.listMissingKeys(user, tweets) {
 		image := r.requestFromAny(sources, user, key, deadline)
@@ -90,30 +90,30 @@ func (r *imageRestorer) requestFromAny(
 	sources []*imageSource, user domain.User, key string, deadline time.Time,
 ) domain.Base64Image {
 	for _, source := range sources {
-		if source.slowRequests >= slowRequestsLimit || time.Now().After(deadline) {
+		if source.slowRequestsCount >= slowRequestsLimit || time.Now().After(deadline) {
 			continue
 		}
-		asked := time.Now()
-		image, err := r.request(source.peer, user, key)
+		askedAt := time.Now()
+		image, err := r.request(source.peerNodeId, user, key)
 		if err != nil {
-			log.Debugf("restore: image %s from %s: %v", key, source.peer, err)
+			log.Debugf("restore: image %s from %s: %v", key, source.peerNodeId, err)
 		}
 		if err == nil && image != "" {
 			return image
 		}
-		if time.Since(asked) > slowRequestTime {
-			source.slowRequests++
+		if time.Since(askedAt) > slowRequestTime {
+			source.slowRequestsCount++
 		}
 	}
 	return ""
 }
 
 // request returns the peer's copy when one of the user's NodeIds signed it.
-func (r *imageRestorer) request(peer string, user domain.User, key string) (domain.Base64Image, error) {
-	var image event.GetImageResponse
+func (r *imageRestorer) request(peerNodeId string, user domain.User, key string) (domain.Base64Image, error) {
+	var answer event.GetImageResponse
 	request := event.GetImageEvent{UserId: user.Id, Key: key}
-	if err := r.peers.request(peer, event.PUBLIC_GET_IMAGE, request, &image); err != nil || image.File == "" {
+	if err := r.requester.request(peerNodeId, event.PUBLIC_GET_IMAGE, request, &answer); err != nil || answer.File == "" {
 		return "", err
 	}
-	return domain.Base64Image(image.File), media_meta.VerifyForeignImage(user, key, image.File)
+	return domain.Base64Image(answer.File), media_meta.VerifyForeignImage(user, key, answer.File)
 }

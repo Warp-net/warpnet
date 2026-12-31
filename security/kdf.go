@@ -39,7 +39,7 @@ import (
 
 const (
 	identityKeyContext       = "warpnet/kdf/v1/identity-key"
-	databaseKeyContext       = "warpnet/kdf/v2/database-key"
+	databaseKeyContext       = "warpnet/kdf/database-key"
 	simpleDatabaseKeyContext = "warpnet/kdf/v1/database-key"
 	walletSeedContext        = "warpnet/kdf/v1/wallet-seed"
 	nodePrivateKeyContext    = "warpnet/kdf/v2/node-key"

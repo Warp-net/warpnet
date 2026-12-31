@@ -507,7 +507,7 @@ describe('LogInComponent on a device with no account', () => {
       { id: 'bob', username: 'bob' },
       { id: 'eve', username: 'fake friend' },
     ];
-    warpnetService.restoreAccount.mockResolvedValueOnce(search).mockResolvedValueOnce({ ...found, followings, unsigned_tweets_count: 7 });
+    warpnetService.restoreAccount.mockResolvedValueOnce(search).mockResolvedValueOnce({ ...found, followings, skipped_tweets_count: 7 });
     warpnetService.followUser.mockResolvedValue(undefined);
     await startRestore();
     await pick();

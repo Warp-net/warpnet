@@ -51,10 +51,10 @@ const (
 
 // accountSearch asks peers for the users on nodeIds and keeps what each answered.
 type accountSearch struct {
-	peers   *peerClient
-	nodeIds []string
-	copies  *expirable.LRU[string, []domain.User]
-	retries map[string]peerRetry
+	requester     *memberRequester
+	nodeIds       []string
+	copiesByPeer  *expirable.LRU[string, []domain.User]
+	retriesByPeer map[string]peerRetry
 }
 
 type peerRetry struct {
@@ -62,11 +62,11 @@ type peerRetry struct {
 	nextAttempt time.Time
 }
 
-func newAccountSearch(peers *peerClient) *accountSearch {
+func newAccountSearch(requester *memberRequester) *accountSearch {
 	return &accountSearch{
-		peers:   peers,
-		copies:  expirable.NewLRU[string, []domain.User](copiesSize, nil, copiesTTL),
-		retries: map[string]peerRetry{},
+		requester:     requester,
+		copiesByPeer:  expirable.NewLRU[string, []domain.User](copiesSize, nil, copiesTTL),
+		retriesByPeer: map[string]peerRetry{},
 	}
 }
 
@@ -76,7 +76,7 @@ func (s *accountSearch) run(nodeIds []string) error {
 	s.setNodeIds(nodeIds)
 	deadline := time.Now().Add(searchTime)
 	for time.Now().Before(deadline) {
-		members, err := s.peers.listMembers(nodeIds)
+		members, err := s.requester.listMembers(nodeIds)
 		if err != nil {
 			return err
 		}
@@ -104,12 +104,12 @@ func (s *accountSearch) runUnlessKnown(userId string, nodeIds []string) error {
 }
 
 func (s *accountSearch) listCopies() []domain.User {
-	return slices.Concat(s.copies.Values()...)
+	return slices.Concat(s.copiesByPeer.Values()...)
 }
 
 func (s *accountSearch) listPeers(userId string) []string {
-	return slices.DeleteFunc(s.copies.Keys(), func(peer string) bool {
-		copies, _ := s.copies.Peek(peer)
+	return slices.DeleteFunc(s.copiesByPeer.Keys(), func(peerNodeId string) bool {
+		copies, _ := s.copiesByPeer.Peek(peerNodeId)
 		return !slices.ContainsFunc(copies, func(u domain.User) bool {
 			return u.Id == userId && slices.Contains(s.nodeIds, u.NodeId)
 		})
@@ -121,31 +121,31 @@ func (s *accountSearch) setNodeIds(nodeIds []string) {
 		return
 	}
 	// answers about other NodeIds are of no use
-	s.copies.Purge()
-	clear(s.retries)
+	s.copiesByPeer.Purge()
+	clear(s.retriesByPeer)
 	s.nodeIds = nodeIds
 }
 
-func (s *accountSearch) askPeer(peer string) {
-	retry := s.retries[peer]
-	if s.copies.Contains(peer) || time.Now().Before(retry.nextAttempt) {
+func (s *accountSearch) askPeer(peerNodeId string) {
+	retry := s.retriesByPeer[peerNodeId]
+	if s.copiesByPeer.Contains(peerNodeId) || time.Now().Before(retry.nextAttempt) {
 		return
 	}
-	copies, err := s.requestCopies(peer)
+	copies, err := s.requestCopies(peerNodeId)
 	if err != nil {
-		log.Debugf("restore: ask %s: %v", peer, err)
+		log.Debugf("restore: ask %s: %v", peerNodeId, err)
 		delay := min(max(retry.delay, searchRoundDelay)*2, maxRetryDelay)
-		s.retries[peer] = peerRetry{delay: delay, nextAttempt: time.Now().Add(delay)}
+		s.retriesByPeer[peerNodeId] = peerRetry{delay: delay, nextAttempt: time.Now().Add(delay)}
 		return
 	}
-	delete(s.retries, peer)
-	s.copies.Add(peer, copies)
+	delete(s.retriesByPeer, peerNodeId)
+	s.copiesByPeer.Add(peerNodeId, copies)
 }
 
-func (s *accountSearch) requestCopies(peer string) ([]domain.User, error) {
+func (s *accountSearch) requestCopies(peerNodeId string) ([]domain.User, error) {
 	var copies []domain.User
 	for _, nodeId := range slices.Compact(slices.Sorted(slices.Values(s.nodeIds))) {
-		users, err := s.requestUsers(peer, nodeId)
+		users, err := s.requestUsers(peerNodeId, nodeId)
 		if err != nil {
 			return nil, err
 		}
@@ -159,7 +159,7 @@ func (s *accountSearch) requestCopies(peer string) ([]domain.User, error) {
 	}), nil
 }
 
-func (s *accountSearch) requestUsers(peer, nodeId string) ([]domain.User, error) {
+func (s *accountSearch) requestUsers(peerNodeId, nodeId string) ([]domain.User, error) {
 	var (
 		cursor string
 		limit  = searchPageLimit
@@ -167,7 +167,7 @@ func (s *accountSearch) requestUsers(peer, nodeId string) ([]domain.User, error)
 	for range searchPagesLimit {
 		var page event.SearchUsersResponse
 		request := event.SearchUsersEvent{Query: nodeId, Limit: &limit, Cursor: &cursor}
-		if err := s.peers.request(peer, event.PUBLIC_GET_USERS_SEARCH, request, &page); err != nil {
+		if err := s.requester.request(peerNodeId, event.PUBLIC_GET_USERS_SEARCH, request, &page); err != nil {
 			return nil, err
 		}
 		// a name or a bio with the NodeId in it matches the search too

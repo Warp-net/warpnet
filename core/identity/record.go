@@ -39,8 +39,8 @@ import (
 const ErrBadSignedRecord = warpnet.WarpError("the record is not signed by the user's node")
 
 const (
-	profileContext = "warpnet/signed-profile/v1"
-	tweetContext   = "warpnet/signed-tweet/v1"
+	profileContext = "warpnet/signed-profile"
+	tweetContext   = "warpnet/signed-tweet"
 )
 
 // Signer signs what its owner's node gives to other nodes. A record keeps the signed

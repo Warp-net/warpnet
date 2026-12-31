@@ -27,7 +27,7 @@ resulting from the use or misuse of this software.
         <p class="font-normal">{{ $t('Found your account: {name}.', { name: found.user.username || found.user.id }) }}</p>
         <p class="font-normal mt-2 text-sm">{{ $t('{n} tweets came back from other nodes.', { n: found.tweets_count || 0 }) }}</p>
         <p class="font-normal mt-1 text-sm">{{ $t('Followers back: {n}.', { n: found.followers_count || 0 }) }}</p>
-        <p v-if="found.unsigned_tweets_count" class="font-normal mt-1 text-sm">{{ $t('Tweets left out because nobody signed them: {n}. You can bring them back in Settings, Recovery phrase.', { n: found.unsigned_tweets_count }) }}</p>
+        <p v-if="found.skipped_tweets_count" class="font-normal mt-1 text-sm">{{ $t('Tweets left out because nobody signed them: {n}. You can bring them back in Settings, Recovery phrase.', { n: found.skipped_tweets_count }) }}</p>
         <p v-if="restoreError" class="text-red-700 text-sm font-medium mt-2" role="alert">{{ restoreError }}</p>
         <ConfirmFollowings v-else-if="isConfirmingFollowings" class="mt-4" :followings="found.followings" @done="finishRestore" />
       </template>

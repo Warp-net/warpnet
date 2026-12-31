@@ -11,13 +11,13 @@ import (
 )
 
 func TestASignedRecordIsItsAuthorsOnly(t *testing.T) {
-	key, stranger := newNodeKey(t), newNodeKey(t)
+	key, strangerKey := newNodeKey(t), newNodeKey(t)
 	nodeIds := []string{nodeIdOf(t, key)}
 	tweet := domain.Tweet{Id: "t1", UserId: "user", Text: "one", CreatedAt: time.Now(), ImageKeys: []string{"a"}, Username: "alice", Pinned: true, Moderation: &domain.TweetModeration{}}
-	signed, err := NewSigner(key).SignTweet(tweet)
+	tweetRecord, err := NewSigner(key).SignTweet(tweet)
 	require.NoError(t, err)
 
-	data, err := json.Marshal(domain.Tweet{SignedRecord: signed, Text: "a peer's own words"})
+	data, err := json.Marshal(domain.Tweet{SignedRecord: tweetRecord, Text: "a peer's own words"})
 	require.NoError(t, err)
 	var kept domain.Tweet
 	require.NoError(t, json.Unmarshal(data, &kept))
@@ -33,27 +33,27 @@ func TestASignedRecordIsItsAuthorsOnly(t *testing.T) {
 		"the text":       func(r *domain.SignedRecord) { r.Body = `{"id":"t1","user_id":"user","text":"forged"}` },
 		"the signature":  func(r *domain.SignedRecord) { r.Sig = append([]byte{r.Sig[0] ^ 1}, r.Sig[1:]...) },
 		"no signature":   func(r *domain.SignedRecord) { r.Sig = nil },
-		"another signer": func(r *domain.SignedRecord) { r.NodeId = nodeIdOf(t, stranger) },
+		"another signer": func(r *domain.SignedRecord) { r.NodeId = nodeIdOf(t, strangerKey) },
 		"no signer":      func(r *domain.SignedRecord) { r.NodeId = "" },
 	} {
-		forged := *signed
+		forged := *tweetRecord
 		change(&forged)
 		_, err = NewVerifier(nodeIds...).VerifyTweet(&forged)
 		require.ErrorIs(t, err, ErrBadSignedRecord, name)
-		_, err = NewVerifier(append(nodeIds, nodeIdOf(t, stranger), "", "not a NodeId")...).VerifyTweet(&forged)
+		_, err = NewVerifier(append(nodeIds, nodeIdOf(t, strangerKey), "", "not a NodeId")...).VerifyTweet(&forged)
 		require.ErrorIs(t, err, ErrBadSignedRecord, name)
 	}
 	_, err = NewVerifier(nodeIds...).VerifyTweet(nil)
 	require.ErrorIs(t, err, ErrBadSignedRecord)
-	_, err = NewVerifier(nodeIds...).VerifyProfile(signed)
+	_, err = NewVerifier(nodeIds...).VerifyProfile(tweetRecord)
 	require.ErrorIs(t, err, ErrBadSignedRecord, "one kind of record never passes for another")
 }
 
 func TestASponsoredTweetIsSignedAsOthersSeeIt(t *testing.T) {
 	key := newNodeKey(t)
-	signed, err := NewSigner(key).SignTweet(domain.Tweet{Id: "t1", UserId: "user", Text: "secret", ImageKeys: []string{"secret"}, Price: &domain.Price{}})
+	teaserRecord, err := NewSigner(key).SignTweet(domain.Tweet{Id: "t1", UserId: "user", Text: "secret", ImageKeys: []string{"secret"}, Price: &domain.Price{}})
 	require.NoError(t, err)
-	require.NotContains(t, signed.Body, "secret")
+	require.NotContains(t, teaserRecord.Body, "secret")
 }
 
 func TestOneSignedProfileOutweighsAnyNumberOfLiars(t *testing.T) {
@@ -61,9 +61,9 @@ func TestOneSignedProfileOutweighsAnyNumberOfLiars(t *testing.T) {
 	nodeId := nodeIdOf(t, key)
 	older, newer, future := time.Now().Add(-time.Hour), time.Now(), time.Now().Add(1000*time.Hour)
 	sign := func(name string, at *time.Time) *domain.SignedRecord {
-		signed, err := NewSigner(key).SignProfile(domain.User{Id: "user", Username: name, UpdatedAt: at})
+		profileRecord, err := NewSigner(key).SignProfile(domain.User{Id: "user", Username: name, UpdatedAt: at})
 		require.NoError(t, err)
-		return signed
+		return profileRecord
 	}
 
 	var copies []domain.User
@@ -87,30 +87,30 @@ func TestOneSignedProfileOutweighsAnyNumberOfLiars(t *testing.T) {
 }
 
 func TestASignedProfileNamesTheNodeIdToo(t *testing.T) {
-	v1, v2 := newNodeKey(t), newNodeKey(t)
-	signed, err := NewSigner(v1).SignProfile(domain.User{Id: "user"})
+	oldKey, newKey := newNodeKey(t), newNodeKey(t)
+	profileRecord, err := NewSigner(oldKey).SignProfile(domain.User{Id: "user"})
 	require.NoError(t, err)
 	candidates, err := NewIdentity(nil).ListRestoreCandidates(
-		[]string{nodeIdOf(t, v1), nodeIdOf(t, v2)},
-		[]domain.User{{Id: "user", NodeId: nodeIdOf(t, v2)}, {Id: "user", NodeId: nodeIdOf(t, v2), SignedRecord: signed}},
+		[]string{nodeIdOf(t, oldKey), nodeIdOf(t, newKey)},
+		[]domain.User{{Id: "user", NodeId: nodeIdOf(t, newKey)}, {Id: "user", NodeId: nodeIdOf(t, newKey), SignedRecord: profileRecord}},
 	)
 	require.NoError(t, err)
-	require.Equal(t, nodeIdOf(t, v1), candidates[0].User.NodeId)
+	require.Equal(t, nodeIdOf(t, oldKey), candidates[0].User.NodeId)
 }
 
 func TestAStolenOldKeyDoesNotRewriteTheProfile(t *testing.T) {
 	k0, k1 := newNodeKey(t), newNodeKey(t)
 	n1 := nodeIdOf(t, k1)
 	past, now := time.Now().Add(-time.Hour), time.Now()
-	owners, err := NewSigner(k1).SignProfile(domain.User{Id: "user", Username: "alice", UpdatedAt: &past})
+	ownerRecord, err := NewSigner(k1).SignProfile(domain.User{Id: "user", Username: "alice", UpdatedAt: &past})
 	require.NoError(t, err)
-	thiefs, err := NewSigner(k0).SignProfile(domain.User{Id: "user", Username: "thief", UpdatedAt: &now})
+	thiefRecord, err := NewSigner(k0).SignProfile(domain.User{Id: "user", Username: "thief", UpdatedAt: &now})
 	require.NoError(t, err)
 	chain := signChain(t, k0, k1)
 
 	candidates, err := NewIdentity(nil).ListRestoreCandidates([]string{n1}, []domain.User{
-		{Id: "user", NodeId: n1, NodeIdChanges: chain, SignedRecord: thiefs},
-		{Id: "user", NodeId: n1, NodeIdChanges: chain, SignedRecord: owners},
+		{Id: "user", NodeId: n1, NodeIdChanges: chain, SignedRecord: thiefRecord},
+		{Id: "user", NodeId: n1, NodeIdChanges: chain, SignedRecord: ownerRecord},
 	})
 	require.NoError(t, err)
 	require.Equal(t, "alice", candidates[0].User.Username)

@@ -37,43 +37,43 @@ import (
 )
 
 const (
-	tweetsPageLimit = uint64(100)
-	peerSizeLimit   = 16 << 20
-	peerTimeLimit   = 5 * time.Minute
+	tweetsPageLimit   = uint64(100)
+	receivedSizeLimit = 16 << 20
+	requestsTimeLimit = 5 * time.Minute
 )
 
 // tweetSource is a peer and how much of the user's tweets it gave.
 type tweetSource struct {
-	peers        *peerClient
-	peer         string
+	requester    *memberRequester
+	peerNodeId   string
 	userId       string
 	cursor       string
-	isLastPage   bool
+	isStopped    bool
 	requestsTime time.Duration
 	receivedSize int
 	receivedIds  map[string]bool
 }
 
-func newTweetSource(peers *peerClient, peer, userId string) *tweetSource {
-	return &tweetSource{peers: peers, peer: peer, userId: userId, receivedIds: map[string]bool{}}
+func newTweetSource(requester *memberRequester, peerNodeId, userId string) *tweetSource {
+	return &tweetSource{requester: requester, peerNodeId: peerNodeId, userId: userId, receivedIds: map[string]bool{}}
 }
 
 func (s *tweetSource) isFinished() bool {
-	return s.isLastPage || s.receivedSize > peerSizeLimit || s.requestsTime > peerTimeLimit
+	return s.isStopped || s.receivedSize > receivedSizeLimit || s.requestsTime > requestsTimeLimit
 }
 
 // requestPage returns the user's tweets of the next page, each tweet once.
 func (s *tweetSource) requestPage() []domain.Tweet {
-	asked, limit := time.Now(), tweetsPageLimit
+	askedAt, limit := time.Now(), tweetsPageLimit
 	var page event.TweetsResponse
 	request := event.GetAllTweetsEvent{UserId: s.userId, Limit: &limit, Cursor: &s.cursor}
-	if err := s.peers.request(s.peer, event.PUBLIC_GET_TWEETS, request, &page); err != nil {
-		log.Debugf("restore: tweets of %s from %s: %v", s.userId, s.peer, err)
-		s.isLastPage = true
+	if err := s.requester.request(s.peerNodeId, event.PUBLIC_GET_TWEETS, request, &page); err != nil {
+		log.Debugf("restore: tweets of %s from %s: %v", s.userId, s.peerNodeId, err)
+		s.isStopped = true
 		return nil
 	}
-	s.requestsTime += time.Since(asked)
-	s.isLastPage = len(page.Tweets) == 0 || page.Cursor == "" || page.Cursor == event.EndCursor || page.Cursor == s.cursor
+	s.requestsTime += time.Since(askedAt)
+	s.isStopped = len(page.Tweets) == 0 || page.Cursor == "" || page.Cursor == event.EndCursor || page.Cursor == s.cursor
 	s.cursor = page.Cursor
 
 	return slices.DeleteFunc(page.Tweets, func(tweet domain.Tweet) bool {

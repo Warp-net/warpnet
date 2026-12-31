@@ -104,26 +104,26 @@ func (v tweetVersions) add(version *tweetVersion) {
 		versions = map[string]*tweetVersion{}
 		v[version.tweet.Id] = versions
 	}
-	known, ok := versions[version.content]
+	knownVersion, ok := versions[version.content]
 	if !ok {
 		versions[version.content] = version
 		return
 	}
-	known.signerIndex = max(known.signerIndex, version.signerIndex)
-	known.peersCount++
+	knownVersion.signerIndex = max(knownVersion.signerIndex, version.signerIndex)
+	knownVersion.peersCount++
 }
 
 // pickBest leaves out an unsigned tweet that as many peers keep in another version.
 func (v tweetVersions) pickBest() (signedTweets, unsignedTweets []domain.Tweet) {
 	for _, versions := range v {
-		sorted := slices.SortedFunc(maps.Values(versions), (*tweetVersion).compare)
-		best := sorted[0]
-		isTied := len(sorted) > 1 && best.peersCount == sorted[1].peersCount
+		sortedVersions := slices.SortedFunc(maps.Values(versions), (*tweetVersion).compare)
+		bestVersion := sortedVersions[0]
+		isTied := len(sortedVersions) > 1 && bestVersion.peersCount == sortedVersions[1].peersCount
 		switch {
-		case best.isSigned():
-			signedTweets = append(signedTweets, best.tweet)
+		case bestVersion.isSigned():
+			signedTweets = append(signedTweets, bestVersion.tweet)
 		case !isTied:
-			unsignedTweets = append(unsignedTweets, best.tweet)
+			unsignedTweets = append(unsignedTweets, bestVersion.tweet)
 		}
 	}
 	return signedTweets, unsignedTweets

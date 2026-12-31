@@ -42,17 +42,17 @@ type TweetStorer interface {
 }
 
 type tweetRestorer struct {
-	peers *peerClient
-	repo  TweetStorer
+	requester *memberRequester
+	repo      TweetStorer
 }
 
 // request takes the user's tweets from the peers, a page from each in turn.
 func (r *tweetRestorer) request(
-	user domain.User, peers []string, deadline time.Time,
+	user domain.User, peerNodeIds []string, deadline time.Time,
 ) (signedTweets, unsignedTweets []domain.Tweet) {
-	sources := make([]*tweetSource, 0, len(peers))
-	for _, peer := range peers {
-		sources = append(sources, newTweetSource(r.peers, peer, user.Id))
+	sources := make([]*tweetSource, 0, len(peerNodeIds))
+	for _, peerNodeId := range peerNodeIds {
+		sources = append(sources, newTweetSource(r.requester, peerNodeId, user.Id))
 	}
 
 	versions := tweetVersions{}
@@ -64,7 +64,7 @@ func (r *tweetRestorer) request(
 			for _, tweet := range source.requestPage() {
 				version, err := newTweetVersion(tweet, user)
 				if err != nil {
-					log.Debugf("restore: tweet %s from %s: %v", tweet.Id, source.peer, err)
+					log.Debugf("restore: tweet %s from %s: %v", tweet.Id, source.peerNodeId, err)
 					continue
 				}
 				source.receivedSize += len(version.content)

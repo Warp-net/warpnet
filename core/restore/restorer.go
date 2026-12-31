@@ -49,9 +49,9 @@ const (
 	candidatesLimit = 10
 
 	// since the start of a restore
-	tweetsDeadline  = 12 * time.Minute
-	followsDeadline = 19 * time.Minute
-	imagesDeadline  = 25 * time.Minute
+	tweetsTimeLimit  = 12 * time.Minute
+	followsTimeLimit = 19 * time.Minute
+	imagesTimeLimit  = 25 * time.Minute
 )
 
 type AuthStorer interface {
@@ -77,14 +77,14 @@ type UserIdentity interface {
 
 // Restorer runs one restore at a time.
 type Restorer struct {
-	authRepo AuthStorer
-	userRepo UserStorer
-	identity UserIdentity
-	peers    *peerClient
-	search   *accountSearch
-	tweets   *tweetRestorer
-	follows  *followRestorer
-	images   *imageRestorer
+	authRepo  AuthStorer
+	userRepo  UserStorer
+	identity  UserIdentity
+	requester *memberRequester
+	search    *accountSearch
+	tweets    *tweetRestorer
+	follows   *followRestorer
+	images    *imageRestorer
 }
 
 func NewRestorer(
@@ -95,16 +95,16 @@ func NewRestorer(
 	followRepo FollowStorer,
 	streamer NodeStreamer,
 ) *Restorer {
-	peers := &peerClient{repo: userRepo, streamer: streamer}
+	requester := &memberRequester{repo: userRepo, streamer: streamer}
 	return &Restorer{
-		authRepo: authRepo,
-		userRepo: userRepo,
-		identity: identity.NewIdentity(userRepo),
-		peers:    peers,
-		search:   newAccountSearch(peers),
-		tweets:   &tweetRestorer{peers: peers, repo: tweetRepo},
-		follows:  &followRestorer{peers: peers, repo: followRepo},
-		images:   &imageRestorer{peers: peers, repo: mediaRepo},
+		authRepo:  authRepo,
+		userRepo:  userRepo,
+		identity:  identity.NewIdentity(userRepo),
+		requester: requester,
+		search:    newAccountSearch(requester),
+		tweets:    &tweetRestorer{requester: requester, repo: tweetRepo},
+		follows:   &followRestorer{requester: requester, repo: followRepo},
+		images:    &imageRestorer{requester: requester, repo: mediaRepo},
 	}
 }
 
@@ -135,7 +135,7 @@ func (r *Restorer) FindCandidates(ev event.RestoreEvent) (event.RestoreResponse,
 			continue
 		}
 		var info warpnet.NodeInfo
-		err := r.peers.request(candidate.User.NodeId, event.PUBLIC_GET_INFO, nil, &info)
+		err := r.requester.request(candidate.User.NodeId, event.PUBLIC_GET_INFO, nil, &info)
 		resp.Candidates[i].IsOnline = err == nil
 	}
 	return resp, nil
@@ -144,7 +144,7 @@ func (r *Restorer) FindCandidates(ev event.RestoreEvent) (event.RestoreResponse,
 // RestoreAccount takes the picked account from peers and makes it the owner of
 // this node.
 func (r *Restorer) RestoreAccount(ev event.RestoreEvent) (event.RestoreResponse, error) {
-	start := time.Now()
+	startedAt := time.Now()
 	nodes, err := r.listPossibleNodes(ev.IsOldAccount)
 	if err != nil {
 		return event.RestoreResponse{}, err
@@ -160,7 +160,7 @@ func (r *Restorer) RestoreAccount(ev event.RestoreEvent) (event.RestoreResponse,
 
 	// an account with a signed profile signs its tweets too, so the unsigned ones need the user's word
 	isUnsignedAllowed := ev.IsUnsignedAllowed || !candidate.IsProfileSigned
-	resp, err := r.restoreContent(candidate.User, nodes.listIds(), isUnsignedAllowed, start)
+	resp, err := r.restoreContent(candidate.User, nodes.listIds(), isUnsignedAllowed, startedAt)
 	if err != nil {
 		return event.RestoreResponse{}, err
 	}
@@ -169,7 +169,7 @@ func (r *Restorer) RestoreAccount(ev event.RestoreEvent) (event.RestoreResponse,
 
 // RestoreMissingContent stores the owner's content an earlier restore missed.
 func (r *Restorer) RestoreMissingContent(ev event.RestoreEvent) (event.RestoreResponse, error) {
-	start := time.Now()
+	startedAt := time.Now()
 	owner, err := r.userRepo.Get(ev.UserId)
 	if err != nil {
 		return event.RestoreResponse{}, err
@@ -182,21 +182,21 @@ func (r *Restorer) RestoreMissingContent(ev event.RestoreEvent) (event.RestoreRe
 	if err := r.search.runUnlessKnown(owner.Id, nodeIds); err != nil {
 		return event.RestoreResponse{}, err
 	}
-	return r.restoreContent(owner, nodeIds, ev.IsUnsignedAllowed, start)
+	return r.restoreContent(owner, nodeIds, ev.IsUnsignedAllowed, startedAt)
 }
 
 // listPossibleNodes lists the nodes an old account had only on the user's word: their
 // NodeIds make a guess at its password cheap for the peers asked.
 func (r *Restorer) listPossibleNodes(isOldAccount bool) (possibleNodes, error) {
-	keys := r.authRepo.ListNodePrivateKeys()
+	nodePrivateKeys := r.authRepo.ListNodePrivateKeys()
 	if !isOldAccount {
-		return newPossibleNodes(keys, nil)
+		return newPossibleNodes(nodePrivateKeys, nil)
 	}
-	simpleKeys, err := r.authRepo.ListSimpleNodePrivateKeys()
+	simpleNodePrivateKeys, err := r.authRepo.ListSimpleNodePrivateKeys()
 	if err != nil {
 		return nil, err
 	}
-	return newPossibleNodes(keys, simpleKeys)
+	return newPossibleNodes(nodePrivateKeys, simpleNodePrivateKeys)
 }
 
 func (r *Restorer) findCandidate(userId string, nodeIds []string) (domain.RestoreCandidate, error) {
@@ -217,32 +217,33 @@ func (r *Restorer) findCandidate(userId string, nodeIds []string) (domain.Restor
 // restoreContent stores the user's tweets, followers and images this node lacks. The
 // followings are only returned: the user confirms them.
 func (r *Restorer) restoreContent(
-	user domain.User, nodeIds []string, isUnsignedAllowed bool, start time.Time,
+	user domain.User, nodeIds []string, isUnsignedAllowed bool, startedAt time.Time,
 ) (event.RestoreResponse, error) {
 	resp := event.RestoreResponse{User: user}
-	peers := r.search.listPeers(user.Id)
+	peerNodeIds := r.search.listPeers(user.Id)
 
-	tweets, unsignedTweets := r.tweets.request(user, peers, start.Add(tweetsDeadline))
+	signedTweets, unsignedTweets := r.tweets.request(user, peerNodeIds, startedAt.Add(tweetsTimeLimit))
+	tweets := signedTweets
 	if isUnsignedAllowed {
-		tweets = append(tweets, unsignedTweets...)
+		tweets = slices.Concat(signedTweets, unsignedTweets)
 	}
 	var err error
 	resp.TweetsCount, err = r.tweets.storeMissing(user.Id, tweets)
 	if err != nil {
 		return resp, err
 	}
-	resp.UnsignedTweetsCount = r.tweets.countMissing(user.Id, unsignedTweets)
+	resp.SkippedTweetsCount = r.tweets.countMissing(user.Id, unsignedTweets)
 
-	resp.FollowersCount, resp.Followings, err = r.follows.restore(user.Id, nodeIds, start.Add(followsDeadline))
+	resp.FollowersCount, resp.Followings, err = r.follows.restore(user.Id, nodeIds, startedAt.Add(followsTimeLimit))
 	if err != nil {
 		return resp, err
 	}
-	if err := r.images.restore(user, tweets, peers, start.Add(imagesDeadline)); err != nil {
+	if err := r.images.restore(user, tweets, peerNodeIds, startedAt.Add(imagesTimeLimit)); err != nil {
 		return resp, err
 	}
 	log.Infof(
 		"restore: user %s got %d tweets, %d followers and %d followings from %d peers",
-		user.Id, resp.TweetsCount, resp.FollowersCount, len(resp.Followings), len(peers),
+		user.Id, resp.TweetsCount, resp.FollowersCount, len(resp.Followings), len(peerNodeIds),
 	)
 	return resp, nil
 }

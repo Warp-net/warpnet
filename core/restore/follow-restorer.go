@@ -42,8 +42,8 @@ type FollowStorer interface {
 }
 
 type followRestorer struct {
-	peers *peerClient
-	repo  FollowStorer
+	requester *memberRequester
+	repo      FollowStorer
 }
 
 // restore asks the members whether their owners and the user follow each other. It
@@ -52,7 +52,7 @@ type followRestorer struct {
 func (r *followRestorer) restore(
 	userId string, nodeIds []string, deadline time.Time,
 ) (followersCount int, followings []domain.User, err error) {
-	members, err := r.peers.listMembers(nodeIds)
+	members, err := r.requester.listMembers(nodeIds)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -62,11 +62,11 @@ func (r *followRestorer) restore(
 			continue
 		}
 
-		var following event.IsFollowingResponse
-		if err := r.peers.request(member.NodeId, event.PUBLIC_POST_IS_FOLLOWING, request, &following); err != nil {
+		var followingAnswer event.IsFollowingResponse
+		if err := r.requester.request(member.NodeId, event.PUBLIC_POST_IS_FOLLOWING, request, &followingAnswer); err != nil {
 			continue
 		}
-		if following.IsFollowing {
+		if followingAnswer.IsFollowing {
 			err := r.repo.Follow(member.Id, userId)
 			if err != nil && !errors.Is(err, database.ErrAlreadyFollowed) {
 				return followersCount, followings, err
@@ -76,11 +76,11 @@ func (r *followRestorer) restore(
 			}
 		}
 
-		var follower event.IsFollowerResponse
-		if err := r.peers.request(member.NodeId, event.PUBLIC_POST_IS_FOLLOWER, request, &follower); err != nil {
+		var followerAnswer event.IsFollowerResponse
+		if err := r.requester.request(member.NodeId, event.PUBLIC_POST_IS_FOLLOWER, request, &followerAnswer); err != nil {
 			continue
 		}
-		if follower.IsFollower && !r.repo.IsFollowing(userId, member.Id) {
+		if followerAnswer.IsFollower && !r.repo.IsFollowing(userId, member.Id) {
 			followings = append(followings, member)
 		}
 	}

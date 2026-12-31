@@ -85,7 +85,7 @@
         >
           {{ isRestoringMissing ? $t('Asking other nodes…') : $t('Ask other nodes') }}
         </button>
-        <p v-if="restoreMissingResult" class="mt-3 text-sm font-medium" role="status">{{ restoreMissingResult }}</p>
+        <p v-if="restoreMissingMessage" class="mt-3 text-sm font-medium" role="status">{{ restoreMissingMessage }}</p>
       </div>
     </div>
     <DefaultRightBar :profile="ownerProfile" />
@@ -125,7 +125,7 @@ export default {
       isOnlyForThisDevice: false,
       isSimpleNodeId: false,
       isRestoringMissing: false,
-      restoreMissingResult: '',
+      restoreMissingMessage: '',
       isUnsignedAllowed: false,
       followings: [],
       isBusy: false,
@@ -159,19 +159,19 @@ export default {
     },
     async restoreMissing() {
       this.isRestoringMissing = true;
-      this.restoreMissingResult = '';
+      this.restoreMissingMessage = '';
       try {
         const result = await warpnetService.restoreAccount(this.ownerProfile.user_id, { isUnsignedAllowed: this.isUnsignedAllowed });
         this.followings = result?.followings || [];
-        this.restoreMissingResult = t('Tweets back: {tweets}, followers back: {followers}.', {
+        this.restoreMissingMessage = t('Tweets back: {tweets}, followers back: {followers}.', {
           tweets: result?.tweets_count || 0,
           followers: result?.followers_count || 0,
         });
-        if (result?.unsigned_tweets_count) {
-          this.restoreMissingResult += ' ' + t('Left out without a signature: {n}.', { n: result.unsigned_tweets_count });
+        if (result?.skipped_tweets_count) {
+          this.restoreMissingMessage += ' ' + t('Left out without a signature: {n}.', { n: result.skipped_tweets_count });
         }
       } catch (error) {
-        this.restoreMissingResult = error?.message || t('Failed to ask other nodes');
+        this.restoreMissingMessage = error?.message || t('Failed to ask other nodes');
       } finally {
         this.isRestoringMissing = false;
       }

@@ -154,8 +154,8 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 	login := message.Username
 	isRestore := message.RecoveryPhrase != "" || message.IsRestore
 	isPasswordChange := message.NewLogin != "" || message.NewPassword != ""
-	isNewPassword := message.RecoveryPhrase != "" || (!isRestore && !isPasswordChange && as.authPersistence.IsFirstLogin())
-	if isNewPassword && security.IsPasswordEasyToGuess(login, message.Password) {
+	isFirstLogin := !isRestore && !isPasswordChange && as.authPersistence.IsFirstLogin()
+	if (isFirstLogin || message.RecoveryPhrase != "") && security.IsPasswordEasyToGuess(login, message.Password) {
 		return authInfo, errPasswordEasyToGuess
 	}
 	switch {

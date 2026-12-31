@@ -51,17 +51,17 @@ func newLoginLimiter() *loginLimiter {
 }
 
 func (l *loginLimiter) isAllowed(remoteAddr string) bool {
-	failures, _ := l.failures.Get(l.parseSubnet(remoteAddr))
-	return failures < loginFailuresLimit
+	failuresCount, _ := l.failures.Get(l.buildKey(remoteAddr))
+	return failuresCount < loginFailuresLimit
 }
 
 func (l *loginLimiter) addFailure(remoteAddr string) {
-	subnet := l.parseSubnet(remoteAddr)
-	failures, _ := l.failures.Get(subnet)
-	l.failures.Add(subnet, failures+1)
+	key := l.buildKey(remoteAddr)
+	failuresCount, _ := l.failures.Get(key)
+	l.failures.Add(key, failuresCount+1)
 }
 
-func (l *loginLimiter) parseSubnet(remoteAddr string) string {
+func (l *loginLimiter) buildKey(remoteAddr string) string {
 	addrPort, err := netip.ParseAddrPort(remoteAddr)
 	if err != nil {
 		return remoteAddr

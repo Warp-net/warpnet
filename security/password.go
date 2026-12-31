@@ -84,13 +84,13 @@ var (
 // first: the login, common words, years and keyboard rows.
 func IsPasswordEasyToGuess(login, password string) bool {
 	login = strings.ToLower(login)
-	lower := strings.ToLower(password)
+	lowerPassword := strings.ToLower(password)
 	bits := 0.0
-	if lower != password {
+	if lowerPassword != password {
 		bits++
 	}
-	for rest := lower; rest != ""; {
-		readable := lookalikes.Replace(rest)
+	for rest := lowerPassword; rest != ""; {
+		withoutLookalikes := lookalikes.Replace(rest)
 
 		// one more character
 		r := []rune(rest)[0]
@@ -107,15 +107,15 @@ func IsPasswordEasyToGuess(login, password string) bool {
 			length, partBits = yearLength, yearBits
 		}
 		for _, word := range guessableWords {
-			isFound := strings.HasPrefix(rest, word) || strings.HasPrefix(readable, word)
-			if isFound && len(word) >= minWordLength && len(word) > length {
+			isWord := strings.HasPrefix(rest, word) || strings.HasPrefix(withoutLookalikes, word)
+			if isWord && len(word) >= minWordLength && len(word) > length {
 				length, partBits = len(word), wordBits
 			}
 		}
 		if sequence := countSequenceLength(rest); sequence >= minSequenceLength && sequence >= length {
 			length, partBits = sequence, sequenceBits
 		}
-		isLogin := strings.HasPrefix(rest, login) || strings.HasPrefix(readable, login)
+		isLogin := strings.HasPrefix(rest, login) || strings.HasPrefix(withoutLookalikes, login)
 		if isLogin && len(login) >= minWordLength {
 			length, partBits = len(login), loginBits
 		}
@@ -134,9 +134,9 @@ func countSequenceLength(s string) int {
 		backward := []byte(sequence)
 		slices.Reverse(backward)
 		for _, row := range []string{sequence, string(backward)} {
-			_, row, isFound := strings.Cut(row, s[:1])
+			_, following, isFound := strings.Cut(row, s[:1])
 			length := 0
-			for isFound && length < min(len(s)-1, len(row)) && s[length+1] == row[length] {
+			for isFound && length < min(len(s)-1, len(following)) && s[length+1] == following[length] {
 				length++
 			}
 			longest = max(longest, length+1)

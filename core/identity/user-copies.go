@@ -36,33 +36,35 @@ import (
 	"github.com/Warp-net/warpnet/json"
 )
 
-// userCopies are the records of users as peers keep them, the newest first.
-type userCopies []domain.User
+// userCopies holds the records of users as peers keep them, the newest first.
+type userCopies struct {
+	users []domain.User
+}
 
 // merge makes one user of its copies. A signature decides; without one, what most
 // peers keep does.
 func (c userCopies) merge(ownNodeIds []string) domain.RestoreCandidate {
-	longest := slices.MaxFunc(c, func(a, b domain.User) int {
+	longestChainCopy := slices.MaxFunc(c.users, func(a, b domain.User) int {
 		return cmp.Compare(len(a.NodeIdChanges), len(b.NodeIdChanges))
 	})
-	hasChain := len(longest.NodeIdChanges) > 0
-	signerNodeIds := ownNodeIds
+	hasChain := len(longestChainCopy.NodeIdChanges) > 0
+	allowedSignerNodeIds := ownNodeIds
 	if hasChain {
-		signerNodeIds = longest.ListNodeIds()
+		allowedSignerNodeIds = longestChainCopy.ListNodeIds()
 	}
 
-	user, isProfileSigned := c.findSignedProfile(signerNodeIds)
+	user, isProfileSigned := c.findSignedProfile(allowedSignerNodeIds)
 	if !isProfileSigned {
-		user = c.findCommonProfile()
+		user = c.findMostCommonProfile()
 	}
 	if hasChain {
-		user.NodeId = longest.NodeId
-		user.NodeIdChanges = longest.NodeIdChanges
-		user.NodeIdChangeKey = c.findCommonNodeIdChangeKey()
+		user.NodeId = longestChainCopy.NodeId
+		user.NodeIdChanges = longestChainCopy.NodeIdChanges
+		user.NodeIdChangeKey = c.findMostCommonNodeIdChangeKey()
 	}
 	return domain.RestoreCandidate{
 		User:            user,
-		PeersCount:      len(c),
+		PeersCount:      len(c.users),
 		IsSigned:        hasChain || isProfileSigned,
 		IsProfileSigned: isProfileSigned,
 	}
@@ -73,41 +75,41 @@ func (c userCopies) merge(ownNodeIds []string) domain.RestoreCandidate {
 func (c userCopies) findSignedProfile(nodeIds []string) (domain.User, bool) {
 	for _, nodeId := range slices.Backward(nodeIds) {
 		verifier := NewVerifier(nodeId)
-		var newest domain.User
-		for _, u := range c {
+		var newestProfile domain.User
+		for _, u := range c.users {
 			profile, err := verifier.VerifyProfile(u.SignedRecord)
 			if err != nil || profile.Id != u.Id {
 				continue
 			}
-			if newest.Id == "" || getUpdatedAt(profile).After(getUpdatedAt(newest)) {
-				newest = profile
+			if newestProfile.Id == "" || getUpdatedAt(profile).After(getUpdatedAt(newestProfile)) {
+				newestProfile = profile
 			}
 		}
-		if newest.Id != "" {
-			return newest, true
+		if newestProfile.Id != "" {
+			return newestProfile, true
 		}
 	}
 	return domain.User{}, false
 }
 
-func (c userCopies) findCommonProfile() domain.User {
-	profiles := make([]string, 0, len(c))
-	nodeIds := make([]string, 0, len(c))
-	for _, u := range c {
+func (c userCopies) findMostCommonProfile() domain.User {
+	profileContents := make([]string, 0, len(c.users))
+	nodeIds := make([]string, 0, len(c.users))
+	for _, u := range c.users {
 		profile := u.Profile()
 		profile.UpdatedAt = nil // peers set it themselves
 		content, _ := json.Marshal(profile)
-		profiles = append(profiles, string(content))
+		profileContents = append(profileContents, string(content))
 		nodeIds = append(nodeIds, u.NodeId)
 	}
-	user := c[findMostCommonIndex(profiles)].Profile()
+	user := c.users[findMostCommonIndex(profileContents)].Profile()
 	user.NodeId = nodeIds[findMostCommonIndex(nodeIds)]
 	return user
 }
 
-func (c userCopies) findCommonNodeIdChangeKey() []byte {
+func (c userCopies) findMostCommonNodeIdChangeKey() []byte {
 	var keys []string
-	for _, u := range c {
+	for _, u := range c.users {
 		if len(u.NodeIdChangeKey) > 0 {
 			keys = append(keys, string(u.NodeIdChangeKey))
 		}
@@ -121,12 +123,12 @@ func (c userCopies) findCommonNodeIdChangeKey() []byte {
 // hasNewerNodeId reports whether a chain goes from ownNodeIds to another NodeId and
 // no chain that ends on ours differs from it.
 func (c userCopies) hasNewerNodeId(ownNodeIds []string, ownCopies userCopies) bool {
-	return slices.ContainsFunc(c, func(u domain.User) bool {
+	return slices.ContainsFunc(c.users, func(u domain.User) bool {
 		isOwn := func(nodeId string) bool { return slices.Contains(ownNodeIds, nodeId) }
 		if isOwn(u.NodeId) || !slices.ContainsFunc(u.ListNodeIds(), isOwn) {
 			return false
 		}
-		return !slices.ContainsFunc(ownCopies, func(own domain.User) bool {
+		return !slices.ContainsFunc(ownCopies.users, func(own domain.User) bool {
 			_, isDifferent := Chain(u.NodeIdChanges).findFirstDifference(own.NodeIdChanges)
 			return own.Id == u.Id && (isDifferent || len(own.NodeIdChanges) > len(u.NodeIdChanges))
 		})
@@ -137,9 +139,9 @@ func (c userCopies) hasNewerNodeId(ownNodeIds []string, ownCopies userCopies) bo
 // the NodeId change key did not sign the user's one.
 func (c userCopies) hasConflict(user domain.User) bool {
 	chain := Chain(user.NodeIdChanges)
-	return slices.ContainsFunc(c, func(u domain.User) bool {
-		index, isFound := chain.findFirstDifference(u.NodeIdChanges)
-		return u.Id == user.Id && isFound && chain[index].From == u.NodeIdChanges[index].From &&
+	return slices.ContainsFunc(c.users, func(u domain.User) bool {
+		index, isDifferent := chain.findFirstDifference(u.NodeIdChanges)
+		return u.Id == user.Id && isDifferent && chain[index].From == u.NodeIdChanges[index].From &&
 			!chain.isSignedByNodeIdChangeKey(index, user.NodeIdChangeKey)
 	})
 }
@@ -150,13 +152,13 @@ func findMostCommonIndex(values []string) int {
 	for _, value := range values {
 		counts[value]++
 	}
-	mostCommon := 0
+	mostCommonIndex := 0
 	for index, value := range values {
-		if counts[value] > counts[values[mostCommon]] {
-			mostCommon = index
+		if counts[value] > counts[values[mostCommonIndex]] {
+			mostCommonIndex = index
 		}
 	}
-	return mostCommon
+	return mostCommonIndex
 }
 
 func getUpdatedAt(u domain.User) time.Time {

@@ -376,12 +376,12 @@ type RestoreEvent struct {
 // RestoreResponse defines model for RestoreResponse: no Candidates means no peer
 // knows the account yet. Followings wait for the user to confirm them.
 type RestoreResponse struct {
-	Candidates          []domain.RestoreCandidate `json:"candidates,omitempty"`
-	User                domain.User               `json:"user"`
-	TweetsCount         int                       `json:"tweets_count"`
-	UnsignedTweetsCount int                       `json:"unsigned_tweets_count"`
-	FollowersCount      int                       `json:"followers_count"`
-	Followings          []domain.User             `json:"followings,omitempty"`
+	Candidates         []domain.RestoreCandidate `json:"candidates,omitempty"`
+	User               domain.User               `json:"user"`
+	TweetsCount        int                       `json:"tweets_count"`
+	SkippedTweetsCount int                       `json:"skipped_tweets_count"` // unsigned ones the user did not allow
+	FollowersCount     int                       `json:"followers_count"`
+	Followings         []domain.User             `json:"followings,omitempty"`
 }
 
 // RecoveryPhraseResponse defines model for RecoveryPhraseResponse.

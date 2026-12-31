@@ -43,8 +43,8 @@ import (
 )
 
 const (
-	nodeIdChangeContext    = "warpnet/node-id-change/v1"
-	nodeIdChangeKeyContext = "warpnet/node-id-change-key/v1"
+	nodeIdChangeContext    = "warpnet/node-id-change"
+	nodeIdChangeKeyContext = "warpnet/node-id-change-key"
 )
 
 const (
@@ -171,19 +171,19 @@ func (c Chain) buildPayload(i int) []byte {
 
 // buildNodeIdChangeKeyPayload returns what the NodeId change key signs.
 func (c Chain) buildNodeIdChangeKeyPayload(i int) []byte {
-	unsigned := slices.Clone(c[:i+1])
-	unsigned[i].NodeIdChangeKeySig = nil
-	return slices.Concat([]byte(nodeIdChangeKeyContext+"\x00"), unsigned.buildPayload(i))
+	chainWithoutKeySig := slices.Clone(c[:i+1])
+	chainWithoutKeySig[i].NodeIdChangeKeySig = nil
+	return slices.Concat([]byte(nodeIdChangeKeyContext+"\x00"), chainWithoutKeySig.buildPayload(i))
 }
 
 // isSignedByNodeIdChangeKey reports whether the device that made change i had the
 // NodeId change key known before it.
 func (c Chain) isSignedByNodeIdChangeKey(i int, firstKey []byte) bool {
-	key := firstKey
+	knownKey := firstKey
 	if i > 0 {
-		key = c[i-1].NodeIdChangeKey
+		knownKey = c[i-1].NodeIdChangeKey
 	}
-	return len(key) == ed25519.PublicKeySize && ed25519.Verify(key, c.buildNodeIdChangeKeyPayload(i), c[i].NodeIdChangeKeySig)
+	return len(knownKey) == ed25519.PublicKeySize && ed25519.Verify(knownKey, c.buildNodeIdChangeKeyPayload(i), c[i].NodeIdChangeKeySig)
 }
 
 func (c Chain) hash(i int) []byte {
@@ -192,7 +192,7 @@ func (c Chain) hash(i int) []byte {
 }
 
 // findFirstDifference returns the index of the first change the chains don't share.
-func (c Chain) findFirstDifference(other Chain) (index int, isFound bool) {
+func (c Chain) findFirstDifference(other Chain) (index int, isDifferent bool) {
 	for n := range min(len(c), len(other)) {
 		if !bytes.Equal(c.hash(n), other.hash(n)) {
 			return n, true
@@ -254,42 +254,45 @@ func (i *Identity) IsNodeIdChangedElsewhere(own, claimed domain.User) bool {
 // ListRestoreCandidates returns the users who may be the account on ownNodeIds,
 // the one most peers keep first. peersCopies has one copy of a user per peer.
 func (i *Identity) ListRestoreCandidates(ownNodeIds []string, peersCopies []domain.User) ([]domain.RestoreCandidate, error) {
-	copies := userCopies(slices.DeleteFunc(slices.Clone(peersCopies), func(u domain.User) bool {
+	users := slices.DeleteFunc(slices.Clone(peersCopies), func(u domain.User) bool {
 		chain := Chain(u.NodeIdChanges)
 		return len(chain) > 0 && (chain[len(chain)-1].To != u.NodeId || chain.Verify(u.Id) != nil)
-	}))
-	slices.SortStableFunc(copies, func(a, b domain.User) int {
+	})
+	slices.SortStableFunc(users, func(a, b domain.User) int {
 		return getUpdatedAt(b).Compare(getUpdatedAt(a))
 	})
-	ownCopies := slices.DeleteFunc(slices.Clone(copies), func(u domain.User) bool {
+	usersOnOwnNodeIds := slices.DeleteFunc(slices.Clone(users), func(u domain.User) bool {
 		return !slices.Contains(ownNodeIds, u.NodeId)
 	})
+	copies := userCopies{users: users}
+	ownCopies := userCopies{users: usersOnOwnNodeIds}
 	if copies.hasNewerNodeId(ownNodeIds, ownCopies) {
 		return nil, ErrOldNodeId
 	}
-	if len(ownCopies) == 0 {
+	if len(usersOnOwnNodeIds) == 0 {
 		return nil, ErrUnknownNodeId
 	}
 
-	copiesByUser := map[string]userCopies{}
-	for _, u := range ownCopies {
-		copiesByUser[u.Id] = append(copiesByUser[u.Id], u)
+	usersById := map[string][]domain.User{}
+	for _, u := range usersOnOwnNodeIds {
+		usersById[u.Id] = append(usersById[u.Id], u)
 	}
-	var signed, unsigned []domain.RestoreCandidate
-	for _, sameUserCopies := range copiesByUser {
+	var signedCandidates, unsignedCandidates []domain.RestoreCandidate
+	for _, sameUser := range usersById {
+		sameUserCopies := userCopies{users: sameUser}
 		candidate := sameUserCopies.merge(ownNodeIds)
 		candidate.User.IsFrozen = copies.hasConflict(candidate.User)
 		if candidate.IsSigned {
-			signed = append(signed, candidate)
+			signedCandidates = append(signedCandidates, candidate)
 		} else {
-			unsigned = append(unsigned, candidate)
+			unsignedCandidates = append(unsignedCandidates, candidate)
 		}
 	}
 
 	// next to a signed user the others are only claims
-	candidates := signed
+	candidates := signedCandidates
 	if len(candidates) == 0 {
-		candidates = unsigned
+		candidates = unsignedCandidates
 	}
 	slices.SortFunc(candidates, func(a, b domain.RestoreCandidate) int {
 		return cmp.Or(cmp.Compare(b.PeersCount, a.PeersCount), cmp.Compare(a.User.Id, b.User.Id))
@@ -329,7 +332,7 @@ func (i *Identity) applyNodeIdChanges(stored, incoming domain.User) (domain.User
 	}
 
 	// of two different changes of one NodeId, the one signed by the NodeId change key wins
-	if index, isFound := known.findFirstDifference(chain); isFound {
+	if index, isDifferent := known.findFirstDifference(chain); isDifferent {
 		isKnownSigned := known.isSignedByNodeIdChangeKey(index, stored.NodeIdChangeKey)
 		isIncomingSigned := chain.isSignedByNodeIdChangeKey(index, stored.NodeIdChangeKey)
 		switch {

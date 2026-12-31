@@ -239,14 +239,14 @@ func runRestore(t *testing.T, auth *restoreAuthDouble, members []domain.User, pe
 
 func TestRestoreTakesTheAccountFromPeersThatAgree(t *testing.T) {
 	_, strangerNodeId := newRestoreKey(t)
-	derived, _ := newRestoreKey(t)
+	derivedKey, _ := newRestoreKey(t)
 	_, p1 := newRestoreKey(t)
 	_, p2 := newRestoreKey(t)
 	avatar, avatarKey := imageWithMetadata(t, "user")
 	forged := testImagePNG
 
 	writes := []string{}
-	auth := &restoreAuthDouble{keys: []ed25519.PrivateKey{testSignerKey}, derived: derived, writes: &writes}
+	auth := &restoreAuthDouble{keys: []ed25519.PrivateKey{testSignerKey}, derived: derivedKey, writes: &writes}
 	members := []domain.User{
 		{Id: "p1", NodeId: p1},
 		{Id: "p2", NodeId: p2},
@@ -282,11 +282,11 @@ func TestRestoreTakesTheAccountFromPeersThatAgree(t *testing.T) {
 }
 
 func TestRestoreByPhraseKeepsTheNewKeyAndTheChain(t *testing.T) {
-	first, _ := newRestoreKey(t)
+	firstKey, _ := newRestoreKey(t)
 	oldKey, oldNodeId := newRestoreKey(t)
 	newKey, _ := newRestoreKey(t)
 	_, p1 := newRestoreKey(t)
-	chain, err := identity.Chain(nil).Extend("user", nil, first, oldKey)
+	chain, err := identity.Chain(nil).Extend("user", nil, firstKey, oldKey)
 	require.NoError(t, err)
 
 	writes := []string{}
@@ -300,39 +300,39 @@ func TestRestoreByPhraseKeepsTheNewKeyAndTheChain(t *testing.T) {
 	require.Equal(t, "user", auth.owner.UserId)
 
 	peers.users[p1][0].IsFrozen = true
-	unproven := &restoreAuthDouble{keys: []ed25519.PrivateKey{newKey, oldKey}, derived: newKey, writes: &[]string{}}
-	_, err, _, _, _ = runRestore(t, unproven, []domain.User{{Id: "p1", NodeId: p1}}, peers)
+	unprovenAuth := &restoreAuthDouble{keys: []ed25519.PrivateKey{newKey, oldKey}, derived: newKey, writes: &[]string{}}
+	_, err, _, _, _ = runRestore(t, unprovenAuth, []domain.User{{Id: "p1", NodeId: p1}}, peers)
 	require.NoError(t, err, "a peer's word freezes nobody")
 
-	thief, thiefNodeId := newRestoreKey(t)
-	stolen, err := identity.Chain(nil).Extend("user", nil, first, oldKey, thief)
+	thiefKey, thiefNodeId := newRestoreKey(t)
+	thiefChain, err := identity.Chain(nil).Extend("user", nil, firstKey, oldKey, thiefKey)
 	require.NoError(t, err)
-	third, _ := newRestoreKey(t)
-	ours, err := identity.Chain(nil).Extend("user", nil, first, oldKey, third, oldKey)
+	thirdKey, _ := newRestoreKey(t)
+	ownChain, err := identity.Chain(nil).Extend("user", nil, firstKey, oldKey, thirdKey, oldKey)
 	require.NoError(t, err)
 	_, p2 := newRestoreKey(t)
 	peers.users = map[string][]domain.User{
-		p1: {{Id: "user", NodeId: oldNodeId, NodeIdChanges: ours}},
-		p2: {{Id: "user", NodeId: thiefNodeId, NodeIdChanges: stolen}},
+		p1: {{Id: "user", NodeId: oldNodeId, NodeIdChanges: ownChain}},
+		p2: {{Id: "user", NodeId: thiefNodeId, NodeIdChanges: thiefChain}},
 	}
-	frozen := &restoreAuthDouble{keys: []ed25519.PrivateKey{newKey, oldKey}, derived: newKey, writes: &[]string{}}
-	_, err, _, _, _ = runRestore(t, frozen, []domain.User{{Id: "p1", NodeId: p1}, {Id: "p2", NodeId: p2}}, peers)
+	frozenAuth := &restoreAuthDouble{keys: []ed25519.PrivateKey{newKey, oldKey}, derived: newKey, writes: &[]string{}}
+	_, err, _, _, _ = runRestore(t, frozenAuth, []domain.User{{Id: "p1", NodeId: p1}, {Id: "p2", NodeId: p2}}, peers)
 	require.ErrorIs(t, err, identity.ErrNodeIdChangeConflict, "two signed chains that part do")
-	require.Empty(t, frozen.owner.UserId)
+	require.Empty(t, frozenAuth.owner.UserId)
 }
 
 func TestRestoreLetsTheUserPickWhenPeersDisagree(t *testing.T) {
-	derived, _ := newRestoreKey(t)
+	derivedKey, _ := newRestoreKey(t)
 	_, p1 := newRestoreKey(t)
 	_, p2 := newRestoreKey(t)
 	members := []domain.User{{Id: "p1", NodeId: p1}, {Id: "p2", NodeId: p2}}
-	at := testSignerID.String()
+	ownNodeId := testSignerID.String()
 
 	writes := []string{}
-	auth := &restoreAuthDouble{keys: []ed25519.PrivateKey{testSignerKey}, derived: derived, writes: &writes}
+	auth := &restoreAuthDouble{keys: []ed25519.PrivateKey{testSignerKey}, derived: derivedKey, writes: &writes}
 	disputed := restorePeersDouble{users: map[string][]domain.User{
-		p1: {{Id: "user", NodeId: at}},
-		p2: {{Id: "mallory", NodeId: at}},
+		p1: {{Id: "user", NodeId: ownNodeId}},
+		p2: {{Id: "mallory", NodeId: ownNodeId}},
 	}}
 	users := &restoreUsersDouble{members: members, writes: &writes}
 	restoreAccount := newRestoreHandler(auth, users, &restoreTweetsDouble{writes: &writes}, &restoreMediaDouble{}, &restoreFollowsDouble{}, disputed)
@@ -349,7 +349,7 @@ func TestRestoreLetsTheUserPickWhenPeersDisagree(t *testing.T) {
 	moved, err := identity.Chain(nil).Extend("user", nil, testSignerKey, next)
 	require.NoError(t, err)
 	_, err, _, _, _ = runRestore(t, auth, members, restorePeersDouble{users: map[string][]domain.User{
-		p1: {{Id: "user", NodeId: at}},
+		p1: {{Id: "user", NodeId: ownNodeId}},
 		p2: {{Id: "user", NodeId: nextNodeId, NodeIdChanges: moved}},
 	}})
 	require.ErrorIs(t, err, identity.ErrOldNodeId)
@@ -444,7 +444,7 @@ func TestRestoreRunsOneAtATime(t *testing.T) {
 func TestRestoreBringsBackFollowersAndFollowings(t *testing.T) {
 	_, fan := newRestoreKey(t)
 	_, idol := newRestoreKey(t)
-	_, stranger := newRestoreKey(t)
+	_, strangerKey := newRestoreKey(t)
 	account := domain.User{Id: "user", NodeId: testSignerID.String()}
 	peers := restorePeersDouble{
 		users:      map[string][]domain.User{fan: {account}, idol: {account}},
@@ -456,7 +456,7 @@ func TestRestoreBringsBackFollowersAndFollowings(t *testing.T) {
 	users := &restoreUsersDouble{members: []domain.User{
 		{Id: "fan", NodeId: fan},
 		{Id: "idol", NodeId: idol},
-		{Id: "stranger", NodeId: stranger},
+		{Id: "stranger", NodeId: strangerKey},
 		{Id: "gw", NodeId: bridge.GatewayNodeID()},
 	}, writes: &writes}
 	follows := &restoreFollowsDouble{}
@@ -712,7 +712,7 @@ func TestRestoreBringsWhatIsMissingToANodeWithTheAccount(t *testing.T) {
 		resp, err = restoreAccount([]byte(`{"user_id":"user"}`), nil)
 		require.NoError(t, err)
 		require.Zero(t, resp.(event.RestoreResponse).TweetsCount)
-		require.Equal(t, 1, resp.(event.RestoreResponse).UnsignedTweetsCount, "only a tweet the node lacks is counted")
+		require.Equal(t, 1, resp.(event.RestoreResponse).SkippedTweetsCount, "only a tweet the node lacks is counted")
 		resp, err = restoreAccount([]byte(`{"user_id":"user","is_unsigned_allowed":true}`), nil)
 		require.NoError(t, err)
 	})
@@ -759,7 +759,7 @@ func signedTweet(t *testing.T, key ed25519.PrivateKey, tweet domain.Tweet) domai
 
 func TestRestoreTrustsOneSignedTweetAgainstAnyNumberOfLiars(t *testing.T) {
 	members := newRestoreMembers(t, 5)
-	stranger, _ := newRestoreKey(t)
+	strangerKey, _ := newRestoreKey(t)
 	created := time.Now().UTC().Add(-time.Hour)
 	edited := created.Add(time.Minute)
 	first := domain.Tweet{Id: "t1", UserId: "user", Text: "one", CreatedAt: created}
@@ -780,7 +780,7 @@ func TestRestoreTrustsOneSignedTweetAgainstAnyNumberOfLiars(t *testing.T) {
 	for i, m := range members {
 		peers.users[m.NodeId] = []domain.User{signedAccount(t)}
 		if i > 1 {
-			peers.tweets[m.NodeId] = []domain.Tweet{signedTweet(t, stranger, forged), borrowed}
+			peers.tweets[m.NodeId] = []domain.Tweet{signedTweet(t, strangerKey, forged), borrowed}
 		}
 	}
 
@@ -790,11 +790,11 @@ func TestRestoreTrustsOneSignedTweetAgainstAnyNumberOfLiars(t *testing.T) {
 	require.Empty(t, tweets.created[0].ImageKeys)
 	require.Equal(t, "alice", tweets.created[0].Username)
 	require.Nil(t, tweets.created[0].SignedRecord)
-	require.Equal(t, 1, resp.UnsignedTweetsCount, "an unsigned tweet is only counted")
+	require.Equal(t, 1, resp.SkippedTweetsCount, "an unsigned tweet is only counted")
 
 	resp, tweets = signedRestore(t, `{"user_id":"user","is_unsigned_allowed":true}`, members, peers)
 	require.Len(t, tweets.created, 2, "and comes when the user allows it")
-	require.Zero(t, resp.UnsignedTweetsCount)
+	require.Zero(t, resp.SkippedTweetsCount)
 }
 
 func TestRestoreAsksForOldNodeIdsOnlyWhenTheUserSaysSo(t *testing.T) {

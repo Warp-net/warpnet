@@ -177,7 +177,7 @@ func TestAnAccountComesBackFromOnePeerAmongLiars(t *testing.T) {
 	require.Equal(t, "alice", resp.User.Username)
 	require.Equal(t, "cats", resp.User.Bio)
 	require.Nil(t, resp.User.Moderation)
-	require.Equal(t, 1, resp.UnsignedTweetsCount)
+	require.Equal(t, 1, resp.SkippedTweetsCount)
 	texts := map[string]string{}
 	for _, tweet := range restored.created {
 		texts[tweet.Id] = tweet.Text
