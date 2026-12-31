@@ -51,13 +51,14 @@ type tweetVersion struct {
 
 func newTweetVersion(tweet domain.Tweet, user domain.User) (*tweetVersion, error) {
 	version := &tweetVersion{tweet: tweet.Content(), signerIndex: noSigner, peersCount: 1}
-	record, nodeIds := (*identity.Record)(tweet.SignedRecord), user.ListNodeIds()
-	signedTweet, err := record.VerifyTweet(nodeIds)
+	nodeIds := user.ListNodeIds()
+	verifier := identity.NewVerifier(nodeIds...)
+	signedTweet, err := verifier.VerifyTweet(tweet.SignedRecord)
 	if err == nil && signedTweet.Id == tweet.Id && signedTweet.UserId == tweet.UserId {
 		version.tweet = signedTweet.Content()
 		// the last one: an old login and password bring their NodeId back
 		for index, nodeId := range nodeIds {
-			if nodeId == record.NodeId {
+			if nodeId == tweet.SignedRecord.NodeId {
 				version.signerIndex = index
 			}
 		}

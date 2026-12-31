@@ -72,10 +72,10 @@ func (c userCopies) merge(ownNodeIds []string) domain.RestoreCandidate {
 // signed any.
 func (c userCopies) findSignedProfile(nodeIds []string) (domain.User, bool) {
 	for _, nodeId := range slices.Backward(nodeIds) {
+		verifier := NewVerifier(nodeId)
 		var newest domain.User
 		for _, u := range c {
-			record := (*Record)(u.SignedRecord)
-			profile, err := record.VerifyProfile([]string{nodeId})
+			profile, err := verifier.VerifyProfile(u.SignedRecord)
 			if err != nil || profile.Id != u.Id {
 				continue
 			}

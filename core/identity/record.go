@@ -43,78 +43,92 @@ const (
 	tweetContext   = "warpnet/signed-tweet/v1"
 )
 
-// Record is a profile or a tweet in the text its author's node signed. It keeps the
+// Signer signs what its owner's node gives to other nodes. A record keeps the signed
 // text itself: peers merge records and drop fields, so it can't be built again from
 // what they keep.
-type Record domain.SignedRecord
+type Signer struct {
+	key ed25519.PrivateKey
+}
 
-// SignProfile fills the record with what the user wrote about itself, bound to the
-// NodeId of key.
-func (r *Record) SignProfile(key ed25519.PrivateKey, user domain.User) error {
-	nodeIds, err := ListNodeIds(key)
+func NewSigner(key ed25519.PrivateKey) *Signer {
+	return &Signer{key: key}
+}
+
+// SignProfile signs what the user wrote about itself, bound to the signer's NodeId.
+func (s *Signer) SignProfile(user domain.User) (*domain.SignedRecord, error) {
+	nodeIds, err := ListNodeIds(s.key)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	profile := user.Profile()
 	profile.NodeId = nodeIds[0]
-	return r.sign(key, profileContext, profile)
+	return s.sign(profileContext, profile)
 }
 
-// SignTweet fills the record with a tweet the way other nodes see it: a sponsored one
-// as its teaser.
-func (r *Record) SignTweet(key ed25519.PrivateKey, tweet domain.Tweet) error {
+// SignTweet signs a tweet the way other nodes see it: a sponsored one as its teaser.
+func (s *Signer) SignTweet(tweet domain.Tweet) (*domain.SignedRecord, error) {
 	teaser := tweet.Teaser()
-	return r.sign(key, tweetContext, teaser.Content())
+	return s.sign(tweetContext, teaser.Content())
 }
 
-// VerifyProfile returns the profile one of nodeIds signed.
-func (r *Record) VerifyProfile(nodeIds []string) (user domain.User, err error) {
-	if err := r.verify(profileContext, nodeIds); err != nil {
-		return user, err
+func (s *Signer) sign(context string, content any) (*domain.SignedRecord, error) {
+	nodeIds, err := ListNodeIds(s.key)
+	if err != nil {
+		return nil, err
 	}
-	if err := json.Unmarshal([]byte(r.Body), &user); err != nil {
-		return user, err
+	body, err := json.Marshal(content)
+	if err != nil {
+		return nil, err
 	}
-	if user.NodeId != r.NodeId {
-		return user, ErrBadSignedRecord
+	payload := context + "\x00" + string(body)
+	return &domain.SignedRecord{
+		Body:   string(body),
+		NodeId: nodeIds[0],
+		Sig:    ed25519.Sign(s.key, []byte(payload)),
+	}, nil
+}
+
+// Verifier reads the records one of nodeIds signed.
+type Verifier struct {
+	nodeIds []string
+}
+
+func NewVerifier(nodeIds ...string) *Verifier {
+	return &Verifier{nodeIds: nodeIds}
+}
+
+func (v *Verifier) VerifyProfile(record *domain.SignedRecord) (domain.User, error) {
+	if err := v.verify(profileContext, record); err != nil {
+		return domain.User{}, err
+	}
+	var user domain.User
+	if err := json.Unmarshal([]byte(record.Body), &user); err != nil {
+		return domain.User{}, err
+	}
+	if user.NodeId != record.NodeId {
+		return domain.User{}, ErrBadSignedRecord
 	}
 	return user, nil
 }
 
-// VerifyTweet returns the tweet one of nodeIds signed.
-func (r *Record) VerifyTweet(nodeIds []string) (tweet domain.Tweet, err error) {
-	if err := r.verify(tweetContext, nodeIds); err != nil {
-		return tweet, err
+func (v *Verifier) VerifyTweet(record *domain.SignedRecord) (domain.Tweet, error) {
+	if err := v.verify(tweetContext, record); err != nil {
+		return domain.Tweet{}, err
 	}
-	return tweet, json.Unmarshal([]byte(r.Body), &tweet)
+	var tweet domain.Tweet
+	err := json.Unmarshal([]byte(record.Body), &tweet)
+	return tweet, err
 }
 
-func (r *Record) sign(key ed25519.PrivateKey, context string, content any) error {
-	nodeIds, err := ListNodeIds(key)
-	if err != nil {
-		return err
-	}
-	body, err := json.Marshal(content)
-	if err != nil {
-		return err
-	}
-	r.Body, r.NodeId = string(body), nodeIds[0]
-	r.Sig = ed25519.Sign(key, r.buildPayload(context))
-	return nil
-}
-
-func (r *Record) verify(context string, nodeIds []string) error {
-	if r == nil || !slices.Contains(nodeIds, r.NodeId) {
+func (v *Verifier) verify(context string, record *domain.SignedRecord) error {
+	if record == nil || !slices.Contains(v.nodeIds, record.NodeId) {
 		return ErrBadSignedRecord
 	}
-	peerId := warpnet.FromStringToPeerID(r.NodeId)
+	peerId := warpnet.FromStringToPeerID(record.NodeId)
 	publicKey := warpnet.FromIDToPubKey(peerId)
-	if len(publicKey) != ed25519.PublicKeySize || !ed25519.Verify(publicKey, r.buildPayload(context), r.Sig) {
+	payload := context + "\x00" + record.Body
+	if len(publicKey) != ed25519.PublicKeySize || !ed25519.Verify(publicKey, []byte(payload), record.Sig) {
 		return ErrBadSignedRecord
 	}
 	return nil
-}
-
-func (r *Record) buildPayload(context string) []byte {
-	return []byte(context + "\x00" + r.Body)
 }
