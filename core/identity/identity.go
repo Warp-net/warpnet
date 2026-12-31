@@ -235,9 +235,9 @@ func (i *Identity) UpdateNodeId(user domain.User) (domain.User, error) {
 	return saved, err
 }
 
-// IsMovedAway reports whether claimed, another node's record of own, proves that
-// the account left own's NodeId.
-func (i *Identity) IsMovedAway(own, claimed domain.User) bool {
+// IsNodeIdChangedElsewhere reports whether another node's record of own has a
+// change of its NodeId that own's node did not make.
+func (i *Identity) IsNodeIdChangedElsewhere(own, claimed domain.User) bool {
 	if Chain(claimed.NodeIdChanges).Verify(own.Id) != nil {
 		return false
 	}

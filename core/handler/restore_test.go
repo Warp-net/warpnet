@@ -71,7 +71,7 @@ func (a *restoreAuthDouble) SetNodeIdChanges(chain []domain.NodeIdChange) error 
 	return nil
 }
 func (a *restoreAuthDouble) ListNodePrivateKeys() []ed25519.PrivateKey { return a.keys }
-func (a *restoreAuthDouble) ListOldDerivedNodePrivateKeys() ([]ed25519.PrivateKey, error) {
+func (a *restoreAuthDouble) ListSimpleNodePrivateKeys() ([]ed25519.PrivateKey, error) {
 	return []ed25519.PrivateKey{a.derived}, nil
 }
 func (a *restoreAuthDouble) SetNodePrivateKey(key ed25519.PrivateKey) error {

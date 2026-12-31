@@ -88,11 +88,11 @@ func (f *fakeAuthRepo) ChangePassword(username, password, newUsername, newPasswo
 	return f.authErr
 }
 
-func (f *fakeAuthRepo) GetNodeIdChanges() ([]domain.NodeIdChange, error)             { return nil, nil }
-func (f *fakeAuthRepo) SetNodeIdChanges([]domain.NodeIdChange) error                 { return nil }
-func (f *fakeAuthRepo) ListOldDerivedNodePrivateKeys() ([]ed25519.PrivateKey, error) { return nil, nil }
-func (f *fakeAuthRepo) IsOldNodeId(string, string) (bool, error)                     { return false, nil }
-func (f *fakeAuthRepo) IsSignUp() bool                                               { return f.isSignUp }
+func (f *fakeAuthRepo) GetNodeIdChanges() ([]domain.NodeIdChange, error)         { return nil, nil }
+func (f *fakeAuthRepo) SetNodeIdChanges([]domain.NodeIdChange) error             { return nil }
+func (f *fakeAuthRepo) ListSimpleNodePrivateKeys() ([]ed25519.PrivateKey, error) { return nil, nil }
+func (f *fakeAuthRepo) IsOldNodeId(string, string) (bool, error)                 { return false, nil }
+func (f *fakeAuthRepo) IsSignUp() bool                                           { return f.isSignUp }
 
 func (f *fakeAuthRepo) GetNodeIdChangeKey() (ed25519.PrivateKey, error) {
 	return ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize)), nil

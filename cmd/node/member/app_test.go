@@ -493,7 +493,7 @@ func (f *fakeAuthStore) ChangePassword(_, _, _, _ string) error {
 func (f *fakeAuthStore) GetRecoveryPhrase(string, string) (string, error) { return "", nil }
 func (f *fakeAuthStore) GetNodeIdChanges() ([]domain.NodeIdChange, error) { return nil, nil }
 func (f *fakeAuthStore) SetNodeIdChanges([]domain.NodeIdChange) error     { return nil }
-func (f *fakeAuthStore) ListOldDerivedNodePrivateKeys() ([]ed25519.PrivateKey, error) {
+func (f *fakeAuthStore) ListSimpleNodePrivateKeys() ([]ed25519.PrivateKey, error) {
 	return nil, nil
 }
 func (f *fakeAuthStore) IsOldNodeId(string, string) (bool, error) { return false, nil }

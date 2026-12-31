@@ -75,7 +75,7 @@ type AuthPersistencyLayer interface {
 	GetFirstNodePrivateKey() ed25519.PrivateKey
 	ListNodePrivateKeys() []ed25519.PrivateKey
 	DeriveNodePrivateKey() (ed25519.PrivateKey, error)
-	ListOldDerivedNodePrivateKeys() ([]ed25519.PrivateKey, error)
+	ListSimpleNodePrivateKeys() ([]ed25519.PrivateKey, error)
 	IsOldNodeId(login, password string) (bool, error)
 	IsSignUp() bool
 	SetNodePrivateKey(key ed25519.PrivateKey) error

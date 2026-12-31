@@ -60,7 +60,7 @@ type AuthStorer interface {
 	SetOwner(o domain.Owner) (domain.Owner, error)
 	SetNodeIdChanges(chain []domain.NodeIdChange) error
 	ListNodePrivateKeys() []ed25519.PrivateKey
-	ListOldDerivedNodePrivateKeys() ([]ed25519.PrivateKey, error)
+	ListSimpleNodePrivateKeys() ([]ed25519.PrivateKey, error)
 	SetNodePrivateKey(key ed25519.PrivateKey) error
 }
 
@@ -318,11 +318,11 @@ func (r *Restorer) listOwnNodes(isOldAccount bool) (nodes []ownNode, nodeIds []s
 		nodes = append(nodes, ownNode{key: key, isLeft: i > 0})
 	}
 	if isOldAccount {
-		oldKeys, err := r.authRepo.ListOldDerivedNodePrivateKeys()
+		simpleKeys, err := r.authRepo.ListSimpleNodePrivateKeys()
 		if err != nil {
 			return nil, nil, err
 		}
-		for _, key := range oldKeys {
+		for _, key := range simpleKeys {
 			nodes = append(nodes, ownNode{key: key})
 		}
 	}

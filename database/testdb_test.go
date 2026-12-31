@@ -47,7 +47,7 @@ func newTestDB(t *testing.T) *local_store.DB {
 		var err error
 		db, err = local_store.New("", local_store.DefaultOptions().WithInMemory(true))
 		require.NoError(t, err)
-		key, err := security.DeriveOldDatabaseKey("test", "test")
+		key, err := security.DeriveSimpleDatabaseKey("test", "test")
 		require.NoError(t, err)
 		require.NoError(t, db.Run(key))
 	}

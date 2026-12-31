@@ -38,11 +38,11 @@ import (
 )
 
 const (
-	identityKeyContext    = "warpnet/kdf/v1/identity-key"
-	databaseKeyContext    = "warpnet/kdf/v2/database-key"
-	oldDatabaseKeyContext = "warpnet/kdf/v1/database-key"
-	walletSeedContext     = "warpnet/kdf/v1/wallet-seed"
-	nodePrivateKeyContext = "warpnet/kdf/v2/node-key"
+	identityKeyContext       = "warpnet/kdf/v1/identity-key"
+	databaseKeyContext       = "warpnet/kdf/v2/database-key"
+	simpleDatabaseKeyContext = "warpnet/kdf/v1/database-key"
+	walletSeedContext        = "warpnet/kdf/v1/wallet-seed"
+	nodePrivateKeyContext    = "warpnet/kdf/v2/node-key"
 )
 
 func DeriveIdentityKey(username, password, network string) (ed25519.PrivateKey, error) {
@@ -78,13 +78,13 @@ func DeriveDatabaseKey(username, password string) ([]byte, error) {
 	), nil
 }
 
-// DeriveOldDatabaseKey gives the store key of older accounts. They keep it, and the
-// NodeId with it, until the login and password change.
-func DeriveOldDatabaseKey(username, password string) ([]byte, error) {
+// DeriveSimpleDatabaseKey gives the store key of an older account in one pass over
+// 64 MiB. The account keeps it until its login and password change.
+func DeriveSimpleDatabaseKey(username, password string) ([]byte, error) {
 	if password == "" {
 		return nil, ErrEmptyPassword
 	}
-	return deriveKey([]byte(password), derivationSalt(oldDatabaseKeyContext, username)), nil
+	return deriveKey([]byte(password), derivationSalt(simpleDatabaseKeyContext, username)), nil
 }
 
 // DeriveNodePrivateKey gives a v2 node private key from the store key. The

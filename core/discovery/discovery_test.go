@@ -681,7 +681,7 @@ func TestHandleAsMember_WarnsTheOwnerOnceThatTheAccountMoved(t *testing.T) {
 	s.handleAsMember(discovered(peerID))
 	s.handleAsMember(discovered(peerID))
 	require.Len(t, notifier.added, 1)
-	assert.Equal(t, domain.NotificationMovedType, notifier.added[0].Type)
+	assert.Equal(t, domain.NotificationAccountRestoredType, notifier.added[0].Type)
 	assert.Equal(t, "self-owner", notifier.added[0].RecepientId)
 	created, updated := users.counts()
 	assert.Zero(t, created+updated, "the owner's record stays")

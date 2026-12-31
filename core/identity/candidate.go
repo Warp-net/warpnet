@@ -54,13 +54,13 @@ func (i *Identity) ListRestoreCandidates(ownNodeIds []string, peersCopies []doma
 	})
 
 	// stop when a chain leaves our NodeIds and no chain that ends there answers it
-	for _, moved := range copies {
-		hasLeftOurs := !slices.Contains(ownNodeIds, moved.NodeId) &&
-			slices.ContainsFunc(moved.ListNodeIds(), func(id string) bool { return slices.Contains(ownNodeIds, id) })
+	for _, u := range copies {
+		hasLeftOurs := !slices.Contains(ownNodeIds, u.NodeId) &&
+			slices.ContainsFunc(u.ListNodeIds(), func(id string) bool { return slices.Contains(ownNodeIds, id) })
 		isAnswered := slices.ContainsFunc(ownCopies, func(ours domain.User) bool {
-			_, isParted := Chain(moved.NodeIdChanges).findFirstDifference(ours.NodeIdChanges)
-			isLonger := len(ours.NodeIdChanges) > len(moved.NodeIdChanges)
-			return ours.Id == moved.Id && (isParted || isLonger)
+			_, isParted := Chain(u.NodeIdChanges).findFirstDifference(ours.NodeIdChanges)
+			isLonger := len(ours.NodeIdChanges) > len(u.NodeIdChanges)
+			return ours.Id == u.Id && (isParted || isLonger)
 		})
 		if hasLeftOurs && !isAnswered {
 			return nil, ErrOldNodeId

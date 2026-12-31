@@ -153,12 +153,12 @@ func TestTheStoreKeyIsDearToGuessOutsideTests(t *testing.T) {
 }
 
 func TestOldAccountsKeepTheirStoreKey(t *testing.T) {
-	old, err := DeriveOldDatabaseKey(testUser, testPassword)
+	old, err := DeriveSimpleDatabaseKey(testUser, testPassword)
 	require.NoError(t, err)
 	require.Equal(t, "f611c3053a1e92830634458eeeaf8981afaaad7857654769c655457c3ac0112e", hex.EncodeToString(old), "this key opens stores that exist: it must never change")
 	key, err := DeriveDatabaseKey(testUser, testPassword)
 	require.NoError(t, err)
 	require.NotEqual(t, old, key)
-	_, err = DeriveOldDatabaseKey(testUser, "")
+	_, err = DeriveSimpleDatabaseKey(testUser, "")
 	require.ErrorIs(t, err, ErrEmptyPassword)
 }
