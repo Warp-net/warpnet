@@ -76,6 +76,24 @@ func VerifyTweet(record *domain.SignedRecord, nodeIds []string) (domain.Tweet, e
 	return verifyRecord[domain.Tweet](record, tweetContext, nodeIds)
 }
 
+// copyProfile keeps only what the user wrote about itself.
+func copyProfile(u domain.User) domain.User {
+	return domain.User{
+		Id:                 u.Id,
+		Username:           u.Username,
+		Bio:                u.Bio,
+		Birthdate:          u.Birthdate,
+		AvatarKey:          u.AvatarKey,
+		BackgroundImageKey: u.BackgroundImageKey,
+		Website:            u.Website,
+		Metadata:           u.Metadata,
+		LinkedAccounts:     u.LinkedAccounts,
+		Locked:             u.Locked,
+		CreatedAt:          u.CreatedAt.UTC(),
+		UpdatedAt:          u.UpdatedAt,
+	}
+}
+
 // signRecord keeps the signed text itself: peers merge records and drop fields, so
 // it can't be built again from what they keep.
 func signRecord(key ed25519.PrivateKey, context string, content any) (*domain.SignedRecord, error) {
