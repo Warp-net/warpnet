@@ -241,7 +241,7 @@ func (s *Searcher) Digests(since time.Time, cursor string) (event.VoiceDigestsRe
 func (s *Searcher) syncDigests() (isSynced bool) {
 	since := s.latestDigest().Add(-digestInterval)
 	peers := s.peers.Peers()
-	rand.Shuffle(len(peers), func(i, j int) { peers[i], peers[j] = peers[j], peers[i] })
+	rand.Shuffle(len(peers), func(i, j int) { peers[i], peers[j] = peers[j], peers[i] }) //nolint:gosec
 	synced := 0
 	for _, peerId := range peers[:min(len(peers), maxSyncAttempts)] {
 		if synced == syncedNeighbours || s.isStopped() {

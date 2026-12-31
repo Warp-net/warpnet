@@ -465,7 +465,7 @@ func (s *Searcher) candidates(asked askedHashes, limit int) []digest {
 		suitable[i].isAway = connectedness != warpnet.Connected && connectedness != warpnet.Limited
 		suitable[i].circle = s.circleOf(suitable[i].userId)
 	}
-	rand.Shuffle(len(suitable), func(i, j int) { suitable[i], suitable[j] = suitable[j], suitable[i] })
+	rand.Shuffle(len(suitable), func(i, j int) { suitable[i], suitable[j] = suitable[j], suitable[i] }) //nolint:gosec
 	slices.SortStableFunc(suitable, func(a, b candidate) int {
 		if a.isAway != b.isAway {
 			if b.isAway {
