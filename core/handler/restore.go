@@ -85,19 +85,25 @@ type RestoreMediaStorer interface {
 	SetImage(userId string, img domain.Base64Image) (domain.ImageKey, error)
 }
 
+type RestoreFollowStorer interface {
+	Follow(fromUserId, toUserId string) error
+}
+
 type RestoreStreamer interface {
 	GenericStream(nodeId string, path stream.WarpRoute, data any) ([]byte, error)
 }
 
 // StreamRestoreHandler brings the account back to an empty device from what
 // peers keep. It asks the members the node meets who lives on the NodeIds of
-// its keys, takes the profile, tweets and images from the peers that agree, and
-// writes the owner last: until then a login goes on restoring.
+// its keys, takes the profile, tweets and images from the peers that agree, asks
+// every member about its follows with the user, and writes the owner last:
+// until then a login goes on restoring.
 func StreamRestoreHandler(
 	authRepo RestoreAuthStorer,
 	userRepo RestoreUserStorer,
 	tweetRepo RestoreTweetStorer,
 	mediaRepo RestoreMediaStorer,
+	followRepo RestoreFollowStorer,
 	streamer RestoreStreamer,
 ) warpnet.WarpHandlerFunc {
 	userIdentity := identity.NewIdentity(userRepo)
@@ -187,6 +193,16 @@ func StreamRestoreHandler(
 			}
 		}
 
+		// ask every member whether its owner and the user follow each other, and store the follows
+		members, err := listRestoreMembers(userRepo, ownNodeIds)
+		if err != nil {
+			return nil, err
+		}
+		followersCount, followingsCount, err := pullRestoredFollows(streamer, followRepo, members, user.Id, start.Add(restoreTime))
+		if err != nil {
+			return nil, err
+		}
+
 		// the images the profile and the tweets use
 		imageKeys := []string{user.AvatarKey, user.BackgroundImageKey}
 		for _, t := range tweets {
@@ -228,10 +244,15 @@ func StreamRestoreHandler(
 		if _, err = authRepo.SetOwner(owner); err != nil {
 			return nil, err
 		}
-		log.Infof("restore: user %s restored with %d tweets", user.Id, len(tweets))
+		log.Infof("restore: user %s restored with %d tweets, %d followers and %d followings", user.Id, len(tweets), followersCount, followingsCount)
 
-		// answer with the restored user and how many tweets came back
-		return event.RestoreResponse{User: user, TweetsCount: len(tweets)}, nil
+		// answer with the restored user and how many tweets and follows came back
+		return event.RestoreResponse{
+			User:            user,
+			TweetsCount:     len(tweets),
+			FollowersCount:  followersCount,
+			FollowingsCount: followingsCount,
+		}, nil
 	}
 }
 
@@ -245,32 +266,21 @@ func requestRestore(
 	ownNodeIds []string,
 	until time.Time,
 ) error {
-	// the members not asked yet: online, not our own NodeIds, not bridged and not the gateway
+	// the members not asked yet
+	members, err := listRestoreMembers(userRepo, ownNodeIds)
+	if err != nil {
+		return err
+	}
 	var newPeers []string
-	limit, cursor := restorePageLimit, ""
-	for {
-		users, next, err := userRepo.List(&limit, &cursor)
-		if err != nil {
-			return err
+	for _, member := range members {
+		if !peersCopies.Contains(member.NodeId) {
+			newPeers = append(newPeers, member.NodeId)
 		}
-		for _, u := range users {
-			isAsked := peersCopies.Contains(u.NodeId)
-			isOwn := slices.Contains(ownNodeIds, u.NodeId)
-			if u.NodeId == "" || u.IsOffline || isAsked || isOwn || bridge.IsBridged(u.Network) || u.NodeId == bridge.GatewayNodeID() {
-				continue
-			}
-			newPeers = append(newPeers, u.NodeId)
-		}
-		// stop at the last page
-		if len(users) == 0 || next == "" || next == event.EndCursor {
-			break
-		}
-		cursor = next
 	}
 
 	// search each NodeId once: the derived key is often the current one
 	searchedNodeIds := slices.Compact(slices.Sorted(slices.Values(ownNodeIds)))
-	for _, peer := range slices.Compact(slices.Sorted(slices.Values(newPeers))) {
+	for _, peer := range slices.Sorted(slices.Values(newPeers)) {
 		// leave the rest of the peers to the next round
 		if time.Now().After(until) {
 			break
@@ -294,6 +304,81 @@ func requestRestore(
 		peersCopies.Add(peer, found)
 	}
 	return nil
+}
+
+// listRestoreMembers returns the online members the node knows, one per NodeId,
+// without our own NodeIds, bridged users and the gateway.
+func listRestoreMembers(userRepo RestoreUserStorer, ownNodeIds []string) ([]domain.User, error) {
+	var members []domain.User
+	listedNodeIds := map[string]bool{}
+	limit, cursor := restorePageLimit, ""
+	for {
+		users, next, err := userRepo.List(&limit, &cursor)
+		if err != nil {
+			return nil, err
+		}
+		for _, u := range users {
+			isOwn := slices.Contains(ownNodeIds, u.NodeId)
+			if u.NodeId == "" || u.IsOffline || isOwn || listedNodeIds[u.NodeId] || bridge.IsBridged(u.Network) || u.NodeId == bridge.GatewayNodeID() {
+				continue
+			}
+			listedNodeIds[u.NodeId] = true
+			members = append(members, u)
+		}
+		// stop at the last page
+		if len(users) == 0 || next == "" || next == event.EndCursor {
+			break
+		}
+		cursor = next
+	}
+	return members, nil
+}
+
+// pullRestoredFollows asks the members one by one until the deadline whether
+// their owner follows userId and whether userId follows their owner, and stores
+// each follow it hears of. A follow carries no signature, so the member's word
+// is taken as it is.
+func pullRestoredFollows(
+	streamer RestoreStreamer,
+	followRepo RestoreFollowStorer,
+	members []domain.User,
+	userId string,
+	until time.Time,
+) (followersCount, followingsCount int, err error) {
+	for _, member := range members {
+		// leave the rest of the members when time is over
+		if time.Now().After(until) {
+			break
+		}
+		if member.Id == userId {
+			continue
+		}
+
+		// a member whose owner follows the user is a follower
+		time.Sleep(restoreRequestDelay)
+		resp, err := streamer.GenericStream(member.NodeId, event.PUBLIC_POST_IS_FOLLOWING, event.GetIsFollowingEvent{UserId: userId})
+		var followingAnswer event.IsFollowingResponse
+		isMemberFollowingUser := err == nil && json.Unmarshal(resp, &followingAnswer) == nil && followingAnswer.IsFollowing
+		if isMemberFollowingUser {
+			if err := followRepo.Follow(member.Id, userId); err != nil && !errors.Is(err, database.ErrAlreadyFollowed) {
+				return followersCount, followingsCount, err
+			}
+			followersCount++
+		}
+
+		// a member whose owner the user follows is a following
+		time.Sleep(restoreRequestDelay)
+		resp, err = streamer.GenericStream(member.NodeId, event.PUBLIC_POST_IS_FOLLOWER, event.GetIsFollowingEvent{UserId: userId})
+		var followerAnswer event.IsFollowerResponse
+		isUserFollowingMember := err == nil && json.Unmarshal(resp, &followerAnswer) == nil && followerAnswer.IsFollower
+		if isUserFollowingMember {
+			if err := followRepo.Follow(userId, member.Id); err != nil && !errors.Is(err, database.ErrAlreadyFollowed) {
+				return followersCount, followingsCount, err
+			}
+			followingsCount++
+		}
+	}
+	return followersCount, followingsCount, nil
 }
 
 // pullRestoredTweets takes userId's tweets from every peer. A tweet two peers

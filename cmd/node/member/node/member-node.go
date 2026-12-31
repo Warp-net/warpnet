@@ -1021,7 +1021,7 @@ func (m *MemberNode) userHandlers(
 		},
 		{
 			event.PRIVATE_POST_RESTORE,
-			handler.StreamRestoreHandler(authRepo, userRepo, r.tweetRepo, r.mediaRepo, m),
+			handler.StreamRestoreHandler(authRepo, userRepo, r.tweetRepo, r.mediaRepo, followRepo, m),
 		},
 		{
 			event.PUBLIC_GET_WHOTOFOLLOW,

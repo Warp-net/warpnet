@@ -112,12 +112,21 @@ func (m *restoreMediaDouble) SetImage(_ string, img domain.Base64Image) (domain.
 	return domain.ImageKey(contentKeyOf(string(img))), nil
 }
 
+type restoreFollowsDouble struct{ follows [][2]string }
+
+func (f *restoreFollowsDouble) Follow(fromUserId, toUserId string) error {
+	f.follows = append(f.follows, [2]string{fromUserId, toUserId})
+	return nil
+}
+
 type restorePeersDouble struct {
-	users  map[string][]domain.User
-	tweets map[string][]domain.Tweet
-	images map[string]map[string]string
-	asked  map[string]int
-	times  *[]time.Time
+	users      map[string][]domain.User
+	tweets     map[string][]domain.Tweet
+	images     map[string]map[string]string
+	followUser map[string]bool
+	followedBy map[string]bool
+	asked      map[string]int
+	times      *[]time.Time
 }
 
 func (p restorePeersDouble) GenericStream(peer string, path stream.WarpRoute, data any) ([]byte, error) {
@@ -134,6 +143,10 @@ func (p restorePeersDouble) GenericStream(peer string, path stream.WarpRoute, da
 		return json.Marshal(event.TweetsResponse{Tweets: p.tweets[peer], Cursor: event.EndCursor})
 	case event.PUBLIC_GET_IMAGE:
 		return json.Marshal(event.GetImageResponse{File: p.images[peer][data.(event.GetImageEvent).Key]})
+	case event.PUBLIC_POST_IS_FOLLOWING:
+		return json.Marshal(event.IsFollowingResponse{IsFollowing: p.followUser[peer]})
+	case event.PUBLIC_POST_IS_FOLLOWER:
+		return json.Marshal(event.IsFollowerResponse{IsFollower: p.followedBy[peer]})
 	}
 	return nil, warpnet.ErrNodeIsOffline
 }
@@ -152,7 +165,7 @@ func runRestore(t *testing.T, auth *restoreAuthDouble, members []domain.User, pe
 	users := &restoreUsersDouble{members: members, writes: auth.writes}
 	tweets := &restoreTweetsDouble{writes: auth.writes}
 	media := &restoreMediaDouble{}
-	restore := StreamRestoreHandler(auth, users, tweets, media, peers)
+	restore := StreamRestoreHandler(auth, users, tweets, media, &restoreFollowsDouble{}, peers)
 	var (
 		resp any
 		err  error
@@ -277,7 +290,7 @@ func TestRestoreAsksEveryPeerOnceAndSlowly(t *testing.T) {
 	writes := []string{}
 	auth := &restoreAuthDouble{keys: []ed25519.PrivateKey{testSignerKey}, derived: testSignerKey, writes: &writes}
 	users := &restoreUsersDouble{members: []domain.User{{Id: "p1", NodeId: p1}, {Id: "p3", NodeId: p3}}, writes: &writes}
-	restore := StreamRestoreHandler(auth, users, &restoreTweetsDouble{writes: &writes}, &restoreMediaDouble{}, peers)
+	restore := StreamRestoreHandler(auth, users, &restoreTweetsDouble{writes: &writes}, &restoreMediaDouble{}, &restoreFollowsDouble{}, peers)
 
 	var resp any
 	synctest.Test(t, func(t *testing.T) {
@@ -299,7 +312,7 @@ func TestRestoreAsksEveryPeerOnceAndSlowly(t *testing.T) {
 	})
 	require.Equal(t, "user", resp.(event.RestoreResponse).User.Id)
 	require.Equal(t, map[string]int{p1: 1, p2: 1, p3: 1}, peers.asked, "the next call asks only the peers met since")
-	require.Len(t, times, 2, "a search of p2 and a page of its tweets")
+	require.Len(t, times, 8, "a search of p2, a page of its tweets, and two follow checks for each of the three members")
 	requirePaced(t, times)
 }
 
@@ -315,7 +328,7 @@ func TestRestoreRunsOneAtATime(t *testing.T) {
 	writes := []string{}
 	auth := &restoreAuthDouble{keys: []ed25519.PrivateKey{testSignerKey}, derived: testSignerKey, writes: &writes}
 	users := &restoreUsersDouble{members: []domain.User{{Id: "p1", NodeId: p1}}, writes: &writes}
-	restore := StreamRestoreHandler(auth, users, &restoreTweetsDouble{writes: &writes}, &restoreMediaDouble{}, restorePeersDouble{})
+	restore := StreamRestoreHandler(auth, users, &restoreTweetsDouble{writes: &writes}, &restoreMediaDouble{}, &restoreFollowsDouble{}, restorePeersDouble{})
 
 	synctest.Test(t, func(t *testing.T) {
 		done := make(chan struct{})
@@ -330,4 +343,40 @@ func TestRestoreRunsOneAtATime(t *testing.T) {
 		_, err = restore([]byte("{}"), nil)
 		require.NoError(t, err, "the next restore starts once the first is over")
 	})
+}
+
+func TestRestoreBringsBackFollowersAndFollowings(t *testing.T) {
+	_, fan := newRestoreKey(t)
+	_, idol := newRestoreKey(t)
+	_, stranger := newRestoreKey(t)
+	account := domain.User{Id: "user", NodeId: testSignerID.String()}
+	peers := restorePeersDouble{
+		users:      map[string][]domain.User{fan: {account}, idol: {account}},
+		followUser: map[string]bool{fan: true},
+		followedBy: map[string]bool{idol: true},
+	}
+	writes := []string{}
+	auth := &restoreAuthDouble{keys: []ed25519.PrivateKey{testSignerKey}, derived: testSignerKey, writes: &writes}
+	users := &restoreUsersDouble{members: []domain.User{
+		{Id: "fan", NodeId: fan},
+		{Id: "idol", NodeId: idol},
+		{Id: "stranger", NodeId: stranger},
+		{Id: "gw", NodeId: bridge.GatewayNodeID()},
+	}, writes: &writes}
+	follows := &restoreFollowsDouble{}
+	restore := StreamRestoreHandler(auth, users, &restoreTweetsDouble{writes: &writes}, &restoreMediaDouble{}, follows, peers)
+
+	var resp any
+	synctest.Test(t, func(t *testing.T) {
+		var err error
+		resp, err = restore([]byte("{}"), nil)
+		require.NoError(t, err)
+	})
+	restored := resp.(event.RestoreResponse)
+	require.Equal(t, "user", restored.User.Id)
+	require.Equal(t, 1, restored.FollowersCount)
+	require.Equal(t, 1, restored.FollowingsCount)
+	require.ElementsMatch(t, [][2]string{{"fan", "user"}, {"user", "idol"}}, follows.follows,
+		"a member whose owner follows the user is a follower, a member the user follows is a following")
+	require.Equal(t, "owner", writes[len(writes)-1], "the owner is still written last")
 }
