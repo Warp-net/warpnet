@@ -32,7 +32,6 @@ import (
 
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
-	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
 )
@@ -42,32 +41,20 @@ const (
 	ErrRateLimited  warpnet.WarpError = "voices: the peer asks to slow down"
 )
 
-type UsersReader interface {
-	Get(userId string) (domain.User, error)
-}
-
 type NodeStreamer interface {
 	GenericStream(nodeId string, path stream.WarpRoute, data any) ([]byte, error)
 }
 
-func (l *Library) request(userId string, path stream.WarpRoute, request, response any) error {
-	user, err := l.users.Get(userId)
-	if err != nil {
-		return err
-	}
-	return l.nodes.Request(user.NodeId, path, request, response)
-}
-
-// Requester asks other nodes and tells apart the reasons they do not answer.
-type Requester struct {
+// requester asks other nodes and tells apart the reasons they do not answer.
+type requester struct {
 	streamer NodeStreamer
 }
 
-func NewRequester(streamer NodeStreamer) *Requester {
-	return &Requester{streamer: streamer}
+func newRequester(streamer NodeStreamer) *requester {
+	return &requester{streamer: streamer}
 }
 
-func (r *Requester) Request(nodeId string, path stream.WarpRoute, request, response any) error {
+func (r *requester) request(nodeId string, path stream.WarpRoute, request, response any) error {
 	answer, err := r.streamer.GenericStream(nodeId, path, request)
 	if errors.Is(err, warpnet.ErrNodeIsOffline) {
 		return ErrOwnerOffline

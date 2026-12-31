@@ -54,7 +54,6 @@ import (
 	"github.com/Warp-net/warpnet/core/trust"
 	"github.com/Warp-net/warpnet/core/video"
 	"github.com/Warp-net/warpnet/core/voice"
-	"github.com/Warp-net/warpnet/core/voicesearch"
 	"github.com/Warp-net/warpnet/core/wallet"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
@@ -526,7 +525,7 @@ func (m *MemberNode) setupHandlers(
 		voiceRepo:        database.NewVoiceRepo(db),
 	}
 	m.timeline = timeline.NewTimeline(m.ownerId, r.timelineRepo, r.tweetRepo, followRepo, r.mutesRepo, userRepo, m, m.pubsubService)
-	m.voiceSearcher = voicesearch.NewSearcher(
+	m.voiceSearcher = voice.NewSearcher(
 		m.ownerId, m.node.Node().ID().String(), r.voiceRepo, userRepo, followRepo, m.trustCircle, r.blocksRepo,
 		m, m.node.Node().Network(), m.pubsubService.Gossip(),
 	)

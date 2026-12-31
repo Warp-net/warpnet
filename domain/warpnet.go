@@ -657,8 +657,3 @@ type Voice struct {
 	SourceUserId ID        `json:"source_user_id,omitempty"`
 	CreatedAt    time.Time `json:"created_at"`
 }
-
-type VoiceAudio struct {
-	Size     int64     `json:"size"`
-	PlayedAt time.Time `json:"played_at"`
-}

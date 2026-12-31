@@ -25,7 +25,7 @@ resulting from the use or misuse of this software.
 // Copyright 2025 Vadim Filin
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package voicesearch
+package voice
 
 import (
 	"slices"
@@ -65,7 +65,7 @@ type audioTag struct {
 	root     string // the word without its ending, only for Cyrillic
 }
 
-func (t audioTag) forms() []string {
+func (t audioTag) listForms() []string {
 	if t.root == "" {
 		return []string{t.spelling}
 	}
@@ -77,14 +77,18 @@ func (t audioTag) matches(asked audioTag) bool {
 }
 
 func newAudioTags(names ...string) (tags []audioTag) {
-	text := strings.ToLower(norm.NFKC.String(strings.Join(names, " ")))
-	for _, token := range strings.FieldsFunc(withoutMarks(text), isSeparator) {
+	text := strings.Join(names, " ")
+	text = norm.NFKC.String(text)
+	text = strings.ToLower(text)
+	text = removeMarks(text)
+	for _, token := range strings.FieldsFunc(text, isSeparator) {
 		if utf8.RuneCountInString(token) < minTokenLetters && !strings.ContainsFunc(token, unicode.IsDigit) {
 			continue
 		}
-		tag := audioTag{spelling: spelledInLatin(token)}
+		tag := audioTag{spelling: spellInLatin(token)}
 		if strings.ContainsFunc(token, isCyrillic) {
-			tag.root = rootMark + spelledInLatin(russian.Stem(token, true))
+			root := russian.Stem(token, true)
+			tag.root = rootMark + spellInLatin(root)
 		}
 		if tag.spelling != "" && len(tags) < maxNameTags && !slices.Contains(tags, tag) {
 			tags = append(tags, tag)
@@ -93,9 +97,9 @@ func newAudioTags(names ...string) (tags []audioTag) {
 	return tags
 }
 
-func listForms(tags []audioTag) (forms []string) {
+func listAllForms(tags []audioTag) (forms []string) {
 	for _, tag := range tags {
-		forms = append(forms, tag.forms()...)
+		forms = append(forms, tag.listForms()...)
 	}
 	return forms
 }
@@ -104,7 +108,7 @@ func isSeparator(r rune) bool {
 	return !unicode.IsLetter(r) && !unicode.IsDigit(r)
 }
 
-func withoutMarks(text string) string {
+func removeMarks(text string) string {
 	var out strings.Builder
 	for _, r := range text {
 		switch {
@@ -126,7 +130,7 @@ func withoutMarks(text string) string {
 
 func isCyrillic(r rune) bool { return unicode.Is(unicode.Cyrillic, r) }
 
-func spelledInLatin(token string) string {
+func spellInLatin(token string) string {
 	var latin strings.Builder
 	for _, r := range token {
 		if letters, ok := cyrillic[r]; ok {

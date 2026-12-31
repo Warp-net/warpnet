@@ -31,7 +31,7 @@ package voice
 
 import "golang.org/x/sys/windows"
 
-func freeSpace(path string) (uint64, error) {
+func getFreeSpace(path string) (uint64, error) {
 	dir, err := windows.UTF16PtrFromString(path)
 	if err != nil {
 		return 0, err

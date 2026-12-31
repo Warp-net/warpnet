@@ -346,38 +346,36 @@ type MediaProvider interface {
 }
 
 type VoiceProvider interface {
-	AddVoice(voice domain.Voice) (domain.Voice, error)
-	UpdateVoice(userId, voiceId string, change func(voice *domain.Voice)) (domain.Voice, error)
+	AddVoice(voice domain.Voice, audio []byte) (domain.Voice, error)
+	EditVoice(edited domain.Voice) (domain.Voice, error)
 	GetVoice(userId, voiceId string) (domain.Voice, error)
 	FindVoiceByAudio(userId, audioKey string) (domain.Voice, error)
 	MoveVoice(userId, voiceId, beforeId string) error
 	DeleteVoice(userId, voiceId string) error
 	RenameAlbum(userId, speaker, album, title string) error
+	SetWaiting(userId, voiceId string, isWaiting bool) error
+	FinishCopying(userId, voiceId string, audio []byte) (domain.Voice, error)
 	ListVoices(userId string, limit *uint64, cursor *string) (voices []domain.Voice, total int, next string, err error)
 	ListReadyVoices(userId string, limit *uint64, cursor *string) (voices []domain.Voice, total int, next string, err error)
+	ListCopying(userId string) ([]domain.Voice, error)
 	ListKnownVoices() ([]domain.Voice, error)
 	SetForeignVoices(userId string, offset int, voices []domain.Voice) error
 	ListVoiceOwners(audioKey string) (userIds []string, err error)
-	ListCopying(userId string) ([]domain.Voice, error)
-	FinishCopying(userId, voiceId string) error
-	AddAudio(audioKey string, data []byte) error
 	GetAudio(audioKey string) ([]byte, error)
-	MarkPlayed(audioKey string) error
-	CleanCachedAudio(maxSize int64, maxAge time.Duration) error
 	AddUpdates(authorId string, voices []domain.Voice) error
 	ListUpdates(isFollowed func(authorId string) bool, limit *uint64, cursor *string) (voices []domain.Voice, total int, next string, err error)
-	SetAudioTags(nodeId string, signed []byte, ttl time.Duration) error
-	DeleteAudioTags(nodeId string) error
-	ListAudioTags(after string, maxSize int) (signed [][]byte, next string, err error)
-	ListAudioTagsByNodes(nodeIds []string, after string, maxSize int) (signed [][]byte, next string, err error)
+	SetNodeAudioTags(nodeId string, signed []byte, ttl time.Duration) error
+	GetNodeAudioTags(nodeId string) ([]byte, error)
+	DeleteNodeAudioTags(nodeId string) error
+	ListNodeAudioTags(limit *uint64, cursor *string) (signed [][]byte, next string, err error)
 }
 
 type VoiceSearcher interface {
 	SearchLocal(query string) (event.FoundVoicesResponse, error)
 	SearchNetwork(query string) (event.FoundVoicesResponse, error)
 	SearchOwn(query string, isLastUnfinished bool) (event.SearchVoicesResponse, error)
-	NodeAudioTags(since time.Time, cursor string) (event.NodeAudioTagsResponse, error)
-	Holders(audioKey string) (nodeIds []string)
+	ListNodeAudioTags(since time.Time, cursor string) (event.NodeAudioTagsResponse, error)
+	FindHolders(audioKey string) (nodeIds []string)
 	Start()
 	StartPublishing()
 	Close()
@@ -385,16 +383,16 @@ type VoiceSearcher interface {
 
 type VoiceLibrary interface {
 	Upload(fileName string, data []byte) (voice domain.Voice, isDuplicate bool, err error)
-	Voices(userId string, limit *uint64, cursor *string) (event.VoicesResponse, error)
-	Voice(userId, voiceId string) (domain.Voice, error)
-	Audio(userId, audioKey string, offset int64) (event.VoiceAudioResponse, error)
-	StoredAudio(audioKey string, offset int64) (event.VoiceAudioResponse, error)
-	Copy(card domain.Voice) (voice domain.Voice, isDuplicate bool, err error)
+	ListVoices(userId string, limit *uint64, cursor *string) (event.VoicesResponse, error)
+	GetVoice(userId, voiceId string) (domain.Voice, error)
+	GetAudio(userId, audioKey string, offset int64) (event.VoiceAudioResponse, error)
+	GetStoredAudio(audioKey string, offset int64) (event.VoiceAudioResponse, error)
+	Copy(source domain.Voice) (voice domain.Voice, isDuplicate bool, err error)
 	AddUpdate(authorId string, voices []domain.Voice) error
-	Updates(limit *uint64, cursor *string) (event.VoicesResponse, error)
+	ListUpdates(limit *uint64, cursor *string) (event.VoicesResponse, error)
 	SetStatus(voice *domain.Voice) error
-	OwnStatus() *domain.Voice
-	Status(userId string) (*domain.Voice, error)
+	GetOwnStatus() *domain.Voice
+	GetStatus(userId string) (*domain.Voice, error)
 	Close()
 }
 

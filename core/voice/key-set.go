@@ -25,7 +25,7 @@ resulting from the use or misuse of this software.
 // Copyright 2025 Vadim Filin
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package voicesearch
+package voice
 
 import (
 	"crypto/sha256"
@@ -47,51 +47,33 @@ const (
 // keySet is a Bloom filter: it may take a missing word for a present one, but never the other way round.
 type keySet []byte
 
-type keyHash struct {
-	first, step uint64
-}
-
-func hashKey(key string) keyHash {
-	sum := sha256.Sum256([]byte(key))
-	return keyHash{first: binary.BigEndian.Uint64(sum[:8]), step: binary.BigEndian.Uint64(sum[8:16]) | 1}
-}
-
-type askedHashes [][]keyHash
-
-func hashAudioTags(tags []audioTag) askedHashes {
-	asked := make(askedHashes, 0, len(tags))
-	for _, tag := range tags {
-		forms := tag.forms()
-		formHashes := make([]keyHash, 0, len(forms))
-		for _, form := range forms {
-			formHashes = append(formHashes, hashKey(form))
-		}
-		asked = append(asked, formHashes)
-	}
-	return asked
-}
-
 func newKeySet(keys []string) keySet {
 	keys = keys[:min(len(keys), maxSetKeys)]
 	set := make(keySet, max(minKeySetBytes, (len(keys)*bitsPerKey+7)/8))
 	for _, key := range keys {
 		hash := hashKey(key)
 		for i := range uint64(hashesPerKey) {
-			index, mask := set.position(hash, i)
+			index, mask := set.findBit(hash, i)
 			set[index] |= mask
 		}
 	}
 	return set
 }
 
-func (s keySet) position(hash keyHash, i uint64) (index uint64, mask byte) {
+type keyHash struct {
+	first, step uint64
+}
+
+type askedHashes [][]keyHash
+
+func (s keySet) findBit(hash keyHash, i uint64) (index uint64, mask byte) {
 	bit := (hash.first + i*hash.step) % (uint64(len(s)) * 8)
 	return bit / 8, 1 << (bit % 8)
 }
 
 func (s keySet) has(hash keyHash) bool {
 	for i := range uint64(hashesPerKey) {
-		if index, mask := s.position(hash, i); s[index]&mask == 0 {
+		if index, mask := s.findBit(hash, i); s[index]&mask == 0 {
 			return false
 		}
 	}
@@ -116,4 +98,22 @@ func (s keySet) isValid() bool {
 		filled += bits.OnesCount8(b)
 	}
 	return float64(filled) <= maxKeySetFill*float64(len(s)*8)
+}
+
+func hashKey(key string) keyHash {
+	sum := sha256.Sum256([]byte(key))
+	return keyHash{first: binary.BigEndian.Uint64(sum[:8]), step: binary.BigEndian.Uint64(sum[8:16]) | 1}
+}
+
+func hashAudioTags(tags []audioTag) askedHashes {
+	asked := make(askedHashes, 0, len(tags))
+	for _, tag := range tags {
+		forms := tag.listForms()
+		formHashes := make([]keyHash, 0, len(forms))
+		for _, form := range forms {
+			formHashes = append(formHashes, hashKey(form))
+		}
+		asked = append(asked, formHashes)
+	}
+	return asked
 }

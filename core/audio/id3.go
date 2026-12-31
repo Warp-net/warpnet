@@ -52,26 +52,7 @@ type id3v2 struct {
 	body  []byte
 }
 
-func cutID3v2(data []byte) (tags, []byte) {
-	var out tags
-	for len(data) >= id3v2HeaderSize && string(data[:3]) == "ID3" {
-		end := id3v2HeaderSize + syncsafe(data[6:10])
-		if end > len(data) {
-			return out, data[id3v2HeaderSize:]
-		}
-		tag := id3v2{major: data[3], flags: data[5], body: data[id3v2HeaderSize:end]}
-		if out == (tags{}) {
-			out = tag.tags()
-		}
-		if tag.flags&footerFlag != 0 {
-			end = min(end+id3v2HeaderSize, len(data))
-		}
-		data = data[end:]
-	}
-	return out, data
-}
-
-func (t id3v2) frames() []byte {
+func (t id3v2) unpackFrames() []byte {
 	body := t.body
 	if t.flags&unsyncFlag != 0 && t.major < 4 {
 		body = bytes.ReplaceAll(body, []byte{0xFF, 0x00}, []byte{0xFF})
@@ -81,7 +62,7 @@ func (t id3v2) frames() []byte {
 	}
 	size := int(binary.BigEndian.Uint32(body)) + 4
 	if t.major == 4 {
-		size = syncsafe(body)
+		size = decodeSyncsafe(body)
 	}
 	if size < 0 || size > len(body) {
 		return nil
@@ -89,26 +70,26 @@ func (t id3v2) frames() []byte {
 	return body[size:]
 }
 
-func (t id3v2) frameSize(header []byte) int {
+func (t id3v2) readFrameSize(header []byte) int {
 	switch t.major {
 	case 2:
 		return int(header[3])<<16 | int(header[4])<<8 | int(header[5])
 	case 4:
-		return syncsafe(header[4:8])
+		return decodeSyncsafe(header[4:8])
 	default:
 		return int(binary.BigEndian.Uint32(header[4:8]))
 	}
 }
 
-func (t id3v2) tags() tags {
+func (t id3v2) readTags() tags {
 	var out tags
 	idSize, headerSize := 4, 10
 	if t.major == 2 {
 		idSize, headerSize = 3, 6
 	}
-	body := t.frames()
+	body := t.unpackFrames()
 	for len(body) > headerSize && body[0] != 0 {
-		id, size := string(body[:idSize]), t.frameSize(body)
+		id, size := string(body[:idSize]), t.readFrameSize(body)
 		if size < 0 || headerSize+size > len(body) {
 			break
 		}
@@ -126,24 +107,41 @@ func (t id3v2) tags() tags {
 	return out
 }
 
-type id3v1 []byte
+func cutID3v2(data []byte) (tags, []byte) {
+	var out tags
+	for len(data) >= id3v2HeaderSize && string(data[:3]) == "ID3" {
+		end := id3v2HeaderSize + decodeSyncsafe(data[6:10])
+		if end > len(data) {
+			return out, data[id3v2HeaderSize:]
+		}
+		tag := id3v2{major: data[3], flags: data[5], body: data[id3v2HeaderSize:end]}
+		if out == (tags{}) {
+			out = tag.readTags()
+		}
+		if tag.flags&footerFlag != 0 {
+			end = min(end+id3v2HeaderSize, len(data))
+		}
+		data = data[end:]
+	}
+	return out, data
+}
 
-func (t id3v1) tags() tags {
-	if len(t) < id3v1Size {
+func readID3v1(data []byte) tags {
+	if len(data) < id3v1Size {
 		return tags{}
 	}
-	tag := t[len(t)-id3v1Size:]
+	tag := data[len(data)-id3v1Size:]
 	if string(tag[:3]) != "TAG" {
 		return tags{}
 	}
-	return tags{title: tag.field(3, 33), artist: tag.field(33, 63)}
+	return tags{title: readID3v1Field(tag[3:33]), artist: readID3v1Field(tag[33:63])}
 }
 
-func (t id3v1) field(from, to int) string {
-	text, _, _ := bytes.Cut(t[from:to], []byte{0})
+func readID3v1Field(field []byte) string {
+	text, _, _ := bytes.Cut(field, []byte{0})
 	return tagText{encoding: encodingLatin1, text: text}.clean()
 }
 
-func syncsafe(b []byte) int {
+func decodeSyncsafe(b []byte) int {
 	return int(b[0]&0x7F)<<21 | int(b[1]&0x7F)<<14 | int(b[2]&0x7F)<<7 | int(b[3]&0x7F)
 }

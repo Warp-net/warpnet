@@ -35,16 +35,10 @@ import (
 	"github.com/Warp-net/warpnet/security"
 )
 
-// Data is an mp3 without its tags, so the same recording has the same key.
-type Data []byte
-
-func (s Data) Key() string {
-	return hex.EncodeToString(security.ConvertToSHA256(s))
-}
-
 // Track is an mp3 file with what its name and tags tell about it.
 type Track struct {
-	data     Data
+	key      string
+	data     []byte
 	duration time.Duration
 	speaker  string
 	title    string
@@ -52,21 +46,28 @@ type Track struct {
 
 func NewTrack(name string, data []byte) (*Track, error) {
 	leading, body := cutID3v2(data)
-	info, err := mp3Stream(body).info()
+	stream := mp3Stream(body)
+	info, err := stream.measure()
 	if err != nil {
 		return nil, err
 	}
-	trailing := id3v1(body[info.end:]).tags()
-	speaker, title := fileName(name).split()
+	trailing := readID3v1(body[info.end:])
+	speaker, title := splitFileName(name)
+	data = body[info.start:info.end:info.end]
 	return &Track{
-		data:     body[info.start:info.end:info.end],
+		key:      HashData(data),
+		data:     data,
 		duration: info.duration,
 		speaker:  cmp.Or(speaker, leading.artist, trailing.artist),
 		title:    cmp.Or(title, leading.title, trailing.title),
 	}, nil
 }
 
-func (t *Track) Data() Data {
+func (t *Track) Key() string {
+	return t.key
+}
+
+func (t *Track) Data() []byte {
 	return t.data
 }
 
@@ -84,4 +85,10 @@ func (t *Track) Speaker() string {
 
 func (t *Track) Title() string {
 	return t.title
+}
+
+// HashData gives the key of an audio. The tags must be cut off first, then the same recording has the same key.
+func HashData(data []byte) string {
+	hash := security.ConvertToSHA256(data)
+	return hex.EncodeToString(hash)
 }

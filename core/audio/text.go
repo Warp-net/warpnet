@@ -58,18 +58,21 @@ type tagText struct {
 }
 
 func (t tagText) clean() string {
-	text, _, _ := strings.Cut(t.decode(), "\x00")
-	return Name(text).Clean()
+	decoded := t.decode()
+	text, _, _ := strings.Cut(decoded, "\x00")
+	return CleanName(text)
 }
 
 func (t tagText) decode() string {
 	switch t.encoding {
 	case encodingUTF16, encodingUTF16BE:
-		return repairCyrillic(t.decodeUTF16())
+		text := t.decodeUTF16()
+		return repairCyrillic(text)
 	case encodingUTF8:
-		return repairCyrillic(strings.ToValidUTF8(string(t.text), ""))
+		text := strings.ToValidUTF8(string(t.text), "")
+		return repairCyrillic(text)
 	default:
-		return legacyText(t.text).decode()
+		return decodeLegacy(t.text)
 	}
 }
 
@@ -86,19 +89,29 @@ func (t tagText) decodeUTF16() string {
 	return strings.TrimPrefix(string(utf16.Decode(units)), "\uFEFF")
 }
 
-// repairCyrillic returns the text that was saved in a wrong encoding.
-func repairCyrillic(s string) string {
-	b, ok := newLegacyText(s)
-	if !ok || (!utf8.Valid(b) && !b.isCyrillic()) {
-		return s
+// CleanName tidies up the name of a voice, its speaker or its album.
+func CleanName(name string) string {
+	name = strings.Map(dropControl, name)
+	name = strings.ToValidUTF8(name, "")
+	name = norm.NFC.String(name)
+	name = strings.Join(strings.Fields(name), " ")
+	if utf8.RuneCountInString(name) <= maxNameLength {
+		return name
 	}
-	return b.decode()
+	return strings.TrimSpace(string([]rune(name)[:maxNameLength]))
 }
 
-type legacyText []byte
+// repairCyrillic returns the text that was saved in a wrong encoding.
+func repairCyrillic(s string) string {
+	b, ok := encodeLegacy(s)
+	if !ok || (!utf8.Valid(b) && !isWindows1251(b)) {
+		return s
+	}
+	return decodeLegacy(b)
+}
 
-func newLegacyText(s string) (legacyText, bool) {
-	out := make(legacyText, 0, len(s))
+func encodeLegacy(s string) ([]byte, bool) {
+	out := make([]byte, 0, len(s))
 	for _, r := range s {
 		if r <= 0xFF {
 			out = append(out, byte(r)) //#nosec
@@ -113,24 +126,24 @@ func newLegacyText(s string) (legacyText, bool) {
 	return out, true
 }
 
-func (t legacyText) decode() string {
-	if utf8.Valid(t) {
-		return string(t)
+func decodeLegacy(text []byte) string {
+	if utf8.Valid(text) {
+		return string(text)
 	}
 	table := charmap.Windows1252
-	if t.isCyrillic() {
+	if isWindows1251(text) {
 		table = charmap.Windows1251
 	}
-	out, err := table.NewDecoder().Bytes(t)
+	out, err := table.NewDecoder().Bytes(text)
 	if err != nil {
-		return strings.ToValidUTF8(string(t), "")
+		return strings.ToValidUTF8(string(text), "")
 	}
 	return string(out)
 }
 
-func (t legacyText) isCyrillic() bool {
+func isWindows1251(text []byte) bool {
 	var cyrillic, latin int
-	for word := range bytes.FieldsSeq(t) {
+	for word := range bytes.FieldsSeq(text) {
 		var high, low int
 		for _, c := range word {
 			switch {
@@ -151,18 +164,6 @@ func (t legacyText) isCyrillic() bool {
 	return cyrillic > latin
 }
 
-// Name is what people call a voice, its speaker or its album.
-type Name string
-
-func (n Name) Clean() string {
-	text := strings.ToValidUTF8(strings.Map(dropControl, string(n)), "")
-	text = strings.Join(strings.Fields(norm.NFC.String(text)), " ")
-	if utf8.RuneCountInString(text) <= maxNameLength {
-		return text
-	}
-	return strings.TrimSpace(string([]rune(text)[:maxNameLength]))
-}
-
 func dropControl(r rune) rune {
 	if r == '\t' || r == '\n' || r == '\r' {
 		return ' '
@@ -173,18 +174,18 @@ func dropControl(r rune) rune {
 	return r
 }
 
-type fileName string
-
-func (n fileName) split() (speaker, title string) {
-	name := string(n)
+func splitFileName(name string) (speaker, title string) {
 	if ext := len(name) - len(mp3Ext); ext >= 0 && strings.EqualFold(name[ext:], mp3Ext) {
 		name = name[:ext]
 	}
-	name = Name(strings.ReplaceAll(name, "_", " ")).Clean()
+	name = strings.ReplaceAll(name, "_", " ")
+	name = CleanName(name)
 	runes := []rune(name)
 	for i := 1; i+1 < len(runes); i++ {
 		if strings.ContainsRune(dashes, runes[i]) && runes[i-1] == ' ' && runes[i+1] == ' ' {
-			return Name(runes[:i]).Clean(), Name(runes[i+1:]).Clean()
+			speaker = CleanName(string(runes[:i]))
+			title = CleanName(string(runes[i+1:]))
+			return speaker, title
 		}
 	}
 	return "", name

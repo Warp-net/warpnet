@@ -50,7 +50,7 @@ private const val PAGE_SIZE = 50
 private const val END_CURSOR = "end"
 private const val CONNECTION_WAIT_MS = 10_000L
 private const val RETRY_MS = 2_000L
-private const val SOUND_REPLACED = "voices: the sound was replaced, start over"
+private const val SOUND_REPLACED = "voices: the audio was replaced, start over"
 private const val VOICE_NOT_FOUND = "voice not found"
 
 data class VoicesPage(

@@ -30,6 +30,7 @@ import {DEFAULT_REACTION} from "@/lib/emoji";
 import {isOwnTweetEcho} from "@/lib/network";
 import {resetScreenLock} from "@/lib/screen-lock";
 import {isWalletHidden, storeWalletHidden} from "@/lib/wallet";
+import {voiceCache} from "@/lib/voice-cache";
 import {t} from "@/i18n";
 
 export const PUBLIC_GET_TWEET = "/public/get/tweet/0.0.0"
@@ -566,6 +567,7 @@ export const warpnetService = {
         try {
             localStorage.removeItem(`first_run_seen`)
         } catch (e) {}
+        await voiceCache.clear()
     },
 
     async getProfile(userId, nodeId) {

@@ -115,7 +115,7 @@ final class VoicesTests: XCTestCase {
   func testReplacedSoundIsForgotten() async {
     let store = VoiceStore(root: folder) { 1 << 30 }
     let router = await WarpnetRouter(session: ScriptedNode.pairedSession(ScriptedBinding { _, _ in
-      ScriptedNode.json(["code": 500, "message": "voices: the sound was replaced, start over"] as [String: Any])
+      ScriptedNode.json(["code": 500, "message": "voices: the audio was replaced, start over"] as [String: Any])
     }))
     let long = voice("a", size: WarpnetLimits.firstSoundPartBytes + 300)
     let first = SoundPart(at: 0, of: long.size)

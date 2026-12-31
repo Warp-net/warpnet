@@ -75,15 +75,25 @@ type frame struct {
 	infoOffset int
 }
 
-type mp3Stream []byte
-
-type mp3Info struct {
-	start    int
-	end      int
-	duration time.Duration
+func (f frame) duration() time.Duration {
+	return time.Duration(f.samples) * time.Second / time.Duration(f.sampleRate)
 }
 
-func (s mp3Stream) info() (mp3Info, error) {
+func (f frame) isInfo(b []byte) bool {
+	mark := f.readMark(b, f.infoOffset)
+	return mark == "Xing" || mark == "Info" || f.readMark(b, vbriOffset) == "VBRI"
+}
+
+func (frame) readMark(b []byte, offset int) string {
+	if len(b) < offset+4 {
+		return ""
+	}
+	return string(b[offset : offset+4])
+}
+
+type mp3Stream []byte
+
+func (s mp3Stream) measure() (mp3Info, error) {
 	start, ok := s.findSync(0)
 	if !ok {
 		return mp3Info{}, ErrNotMP3
@@ -91,7 +101,7 @@ func (s mp3Stream) info() (mp3Info, error) {
 	info := mp3Info{start: start, end: start}
 	pos, frames := start, 0
 	for pos+frameHeaderSize <= len(s) {
-		f, ok := s.frameAt(pos)
+		f, ok := s.readFrame(pos)
 		if !ok {
 			next, found := s.findSync(pos)
 			if !found {
@@ -139,7 +149,7 @@ func (s mp3Stream) isSynced(pos int) bool {
 		if pos > len(s) {
 			return false
 		}
-		f, ok := s.frameAt(pos)
+		f, ok := s.readFrame(pos)
 		if !ok {
 			return false
 		}
@@ -148,7 +158,7 @@ func (s mp3Stream) isSynced(pos int) bool {
 	return true
 }
 
-func (s mp3Stream) frameAt(pos int) (frame, bool) {
+func (s mp3Stream) readFrame(pos int) (frame, bool) {
 	b := s[pos:]
 	if len(b) < frameHeaderSize || b[0] != 0xFF || b[1]&0xE0 != 0xE0 {
 		return frame{}, false
@@ -184,18 +194,8 @@ func (s mp3Stream) frameAt(pos int) (frame, bool) {
 	}, true
 }
 
-func (f frame) duration() time.Duration {
-	return time.Duration(f.samples) * time.Second / time.Duration(f.sampleRate)
-}
-
-func (f frame) isInfo(b []byte) bool {
-	mark := f.markAt(b, f.infoOffset)
-	return mark == "Xing" || mark == "Info" || f.markAt(b, vbriOffset) == "VBRI"
-}
-
-func (frame) markAt(b []byte, offset int) string {
-	if len(b) < offset+4 {
-		return ""
-	}
-	return string(b[offset : offset+4])
+type mp3Info struct {
+	start    int
+	end      int
+	duration time.Duration
 }

@@ -47,7 +47,7 @@ const (
 )
 
 type VoiceStorer interface {
-	UpdateVoice(userId, voiceId string, change func(voice *domain.Voice)) (domain.Voice, error)
+	EditVoice(edited domain.Voice) (domain.Voice, error)
 	FindVoiceByAudio(userId, audioKey string) (domain.Voice, error)
 	GetVoice(userId, voiceId string) (domain.Voice, error)
 	ListReadyVoices(userId string, limit *uint64, cursor *string) (voices []domain.Voice, total int, next string, err error)
@@ -58,16 +58,16 @@ type VoiceStorer interface {
 
 type VoiceLibrary interface {
 	Upload(fileName string, data []byte) (voice domain.Voice, isDuplicate bool, err error)
-	Voices(userId string, limit *uint64, cursor *string) (event.VoicesResponse, error)
-	Voice(userId, voiceId string) (domain.Voice, error)
-	Audio(userId, audioKey string, offset int64) (event.VoiceAudioResponse, error)
-	StoredAudio(audioKey string, offset int64) (event.VoiceAudioResponse, error)
-	Copy(card domain.Voice) (voice domain.Voice, isDuplicate bool, err error)
+	ListVoices(userId string, limit *uint64, cursor *string) (event.VoicesResponse, error)
+	GetVoice(userId, voiceId string) (domain.Voice, error)
+	GetAudio(userId, audioKey string, offset int64) (event.VoiceAudioResponse, error)
+	GetStoredAudio(audioKey string, offset int64) (event.VoiceAudioResponse, error)
+	Copy(source domain.Voice) (voice domain.Voice, isDuplicate bool, err error)
 	AddUpdate(authorId string, voices []domain.Voice) error
-	Updates(limit *uint64, cursor *string) (event.VoicesResponse, error)
+	ListUpdates(limit *uint64, cursor *string) (event.VoicesResponse, error)
 	SetStatus(voice *domain.Voice) error
-	OwnStatus() *domain.Voice
-	Status(userId string) (*domain.Voice, error)
+	GetOwnStatus() *domain.Voice
+	GetStatus(userId string) (*domain.Voice, error)
 }
 
 type VoiceOwnerFetcher interface {
@@ -105,14 +105,17 @@ func StreamEditVoiceHandler(ownerFetcher VoiceOwnerFetcher, repo VoiceStorer) wa
 		if ev.VoiceId == "" {
 			return nil, ErrEmptyVoiceId
 		}
-		title := audio.Name(ev.Title).Clean()
+		title := audio.CleanName(ev.Title)
 		if title == "" {
 			return nil, ErrEmptyVoiceTitle
 		}
-		return repo.UpdateVoice(ownerFetcher.GetOwner().UserId, ev.VoiceId, func(voice *domain.Voice) {
-			voice.Speaker = audio.Name(ev.Speaker).Clean()
-			voice.Title = title
-			voice.Album = audio.Name(ev.Album).Clean()
+		owner := ownerFetcher.GetOwner()
+		return repo.EditVoice(domain.Voice{
+			Id:      ev.VoiceId,
+			UserId:  owner.UserId,
+			Speaker: audio.CleanName(ev.Speaker),
+			Title:   title,
+			Album:   audio.CleanName(ev.Album),
 		})
 	}
 }
@@ -126,7 +129,8 @@ func StreamMoveVoiceHandler(ownerFetcher VoiceOwnerFetcher, repo VoiceStorer) wa
 		if ev.VoiceId == "" {
 			return nil, ErrEmptyVoiceId
 		}
-		if err := repo.MoveVoice(ownerFetcher.GetOwner().UserId, ev.VoiceId, ev.BeforeId); err != nil {
+		owner := ownerFetcher.GetOwner()
+		if err := repo.MoveVoice(owner.UserId, ev.VoiceId, ev.BeforeId); err != nil {
 			return nil, err
 		}
 		return event.Accepted, nil
@@ -142,7 +146,8 @@ func StreamDeleteVoiceHandler(ownerFetcher VoiceOwnerFetcher, repo VoiceStorer) 
 		if ev.VoiceId == "" {
 			return nil, ErrEmptyVoiceId
 		}
-		if err := repo.DeleteVoice(ownerFetcher.GetOwner().UserId, ev.VoiceId); err != nil {
+		owner := ownerFetcher.GetOwner()
+		if err := repo.DeleteVoice(owner.UserId, ev.VoiceId); err != nil {
 			return nil, err
 		}
 		return event.Accepted, nil
@@ -174,7 +179,7 @@ func StreamGetVoicesHandler(nodeInformer VoiceNodeInformer, repo VoiceStorer, li
 		}
 		ownNodeInfo := nodeInformer.NodeInfo()
 		if warpnet.VerifyAuthorship(s, ownNodeInfo.ID.String()) == nil {
-			return library.Voices(ev.UserId, ev.Limit, ev.Cursor)
+			return library.ListVoices(ev.UserId, ev.Limit, ev.Cursor)
 		}
 		if ev.UserId != ownNodeInfo.OwnerId {
 			return event.VoicesResponse{UserId: ev.UserId, Voices: []domain.Voice{}, Cursor: event.EndCursor}, nil
@@ -201,7 +206,7 @@ func StreamGetVoiceHandler(nodeInformer VoiceNodeInformer, repo VoiceStorer, lib
 		}
 		ownNodeInfo := nodeInformer.NodeInfo()
 		if warpnet.VerifyAuthorship(s, ownNodeInfo.ID.String()) == nil {
-			return library.Voice(ev.UserId, ev.VoiceId)
+			return library.GetVoice(ev.UserId, ev.VoiceId)
 		}
 		if ev.UserId != ownNodeInfo.OwnerId {
 			return nil, database.ErrVoiceNotFound
@@ -228,7 +233,7 @@ func StreamGetVoiceAudioHandler(nodeInformer VoiceNodeInformer, repo VoiceStorer
 		}
 		ownNodeInfo := nodeInformer.NodeInfo()
 		if warpnet.VerifyAuthorship(s, ownNodeInfo.ID.String()) == nil {
-			return library.Audio(ev.UserId, ev.AudioKey, ev.Offset)
+			return library.GetAudio(ev.UserId, ev.AudioKey, ev.Offset)
 		}
 		voice, err := repo.FindVoiceByAudio(ownNodeInfo.OwnerId, ev.AudioKey)
 		if err != nil {
@@ -237,7 +242,7 @@ func StreamGetVoiceAudioHandler(nodeInformer VoiceNodeInformer, repo VoiceStorer
 		if voice.IsCopying {
 			return nil, database.ErrVoiceNotFound
 		}
-		return library.StoredAudio(ev.AudioKey, ev.Offset)
+		return library.GetStoredAudio(ev.AudioKey, ev.Offset)
 	}
 }
 
@@ -251,7 +256,7 @@ type VoiceSearcher interface {
 	SearchLocal(query string) (event.FoundVoicesResponse, error)
 	SearchNetwork(query string) (event.FoundVoicesResponse, error)
 	SearchOwn(query string, isLastUnfinished bool) (event.SearchVoicesResponse, error)
-	NodeAudioTags(since time.Time, cursor string) (event.NodeAudioTagsResponse, error)
+	ListNodeAudioTags(since time.Time, cursor string) (event.NodeAudioTagsResponse, error)
 }
 
 func StreamSearchVoicesHandler(searcher VoiceSearcher) warpnet.WarpHandlerFunc {
@@ -289,7 +294,7 @@ func StreamGetNodeAudioTagsHandler(searcher VoiceSearcher) warpnet.WarpHandlerFu
 		if err := json.Unmarshal(buf, &ev); err != nil {
 			return nil, err
 		}
-		return searcher.NodeAudioTags(ev.Since, ev.Cursor)
+		return searcher.ListNodeAudioTags(ev.Since, ev.Cursor)
 	}
 }
 
@@ -299,11 +304,12 @@ func StreamRenameAlbumHandler(ownerFetcher VoiceOwnerFetcher, repo VoiceStorer) 
 		if err := json.Unmarshal(buf, &ev); err != nil {
 			return nil, err
 		}
-		title := audio.Name(ev.Title).Clean()
+		title := audio.CleanName(ev.Title)
 		if title == "" || ev.Album == "" {
 			return nil, ErrEmptyAlbumTitle
 		}
-		if err := repo.RenameAlbum(ownerFetcher.GetOwner().UserId, ev.Speaker, ev.Album, title); err != nil {
+		owner := ownerFetcher.GetOwner()
+		if err := repo.RenameAlbum(owner.UserId, ev.Speaker, ev.Album, title); err != nil {
 			return nil, err
 		}
 		return event.Accepted, nil
@@ -319,7 +325,8 @@ func StreamDeleteAlbumHandler(ownerFetcher VoiceOwnerFetcher, repo VoiceStorer) 
 		if ev.Album == "" {
 			return nil, ErrEmptyAlbumTitle
 		}
-		if err := repo.RenameAlbum(ownerFetcher.GetOwner().UserId, ev.Speaker, ev.Album, ""); err != nil {
+		owner := ownerFetcher.GetOwner()
+		if err := repo.RenameAlbum(owner.UserId, ev.Speaker, ev.Album, ""); err != nil {
 			return nil, err
 		}
 		return event.Accepted, nil
@@ -349,7 +356,7 @@ func StreamGetVoiceUpdatesHandler(library VoiceLibrary) warpnet.WarpHandlerFunc 
 		if err := json.Unmarshal(buf, &ev); err != nil {
 			return nil, err
 		}
-		return library.Updates(ev.Limit, ev.Cursor)
+		return library.ListUpdates(ev.Limit, ev.Cursor)
 	}
 }
 
@@ -377,7 +384,7 @@ func StreamGetVoiceStatusHandler(nodeInformer VoiceNodeInformer, library VoiceLi
 		}
 		ownNodeInfo := nodeInformer.NodeInfo()
 		if warpnet.VerifyAuthorship(s, ownNodeInfo.ID.String()) == nil {
-			voice, err := library.Status(ev.UserId)
+			voice, err := library.GetStatus(ev.UserId)
 			if err != nil {
 				return nil, err
 			}
@@ -386,6 +393,6 @@ func StreamGetVoiceStatusHandler(nodeInformer VoiceNodeInformer, library VoiceLi
 		if ev.UserId != ownNodeInfo.OwnerId {
 			return event.VoiceStatusResponse{UserId: ev.UserId}, nil
 		}
-		return event.VoiceStatusResponse{UserId: ev.UserId, Voice: library.OwnStatus()}, nil
+		return event.VoiceStatusResponse{UserId: ev.UserId, Voice: library.GetOwnStatus()}, nil
 	}
 }

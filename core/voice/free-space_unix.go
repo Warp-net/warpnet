@@ -31,7 +31,7 @@ package voice
 
 import "golang.org/x/sys/unix"
 
-func freeSpace(path string) (uint64, error) {
+func getFreeSpace(path string) (uint64, error) {
 	var stat unix.Statfs_t
 	if err := unix.Statfs(path, &stat); err != nil {
 		return 0, err

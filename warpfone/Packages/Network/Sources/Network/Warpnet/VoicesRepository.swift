@@ -24,7 +24,7 @@ public actor VoicesRepository {
   private static let pageSize = 50
   private static let connectionWait = 40
   private static let retryDelay = Duration.seconds(2)
-  private static let soundReplaced = "voices: the sound was replaced, start over"
+  private static let soundReplaced = "voices: the audio was replaced, start over"
   private static let voiceNotFound = "voice not found"
 
   private struct SavedVoices: Codable {

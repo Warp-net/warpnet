@@ -2,7 +2,11 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 vi.mock('@/service/service', () => ({ warpnetService: { getVoiceSound: vi.fn() } }));
 
+vi.mock('@/lib/voice-copies', () => ({ isForeign: (v) => v.user_id !== 'me' }));
+vi.mock('@/lib/voice-cache', () => ({ voiceCache: { read: vi.fn(), write: vi.fn() } }));
+
 import { warpnetService } from '@/service/service';
+import { voiceCache } from '@/lib/voice-cache';
 import { VoiceSound } from '@/lib/voice-sound';
 import { groupVoices, nameFromFile } from '@/lib/voice-groups';
 
@@ -15,6 +19,8 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   warpnetService.getVoiceSound.mockReset().mockImplementation(serve);
+  voiceCache.read.mockReset().mockResolvedValue(null);
+  voiceCache.write.mockReset().mockResolvedValue();
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -48,13 +54,35 @@ describe('voice sound', () => {
   it('starts over when the sound turned out to be replaced', async () => {
     let asked = 0;
     warpnetService.getVoiceSound.mockImplementation((q) => {
-      if (++asked === 3) return Promise.reject(new Error('voices: the sound was replaced, start over'));
+      if (++asked === 3) return Promise.reject(new Error('voices: the audio was replaced, start over'));
       return serve(q);
     });
     const sound = new VoiceSound(voice);
     await vi.advanceTimersByTimeAsync(0);
     expect(sound.version).toBe(1);
     expect(joined(sound)).toEqual([...whole]);
+  });
+
+  it('keeps a listened voice and plays it without the network', async () => {
+    new VoiceSound(voice);
+    await vi.advanceTimersByTimeAsync(0);
+    const [key, parts] = voiceCache.write.mock.calls[0];
+    expect([key, parts.flatMap((p) => [...p])]).toEqual(['k', [...whole]]);
+
+    voiceCache.read.mockResolvedValue(whole);
+    warpnetService.getVoiceSound.mockClear();
+    const again = new VoiceSound(voice);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(again.isWhole).toBe(true);
+    expect(joined(again)).toEqual([...whole]);
+    expect(warpnetService.getVoiceSound).not.toHaveBeenCalled();
+  });
+
+  it('does not keep own voices, the node has them', async () => {
+    new VoiceSound({ ...voice, user_id: 'me' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(voiceCache.read).not.toHaveBeenCalled();
+    expect(voiceCache.write).not.toHaveBeenCalled();
   });
 
   it('stops asking once closed', async () => {

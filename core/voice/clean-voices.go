@@ -46,55 +46,50 @@ const (
 	ErrMalformedVoice warpnet.WarpError = "voices: malformed voice"
 )
 
-// Card is a voice as another node describes it.
-type Card domain.Voice
-
-// Clean checks the card and keeps only what its owner may tell, with userId as the owner.
-func (c Card) Clean(userId string) (domain.Voice, error) {
-	if _, err := ulid.ParseStrict(c.Id); err != nil {
+// cleanVoice checks a voice another node described and keeps only what its owner may tell.
+func cleanVoice(ownerId string, voice domain.Voice) (domain.Voice, error) {
+	if _, err := ulid.ParseStrict(voice.Id); err != nil {
 		return domain.Voice{}, fmt.Errorf("%w: id: %w", ErrMalformedVoice, err)
 	}
-	title := audio.Name(c.Title).Clean()
-	if title == "" || userId == "" || !c.hasAudioKey() {
+	title := audio.CleanName(voice.Title)
+	if title == "" || ownerId == "" || !isAudioKey(voice.AudioKey) {
 		return domain.Voice{}, fmt.Errorf("%w: no title, owner or audio", ErrMalformedVoice)
 	}
-	if c.Size <= 0 || c.Size > audio.MaxSize {
+	if voice.Size <= 0 || voice.Size > audio.MaxSize {
 		return domain.Voice{}, fmt.Errorf("%w: size", ErrMalformedVoice)
 	}
-	if c.DurationMs <= 0 || c.DurationMs > maxDuration.Milliseconds() {
+	if voice.DurationMs <= 0 || voice.DurationMs > maxDuration.Milliseconds() {
 		return domain.Voice{}, fmt.Errorf("%w: duration", ErrMalformedVoice)
 	}
-	if _, err := ulid.ParseStrict(c.SourceUserId); err != nil {
-		c.SourceUserId = ""
+	if _, err := ulid.ParseStrict(voice.SourceUserId); err != nil {
+		voice.SourceUserId = ""
 	}
 	return domain.Voice{
-		Id:           c.Id,
-		UserId:       userId,
-		AudioKey:     c.AudioKey,
-		Speaker:      audio.Name(c.Speaker).Clean(),
+		Id:           voice.Id,
+		UserId:       ownerId,
+		AudioKey:     voice.AudioKey,
+		Speaker:      audio.CleanName(voice.Speaker),
 		Title:        title,
-		Album:        audio.Name(c.Album).Clean(),
-		DurationMs:   c.DurationMs,
-		Size:         c.Size,
-		SourceUserId: c.SourceUserId,
-		CreatedAt:    c.CreatedAt,
+		Album:        audio.CleanName(voice.Album),
+		DurationMs:   voice.DurationMs,
+		Size:         voice.Size,
+		SourceUserId: voice.SourceUserId,
+		CreatedAt:    voice.CreatedAt,
 	}, nil
 }
 
-func (c Card) hasAudioKey() bool {
-	return len(c.AudioKey) == audioKeyLen && strings.Trim(c.AudioKey, "0123456789abcdef") == ""
+func isAudioKey(key string) bool {
+	return len(key) == audioKeyLen && strings.Trim(key, "0123456789abcdef") == ""
 }
 
-type Cards []domain.Voice
-
-// Clean skips malformed cards and keeps at most limit of the others.
-func (c Cards) Clean(ownerId string, limit int) []domain.Voice {
-	clean := make([]domain.Voice, 0, min(len(c), limit))
-	for _, card := range c {
+// cleanVoices skips malformed voices and keeps at most limit of the others.
+func cleanVoices(ownerId string, voices []domain.Voice, limit int) []domain.Voice {
+	clean := make([]domain.Voice, 0, min(len(voices), limit))
+	for _, described := range voices {
 		if len(clean) == limit {
 			break
 		}
-		voice, err := Card(card).Clean(ownerId)
+		voice, err := cleanVoice(ownerId, described)
 		if err != nil {
 			log.Warnf("voices: a voice of %s is skipped: %v", ownerId, err)
 			continue

@@ -25,7 +25,7 @@ resulting from the use or misuse of this software.
 // Copyright 2025 Vadim Filin
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package voicesearch
+package voice
 
 import (
 	"cmp"
@@ -83,7 +83,7 @@ func mergeAndRank(
 			found[index] = f
 		}
 	}
-	slices.SortStableFunc(found, func(a, b foundVoice) int { return trueFirst(a.isExact, b.isExact) })
+	slices.SortStableFunc(found, func(a, b foundVoice) int { return compareTrueFirst(a.isExact, b.isExact) })
 	found = found[:min(len(found), maxFoundVoices)]
 	for i := range found {
 		audioKey := found[i].voice.AudioKey
@@ -91,7 +91,7 @@ func mergeAndRank(
 	}
 	slices.SortStableFunc(found, func(a, b foundVoice) int {
 		return cmp.Or(
-			trueFirst(a.isExact, b.isExact), cmp.Compare(b.holders, a.holders), trueFirst(a.isFriend, b.isFriend),
+			compareTrueFirst(a.isExact, b.isExact), cmp.Compare(b.holders, a.holders), compareTrueFirst(a.isFriend, b.isFriend),
 		)
 	})
 	ranked := make([]domain.Voice, 0, len(found))
@@ -102,7 +102,7 @@ func mergeAndRank(
 	return ranked
 }
 
-func trueFirst(a, b bool) int {
+func compareTrueFirst(a, b bool) int {
 	if a == b {
 		return 0
 	}

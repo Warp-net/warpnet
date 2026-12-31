@@ -361,15 +361,18 @@ func (g *Gossip) SetValidator(
 	if g.pubsub == nil {
 		return ErrPubsubNotInit
 	}
-	return g.pubsub.RegisterTopicValidator(topicName, messageCheck(isAcceptable).validate)
+	validator := topicValidator{isAcceptable: isAcceptable}
+	return g.pubsub.RegisterTopicValidator(topicName, validator.validate)
 }
 
-type messageCheck func(author warpnet.WarpPeerID, data []byte) bool
+type topicValidator struct {
+	isAcceptable func(author warpnet.WarpPeerID, data []byte) bool
+}
 
-func (isAcceptable messageCheck) validate(
+func (v topicValidator) validate(
 	_ context.Context, _ warpnet.WarpPeerID, msg *pubsub.Message,
 ) pubsub.ValidationResult {
-	if isAcceptable(msg.GetFrom(), msg.GetData()) {
+	if v.isAcceptable(msg.GetFrom(), msg.GetData()) {
 		return pubsub.ValidationAccept
 	}
 	return pubsub.ValidationIgnore

@@ -24,10 +24,12 @@ resulting from the use or misuse of this software.
 
 
 import {warpnetService} from "@/service/service";
+import {isForeign} from "@/lib/voice-copies";
+import {voiceCache} from "@/lib/voice-cache";
 
 const RETRY_MS = 2000;
 const MAX_RESTARTS = 3;
-const REPLACED = "voices: the sound was replaced, start over";
+const REPLACED = "voices: the audio was replaced, start over";
 
 export class VoiceSound {
   constructor(voice) {
@@ -44,6 +46,16 @@ export class VoiceSound {
   }
 
   async load() {
+    const isKept = isForeign(this.voice);
+    const cached = isKept ? await voiceCache.read(this.voice.audio_key) : null;
+    if (this.isClosed) return;
+    if (cached) {
+      this.parts = [cached];
+      this.loaded = cached.length;
+      this.isWhole = true;
+      this.wake();
+      return;
+    }
     while (!this.isWhole && !this.isClosed) {
       try {
         const part = await warpnetService.getVoiceSound({
@@ -70,6 +82,7 @@ export class VoiceSound {
       }
       this.wake();
     }
+    if (isKept && this.isWhole) await voiceCache.write(this.voice.audio_key, this.parts);
   }
 
   changed() {

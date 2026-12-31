@@ -69,7 +69,7 @@ func (a *Attachments) Attach() error {
 	}
 	a.Clean()
 	if strings.TrimSpace(a.tweet.Text) == "" {
-		a.tweet.Text = a.names()
+		a.tweet.Text = a.joinNames()
 	}
 	return nil
 }
@@ -80,11 +80,12 @@ func (a *Attachments) Clean() {
 		a.tweet.Voices = nil
 		return
 	}
-	ready := slices.DeleteFunc(slices.Clone(a.tweet.Voices), func(voice domain.Voice) bool { return voice.IsCopying })
-	a.tweet.Voices = Cards(ready).Clean(a.tweet.UserId, maxAttachments)
+	voices := slices.Clone(a.tweet.Voices)
+	ready := slices.DeleteFunc(voices, func(voice domain.Voice) bool { return voice.IsCopying })
+	a.tweet.Voices = cleanVoices(a.tweet.UserId, ready, maxAttachments)
 }
 
-func (a *Attachments) names() string {
+func (a *Attachments) joinNames() string {
 	names := ""
 	for _, voice := range a.tweet.Voices {
 		name := voice.Title

@@ -26,7 +26,7 @@ resulting from the use or misuse of this software.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //nolint:all
-package voicesearch
+package voice
 
 import (
 	"crypto/ed25519"
@@ -57,7 +57,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func matches(query, name string) bool {
+func isNameMatching(query, name string) bool {
 	return isMatching(newQueryTags(query), newAudioTags(name), false)
 }
 
@@ -67,25 +67,25 @@ func TestAudioTags_Matching(t *testing.T) {
 		"поздравления новый год", "новым годом поздравление", "ПОЗДРАВЛЕНИЕ С НОВЫМ ГОДОМ", "поздравление_с_новым_годом",
 		"поздравление-с-новым-годом", "pozdravlenie s novym godom", "на поздравление", "поздравление",
 	} {
-		require.True(t, matches(query, greeting), query)
+		require.True(t, isNameMatching(query, greeting), query)
 	}
 	for _, query := range []string{"поздравить", "новость", "поздравление днём", "с", ""} {
-		require.False(t, matches(query, greeting), query)
+		require.False(t, isNameMatching(query, greeting), query)
 	}
-	require.True(t, matches("поздравление с новым годом", "pozdravlenie_s_novym_godom"))
-	require.True(t, matches("новым годом", "pozdravlenie_s_novym_godom"))
-	require.False(t, matches("новый год", "pozdravlenie_s_novym_godom"))
-	require.True(t, matches("8 марта", "С 8 Марта, мама!"))
-	require.False(t, matches("8 марта", "Марта поёт"))
-	require.True(t, matches("елка", "Ёлка"))
-	require.True(t, matches("Ёлки", "елка"))
-	require.True(t, matches("andrei", "Андре\u0438\u0306"))
+	require.True(t, isNameMatching("поздравление с новым годом", "pozdravlenie_s_novym_godom"))
+	require.True(t, isNameMatching("новым годом", "pozdravlenie_s_novym_godom"))
+	require.False(t, isNameMatching("новый год", "pozdravlenie_s_novym_godom"))
+	require.True(t, isNameMatching("8 марта", "С 8 Марта, мама!"))
+	require.False(t, isNameMatching("8 марта", "Марта поёт"))
+	require.True(t, isNameMatching("елка", "Ёлка"))
+	require.True(t, isNameMatching("Ёлки", "елка"))
+	require.True(t, isNameMatching("andrei", "Андре\u0438\u0306"))
 	for _, same := range [][]string{
 		{"Кино", "KINO"}, {"Чёрный", "chernyy", "cherniy"}, {"Цой", "Tsoi", "tsoy"}, {"Björk", "bjork"}, {"Щука", "Shchuka", "schuka"},
 		{"Don't", "Don’t", "dont"}, {"Metallica", "metalica"}, {"Макс", "Max"}, {"Хор", "khor"}, {"Юля", "yulya"}, {"Маяк", "Mayak"},
 	} {
 		for _, name := range same[1:] {
-			require.True(t, matches(name, same[0]), name)
+			require.True(t, isNameMatching(name, same[0]), name)
 		}
 	}
 }
@@ -128,7 +128,7 @@ func TestAudioTags_TwoHundredTypicalFileNames(t *testing.T) {
 	for _, person := range people {
 		for _, form := range forms {
 			total++
-			if matches(form[1], person+" - "+form[0]+".mp3") {
+			if isNameMatching(form[1], person+" - "+form[0]+".mp3") {
 				found++
 			} else if person == people[0] {
 				missed = append(missed, form[1])
@@ -215,7 +215,6 @@ type testNode struct {
 
 type memoryStore struct {
 	mx        sync.Mutex
-	onePage   bool
 	voices    []domain.Voice
 	audioTags map[string][]byte
 }
@@ -240,40 +239,36 @@ func (r *memoryStore) FindVoiceByAudio(userId, audioKey string) (domain.Voice, e
 	return domain.Voice{}, database.ErrVoiceNotFound
 }
 
-func (r *memoryStore) SetAudioTags(nodeId string, signed []byte, _ time.Duration) error {
+func (r *memoryStore) SetNodeAudioTags(nodeId string, signed []byte, _ time.Duration) error {
 	r.mx.Lock()
 	defer r.mx.Unlock()
 	r.audioTags[nodeId] = signed
 	return nil
 }
 
-func (r *memoryStore) DeleteAudioTags(nodeId string) error {
+func (r *memoryStore) GetNodeAudioTags(nodeId string) ([]byte, error) {
+	r.mx.Lock()
+	defer r.mx.Unlock()
+	return r.audioTags[nodeId], nil
+}
+
+func (r *memoryStore) DeleteNodeAudioTags(nodeId string) error {
 	r.mx.Lock()
 	defer r.mx.Unlock()
 	delete(r.audioTags, nodeId)
 	return nil
 }
 
-func (r *memoryStore) ListAudioTags(after string, maxSize int) ([][]byte, string, error) {
-	r.mx.Lock()
-	nodeIds := slices.Collect(maps.Keys(r.audioTags))
-	r.mx.Unlock()
-	return r.ListAudioTagsByNodes(nodeIds, after, maxSize)
-}
-
-func (r *memoryStore) ListAudioTagsByNodes(nodeIds []string, after string, _ int) (list [][]byte, _ string, _ error) {
+func (r *memoryStore) ListNodeAudioTags(_ *uint64, cursor *string) (list [][]byte, _ string, _ error) {
 	r.mx.Lock()
 	defer r.mx.Unlock()
-	for _, nodeId := range slices.Sorted(slices.Values(nodeIds)) {
-		if nodeId <= after {
+	for _, nodeId := range slices.Sorted(maps.Keys(r.audioTags)) {
+		if nodeId <= *cursor {
 			continue
 		}
-		list = append(list, r.audioTags[nodeId])
-		if r.onePage {
-			return list, nodeId, nil
-		}
+		return [][]byte{r.audioTags[nodeId]}, nodeId, nil
 	}
-	return list, event.EndCursor, nil
+	return nil, event.EndCursor, nil
 }
 
 type knownUsers struct {
@@ -387,7 +382,7 @@ func (n *testNode) GenericStream(nodeId string, path stream.WarpRoute, data any)
 		return json.Marshal(resp)
 	case event.PUBLIC_GET_VOICE_AUDIO_TAGS:
 		ev := data.(event.GetNodeAudioTagsEvent)
-		resp, err := other.NodeAudioTags(ev.Since, ev.Cursor)
+		resp, err := other.ListNodeAudioTags(ev.Since, ev.Cursor)
 		if err != nil {
 			return nil, err
 		}
@@ -429,18 +424,18 @@ func newIdleSearcher(n *testNode) *Searcher {
 	return NewSearcher(n.ownerId, n.nodeId, n.repo, n.users, circle{}, circle{}, circle{}, n, n, n)
 }
 
-func track(speaker, title string) domain.Voice {
+func newTrackVoice(speaker, title string) domain.Voice {
 	return domain.Voice{
 		Id: ulid.Make().String(), Speaker: speaker, Title: title, DurationMs: 200000, Size: 1000,
 		AudioKey: fmt.Sprintf("%064x", rand.Uint64()),
 	}
 }
 
-func shown(resp event.FoundVoicesResponse) []string {
-	return names(append(slices.Clone(resp.Near), resp.Network...))
+func listShown(resp event.FoundVoicesResponse) []string {
+	return listNames(append(slices.Clone(resp.Near), resp.Network...))
 }
 
-func names(voices []domain.Voice) (list []string) {
+func listNames(voices []domain.Voice) (list []string) {
 	for _, voice := range voices {
 		list = append(list, voice.UserId+": "+voice.Title)
 	}
@@ -509,11 +504,10 @@ func TestNodeAudioTags_SurplusAndForgeriesAreNotForwarded(t *testing.T) {
 
 func TestNodeAudioTags_NewcomerLearnsFromNeighbours(t *testing.T) {
 	net := newSearchNet()
-	anna := net.add(t, "anna", true, track("Ветер", "Маяк"))
-	boris := net.add(t, "boris", true, track("Дождь", "Осень"))
+	anna := net.add(t, "anna", true, newTrackVoice("Ветер", "Маяк"))
+	boris := net.add(t, "boris", true, newTrackVoice("Дождь", "Осень"))
 	require.NoError(t, anna.publishAudioTags(time.Now()))
 	require.NoError(t, boris.publishAudioTags(time.Now()))
-	anna.repo.onePage, boris.repo.onePage = true, true
 
 	clara := net.add(t, "clara", false)
 	clara.pagePause = 0
@@ -527,14 +521,14 @@ func TestNodeAudioTags_NewcomerLearnsFromNeighbours(t *testing.T) {
 	again := NewSearcher("clara", clara.nodeId, clara.repo, clara.users, circle{}, circle{}, circle{}, clara, clara, clara)
 	require.NoError(t, again.loadAudioTags())
 	require.Contains(t, again.audioTagsByNode, anna.nodeId)
-	page, err := again.NodeAudioTags(time.Now(), "")
+	page, err := again.ListNodeAudioTags(time.Now(), "")
 	require.NoError(t, err)
 	require.Empty(t, page.Nodes)
 }
 
 func TestSearcher_StartDoesNothingWithoutOwnVoices(t *testing.T) {
 	net := newSearchNet()
-	anna := net.add(t, "anna", true, track("Ветер", "Маяк"))
+	anna := net.add(t, "anna", true, newTrackVoice("Ветер", "Маяк"))
 	boris := net.add(t, "boris", false)
 	listener := net.add(t, "listener", true)
 	withVoices, withoutVoices := newIdleSearcher(anna), newIdleSearcher(boris)
@@ -558,7 +552,7 @@ func TestSearcher_StartDoesNothingWithoutOwnVoices(t *testing.T) {
 
 func TestSearcher_FirstSearchStartsListeningAndFinds(t *testing.T) {
 	net := newSearchNet()
-	anna := net.add(t, "anna", true, track("Ветер", "Маяк"))
+	anna := net.add(t, "anna", true, newTrackVoice("Ветер", "Маяк"))
 	require.NoError(t, anna.publishAudioTags(time.Now()))
 	seeker := newIdleSearcher(net.add(t, "seeker", false))
 	t.Cleanup(seeker.Close)
@@ -566,7 +560,7 @@ func TestSearcher_FirstSearchStartsListeningAndFinds(t *testing.T) {
 	for range 2 {
 		resp, err := seeker.SearchNetwork("маяк")
 		require.NoError(t, err)
-		require.Equal(t, []string{"anna: Маяк"}, shown(resp))
+		require.Equal(t, []string{"anna: Маяк"}, listShown(resp))
 	}
 	require.EqualValues(t, 1, net.nodes[seeker.nodeId].subscriptions.Load())
 	require.Len(t, net.asked, 1)
@@ -574,23 +568,46 @@ func TestSearcher_FirstSearchStartsListeningAndFinds(t *testing.T) {
 	again := newIdleSearcher(net.nodes[seeker.nodeId])
 	t.Cleanup(again.Close)
 	anna.isAway.Store(true)
-	require.Equal(t, []string{anna.nodeId}, again.Holders(anna.repo.voices[0].AudioKey))
+	require.Equal(t, []string{anna.nodeId}, again.FindHolders(anna.repo.voices[0].AudioKey))
 	require.EqualValues(t, 1, net.nodes[seeker.nodeId].subscriptions.Load())
+}
+
+func TestSearcher_SearchesWaitForTheFirstSyncOnlyOnce(t *testing.T) {
+	net := newSearchNet()
+	anna := net.add(t, "anna", true)
+	seeker := newIdleSearcher(net.add(t, "seeker", false))
+	synctest.Test(t, func(t *testing.T) {
+		seeker.stop, seeker.firstSyncDone, seeker.firstWaitOver = make(chan struct{}), make(chan struct{}), make(chan struct{})
+		net.before = func(string) error {
+			time.Sleep(time.Minute)
+			return errors.New("stuck")
+		}
+		started := time.Now()
+		_, err := seeker.SearchNetwork("маяк")
+		require.NoError(t, err)
+		require.Equal(t, firstSyncWait, time.Since(started))
+		_, err = seeker.SearchNetwork("маяк")
+		require.NoError(t, err)
+		require.Equal(t, firstSyncWait, time.Since(started))
+		seeker.Close()
+		time.Sleep(2 * time.Minute)
+	})
+	require.NotContains(t, seeker.audioTagsByNode, anna.nodeId)
 }
 
 func TestSearch_FriendsAreAskedFirstAndBlockedNever(t *testing.T) {
 	net := newSearchNet()
-	seeker := net.add(t, "seeker", true, track("Ветер", "Маяк мой"))
+	seeker := net.add(t, "seeker", true, newTrackVoice("Ветер", "Маяк мой"))
 	for _, userId := range []string{"stranger", "blocked", "trusted", "friend", "away"} {
-		n := net.add(t, userId, true, track("Ветер "+userId, "Маяк"))
+		n := net.add(t, userId, true, newTrackVoice("Ветер "+userId, "Маяк"))
 		require.NoError(t, n.publishAudioTags(time.Now()))
 		n.isAway.Store(userId == "away")
 	}
-	silent := net.add(t, "quiet", true, track("Дождь", "Осень"))
+	silent := net.add(t, "quiet", true, newTrackVoice("Дождь", "Осень"))
 	require.NoError(t, silent.publishAudioTags(time.Now()))
 
 	var order []string
-	for _, d := range seeker.candidates(hashAudioTags(newQueryTags("маяк")), 10) {
+	for _, d := range seeker.findCandidates(hashAudioTags(newQueryTags("маяк")), 10) {
 		order = append(order, d.userId)
 	}
 	require.Equal(t, []string{"friend", "trusted", "stranger", "away"}, order)
@@ -600,14 +617,14 @@ func TestSearch_FriendsAreAskedFirstAndBlockedNever(t *testing.T) {
 	seeker.repo.voices = append(seeker.repo.voices, copied)
 	resp, err := seeker.SearchNetwork("осень")
 	require.NoError(t, err)
-	require.Equal(t, []string{"seeker: Осень"}, shown(resp))
+	require.Equal(t, []string{"seeker: Осень"}, listShown(resp))
 	net.asked = nil
 
 	resp, err = seeker.SearchNetwork("маяк ВЕТЕР")
 	require.NoError(t, err)
 	require.False(t, resp.IsLimited)
-	require.Equal(t, "seeker: Маяк мой", shown(resp)[0])
-	require.ElementsMatch(t, []string{"seeker: Маяк мой", "friend: Маяк", "trusted: Маяк", "stranger: Маяк"}, shown(resp))
+	require.Equal(t, "seeker: Маяк мой", listShown(resp)[0])
+	require.ElementsMatch(t, []string{"seeker: Маяк мой", "friend: Маяк", "trusted: Маяк", "stranger: Маяк"}, listShown(resp))
 	require.ElementsMatch(t, []string{"friend", "trusted", "stranger"}, net.asked)
 	stranger, err := seeker.users.Get("stranger")
 	require.NoError(t, err)
@@ -625,17 +642,17 @@ func TestSearch_FriendsAreAskedFirstAndBlockedNever(t *testing.T) {
 func TestSearch_ForeignAnswersAreChecked(t *testing.T) {
 	net := newSearchNet()
 	seeker := net.add(t, "seeker", true)
-	liar := net.add(t, "liar", true, track("Ветер", "Маяк"))
+	liar := net.add(t, "liar", true, newTrackVoice("Ветер", "Маяк"))
 	require.NoError(t, liar.publishAudioTags(time.Now()))
 	seeker.users.Create(domain.User{Id: "liar", NodeId: "another-node"})
 	resp, err := seeker.SearchNetwork("маяк")
 	require.NoError(t, err)
-	require.Empty(t, shown(resp))
+	require.Empty(t, listShown(resp))
 	require.Equal(t, 1, seeker.missesByNode[liar.nodeId])
 
 	net = newSearchNet()
 	seeker = net.add(t, "seeker", true)
-	liar = net.add(t, "liar", true, track("Ветер", "Маяк"))
+	liar = net.add(t, "liar", true, newTrackVoice("Ветер", "Маяк"))
 	require.NoError(t, liar.publishAudioTags(time.Now()))
 	voices, err := seeker.askNode(seeker.audioTagsByNode[liar.nodeId], event.SearchVoicesEvent{Query: "маяк"}, newQueryTags("другое"))
 	require.NoError(t, err)
@@ -672,7 +689,7 @@ func TestSearch_SilentNodesDoNotHoldTheAnswerAndGoLast(t *testing.T) {
 	var silent []string
 	for i := range 6 {
 		userId := fmt.Sprintf("friend%d", i)
-		n := net.add(t, userId, true, track("Ветер", "Маяк"))
+		n := net.add(t, userId, true, newTrackVoice("Ветер", "Маяк"))
 		require.NoError(t, n.publishAudioTags(time.Now()))
 		if i < 3 {
 			silent = append(silent, n.nodeId)
@@ -692,7 +709,7 @@ func TestSearch_SilentNodesDoNotHoldTheAnswerAndGoLast(t *testing.T) {
 		require.Less(t, time.Since(started), time.Second)
 		require.Len(t, voices, 3, i)
 	}
-	order := seeker.candidates(hashAudioTags(newQueryTags("маяк")), 6)
+	order := seeker.findCandidates(hashAudioTags(newQueryTags("маяк")), 6)
 	for _, d := range order[:3] {
 		require.NotContains(t, silent, d.nodeId)
 	}
@@ -709,7 +726,7 @@ func TestSearch_ModelOfThousandNodes(t *testing.T) {
 	word := func() string { return fmt.Sprintf("w%d", int(random.ExpFloat64()*700)) }
 	voices := make([]domain.Voice, catalog)
 	for i := range voices {
-		voices[i] = track(fmt.Sprintf("speaker%d %s", i/12, word()), word()+" "+word())
+		voices[i] = newTrackVoice(fmt.Sprintf("speaker%d %s", i/12, word()), word()+" "+word())
 		voices[i].AudioKey = fmt.Sprintf("%064x", i)
 	}
 	popularity := rand.NewZipf(random, 1.1, 20, catalog-1)
@@ -765,7 +782,7 @@ func TestSearch_LocalAnswerIsInstantOnTenThousandVoices(t *testing.T) {
 	for u := range 10 {
 		voices := make([]domain.Voice, perUser)
 		for i := range voices {
-			voices[i] = track(fmt.Sprintf("Speaker %d", i%50), fmt.Sprintf("Запись номер %d", i))
+			voices[i] = newTrackVoice(fmt.Sprintf("Speaker %d", i%50), fmt.Sprintf("Запись номер %d", i))
 			voices[i].UserId = fmt.Sprintf("user%d", u)
 		}
 		require.NoError(t, repo.SetForeignVoices(fmt.Sprintf("user%d", u), 0, voices))
@@ -778,7 +795,7 @@ func TestSearch_LocalAnswerIsInstantOnTenThousandVoices(t *testing.T) {
 	first := time.Now()
 	resp, err := s.SearchLocal("speaker 7 запись")
 	require.NoError(t, err)
-	require.NotEmpty(t, shown(resp))
+	require.NotEmpty(t, listShown(resp))
 	t.Logf("first %s", time.Since(first))
 	next := time.Now()
 	_, err = s.SearchLocal("speaker 7 запись номер")
@@ -819,7 +836,7 @@ func TestNodeAudioTags_FiveHundredVoicesFitNineKilobytes(t *testing.T) {
 	subjects := []string{"поздравление", "сказка", "рецепт", "дорога", "прогулка", "рассказ", "песня", "разговор", "лекция", "письмо"}
 	voices := make([]domain.Voice, 500)
 	for i := range voices {
-		voices[i] = track("Автор "+string(rune('а'+random.IntN(30)))+"нна", fmt.Sprintf(
+		voices[i] = newTrackVoice("Автор "+string(rune('а'+random.IntN(30)))+"нна", fmt.Sprintf(
 			"%s про слово%d и тему%d %d", subjects[random.IntN(len(subjects))], random.IntN(300), random.IntN(300), i,
 		))
 	}
@@ -831,22 +848,22 @@ func TestNodeAudioTags_FiveHundredVoicesFitNineKilobytes(t *testing.T) {
 func TestSearch_UnfinishedLastWordIsCheckedByTheNodes(t *testing.T) {
 	net := newSearchNet()
 	seeker := net.add(t, "seeker", true)
-	anna := net.add(t, "anna", true, track("", "Поздравление с новым годом"), track("", "Новым друзьям"))
+	anna := net.add(t, "anna", true, newTrackVoice("", "Поздравление с новым годом"), newTrackVoice("", "Новым друзьям"))
 	require.NoError(t, anna.publishAudioTags(time.Now()))
 	resp, err := seeker.SearchNetwork("новым поздр")
 	require.NoError(t, err)
-	require.Equal(t, []string{"anna: Поздравление с новым годом"}, shown(resp))
+	require.Equal(t, []string{"anna: Поздравление с новым годом"}, listShown(resp))
 	resp, err = seeker.SearchNetwork("поздр")
 	require.NoError(t, err)
 	require.Len(t, net.asked, 1)
-	require.Equal(t, []string{"anna: Поздравление с новым годом"}, shown(ignoringError(seeker.SearchLocal("поздравления"))))
+	require.Equal(t, []string{"anna: Поздравление с новым годом"}, listShown(ignoreError(seeker.SearchLocal("поздравления"))))
 }
 
-func ignoringError(resp event.FoundVoicesResponse, _ error) event.FoundVoicesResponse { return resp }
+func ignoreError(resp event.FoundVoicesResponse, _ error) event.FoundVoicesResponse { return resp }
 
 func TestSearch_AnotherTagsVersionIsNotAsked(t *testing.T) {
 	net := newSearchNet()
 	seeker := net.add(t, "seeker", true)
 	seeker.setAudioTags(nodeAudioTags{nodeId: "new", userId: "new", tagsVersion: tagsVersion + 1, keySet: newKeySet([]string{"maiak"})})
-	require.Empty(t, seeker.candidates(hashAudioTags(newQueryTags("маяк")), 5))
+	require.Empty(t, seeker.findCandidates(hashAudioTags(newQueryTags("маяк")), 5))
 }

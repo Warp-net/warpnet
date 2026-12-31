@@ -39,21 +39,21 @@ import (
 	"golang.org/x/text/encoding/charmap"
 )
 
-func silentFrame(fill byte) []byte {
+func buildSilentFrame(fill byte) []byte {
 	f := bytes.Repeat([]byte{fill}, 417)
 	copy(f, []byte{0xFF, 0xFB, 0x90, 0x00})
 	return f
 }
 
-func sound(frames int) []byte {
+func buildSound(frames int) []byte {
 	out := make([]byte, 0, frames*417)
 	for i := range frames {
-		out = append(out, silentFrame(byte(i%200))...)
+		out = append(out, buildSilentFrame(byte(i%200))...)
 	}
 	return out
 }
 
-func cp1251(t *testing.T, s string) []byte {
+func encodeCP1251(t *testing.T, s string) []byte {
 	t.Helper()
 	b, err := charmap.Windows1251.NewEncoder().Bytes([]byte(s))
 	if err != nil {
@@ -62,7 +62,7 @@ func cp1251(t *testing.T, s string) []byte {
 	return b
 }
 
-func utf16le(s string) []byte {
+func encodeUTF16LE(s string) []byte {
 	out := []byte{0xFF, 0xFE}
 	for _, u := range utf16.Encode([]rune(s)) {
 		out = binary.LittleEndian.AppendUint16(out, u)
@@ -70,7 +70,7 @@ func utf16le(s string) []byte {
 	return out
 }
 
-func id3v23(frames map[string][]byte) []byte {
+func buildID3v23(frames map[string][]byte) []byte {
 	var body []byte
 	for id, value := range frames {
 		body = append(body, id...)
@@ -85,7 +85,7 @@ func id3v23(frames map[string][]byte) []byte {
 	}, body)
 }
 
-func id3v1Tag(title, artist []byte) []byte {
+func buildID3v1(title, artist []byte) []byte {
 	tag := make([]byte, 128)
 	copy(tag, "TAG")
 	copy(tag[3:33], title)
@@ -94,14 +94,14 @@ func id3v1Tag(title, artist []byte) []byte {
 }
 
 func TestTrack_TagsDoNotChangeTheSound(t *testing.T) {
-	raw := sound(200)
+	raw := buildSound(200)
 	plain, err := NewTrack("", raw)
 	if err != nil {
 		t.Fatal(err)
 	}
-	tagged := append(id3v23(map[string][]byte{"TIT2": append([]byte{1}, utf16le("Маяк")...)}), raw...)
+	tagged := append(buildID3v23(map[string][]byte{"TIT2": append([]byte{1}, encodeUTF16LE("Маяк")...)}), raw...)
 	tagged = append(tagged, []byte("APETAGEX some binary garbage")...)
-	tagged = append(tagged, id3v1Tag([]byte("x"), []byte("y"))...)
+	tagged = append(tagged, buildID3v1([]byte("x"), []byte("y"))...)
 	got, err := NewTrack("", tagged)
 	if err != nil {
 		t.Fatal(err)
@@ -109,7 +109,7 @@ func TestTrack_TagsDoNotChangeTheSound(t *testing.T) {
 	if !bytes.Equal(got.Data(), plain.Data()) || !bytes.Equal(got.Data(), raw) {
 		t.Fatalf("sound differs: %d vs %d vs %d", len(got.Data()), len(plain.Data()), len(raw))
 	}
-	if plain.Data().Key() != got.Data().Key() {
+	if plain.Key() != got.Key() {
 		t.Fatal("the same sound must have the same key")
 	}
 	if got.Title() != "Маяк" || got.Speaker() != "y" {
@@ -122,9 +122,9 @@ func TestTrack_TagsDoNotChangeTheSound(t *testing.T) {
 }
 
 func TestTrack_InfoFrameIsNotCounted(t *testing.T) {
-	info := silentFrame(0)
+	info := buildSilentFrame(0)
 	copy(info[36:], "Xing")
-	track, err := NewTrack("", append(info, sound(100)...))
+	track, err := NewTrack("", append(info, buildSound(100)...))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,8 +135,8 @@ func TestTrack_InfoFrameIsNotCounted(t *testing.T) {
 }
 
 func TestTrack_ResyncsAfterDamage(t *testing.T) {
-	data := append(sound(50), bytes.Repeat([]byte{0x11}, 500_000)...)
-	data = append(data, sound(50)...)
+	data := append(buildSound(50), bytes.Repeat([]byte{0x11}, 500_000)...)
+	data = append(data, buildSound(50)...)
 	track, err := NewTrack("", data)
 	if err != nil {
 		t.Fatal(err)
@@ -152,10 +152,10 @@ func TestTrack_Refuses(t *testing.T) {
 		"empty":       nil,
 		"text":        bytes.Repeat([]byte("hello "), 10_000),
 		"wav":         append([]byte("RIFF\x00\x00\x00\x00WAVEfmt "), make([]byte, 100_000)...),
-		"few frames":  sound(3),
+		"few frames":  buildSound(3),
 		"all ones":    bytes.Repeat([]byte{0xFF}, 100_000),
 		"broken id3":  []byte("ID3\x03\x00\x00\x7f\x7f\x7f\x7f"),
-		"only id3":    id3v23(map[string][]byte{"TIT2": {0, 'a'}}),
+		"only id3":    buildID3v23(map[string][]byte{"TIT2": {0, 'a'}}),
 		"cut header":  {0xFF, 0xFB},
 		"id3 no body": []byte("ID3"),
 	} {
@@ -166,7 +166,7 @@ func TestTrack_Refuses(t *testing.T) {
 }
 
 func TestTagText(t *testing.T) {
-	mojibake, _ := charmap.Windows1252.NewDecoder().Bytes(cp1251(t, "Ария"))
+	mojibake, _ := charmap.Windows1252.NewDecoder().Bytes(encodeCP1251(t, "Ария"))
 	double, _ := charmap.ISO8859_1.NewDecoder().Bytes([]byte("Маэстро"))
 	latin, _ := charmap.Windows1252.NewEncoder().Bytes([]byte("Motörhead"))
 	for _, tc := range []struct {
@@ -175,14 +175,14 @@ func TestTagText(t *testing.T) {
 		in       []byte
 		want     string
 	}{
-		{"cp1251 marked as latin1", encodingLatin1, cp1251(t, "Кино (live) ёж"), "Кино (live) ёж"},
+		{"cp1251 marked as latin1", encodingLatin1, encodeCP1251(t, "Кино (live) ёж"), "Кино (live) ёж"},
 		{"latin1", encodingLatin1, latin, "Motörhead"},
 		{"utf8 marked as latin1", encodingLatin1, []byte("Земфира"), "Земфира"},
-		{"utf16", encodingUTF16, utf16le("Аквариум"), "Аквариум"},
-		{"cp1251 saved as utf16", encodingUTF16, utf16le(string(mojibake)), "Ария"},
+		{"utf16", encodingUTF16, encodeUTF16LE("Аквариум"), "Аквариум"},
+		{"cp1251 saved as utf16", encodingUTF16, encodeUTF16LE(string(mojibake)), "Ария"},
 		{"cp1251 saved as utf8", encodingUTF8, mojibake, "Ария"},
-		{"utf8 encoded twice", encodingUTF16, utf16le(string(double)), "Маэстро"},
-		{"french in utf16", encodingUTF16, utf16le("Café del Mar"), "Café del Mar"},
+		{"utf8 encoded twice", encodingUTF16, encodeUTF16LE(string(double)), "Маэстро"},
+		{"french in utf16", encodingUTF16, encodeUTF16LE("Café del Mar"), "Café del Mar"},
 		{"ascii", encodingLatin1, []byte("Night Tram"), "Night Tram"},
 	} {
 		if got := (tagText{encoding: tc.encoding, text: tc.in}).decode(); got != tc.want {
@@ -191,7 +191,7 @@ func TestTagText(t *testing.T) {
 	}
 }
 
-func TestFileName(t *testing.T) {
+func TestSplitFileName(t *testing.T) {
 	for in, want := range map[string][2]string{
 		"Северный ветер - Маяк.mp3": {"Северный ветер", "Маяк"},
 		"Старый_порт_—_Чайки.MP3":   {"Старый порт", "Чайки"},
@@ -205,15 +205,15 @@ func TestFileName(t *testing.T) {
 		"Мр. Смит - Речь":                {"Мр. Смит", "Речь"},
 		"Андреи\u0306 - Чаи\u0306.mp3":   {"Андрей", "Чай"},
 	} {
-		if artist, title := fileName(in).split(); artist != want[0] || title != want[1] {
+		if artist, title := splitFileName(in); artist != want[0] || title != want[1] {
 			t.Errorf("%s: %q %q", in, artist, title)
 		}
 	}
 }
 
 func FuzzTrack(f *testing.F) {
-	f.Add(sound(20))
-	f.Add(append(id3v23(map[string][]byte{"TPE1": {1, 0xFF, 0xFE, 65, 0}, "USLT": {1, 'e', 'n', 'g', 0, 0}}), sound(20)...))
+	f.Add(buildSound(20))
+	f.Add(append(buildID3v23(map[string][]byte{"TPE1": {1, 0xFF, 0xFE, 65, 0}, "USLT": {1, 'e', 'n', 'g', 0, 0}}), buildSound(20)...))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		track, err := NewTrack("", data)
 		if err == nil && (len(track.Data()) == 0 || track.Duration() <= 0) {
