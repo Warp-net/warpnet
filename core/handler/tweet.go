@@ -41,6 +41,7 @@ import (
 	"github.com/Warp-net/warpnet/core/identity"
 	"github.com/Warp-net/warpnet/core/media-meta"
 	"github.com/Warp-net/warpnet/core/stream"
+	"github.com/Warp-net/warpnet/core/voicenote"
 	"github.com/Warp-net/warpnet/core/wallet"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
@@ -166,6 +167,9 @@ func StreamNewTweetHandler(
 			return nil, warpnet.WarpError("tweet: a priced tweet goes through the sponsored route")
 		}
 
+		if err := voicenote.Attach(ev); err != nil {
+			return nil, err
+		}
 		if err := validateTweetEvent(*ev); err != nil {
 			return nil, err
 		}
@@ -309,6 +313,7 @@ func addTweet(
 		ImageKeys:    teaser.ImageKeys,
 		ImageHashes:  teaser.ImageHashes,
 		VideoKey:     teaser.VideoKey,
+		Voices:       teaser.Voices,
 		Poll:         teaser.Poll,
 		Price:        teaser.Price,
 		SignedRecord: teaser.SignedRecord,
@@ -339,6 +344,9 @@ func validateTweetEvent(ev event.NewTweetEvent) error {
 		}
 		if ev.Poll != nil {
 			return warpnet.WarpError("sponsored tweet: poll is not allowed")
+		}
+		if len(ev.Voices) > 0 {
+			return voicenote.ErrAttachedSponsored
 		}
 	}
 	return validatePoll(ev.Poll)
@@ -402,6 +410,9 @@ func StreamNewReplyHandler(
 		if ev.Moderation != nil && !ev.Moderation.IsOk {
 			return nil, tweetRepo.Blocklist(ev.Id)
 		}
+		if err := voicenote.Attach(ev); err != nil {
+			return nil, err
+		}
 		if err := validateTweetEvent(*ev); err != nil {
 			return nil, err
 		}
@@ -428,6 +439,7 @@ func StreamNewReplyHandler(
 		if !ratings.IsMediaAllowed(s.Conn().RemotePeer()) {
 			ev.ImageKeys = nil
 			ev.VideoKey = nil
+			ev.Voices = nil
 		}
 
 		return handleNewReply(*ev, tweetRepo, userRepo, notifyRepo, streamer)
@@ -448,7 +460,7 @@ func handleNewReply(
 	parentId := strings.TrimPrefix(*ev.ParentId, domain.RetweetPrefix)
 	id := strings.TrimPrefix(ev.Id, domain.RetweetPrefix)
 
-	hasMedia := len(ev.ImageKeys) > 0 || (ev.VideoKey != nil && *ev.VideoKey != "")
+	hasMedia := len(ev.ImageKeys) > 0 || (ev.VideoKey != nil && *ev.VideoKey != "") || len(ev.Voices) > 0
 	if hasMedia && ev.ParentUserId != nil {
 		parent, err := replyRepo.Get(*ev.ParentUserId, parentId)
 		if err == nil && parent.IsSponsored() {
@@ -471,6 +483,7 @@ func handleNewReply(
 		Username:     ev.Username,
 		ImageKeys:    ev.ImageKeys,
 		VideoKey:     ev.VideoKey,
+		Voices:       ev.Voices,
 		Poll:         ev.Poll,
 	}, ev.UserId == ownNodeInfo.OwnerId)
 	if err != nil {
@@ -529,6 +542,7 @@ func handleNewReply(
 		Username:     reply.Username,
 		ImageKeys:    reply.ImageKeys,
 		VideoKey:     reply.VideoKey,
+		Voices:       reply.Voices,
 		Poll:         reply.Poll,
 	}, userRepo, streamer)
 

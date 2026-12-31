@@ -94,6 +94,7 @@ public struct StatusData: Encodable, Sendable {
   public let mediaIds: [String]?
   public let poll: PollData?
   public let quotedStatusId: String?
+  public let voices: [Voice]?
 
   public struct PollData: Encodable, Sendable {
     public let options: [String]
@@ -109,12 +110,14 @@ public struct StatusData: Encodable, Sendable {
               inReplyToId: String? = nil,
               mediaIds: [String]? = nil,
               poll: PollData? = nil,
-              quotedStatusId: String? = nil)
+              quotedStatusId: String? = nil,
+              voices: [Voice]? = nil)
   {
     self.status = status
     self.inReplyToId = inReplyToId
     self.mediaIds = mediaIds
     self.poll = poll
     self.quotedStatusId = quotedStatusId
+    self.voices = voices
   }
 }

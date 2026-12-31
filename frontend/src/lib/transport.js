@@ -264,6 +264,7 @@ function requestTimeout(path) {
   if (path.includes("/video/")) return 3 * 60 * 1000;
   // a login derives a key that is slow on purpose, several times when the login and password change
   if (path.includes("/login/")) return 2 * 60 * 1000;
+  if (path.includes("/voice")) return 3 * 60 * 1000;
   if (path.includes("/restore/")) return 31 * 60 * 1000;
   return REQUEST_TIMEOUT_MS;
 }

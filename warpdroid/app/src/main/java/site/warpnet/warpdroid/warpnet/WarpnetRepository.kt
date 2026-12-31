@@ -63,6 +63,8 @@ import site.warpnet.transport.dto.ViewEvent
 import site.warpnet.transport.dto.ViewsCountResponse
 import site.warpnet.transport.dto.WarpnetTweet
 import site.warpnet.transport.dto.WarpnetUser
+import site.warpnet.transport.dto.WarpnetVoice
+import site.warpnet.warpdroid.voices.names
 import timber.log.Timber
 
 /**
@@ -556,6 +558,7 @@ class WarpnetRepository @Inject constructor(
         imageKeys: List<String> = emptyList(),
         videoKey: String? = null,
         poll: site.warpnet.transport.dto.WarpnetPoll? = null,
+        voices: List<WarpnetVoice> = emptyList(),
     ): Tweet {
         // createdAt is left null so the backend stamps the creation time
         // (database/tweet-repo.go:152). Emitting "" instead fails the
@@ -573,6 +576,7 @@ class WarpnetRepository @Inject constructor(
             imageKeys = imageKeys.ifEmpty { null },
             videoKey = videoKey?.takeIf { it.isNotBlank() },
             poll = poll,
+            voices = voices.ifEmpty { null },
         )
         val raw = client.request(ProtocolIds.PRIVATE_POST_TWEET, newTweetAdapter.toJson(draft))
         val created = tweetAdapter.fromJson(raw)
@@ -827,6 +831,7 @@ class WarpnetRepository @Inject constructor(
         // for quotes (which carry the retweeter's own commentary instead).
         sourceText: String = "",
         sourceUsername: String = "",
+        sourceVoices: List<WarpnetVoice> = emptyList(),
         comment: String? = null,
     ): Long {
         val isQuote = !comment.isNullOrBlank() && !sourceAuthorId.isNullOrBlank()
@@ -845,11 +850,12 @@ class WarpnetRepository @Inject constructor(
             WarpnetTweet(
                 id = tweetId,
                 rootId = "",
-                text = sourceText,
+                text = sourceText.ifEmpty { sourceVoices.names() },
                 userId = sourceAuthorId ?: retweeterId,
                 username = sourceUsername.ifBlank { retweeterUsername },
                 parentId = sourceParentId,
                 retweetedBy = retweeterId,
+                voices = sourceVoices.ifEmpty { null },
             )
         }
         val send = suspend { client.request(ProtocolIds.PUBLIC_POST_RETWEET, newTweetAdapter.toJson(payload)) }

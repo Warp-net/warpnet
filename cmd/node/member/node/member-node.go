@@ -29,6 +29,7 @@ import (
 	"crypto/ed25519"
 	"errors"
 	"fmt"
+	"slices"
 
 	memberPubSub "github.com/Warp-net/warpnet/cmd/node/member/pubsub"
 	"github.com/Warp-net/warpnet/config"
@@ -53,6 +54,7 @@ import (
 	"github.com/Warp-net/warpnet/core/timeline"
 	"github.com/Warp-net/warpnet/core/trust"
 	"github.com/Warp-net/warpnet/core/video"
+	"github.com/Warp-net/warpnet/core/voicenote"
 	"github.com/Warp-net/warpnet/core/wallet"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
@@ -90,6 +92,8 @@ type MemberNode struct {
 	ratings          PeersRatings
 	trustCircle      TrustCircle
 	timeline         Timeline
+	voices           VoiceLibrary
+	voiceSearch      VoiceSearcher
 	events           warpnet.PeerEmitter
 	privKey          ed25519.PrivateKey
 	walletClient     WalletProvider
@@ -339,6 +343,10 @@ func (m *MemberNode) Start() (err error) {
 	m.trustCircle.Start()
 
 	m.setupHandlers(m.authRepo, m.userRepo, m.followRepo, outboxRepo, m.db, m.statsDb)
+	m.voices.Start()
+	if err := m.startVoiceSearch(); err != nil {
+		return fmt.Errorf("member: failed to start voice search: %w", err)
+	}
 
 	for _, addr := range m.dHashTable.BootstrapNodes() {
 		m.SetMaxNodePriority(addr.ID)
@@ -352,6 +360,15 @@ func (m *MemberNode) Start() (err error) {
 	println()
 
 	return nil
+}
+
+func (m *MemberNode) startVoiceSearch() error {
+	m.voiceSearch.Start()
+	gossip := m.pubsubService.Gossip()
+	if err := gossip.SetValidator(event.VoiceDigestsTopic, m.voiceSearch.IsDigestWanted); err != nil {
+		return err
+	}
+	return gossip.SubscribeRaw(event.VoiceDigestsTopic, m.voiceSearch.AddDigest)
 }
 
 func (m *MemberNode) Connect(p warpnet.WarpAddrInfo) error {
@@ -440,6 +457,16 @@ func (m *MemberNode) GenericStream(nodeIdStr streamNodeID, path stream.WarpRoute
 	return bt, err
 }
 
+func (m *MemberNode) IsRouteUnknown(nodeIdStr streamNodeID, path stream.WarpRoute) bool {
+	host, nodeId := m.node.Node(), warpnet.FromStringToPeerID(nodeIdStr)
+	connectedness := host.Network().Connectedness(nodeId)
+	if connectedness != warpnet.Connected && connectedness != warpnet.Limited {
+		return false
+	}
+	protocols, err := host.Peerstore().GetProtocols(nodeId)
+	return err == nil && len(protocols) > 0 && !slices.Contains(protocols, path.ProtocolID())
+}
+
 func (m *MemberNode) setUserOffline(nodeIdStr streamNodeID) {
 	if m == nil {
 		return
@@ -485,6 +512,7 @@ type memberRepos struct {
 	filterRepo       FilterProvider
 	orderRepo        OrderProvider
 	outboxRepo       DeliveryProvider
+	voiceRepo        VoiceProvider
 }
 
 func (m *MemberNode) setupHandlers(
@@ -517,8 +545,17 @@ func (m *MemberNode) setupHandlers(
 		filterRepo:       database.NewFilterRepo(db),
 		orderRepo:        database.NewOrderRepo(db),
 		outboxRepo:       outboxRepo,
+		voiceRepo:        database.NewVoiceRepo(db),
 	}
 	m.timeline = timeline.NewTimeline(m.ownerId, r.timelineRepo, r.tweetRepo, followRepo, r.mutesRepo, userRepo, m, m.pubsubService)
+	freeSpace := func() (uint64, error) { return voicenote.FreeSpace(db.Path()) }
+	m.voiceSearch = voicenote.NewSearcher(
+		m.ownerId, m.node.Node().ID().String(), r.voiceRepo, userRepo, followRepo, m.trustCircle, r.blocksRepo,
+		m, m.node.Node().Network(), m.pubsubService.Gossip(),
+	)
+	m.voices = voicenote.NewLibrary(
+		m.ownerId, m.node.Node().ID().String(), r.voiceRepo, userRepo, followRepo, m, m.pubsubService, freeSpace, m.voiceSearch,
+	)
 
 	hs := make([]warpnet.WarpStreamHandler, 0, 80)
 	hs = append(hs, m.adminHandlers(authRepo, db, r)...)
@@ -530,6 +567,7 @@ func (m *MemberNode) setupHandlers(
 	hs = append(hs, m.userHandlers(authRepo, userRepo, followRepo, r)...)
 	hs = append(hs, m.chatHandlers(authRepo, userRepo, r)...)
 	hs = append(hs, m.mediaHandlers(userRepo, r)...)
+	hs = append(hs, m.voiceHandlers(authRepo, userRepo, r)...)
 	hs = append(hs, m.notificationHandlers(authRepo, r)...)
 	hs = append(hs, m.settingsHandlers(authRepo, r)...)
 	hs = append(hs, m.socialFilterHandlers(authRepo, userRepo, r)...)
@@ -1132,6 +1170,80 @@ func (m *MemberNode) mediaHandlers(
 }
 
 //nolint:govet
+func (m *MemberNode) voiceHandlers(authRepo AuthProvider, userRepo UserProvider, r *memberRepos) []warpnet.WarpStreamHandler {
+	return []warpnet.WarpStreamHandler{
+		{
+			event.PRIVATE_POST_UPLOAD_VOICE,
+			handler.StreamUploadVoiceHandler(m.voices),
+		},
+		{
+			event.PRIVATE_POST_VOICE_EDIT,
+			handler.StreamEditVoiceHandler(authRepo, r.voiceRepo),
+		},
+		{
+			event.PRIVATE_POST_VOICE_MOVE,
+			handler.StreamMoveVoiceHandler(authRepo, r.voiceRepo),
+		},
+		{
+			event.PRIVATE_DELETE_VOICE,
+			handler.StreamDeleteVoiceHandler(authRepo, r.voiceRepo),
+		},
+		{
+			event.PRIVATE_POST_VOICE_COPY,
+			handler.StreamCopyVoiceHandler(m.voices),
+		},
+		{
+			event.PUBLIC_GET_VOICES,
+			handler.StreamGetVoicesHandler(m, r.voiceRepo, m.voices),
+		},
+		{
+			event.PUBLIC_GET_VOICE,
+			handler.StreamGetVoiceHandler(m, r.voiceRepo, m.voices),
+		},
+		{
+			event.PUBLIC_GET_VOICE_SOUND,
+			handler.StreamGetVoiceSoundHandler(m, r.voiceRepo, m.voices),
+		},
+		{
+			event.PRIVATE_POST_VOICE_ALBUM,
+			handler.StreamRenameAlbumHandler(authRepo, r.voiceRepo),
+		},
+		{
+			event.PRIVATE_DELETE_VOICE_ALBUM,
+			handler.StreamDeleteAlbumHandler(authRepo, r.voiceRepo),
+		},
+		{
+			event.PUBLIC_POST_VOICE_UPDATE,
+			handler.StreamVoiceUpdateHandler(userRepo, m.voices),
+		},
+		{
+			event.PRIVATE_GET_VOICE_UPDATES,
+			handler.StreamGetVoiceUpdatesHandler(m.voices),
+		},
+		{
+			event.PRIVATE_POST_VOICE_STATUS,
+			handler.StreamSetVoiceStatusHandler(m.voices),
+		},
+		{
+			event.PRIVATE_GET_VOICE_SEARCH,
+			handler.StreamSearchVoicesHandler(m.voiceSearch),
+		},
+		{
+			event.PUBLIC_GET_VOICE_SEARCH,
+			handler.StreamSearchOwnVoicesHandler(m.voiceSearch),
+		},
+		{
+			event.PUBLIC_GET_VOICE_DIGESTS,
+			handler.StreamGetVoiceDigestsHandler(m.voiceSearch),
+		},
+		{
+			event.PUBLIC_GET_VOICE_STATUS,
+			handler.StreamGetVoiceStatusHandler(m, m.voices),
+		},
+	}
+}
+
+//nolint:govet
 func (m *MemberNode) notificationHandlers(
 	authRepo AuthProvider,
 	r *memberRepos,
@@ -1263,6 +1375,12 @@ func (m *MemberNode) Stop() {
 		if err := m.pubsubService.Close(); err != nil {
 			log.Errorf("member: failed to close pubsub: %v", err)
 		}
+	}
+	if m.voices != nil {
+		m.voices.Close()
+	}
+	if m.voiceSearch != nil {
+		m.voiceSearch.Close()
 	}
 	m.node.StopNode()
 

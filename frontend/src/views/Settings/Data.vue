@@ -24,6 +24,7 @@
         <section v-if="isDesktop" class="space-y-2">
           <h2 class="font-bold">{{ $t('Export') }}</h2>
           <p class="text-sm text-dark">{{ $t('Save a copy of your data to a .zip archive, for a backup or to move to another computer.') }}</p>
+          <p class="text-sm text-dark">{{ $t('The archive includes the sound of your voice messages, so it can take up as much space as all of them together.') }}</p>
           <button
             type="button"
             :disabled="isBusy"

@@ -33,6 +33,7 @@ import (
 
 	"github.com/Warp-net/warpnet/core/authorship"
 	"github.com/Warp-net/warpnet/core/stream"
+	"github.com/Warp-net/warpnet/core/voicenote"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
@@ -148,6 +149,13 @@ func StreamNewReTweetHandler(
 				retweetEvent.ImageKeys = source.ImageKeys
 				retweetEvent.VideoKey = source.VideoKey
 			}
+			if len(retweetEvent.Voices) == 0 {
+				retweetEvent.Voices = source.Voices
+			}
+		}
+		retweetEvent.Voices = voicenote.CleanAttached(retweetEvent.UserId, retweetEvent.Voices)
+		if isQuote {
+			retweetEvent.Voices = nil
 		}
 		*retweetEvent = retweetEvent.Teaser()
 

@@ -228,6 +228,12 @@ resulting from the use or misuse of this software.
       <p v-else class="pb-2 bg-red-300">
         {{ $t('Moderated: {reason}.', { reason: tweet.moderation.reason }) }}
       </p>
+      <AttachedVoices
+          v-if="!tweet.price && (!tweet.moderation || tweet.moderation.is_ok)"
+          :voices="attachedVoices(tweet)"
+          :list-id="`tweet:${tweet.id}`"
+          @click.stop
+      />
       <PollWidget v-if="hasPoll" :tweet="tweet" />
       <div
         v-if="tweet.quoted_tweet_id"
@@ -503,6 +509,7 @@ import {hasWalletNetwork, walletOn} from "@/lib/wallet";
 import {extractYoutubeId} from "@/lib/youtube";
 import {createVideoURL, revokeVideoURL} from "@/lib/video";
 import {DEFAULT_REACTION} from "@/lib/emoji";
+import {attachedVoices, textWithoutNames} from "@/lib/attached-voices";
 import {dateLocale, t, tn} from "@/i18n";
 import {acceptsReplies, bridgedInstance, decodeHtmlEntities, isBridgedTweet, tweetNetwork, shortHandle} from "@/lib/network";
 import NetworkIcon from "@/components/NetworkIcon.vue";
@@ -550,6 +557,7 @@ export default {
     ConfirmDialog: defineAsyncComponent(() => import('./ConfirmDialog.vue')),
     WalletSwitchDialog: defineAsyncComponent(() => import('./WalletSwitchDialog.vue')),
     YoutubeEmbed: defineAsyncComponent(() => import('./YoutubeEmbed.vue')),
+    AttachedVoices: defineAsyncComponent(() => import('./AttachedVoices.vue')),
     PollWidget: defineAsyncComponent(() => import('./PollWidget.vue')),
     ReactionBar: defineAsyncComponent(() => import('./ReactionBar.vue')),
   },
@@ -716,7 +724,7 @@ export default {
       return !!this.quote && bigUnits(this.quote.trx) < bigUnits(this.quote.network_fee);
     },
     displayText() {
-      const text = (this.tweet && this.tweet.text) || '';
+      const text = textWithoutNames(this.tweet);
       return this.isBridged ? decodeHtmlEntities(text) : text;
     },
     youtubeId() {
@@ -749,6 +757,7 @@ export default {
   },
   methods: {
     shortHandle,
+    attachedVoices,
     async loadAuthor() {
       try {
         this.profile = await warpnetService.getProfile(this.tweet.user_id);
@@ -1268,6 +1277,7 @@ export default {
       if (!this.tweet.price) {
         retweetObject.imageKeys = this.tweet.image_keys;
         retweetObject.videoKey = this.tweet.video_key;
+        retweetObject.voices = this.tweet.voices;
       }
       const alreadyRetweeted = this.retweeted
       try {

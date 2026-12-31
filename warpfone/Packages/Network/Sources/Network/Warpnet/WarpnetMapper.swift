@@ -74,7 +74,8 @@ enum WarpnetMapper {
     let stats = viewer.stats
     let hiddenNotice = notice(tweet)
     let tweetNetwork = Self.network(tag: tweet.network, userId: tweet.userId)
-    let text = tweetNetwork.isEmpty ? tweet.text : WarpnetFormat.decodeHTMLEntities(tweet.text)
+    let voices = tweet.voices ?? []
+    let text = tweetNetwork.isEmpty ? tweet.text.withoutNames(of: voices) : WarpnetFormat.decodeHTMLEntities(tweet.text)
     var content = WarpnetFormat.html(fromPlainText: hiddenNotice ?? text)
     if let quote, hiddenNotice == nil {
       content += "<a href=\"\(quote)\"></a>"
@@ -101,6 +102,8 @@ enum WarpnetMapper {
     status.viewsCount = stats?.viewsCount
     status.reactions = stats?.reactions.filter { $0.value > 0 }
     status.acceptsReplies = tweetNetwork != threadsNetwork
+    status.isSponsored = tweet.price != nil
+    status.voices = hiddenNotice == nil ? voices.attached(by: tweet.userId) : []
     return status
   }
 

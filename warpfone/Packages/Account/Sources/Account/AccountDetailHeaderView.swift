@@ -6,6 +6,7 @@ import Env
 import Models
 import NukeUI
 import SwiftUI
+import Voices
 
 @MainActor
 struct AccountDetailHeaderView: View {
@@ -230,6 +231,10 @@ struct AccountDetailHeaderView: View {
          !viewModel.isCurrentUser
       {
         makeNoteView(note)
+      }
+
+      if !reasons.contains(.placeholder) {
+        VoiceStatusLine(userId: account.id)
       }
 
       EmojiTextApp(account.note, emojis: account.emojis)

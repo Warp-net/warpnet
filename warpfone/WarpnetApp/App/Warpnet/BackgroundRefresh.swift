@@ -59,7 +59,7 @@ enum BackgroundRefresh {
     if let notifications, !Task.isCancelled {
       await deliver(notifications)
     }
-    if UIApplication.shared.applicationState == .background {
+    if UIApplication.shared.applicationState == .background, !VoicePlayer.shared.isPlaying {
       await pairing.pause()
     }
     return notifications != nil

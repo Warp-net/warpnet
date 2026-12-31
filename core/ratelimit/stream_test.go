@@ -180,8 +180,8 @@ func TestNewConfigurableLimiter_HoldsVideoAnswersUntilWritten(t *testing.T) {
 	const video, image = warpnet.WarpProtocolID(event.PUBLIC_GET_VIDEO), warpnet.WarpProtocolID(event.PUBLIC_GET_IMAGE)
 
 	limiter := NewConfigurableLimiter(nil)
-	for proto := range peerInboundStreams {
-		require.Equal(t, videoStreamsPerPeer, limiter.GetProtocolPeerLimits(proto).GetStreamLimit(network.DirInbound))
+	for proto, streams := range peerInboundStreams {
+		require.Equal(t, streams, limiter.GetProtocolPeerLimits(proto).GetStreamLimit(network.DirInbound))
 	}
 	require.Greater(t, limiter.GetProtocolPeerLimits(image).GetStreamLimit(network.DirInbound), videoStreamsPerPeer)
 	require.Nil(t, rcmgr.DefaultLimits.ProtocolPeerLimits, "the libp2p defaults stay untouched")
@@ -223,4 +223,17 @@ func TestNewConfigurableLimiter_HoldsVideoAnswersUntilWritten(t *testing.T) {
 	for range videoStreamsPerPeer + 1 {
 		require.NoError(t, request(image))
 	}
+}
+
+func TestStreamLimiter_VoiceSearchFloodIsCutOff(t *testing.T) {
+	l := NewStreamLimiter(Settings{}, nil)
+	t.Cleanup(l.Close)
+	allowed := 0
+	for range 100 {
+		if l.Allow(event.PUBLIC_GET_VOICE_SEARCH, "peer") {
+			allowed++
+		}
+	}
+	require.Equal(t, 10, allowed)
+	require.True(t, l.Allow(event.PUBLIC_GET_VOICE_SEARCH, "another peer"))
 }

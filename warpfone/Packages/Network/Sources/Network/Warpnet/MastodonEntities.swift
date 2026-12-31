@@ -1,4 +1,5 @@
 import Foundation
+import Models
 
 final class MastodonStatus: Encodable, @unchecked Sendable {
   let id: String
@@ -27,6 +28,8 @@ final class MastodonStatus: Encodable, @unchecked Sendable {
   var reactions: [String: Int]?
   var isFromUnfamiliar: Bool?
   var acceptsReplies: Bool?
+  var isSponsored: Bool?
+  var voices: [Voice]?
 
   init(id: String,
        content: String,

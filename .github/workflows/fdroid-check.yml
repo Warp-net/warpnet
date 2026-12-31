@@ -121,3 +121,24 @@ jobs:
       - name: F-Droid clean-room release build
         working-directory: warpdroid
         run: ./gradlew :app:assembleRelease --stacktrace
+
+      - name: F-Droid scanner (sources and APKs)
+        run: |
+          set -euo pipefail
+          apt-get update && apt-get install -y python3-venv
+          python3 -m venv "$RUNNER_TEMP/fdroidserver"
+          "$RUNNER_TEMP/fdroidserver/bin/pip" install fdroidserver==2.4.6
+          scan="$RUNNER_TEMP/scan"
+          mkdir -p "$scan/metadata" "$scan/build/site.warpnet.warpdroid"
+          printf 'License: AGPL-3.0-or-later\nRepoType: git\nRepo: https://github.com/warp-net/warpnet.git\n' \
+            > "$scan/metadata/site.warpnet.warpdroid.yml"
+          git archive HEAD warpdroid | tar x -C "$scan/build/site.warpnet.warpdroid"
+          mapfile -t apks < <(find "$GITHUB_WORKSPACE/warpdroid/app/build/outputs/apk" -name '*.apk')
+          [ "${#apks[@]}" -gt 0 ]
+          cd "$scan"
+          "$RUNNER_TEMP/fdroidserver/bin/fdroid" scanner --exit-code "${apks[@]}"
+          "$RUNNER_TEMP/fdroidserver/bin/fdroid" scanner site.warpnet.warpdroid 2>&1 | tee source-scan.log
+          if grep -q 'problems found' source-scan.log; then
+            echo "::error::F-Droid scanner found problems in the sources"
+            exit 1
+          fi

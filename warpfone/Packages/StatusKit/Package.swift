@@ -22,6 +22,7 @@ let package = Package(
     .package(name: "Network", path: "../Network"),
     .package(name: "Env", path: "../Env"),
     .package(name: "DesignSystem", path: "../DesignSystem"),
+    .package(name: "Voices", path: "../Voices"),
   ],
   targets: [
     .target(
@@ -33,6 +34,7 @@ let package = Package(
         .product(name: "Network", package: "Network"),
         .product(name: "Env", package: "Env"),
         .product(name: "DesignSystem", package: "DesignSystem"),
+        .product(name: "Voices", package: "Voices"),
       ],
       swiftSettings: [
         .enableExperimentalFeature("StrictConcurrency"),

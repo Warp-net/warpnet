@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import site.warpnet.warpdroid.R
+import site.warpnet.warpdroid.components.voices.AttachedVoices
 import site.warpnet.warpdroid.interfaces.TweetActionListener
 import site.warpnet.warpdroid.ui.WarpdroidButtonSize
 import site.warpnet.warpdroid.ui.WarpdroidOutlinedButton
@@ -145,6 +146,12 @@ fun ColumnScope.TweetContent(
         downloadPreviews = LocalAccount.current?.mediaPreviewEnabled ?: true,
         showBlurhash = LocalPreferences.current.useBlurhash,
         filter = statusViewData.filter,
+        modifier = Modifier.padding(top = 6.dp)
+    )
+
+    AttachedVoices(
+        voices = status.voices,
+        listId = "tweet-${status.id}",
         modifier = Modifier.padding(top = 6.dp)
     )
 

@@ -347,6 +347,25 @@ func (g *Gossip) SubscribeRaw(topicName string, h func([]byte) error) (err error
 	return nil
 }
 
+func (g *Gossip) SetValidator(topicName string, isWanted func(author warpnet.WarpPeerID, data []byte) bool) error {
+	if g == nil || !g.isRunning.Load() {
+		return ErrPubsubNotInit
+	}
+	g.mx.RLock()
+	defer g.mx.RUnlock()
+	if g.pubsub == nil {
+		return ErrPubsubNotInit
+	}
+	return g.pubsub.RegisterTopicValidator(
+		topicName, func(_ context.Context, _ warpnet.WarpPeerID, msg *pubsub.Message) pubsub.ValidationResult {
+			if isWanted(msg.GetFrom(), msg.GetData()) {
+				return pubsub.ValidationAccept
+			}
+			return pubsub.ValidationIgnore
+		},
+	)
+}
+
 func (g *Gossip) Unsubscribe(topics ...string) (err error) {
 	if g == nil || !g.isRunning.Load() {
 		return ErrPubsubNotInit

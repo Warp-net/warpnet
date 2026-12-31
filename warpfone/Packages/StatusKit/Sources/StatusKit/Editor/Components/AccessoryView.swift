@@ -6,6 +6,7 @@ import Models
 import NukeUI
 import PhotosUI
 import SwiftUI
+import Voices
 
 extension StatusEditor {
   @MainActor
@@ -20,6 +21,7 @@ extension StatusEditor {
     @State private var isPhotosPickerPresented: Bool = false
     @State private var isFileImporterPresented: Bool = false
     @State private var isCameraPickerPresented: Bool = false
+    @State private var isVoicePickerPresented: Bool = false
 
     var body: some View {
       @Bindable var viewModel = focusedSEVM
@@ -103,6 +105,18 @@ extension StatusEditor {
       })
       .accessibilityLabel("accessibility.editor.button.attach-photo")
       .disabled(viewModel.showPoll)
+
+      if viewModel.mode.acceptsVoices {
+        Button {
+          isVoicePickerPresented = true
+        } label: {
+          Image(systemName: "waveform")
+        }
+        .accessibilityLabel("warpnet.voices.attach")
+        .sheet(isPresented: $isVoicePickerPresented) {
+          AttachVoicesView(voices: $viewModel.voices)
+        }
+      }
 
       
       Button {

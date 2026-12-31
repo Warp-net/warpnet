@@ -44,6 +44,9 @@ import androidx.annotation.StringRes
 import androidx.annotation.VisibleForTesting
 import androidx.appcompat.R as appcompatR
 import androidx.appcompat.content.res.AppCompatResources
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.content.FileProvider
 import androidx.core.content.res.use
 import androidx.core.view.ContentInfoCompat
@@ -56,6 +59,7 @@ import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import androidx.core.widget.doAfterTextChanged
 import androidx.core.widget.doOnTextChanged
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.transition.TransitionManager
@@ -77,7 +81,10 @@ import site.warpnet.warpdroid.components.editimage.EditImageContract
 import site.warpnet.warpdroid.components.editimage.EditImageOptions
 import site.warpnet.warpdroid.components.editimage.EditImageResult
 import site.warpnet.transport.WarpnetLimits
+import site.warpnet.transport.dto.WarpnetVoice
 import site.warpnet.warpdroid.components.instanceinfo.InstanceInfoRepository
+import site.warpnet.warpdroid.components.voices.AttachVoicesDialog
+import site.warpnet.warpdroid.components.voices.ChosenVoices
 import site.warpnet.warpdroid.databinding.ActivityComposeBinding
 import site.warpnet.warpdroid.db.entity.AccountEntity
 import site.warpnet.warpdroid.entity.Attachment
@@ -85,6 +92,7 @@ import site.warpnet.warpdroid.entity.Tweet
 import site.warpnet.warpdroid.settings.AppTheme
 import site.warpnet.warpdroid.settings.PrefKeys
 import site.warpnet.warpdroid.settings.PrefKeys.APP_THEME
+import site.warpnet.warpdroid.ui.WarpdroidTheme
 import site.warpnet.warpdroid.util.MediaTraceNotice
 import site.warpnet.warpdroid.util.PickMediaFiles
 import site.warpnet.warpdroid.util.defaultFinders
@@ -569,7 +577,24 @@ class ComposeActivity :
             showAddPollDialog(this, viewModel.poll.value, viewModel::pollChanged)
         }
 
+        setupVoices()
+
         onBackPressedDispatcher.addCallback(this, onBackPressedCallback)
+    }
+
+    private fun setupVoices() {
+        var isChoosing by mutableStateOf(false)
+        binding.composeAddVoicesButton.visible(viewModel.canAttachVoices)
+        binding.composeAddVoicesButton.setOnClickListener { isChoosing = true }
+        binding.composeVoices.setContent {
+            WarpdroidTheme {
+                val voices by viewModel.voices.collectAsStateWithLifecycle()
+                ChosenVoices(voices, onRemove = { viewModel.voicesChanged(voices - it) })
+                if (isChoosing) {
+                    AttachVoicesDialog(voices, onDone = viewModel::voicesChanged, onDismiss = { isChoosing = false })
+                }
+            }
+        }
     }
 
     private fun setupLanguageSpinner(initialLanguages: List<String>) {
@@ -837,7 +862,8 @@ class ComposeActivity :
             spoilerText = binding.composeContentWarningField.text.toString()
         }
         val characterCount = calculateTextLength()
-        if ((characterCount <= 0 || contentText.isBlank()) && viewModel.media.value.isEmpty()) {
+        val hasAttachments = viewModel.media.value.isNotEmpty() || viewModel.voices.value.isNotEmpty()
+        if ((characterCount <= 0 || contentText.isBlank()) && !hasAttachments) {
             binding.composeEditField.error = getString(R.string.error_empty)
             enableButtons(true, viewModel.editing)
         } else if (characterCount <= maximumTootCharacters) {
@@ -1144,7 +1170,9 @@ class ComposeActivity :
         // comment instead of a fresh PRIVATE_POST_TWEET. quotedUserId
         // is the author of the source tweet (needed for the wire DTO).
         val quotedTweetId: String? = null,
-        val quotedUserId: String? = null
+        val quotedUserId: String? = null,
+        val isReplyToSponsored: Boolean = false,
+        val voices: List<WarpnetVoice> = emptyList()
     ) : Parcelable
 
     companion object {

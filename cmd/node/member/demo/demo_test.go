@@ -111,6 +111,13 @@ func TestNode_RefusesBlockedRoutes(t *testing.T) {
 		event.PRIVATE_DELETE_TWEET,
 		event.PRIVATE_DELETE_CHAT,
 		event.PRIVATE_DELETE_MESSAGE,
+		event.PRIVATE_POST_UPLOAD_VOICE,
+		event.PRIVATE_POST_VOICE_EDIT,
+		event.PRIVATE_POST_VOICE_MOVE,
+		event.PRIVATE_POST_VOICE_COPY,
+		event.PRIVATE_POST_VOICE_ALBUM,
+		event.PRIVATE_DELETE_VOICE,
+		event.PRIVATE_DELETE_VOICE_ALBUM,
 	}
 	for _, path := range paths {
 		body, err := n.SelfStream("", "", path, event.Message{Body: json.RawMessage(`{"tweet_id":"stored","chat_id":"stored","id":"stored"}`)})

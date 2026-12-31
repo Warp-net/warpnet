@@ -64,6 +64,19 @@ final class DemoBindingTests: XCTestCase {
     XCTAssertEqual(stats.myReaction, "❤️")
   }
 
+  func testVoicesTabIsEmpty() async throws {
+    let session = makeSession(FakeBinding())
+    _ = await session.pair(DemoBinding.authNodeInfo, rawJson: "{}")
+    let voices = try await get(session, VoicesResponse.self, ProtocolIds.PUBLIC_GET_VOICES,
+                               GetVoicesEvent(userId: owner, limit: 50, cursor: "0"))
+    XCTAssertTrue(voices.voices.isEmpty)
+    let found = try await get(session, SearchVoicesResponse.self, ProtocolIds.PRIVATE_GET_VOICE_SEARCH,
+                              SearchVoicesEvent(query: "note", isNetwork: true))
+    XCTAssertTrue(found.near.isEmpty && found.network.isEmpty)
+    let status = try await get(session, VoiceStatusResponse.self, ProtocolIds.PUBLIC_GET_VOICE_STATUS, GetVoiceStatusEvent(userId: owner))
+    XCTAssertNil(status.voice)
+  }
+
   func testMessageGetsAnAnswer() async throws {
     let session = makeSession(FakeBinding())
     _ = await session.pair(DemoBinding.authNodeInfo, rawJson: "{}")

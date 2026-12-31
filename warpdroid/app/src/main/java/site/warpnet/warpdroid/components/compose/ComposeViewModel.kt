@@ -58,6 +58,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.parcelize.Parcelize
 import timber.log.Timber
+import site.warpnet.transport.dto.WarpnetVoice
 
 @HiltViewModel(assistedFactory = ComposeViewModel.Factory::class)
 class ComposeViewModel @AssistedInject constructor(
@@ -114,6 +115,13 @@ class ComposeViewModel @AssistedInject constructor(
     )
     val poll: StateFlow<NewPoll?> = _poll.asStateFlow()
 
+    private val _voices: SavedStateFlow<List<WarpnetVoice>> = SavedStateFlow(
+        savedStateHandle = state,
+        key = "VOICES",
+        initialValue = composeOptions?.voices.orEmpty()
+    )
+    val voices: StateFlow<List<WarpnetVoice>> = _voices.asStateFlow()
+
     private val _uploadError = MutableSharedFlow<Throwable>(
         replay = 0,
         extraBufferCapacity = 1,
@@ -132,6 +140,8 @@ class ComposeViewModel @AssistedInject constructor(
         get() = composeOptions?.modifiedInitialState == true
     val editing: Boolean
         get() = !composeOptions?.statusId.isNullOrEmpty()
+    val canAttachVoices: Boolean
+        get() = !editing && composeOptions?.quotedTweetId == null && composeOptions?.isReplyToSponsored != true
 
     // Used in ComposeActivity to pass state to result function when cropImage contract inflight
     var cropImageItemOld: QueuedMedia? = null
@@ -376,16 +386,22 @@ class ComposeViewModel @AssistedInject constructor(
         val mediaChanged = _media.value.isNotEmpty()
         val pollChanged = _poll.value != null
 
-        return modifiedInitialState || textChanged || contentWarningChanged || mediaChanged || pollChanged
+        return modifiedInitialState || textChanged || contentWarningChanged || mediaChanged || pollChanged ||
+            _voices.value.isNotEmpty()
     }
 
     private fun isEmpty(content: String?, contentWarning: String?): Boolean {
         return !modifiedInitialState && content.isNullOrBlank() && contentWarning.isNullOrBlank() &&
-            _media.value.isEmpty() && _poll.value == null
+            _media.value.isEmpty() && _poll.value == null && _voices.value.isEmpty()
     }
 
     fun contentWarningChanged(value: Boolean) {
         _showContentWarning.value = value
+        updateCloseConfirmation()
+    }
+
+    fun voicesChanged(voices: List<WarpnetVoice>) {
+        _voices.value = voices
         updateCloseConfirmation()
     }
 
@@ -467,7 +483,8 @@ class ComposeViewModel @AssistedInject constructor(
             retries = 0,
             language = postLanguage,
             statusId = composeOptions?.statusId,
-            poll = _poll.value
+            poll = _poll.value,
+            voices = _voices.value
         )
 
         serviceClient.sendTweet(tweetToSend)

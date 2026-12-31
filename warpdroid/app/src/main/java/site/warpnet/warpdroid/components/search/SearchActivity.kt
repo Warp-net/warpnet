@@ -30,8 +30,11 @@ import com.google.android.material.tabs.TabLayout
 import com.google.android.material.tabs.TabLayoutMediator
 import site.warpnet.warpdroid.BottomSheetActivity
 import site.warpnet.warpdroid.R
+import site.warpnet.warpdroid.components.voices.VoicePanel
+import site.warpnet.warpdroid.components.voices.VoiceSearchViewModel
 import site.warpnet.warpdroid.databinding.ActivitySearchBinding
 import site.warpnet.warpdroid.settings.PrefKeys
+import site.warpnet.warpdroid.ui.WarpdroidTheme
 import site.warpnet.warpdroid.util.reduceSwipeSensitivity
 import site.warpnet.warpdroid.util.viewBinding
 import dagger.hilt.android.AndroidEntryPoint
@@ -40,6 +43,7 @@ import dagger.hilt.android.AndroidEntryPoint
 class SearchActivity : BottomSheetActivity(), MenuProvider, SearchView.OnQueryTextListener {
 
     private val viewModel: SearchViewModel by viewModels()
+    private val voiceSearch: VoiceSearchViewModel by viewModels()
 
     private val binding by viewBinding(ActivitySearchBinding::inflate)
 
@@ -69,7 +73,9 @@ class SearchActivity : BottomSheetActivity(), MenuProvider, SearchView.OnQueryTe
         TabLayoutMediator(binding.tabs, binding.pages) { tab, position ->
             tab.text = getPageTitle(position)
         }.attach()
-        binding.tabs.visibility = android.view.View.GONE
+        binding.searchVoicePanel.setContent {
+            WarpdroidTheme { VoicePanel() }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -93,6 +99,7 @@ class SearchActivity : BottomSheetActivity(), MenuProvider, SearchView.OnQueryTe
     private fun getPageTitle(position: Int): CharSequence {
         return when (position) {
             0 -> getString(R.string.title_accounts)
+            SearchPagerAdapter.VOICES_PAGE -> getString(R.string.title_voices)
             else -> throw IllegalArgumentException("Unknown page index: $position")
         }
     }
@@ -118,6 +125,7 @@ class SearchActivity : BottomSheetActivity(), MenuProvider, SearchView.OnQueryTe
         binding.tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(p0: TabLayout.Tab?) {
                 searchView.clearFocus()
+                onPageShown()
             }
 
             override fun onTabUnselected(p0: TabLayout.Tab?) {}
@@ -166,6 +174,20 @@ class SearchActivity : BottomSheetActivity(), MenuProvider, SearchView.OnQueryTe
         searchView.setQuery(viewModel.currentSearchFieldContent ?: "", false)
 
         if (viewModel.currentSearchFieldContent == "") searchView.requestFocus()
+        onPageShown()
+    }
+
+    private val isVoicesPage: Boolean
+        get() = binding.tabs.selectedTabPosition == SearchPagerAdapter.VOICES_PAGE
+
+    private fun onPageShown() {
+        val query = viewModel.currentSearchFieldContent.orEmpty()
+        searchView.queryHint = getString(if (isVoicesPage) R.string.voice_search else R.string.hint_search)
+        if (isVoicesPage) {
+            voiceSearch.search(query)
+        } else if (query.isNotBlank() && query != viewModel.currentQuery.value) {
+            viewModel.search(query)
+        }
     }
 
     override fun onQueryTextSubmit(query: String?): Boolean {
@@ -174,6 +196,7 @@ class SearchActivity : BottomSheetActivity(), MenuProvider, SearchView.OnQueryTe
 
     override fun onQueryTextChange(newText: String?): Boolean {
         viewModel.currentSearchFieldContent = newText
+        if (isVoicesPage) voiceSearch.search(newText.orEmpty())
 
         return false
     }

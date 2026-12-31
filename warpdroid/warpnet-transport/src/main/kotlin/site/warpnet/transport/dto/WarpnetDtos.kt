@@ -52,6 +52,7 @@ data class WarpnetTweet(
     val moderation: WarpnetModeration? = null,
     // Set on a sponsored tweet; other viewers get its teaser, without content.
     val price: WarpnetPrice? = null,
+    val voices: List<WarpnetVoice>? = null,
 )
 
 // domain.TweetModeration / domain.UserModeration: is_ok false means hidden.

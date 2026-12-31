@@ -437,6 +437,11 @@ github.com/klauspost/compress/zstd/internal/xxhash
 ## explicit; go 1.24.0
 github.com/klauspost/cpuid/v2
 github.com/klauspost/cpuid/v2/topology
+# github.com/kljensen/snowball v0.10.0
+## explicit; go 1.19
+github.com/kljensen/snowball/romance
+github.com/kljensen/snowball/russian
+github.com/kljensen/snowball/snowballword
 # github.com/koron/go-ssdp v0.9.1
 ## explicit; go 1.25.0
 github.com/koron/go-ssdp

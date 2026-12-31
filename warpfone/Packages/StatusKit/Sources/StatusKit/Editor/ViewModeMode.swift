@@ -39,6 +39,17 @@ public extension StatusEditor.ViewModel {
       }
     }
 
+    var acceptsVoices: Bool {
+      switch self {
+      case .new, .mention, .redraft:
+        true
+      case let .replyTo(status):
+        (status.reblog?.isSponsored ?? status.isSponsored) != true
+      case .edit, .quote:
+        false
+      }
+    }
+
     var title: LocalizedStringKey {
       switch self {
       case .new, .mention, .redraft:

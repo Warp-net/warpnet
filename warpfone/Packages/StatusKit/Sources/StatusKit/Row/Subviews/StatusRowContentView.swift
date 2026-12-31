@@ -4,6 +4,7 @@ import DesignSystem
 import Env
 import Models
 import SwiftUI
+import Voices
 
 struct StatusRowContentView: View {
   @Environment(\.redactionReasons) private var reasons
@@ -71,6 +72,11 @@ struct StatusRowContentView: View {
       }
       .accessibilityHidden(isFocused == false)
       .padding(.vertical, 4)
+    }
+
+    if let voices = viewModel.finalStatus.voices, !voices.isEmpty {
+      AttachedVoicesView(voices: voices, listId: "tweet-\(viewModel.finalStatus.id)")
+        .padding(.vertical, 4)
     }
   }
 }

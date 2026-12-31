@@ -165,6 +165,7 @@ type Tweet struct {
 	ImageKeys     []string         `json:"image_keys,omitempty"`
 	ImageHashes   []string         `json:"image_hashes,omitempty"`
 	VideoKey      *string          `json:"video_key,omitempty"`
+	Voices        []Voice          `json:"voices,omitempty"`
 	Network       string           `json:"network"`
 	Moderation    *TweetModeration `json:"moderation,omitempty"`
 	Pinned        bool             `json:"pinned,omitempty"`
@@ -234,6 +235,7 @@ func (t *Tweet) Teaser() Tweet {
 	teaser.Text = ""
 	teaser.ImageKeys = nil
 	teaser.VideoKey = nil
+	teaser.Voices = nil
 	teaser.Poll = nil
 	return teaser
 }
@@ -637,4 +639,26 @@ type WalletAddress struct {
 	Chain     string    `json:"chain"`
 	UpdatedAt time.Time `json:"updated_at"`
 	UserId    string    `json:"user_id"`
+}
+
+type Voice struct {
+	Id           ID        `json:"id"`
+	UserId       ID        `json:"user_id"`
+	AudioKey     string    `json:"audio_key"`
+	Speaker      string    `json:"speaker"`
+	Title        string    `json:"title"`
+	Album        string    `json:"album,omitempty"`
+	DurationMs   int64     `json:"duration_ms"`
+	Size         int64     `json:"size"`
+	IsCopying    bool      `json:"is_copying,omitempty"`
+	IsWaiting    bool      `json:"is_waiting,omitempty"`
+	IsAdded      bool      `json:"is_added,omitempty"`
+	Holders      int       `json:"holders,omitempty"`
+	SourceUserId ID        `json:"source_user_id,omitempty"`
+	CreatedAt    time.Time `json:"created_at"`
+}
+
+type VoiceSound struct {
+	Size     int64     `json:"size"`
+	PlayedAt time.Time `json:"played_at"`
 }

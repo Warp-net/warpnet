@@ -6,6 +6,7 @@ import Env
 import Models
 import Network
 import SwiftUI
+import Voices
 
 extension StatusEditor {
   @MainActor
@@ -46,6 +47,8 @@ extension StatusEditor {
             pollView
             characterCountAndLangView
             MediaView(viewModel: viewModel)
+            ChosenVoicesView(voices: $viewModel.voices)
+              .padding(.horizontal, .layoutPadding)
             embeddedStatus
           }
           .padding(.vertical)

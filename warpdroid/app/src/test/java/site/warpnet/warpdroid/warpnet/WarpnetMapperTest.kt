@@ -17,6 +17,7 @@ import org.junit.Test
 import site.warpnet.transport.dto.WarpnetModeration
 import site.warpnet.transport.dto.WarpnetPrice
 import site.warpnet.transport.dto.WarpnetTweet
+import site.warpnet.transport.dto.WarpnetVoice
 import site.warpnet.warpdroid.warpnet.WarpnetMapper.toTweet
 
 class WarpnetMapperTest {
@@ -61,6 +62,17 @@ class WarpnetMapperTest {
         assertFalse(
             tweet(text = "", price = WarpnetPrice("10"), moderation = WarpnetModeration(isOk = false)).toTweet(null).sponsoredTeaser
         )
+    }
+
+    @Test
+    fun `attached voices are shown instead of their names`() {
+        val voices = listOf(WarpnetVoice(id = "v1", userId = "somebody", title = "note", audioKey = "a"))
+        val shown = tweet(text = "note").copy(voices = voices).toTweet(null)
+        assertEquals("", shown.content.toString())
+        assertEquals(listOf(author), shown.voices.map { it.userId })
+
+        val hidden = tweet(moderation = WarpnetModeration(isOk = false)).copy(voices = voices).toTweet(null)
+        assertTrue(hidden.voices.isEmpty())
     }
 
     @Test

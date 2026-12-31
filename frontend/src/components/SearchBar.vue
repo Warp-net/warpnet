@@ -33,7 +33,7 @@ resulting from the use or misuse of this software.
     </button>
     <input
       class="pl-12 rounded-full w-full p-2 bg-lighter text-sm mb-4 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue"
-      :placeholder="$t('Search Warpnet')"
+      :placeholder="isForVoices ? $t('Search voices') : $t('Search Warpnet')"
       type="search"
       v-model="query"
       v-on:keyup.enter="submit()"
@@ -44,6 +44,9 @@ resulting from the use or misuse of this software.
 <script>
 export default {
   name: "SearchBar",
+  props: {
+    isForVoices: { type: Boolean, default: false },
+  },
   data() {
     return {
       query: "",
@@ -55,7 +58,7 @@ export default {
       if (!q) return;
       this.$router.push({
         name: "Search",
-        query: { q },
+        query: this.isForVoices ? { q, m: "Voices" } : { q },
       });
     },
   },

@@ -31,12 +31,14 @@ import (
 
 	"github.com/Warp-net/warpnet/cmd/node/member/pubsub"
 	"github.com/Warp-net/warpnet/core/discovery"
+	"github.com/Warp-net/warpnet/core/handler"
 	"github.com/Warp-net/warpnet/core/holepunch"
 	"github.com/Warp-net/warpnet/core/mdns"
 	"github.com/Warp-net/warpnet/core/meshrelay"
 	"github.com/Warp-net/warpnet/core/ratelimit"
 	"github.com/Warp-net/warpnet/core/rating"
 	"github.com/Warp-net/warpnet/core/video"
+	"github.com/Warp-net/warpnet/core/voicenote"
 	"github.com/Warp-net/warpnet/core/wallet"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database/datastore"
@@ -278,6 +280,7 @@ type StatsStorer interface {
 }
 
 type BlocksProvider interface {
+	IsBlocked(blockerId, blockeeId string) (bool, error)
 	Block(blockerId string, blockeeId string) error
 	List(blockerId string, limit *uint64, cursor *string) ([]string, string, error)
 	Unblock(blockerId string, blockeeId string) error
@@ -342,6 +345,27 @@ type MediaProvider interface {
 	ListCopies(userId string, originalKey string) ([]domain.MediaCopy, error)
 	SetImageHashes(h domain.TweetImageHashes) error
 	ListImageHashes() ([]domain.TweetImageHashes, error)
+}
+
+type VoiceProvider interface {
+	handler.VoiceStorer
+	voicenote.Storer
+	voicenote.SearchStorer
+}
+
+type VoiceSearcher interface {
+	handler.VoiceSearcher
+	voicenote.HoldersFinder
+	IsDigestWanted(author warpnet.WarpPeerID, data []byte) bool
+	AddDigest(data []byte) error
+	Start()
+	Close()
+}
+
+type VoiceLibrary interface {
+	handler.VoiceLibrary
+	Start()
+	Close()
 }
 
 type MutesProvider interface {

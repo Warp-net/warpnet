@@ -20,6 +20,7 @@ import androidx.fragment.app.FragmentActivity
 import site.warpnet.warpdroid.components.account.media.AccountMediaFragment
 import site.warpnet.warpdroid.components.timeline.TimelineFragment
 import site.warpnet.warpdroid.components.timeline.viewmodel.TimelineViewModel
+import site.warpnet.warpdroid.components.voices.VoicesFragment
 import site.warpnet.warpdroid.interfaces.RefreshableFragment
 import site.warpnet.warpdroid.util.CustomFragmentStateAdapter
 
@@ -40,6 +41,7 @@ class AccountPagerAdapter(
             )
             2 -> TimelineFragment.newInstance(TimelineViewModel.Kind.USER_PINNED, accountId, false)
             3 -> AccountMediaFragment.newInstance(accountId)
+            4 -> VoicesFragment.newInstance(accountId)
             else -> throw AssertionError("Page $position is out of AccountPagerAdapter bounds")
         }
     }
@@ -54,6 +56,6 @@ class AccountPagerAdapter(
     }
 
     companion object {
-        private const val TAB_COUNT = 4
+        private const val TAB_COUNT = 5
     }
 }

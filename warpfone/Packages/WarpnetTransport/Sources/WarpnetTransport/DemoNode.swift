@@ -263,6 +263,11 @@ final class DemoNode: @unchecked Sendable {
       }
       return Self.accepted
 
+    case ProtocolIds.PUBLIC_GET_VOICES, ProtocolIds.PRIVATE_GET_VOICE_UPDATES:
+      return json(["voices": [Object](), "cursor": Self.endCursor])
+    case ProtocolIds.PRIVATE_GET_VOICE_SEARCH, ProtocolIds.PUBLIC_GET_VOICE_STATUS:
+      return json([:])
+
     case ProtocolIds.PUBLIC_POST_CHAT:
       return json(openChat(string(body, "other_user_id")))
     case ProtocolIds.PRIVATE_GET_CHATS:

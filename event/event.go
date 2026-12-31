@@ -660,6 +660,108 @@ type GetVideoResponse struct {
 	Deferred bool   `json:"deferred,omitempty"`
 }
 
+type UploadVoiceEvent struct {
+	FileName string `json:"file_name"`
+	Data     []byte `json:"data"`
+}
+
+type UploadVoiceResponse struct {
+	Voice       domain.Voice `json:"voice"`
+	IsDuplicate bool         `json:"is_duplicate,omitempty"`
+}
+
+type EditVoiceEvent struct {
+	VoiceId domain.ID `json:"voice_id"`
+	Speaker string    `json:"speaker"`
+	Title   string    `json:"title"`
+	Album   string    `json:"album,omitempty"`
+}
+
+type RenameAlbumEvent struct {
+	Speaker string `json:"speaker"`
+	Album   string `json:"album"`
+	Title   string `json:"title"`
+}
+
+type DeleteAlbumEvent struct {
+	Speaker string `json:"speaker"`
+	Album   string `json:"album"`
+}
+
+type VoiceUpdateEvent struct {
+	UserId domain.ID      `json:"user_id"`
+	Voices []domain.Voice `json:"voices"`
+}
+
+type GetVoiceUpdatesEvent struct {
+	Limit  *uint64 `json:"limit,omitempty"`
+	Cursor *string `json:"cursor,omitempty"`
+}
+
+type SetVoiceStatusEvent struct {
+	Voice *domain.Voice `json:"voice,omitempty"`
+}
+
+type GetVoiceStatusEvent struct {
+	UserId domain.ID `json:"user_id"`
+}
+
+type VoiceStatusResponse struct {
+	UserId domain.ID     `json:"user_id"`
+	Voice  *domain.Voice `json:"voice,omitempty"`
+}
+
+type MoveVoiceEvent struct {
+	VoiceId  domain.ID `json:"voice_id"`
+	BeforeId domain.ID `json:"before_id,omitempty"`
+}
+
+type DeleteVoiceEvent struct {
+	VoiceId domain.ID `json:"voice_id"`
+}
+
+type GetVoicesEvent struct {
+	UserId domain.ID `json:"user_id"`
+	Limit  *uint64   `json:"limit,omitempty"`
+	Cursor *string   `json:"cursor,omitempty"`
+}
+
+type VoicesResponse struct {
+	UserId domain.ID      `json:"user_id"`
+	Voices []domain.Voice `json:"voices"`
+	Total  int            `json:"total"`
+	Cursor string         `json:"cursor"`
+
+	IsOffline     bool `json:"is_offline,omitempty"`
+	IsUnsupported bool `json:"is_unsupported,omitempty"`
+}
+
+type GetVoiceEvent struct {
+	UserId  domain.ID `json:"user_id"`
+	VoiceId domain.ID `json:"voice_id"`
+}
+
+type CopyVoiceEvent struct {
+	Voice domain.Voice `json:"voice"`
+}
+
+type CopyVoiceResponse struct {
+	Voice       domain.Voice `json:"voice"`
+	IsDuplicate bool         `json:"is_duplicate,omitempty"`
+}
+
+type GetVoiceSoundEvent struct {
+	UserId   domain.ID `json:"user_id"`
+	AudioKey string    `json:"audio_key"`
+	Offset   int64     `json:"offset"`
+}
+
+type VoiceSoundResponse struct {
+	Offset int64  `json:"offset"`
+	Size   int64  `json:"size"`
+	Data   []byte `json:"data"`
+}
+
 type ChallengeEvent struct {
 	Coordinates []ChallengeSample `json:"samples"`
 }
@@ -720,6 +822,41 @@ type ModerationEvent struct {
 const ReportsTopic = "/warpnet/reports/1.0.0"
 
 const ModerationVotesTopic = "/warpnet/moderation/votes/1.0.0"
+
+const VoiceDigestsTopic = "/warpnet/voice/digests/1.0.0"
+
+type VoiceDigest struct {
+	UserId       domain.ID `json:"user_id"`
+	WordsVersion int       `json:"words_version"`
+	Words        []byte    `json:"words"`
+}
+
+type GetVoiceDigestsEvent struct {
+	Since  time.Time `json:"since"`
+	Cursor string    `json:"cursor,omitempty"`
+}
+
+type VoiceDigestsResponse struct {
+	Digests []Message `json:"digests"`
+	Cursor  string    `json:"cursor"`
+}
+
+type SearchVoicesEvent struct {
+	Query         string `json:"query"`
+	IsNetwork     bool   `json:"is_network,omitempty"`
+	IsLastPartial bool   `json:"is_last_partial,omitempty"`
+}
+
+type FoundVoicesResponse struct {
+	Near      []domain.Voice `json:"near"`
+	Network   []domain.Voice `json:"network"`
+	IsLimited bool           `json:"is_limited,omitempty"`
+}
+
+type SearchVoicesResponse struct {
+	Voices []domain.Voice `json:"voices"`
+	IsBusy bool           `json:"is_busy,omitempty"`
+}
 
 // ReportEvent is published by a member node on the reports pubsub topic
 // when a user clicks Report in the UI. It carries enough for a moderator
