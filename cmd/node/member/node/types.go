@@ -357,7 +357,6 @@ type VoiceProvider interface {
 	FinishCopying(userId, voiceId string, audio []byte) (domain.Voice, error)
 	ListVoices(userId string, limit *uint64, cursor *string) (voices []domain.Voice, total int, next string, err error)
 	ListReadyVoices(userId string, limit *uint64, cursor *string) (voices []domain.Voice, total int, next string, err error)
-	ListCopying(userId string) ([]domain.Voice, error)
 	ListKnownVoices() ([]domain.Voice, error)
 	SetForeignVoices(userId string, offset int, voices []domain.Voice) error
 	ListVoiceOwners(audioKey string) (userIds []string, err error)
@@ -368,23 +367,10 @@ type VoiceProvider interface {
 
 type VoiceSearcher interface {
 	SearchLocal(query string) (event.FoundVoicesResponse, error)
-	SearchNetwork(query string) (event.FoundVoicesResponse, error)
+	IsNetworkAsked(query string) bool
+	IsAskingAllowed() bool
+	AddFound(userId string, voices []domain.Voice)
 	SearchOwn(query string) (event.SearchVoicesResponse, error)
-	Close()
-}
-
-type VoiceLibrary interface {
-	Upload(fileName string, data []byte) (voice domain.Voice, isDuplicate bool, err error)
-	ListVoices(userId string, limit *uint64, cursor *string) (event.VoicesResponse, error)
-	GetVoice(userId, voiceId string) (domain.Voice, error)
-	GetAudio(userId, audioKey string, offset int64) (event.VoiceAudioResponse, error)
-	GetStoredAudio(audioKey string, offset int64) (event.VoiceAudioResponse, error)
-	Copy(source domain.Voice) (voice domain.Voice, isDuplicate bool, err error)
-	AddUpdate(authorId string, voices []domain.Voice) error
-	ListUpdates(limit *uint64, cursor *string) (event.VoicesResponse, error)
-	SetStatus(voice *domain.Voice) error
-	GetOwnStatus() *domain.Voice
-	GetStatus(userId string) (*domain.Voice, error)
 	Close()
 }
 

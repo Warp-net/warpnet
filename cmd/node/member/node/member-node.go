@@ -91,7 +91,6 @@ type MemberNode struct {
 	ratings          PeersRatings
 	trustCircle      TrustCircle
 	timeline         Timeline
-	voiceLibrary     VoiceLibrary
 	voiceSearcher    VoiceSearcher
 	events           warpnet.PeerEmitter
 	privKey          ed25519.PrivateKey
@@ -524,12 +523,7 @@ func (m *MemberNode) setupHandlers(
 		voiceRepo:        database.NewVoiceRepo(db),
 	}
 	m.timeline = timeline.NewTimeline(m.ownerId, r.timelineRepo, r.tweetRepo, followRepo, r.mutesRepo, userRepo, m, m.pubsubService)
-	m.voiceSearcher = voice.NewSearcher(
-		m.ownerId, r.voiceRepo, userRepo, followRepo, r.blocksRepo, m, m.node.Node().Network(),
-	)
-	m.voiceLibrary = voice.NewLibrary(
-		m.ownerId, m.node.Node().ID().String(), r.voiceRepo, userRepo, followRepo, m, m.pubsubService, db.Path(),
-	)
+	m.voiceSearcher = voice.NewSearcher(m.ownerId, r.voiceRepo, followRepo, r.blocksRepo)
 
 	hs := make([]warpnet.WarpStreamHandler, 0, 80)
 	hs = append(hs, m.adminHandlers(authRepo, db, r)...)
@@ -541,7 +535,7 @@ func (m *MemberNode) setupHandlers(
 	hs = append(hs, m.userHandlers(authRepo, userRepo, followRepo, r)...)
 	hs = append(hs, m.chatHandlers(authRepo, userRepo, r)...)
 	hs = append(hs, m.mediaHandlers(userRepo, r)...)
-	hs = append(hs, m.voiceHandlers(authRepo, userRepo, r)...)
+	hs = append(hs, m.voiceHandlers(authRepo, userRepo, followRepo, db, r)...)
 	hs = append(hs, m.notificationHandlers(authRepo, r)...)
 	hs = append(hs, m.settingsHandlers(authRepo, r)...)
 	hs = append(hs, m.socialFilterHandlers(authRepo, userRepo, r)...)
@@ -1144,11 +1138,15 @@ func (m *MemberNode) mediaHandlers(
 }
 
 //nolint:govet
-func (m *MemberNode) voiceHandlers(authRepo AuthProvider, userRepo UserProvider, r *memberRepos) []warpnet.WarpStreamHandler {
+func (m *MemberNode) voiceHandlers(
+	authRepo AuthProvider, userRepo UserProvider, followRepo FollowStorer, db Storer, r *memberRepos,
+) []warpnet.WarpStreamHandler {
+	library := voice.NewLibrary(m.ownerId, r.voiceRepo, followRepo, db.Path())
+	downloads := voice.NewDownloads()
 	return []warpnet.WarpStreamHandler{
 		{
 			event.PRIVATE_POST_UPLOAD_VOICE,
-			handler.StreamUploadVoiceHandler(m.voiceLibrary),
+			handler.StreamUploadVoiceHandler(library, r.voiceRepo, m.pubsubService),
 		},
 		{
 			event.PRIVATE_POST_VOICE_EDIT,
@@ -1164,19 +1162,19 @@ func (m *MemberNode) voiceHandlers(authRepo AuthProvider, userRepo UserProvider,
 		},
 		{
 			event.PRIVATE_POST_VOICE_COPY,
-			handler.StreamCopyVoiceHandler(m.voiceLibrary),
+			handler.StreamCopyVoiceHandler(library, r.voiceRepo, userRepo, downloads, m, m.pubsubService),
 		},
 		{
 			event.PUBLIC_GET_VOICES,
-			handler.StreamGetVoicesHandler(m, r.voiceRepo, m.voiceLibrary),
+			handler.StreamGetVoicesHandler(library, r.voiceRepo, userRepo, m),
 		},
 		{
 			event.PUBLIC_GET_VOICE,
-			handler.StreamGetVoiceHandler(m, r.voiceRepo, m.voiceLibrary),
+			handler.StreamGetVoiceHandler(library, r.voiceRepo, userRepo, m),
 		},
 		{
 			event.PUBLIC_GET_VOICE_AUDIO,
-			handler.StreamGetVoiceAudioHandler(m, r.voiceRepo, m.voiceLibrary),
+			handler.StreamGetVoiceAudioHandler(library, r.voiceRepo, userRepo, downloads, m),
 		},
 		{
 			event.PRIVATE_POST_VOICE_ALBUM,
@@ -1188,19 +1186,21 @@ func (m *MemberNode) voiceHandlers(authRepo AuthProvider, userRepo UserProvider,
 		},
 		{
 			event.PUBLIC_POST_VOICE_UPDATE,
-			handler.StreamVoiceUpdateHandler(userRepo, m.voiceLibrary),
+			handler.StreamVoiceUpdateHandler(userRepo, library),
 		},
 		{
 			event.PRIVATE_GET_VOICE_UPDATES,
-			handler.StreamGetVoiceUpdatesHandler(m.voiceLibrary),
+			handler.StreamGetVoiceUpdatesHandler(library),
 		},
 		{
 			event.PRIVATE_POST_VOICE_STATUS,
-			handler.StreamSetVoiceStatusHandler(m.voiceLibrary),
+			handler.StreamSetVoiceStatusHandler(library),
 		},
 		{
 			event.PRIVATE_GET_VOICE_SEARCH,
-			handler.StreamSearchVoicesHandler(m.voiceSearcher),
+			handler.StreamSearchVoicesHandler(
+				m.voiceSearcher, userRepo, followRepo, r.blocksRepo, m.node.Node().Network(), m,
+			),
 		},
 		{
 			event.PUBLIC_GET_VOICE_SEARCH,
@@ -1208,7 +1208,7 @@ func (m *MemberNode) voiceHandlers(authRepo AuthProvider, userRepo UserProvider,
 		},
 		{
 			event.PUBLIC_GET_VOICE_STATUS,
-			handler.StreamGetVoiceStatusHandler(m, m.voiceLibrary),
+			handler.StreamGetVoiceStatusHandler(library, userRepo, m),
 		},
 	}
 }
@@ -1345,9 +1345,6 @@ func (m *MemberNode) Stop() {
 		if err := m.pubsubService.Close(); err != nil {
 			log.Errorf("member: failed to close pubsub: %v", err)
 		}
-	}
-	if m.voiceLibrary != nil {
-		m.voiceLibrary.Close()
 	}
 	if m.voiceSearcher != nil {
 		m.voiceSearcher.Close()

@@ -390,20 +390,6 @@ func (repo *VoiceRepo) ListReadyVoices(userId string, limit *uint64, cursor *str
 	return page, len(voices), next, err
 }
 
-func (repo *VoiceRepo) ListCopying(userId string) ([]domain.Voice, error) {
-	txn, err := repo.db.NewReadTxn()
-	if err != nil {
-		return nil, err
-	}
-	defer txn.Rollback()
-
-	voices, err := repo.listInOrder(txn, userId)
-	if err != nil {
-		return nil, err
-	}
-	return slices.DeleteFunc(voices, func(voice domain.Voice) bool { return !voice.IsCopying }), nil
-}
-
 // ListKnownVoices returns the voices of the owner and of everybody whose voices have been seen lately.
 func (repo *VoiceRepo) ListKnownVoices() (voices []domain.Voice, err error) {
 	txn, err := repo.db.NewReadTxn()

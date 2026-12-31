@@ -28,14 +28,11 @@ resulting from the use or misuse of this software.
 package voice
 
 import (
-	"math/rand/v2"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/Warp-net/warpnet/core/ratelimit"
-	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/hashicorp/golang-lru/v2/expirable"
@@ -45,10 +42,8 @@ import (
 const (
 	maxAnswerVoices = 50
 	maxFoundVoices  = 200
-	maxAskedNodes   = 50
-	askTimeout      = 4 * time.Second
-	maxKeptAnswers  = 128
-	keptAnswersTTL  = 10 * time.Minute
+	maxKeptVoices   = 2000
+	keptVoicesTTL   = 10 * time.Minute
 	indexTTL        = 15 * time.Second
 	ownSearchesKey  = "search"
 )
@@ -60,16 +55,8 @@ type SearchStorer interface {
 	FindVoiceByAudio(userId, audioKey string) (domain.Voice, error)
 }
 
-type NodeUsersReader interface {
-	GetByNodeID(nodeId string) (domain.User, error)
-}
-
 type BlocksReader interface {
 	IsBlocked(blockerId, blockeeId string) (bool, error)
-}
-
-type PeersLister interface {
-	Peers() []warpnet.WarpPeerID
 }
 
 type indexedVoice struct {
@@ -78,44 +65,33 @@ type indexedVoice struct {
 	nameTags  []audioTag
 }
 
-// Searcher looks for voices among the known ones and asks the connected nodes for theirs.
+// Searcher looks for voices among those of the owner and those seen or found on other nodes.
 type Searcher struct {
-	ownerId    string
-	repo       SearchStorer
-	users      NodeUsersReader
-	follows    FollowsReader
-	blocks     BlocksReader
-	nodes      *requester
-	peers      PeersLister
-	askTimeout time.Duration
+	ownerId string
+	repo    SearchStorer
+	follows FollowsReader
+	blocks  BlocksReader
 
 	mx        sync.Mutex
 	indexed   []indexedVoice
 	indexedAt time.Time
 
-	answers         *expirable.LRU[string, []domain.Voice]
+	found           *expirable.LRU[string, domain.Voice]
 	ownSearchLimits *ratelimit.Buckets
 }
 
 func NewSearcher(
 	ownerId string,
 	repo SearchStorer,
-	users NodeUsersReader,
 	follows FollowsReader,
 	blocks BlocksReader,
-	streamer NodeStreamer,
-	peers PeersLister,
 ) *Searcher {
 	return &Searcher{
 		ownerId:         ownerId,
 		repo:            repo,
-		users:           users,
 		follows:         follows,
 		blocks:          blocks,
-		nodes:           newRequester(streamer),
-		peers:           peers,
-		askTimeout:      askTimeout,
-		answers:         expirable.NewLRU[string, []domain.Voice](maxKeptAnswers, nil, keptAnswersTTL),
+		found:           expirable.NewLRU[string, domain.Voice](maxKeptVoices, nil, keptVoicesTTL),
 		ownSearchLimits: ratelimit.NewBuckets(1, time.Hour),
 	}
 }
@@ -127,41 +103,27 @@ func (s *Searcher) Close() {
 	s.ownSearchLimits.Close()
 }
 
-// SearchLocal looks among the voices this node has already seen, so it answers at once.
+// SearchLocal looks among the voices this node has seen or found.
 func (s *Searcher) SearchLocal(query string) (event.FoundVoicesResponse, error) {
 	tags := newQueryTags(query)
-	var matching []domain.Voice
-	for _, answer := range s.answers.Values() {
-		for _, voice := range answer {
-			nameTags := newAudioTags(voice.Speaker, voice.Title)
-			if isMatching(tags, nameTags) {
-				matching = append(matching, voice)
-			}
-		}
-	}
-	return s.mergeWithIndexed(tags, matching)
+	return s.mergeWithIndexed(tags, s.found.Values())
 }
 
-// SearchNetwork asks the connected nodes too.
-func (s *Searcher) SearchNetwork(query string) (event.FoundVoicesResponse, error) {
-	tags := newQueryTags(query)
-	if !isLongEnough(query) || len(tags) == 0 {
-		return s.mergeWithIndexed(tags, nil)
+// IsNetworkAsked tells whether the query is worth asking the other nodes.
+func (s *Searcher) IsNetworkAsked(query string) bool {
+	return isLongEnough(query) && len(newQueryTags(query)) > 0
+}
+
+// IsAskingAllowed is false after too many searches in a row: the other nodes would refuse them anyway.
+func (s *Searcher) IsAskingAllowed() bool {
+	return s.ownSearchLimits.Allow(ownSearchesKey, ownSearches)
+}
+
+// AddFound remembers what the user's node has answered with, for the searches that follow.
+func (s *Searcher) AddFound(userId string, voices []domain.Voice) {
+	for _, voice := range cleanVoices(userId, voices, maxAnswerVoices) {
+		s.found.Add(voice.UserId+voice.Id, voice)
 	}
-	answerKey := strings.ToLower(strings.TrimSpace(query))
-	answer, ok := s.answers.Get(answerKey)
-	if !ok {
-		if !s.ownSearchLimits.Allow(ownSearchesKey, ownSearches) {
-			resp, err := s.SearchLocal(query)
-			resp.IsLimited = true
-			return resp, err
-		}
-		answer = s.askNodes(query, tags)
-		if len(answer) > 0 {
-			s.answers.Add(answerKey, answer)
-		}
-	}
-	return s.mergeWithIndexed(tags, answer)
 }
 
 // SearchOwn answers another node: only the voices of the owner are searched.
@@ -197,8 +159,8 @@ func (s *Searcher) loadIndex() ([]indexedVoice, error) {
 	return s.indexed, nil
 }
 
-// mergeWithIndexed adds the voices from the network to the known ones, and tells the voices
-// of the owner and the friends from those of strangers.
+// mergeWithIndexed adds the found voices to the known ones, and tells the voices of the owner
+// and the friends from those of strangers.
 func (s *Searcher) mergeWithIndexed(query []audioTag, fromNetwork []domain.Voice) (event.FoundVoicesResponse, error) {
 	indexed, err := s.loadIndex()
 	if err != nil {
@@ -261,56 +223,6 @@ func (s *Searcher) markAdded(voices []domain.Voice) []domain.Voice {
 		voices[i].IsCopying, voices[i].IsWaiting = own.IsCopying, own.IsWaiting
 	}
 	return voices
-}
-
-// askNodes asks all the chosen nodes at once and takes what comes in time.
-func (s *Searcher) askNodes(query string, tags []audioTag) (found []domain.Voice) {
-	users := s.chooseUsers()
-	answers := make(chan []domain.Voice, len(users))
-	for _, user := range users {
-		go s.askNode(user, query, tags, answers)
-	}
-	timeout := time.After(s.askTimeout)
-	for range users {
-		select {
-		case voices := <-answers:
-			found = append(found, voices...)
-		case <-timeout:
-			return found
-		}
-	}
-	return found
-}
-
-// chooseUsers returns the users whose nodes are connected now, the friends first.
-func (s *Searcher) chooseUsers() (users []domain.User) {
-	for _, peerId := range s.peers.Peers() {
-		user, err := s.users.GetByNodeID(peerId.String())
-		if err != nil || user.Id == s.ownerId || s.isBlocked(user.Id) {
-			continue // a relay or a moderator has no user
-		}
-		users = append(users, user)
-	}
-	rand.Shuffle(len(users), func(i, j int) { users[i], users[j] = users[j], users[i] }) //nolint:gosec
-	slices.SortStableFunc(users, func(a, b domain.User) int {
-		return compareTrueFirst(s.isFriend(a.Id), s.isFriend(b.Id))
-	})
-	return users[:min(len(users), maxAskedNodes)]
-}
-
-func (s *Searcher) askNode(user domain.User, query string, tags []audioTag, answers chan<- []domain.Voice) {
-	var resp event.SearchVoicesResponse
-	err := s.nodes.request(user.NodeId, event.PUBLIC_GET_VOICE_SEARCH, event.SearchVoicesEvent{Query: query}, &resp)
-	if err != nil {
-		log.Debugf("voices: searching at %s: %v", user.NodeId, err)
-		answers <- nil
-		return
-	}
-	voices := cleanVoices(user.Id, resp.Voices, maxAnswerVoices)
-	answers <- slices.DeleteFunc(voices, func(voice domain.Voice) bool {
-		nameTags := newAudioTags(voice.Speaker, voice.Title)
-		return !isMatching(tags, nameTags)
-	})
 }
 
 func indexVoices(voices []domain.Voice) []indexedVoice {
