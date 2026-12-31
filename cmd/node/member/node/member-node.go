@@ -48,6 +48,7 @@ import (
 	"github.com/Warp-net/warpnet/core/notifications"
 	"github.com/Warp-net/warpnet/core/ratelimit"
 	"github.com/Warp-net/warpnet/core/rating"
+	"github.com/Warp-net/warpnet/core/restore"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/timeline"
 	"github.com/Warp-net/warpnet/core/trust"
@@ -644,7 +645,7 @@ func (m *MemberNode) tweetHandlers(
 		},
 		{
 			event.PUBLIC_GET_TWEETS,
-			handler.StreamGetTweetsHandler(r.tweetRepo, userRepo, m, r.copyRepo),
+			handler.StreamGetTweetsHandler(r.tweetRepo, userRepo, m, r.copyRepo, authRepo),
 		},
 		{
 			event.PUBLIC_GET_REPLIES,
@@ -1002,6 +1003,7 @@ func (m *MemberNode) userHandlers(
 	followRepo FollowStorer,
 	r *memberRepos,
 ) []warpnet.WarpStreamHandler {
+	restorer := restore.NewRestorer(authRepo, userRepo, r.tweetRepo, r.mediaRepo, followRepo, m)
 	return []warpnet.WarpStreamHandler{
 		{
 			event.PUBLIC_GET_USER,
@@ -1025,7 +1027,7 @@ func (m *MemberNode) userHandlers(
 		},
 		{
 			event.PRIVATE_POST_RESTORE,
-			handler.StreamRestoreHandler(authRepo, userRepo, r.tweetRepo, r.mediaRepo, followRepo, m),
+			handler.StreamRestoreHandler(authRepo, restorer),
 		},
 		{
 			event.PUBLIC_GET_WHOTOFOLLOW,

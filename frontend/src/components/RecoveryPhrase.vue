@@ -4,7 +4,7 @@
     <p class="text-sm text-dark mb-4">
       {{ $t('Write these words down on paper, in this order, and keep them offline. If you forget your login and password, they let you set new ones, on this device or on a new one. Anyone who has them can do the same.') }}
     </p>
-    <ol class="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-5" :aria-label="$t('Recovery phrase')">
+    <ol class="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-2 mb-5" :aria-label="$t('Recovery phrase')">
       <li
         v-for="(word, index) in words"
         :key="index"

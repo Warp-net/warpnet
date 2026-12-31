@@ -106,15 +106,15 @@ func TestAChangeLeftUnsignedIsSignedAtTheNextLogin(t *testing.T) {
 	db := newDiskStore(t)
 
 	as, _ := bootNode(t, db)
-	signUp, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Old1234$"}, security.PSK{})
+	signUp, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Olive-Tunnel-83-Fabric"}, security.PSK{})
 	require.NoError(t, err)
 	restart(db)
 
-	require.NoError(t, database.NewAuthRepo(db, "testnet").ChangePassword("alice", "Old1234$", "carol", "New1234$"), "the process stops before the auth service signs")
+	require.NoError(t, database.NewAuthRepo(db, "testnet").ChangePassword("alice", "Olive-Tunnel-83-Fabric", "carol", "Nylon-Rocket-19-Winter"), "the process stops before the auth service signs")
 	restart(db)
 
 	as, _ = bootNode(t, db)
-	relogged, err := as.AuthLogin(event.LoginEvent{Username: "carol", Password: "New1234$"}, security.PSK{})
+	relogged, err := as.AuthLogin(event.LoginEvent{Username: "carol", Password: "Nylon-Rocket-19-Winter"}, security.PSK{})
 	require.NoError(t, err)
 	require.NotEqual(t, signUp.ID, relogged.ID)
 	requireOwnRecord(t, db, signUp.UserId, relogged.ID, 1)
@@ -125,7 +125,7 @@ func TestRecoveryEndToEndOnARealStore(t *testing.T) {
 	db := newDiskStore(t)
 
 	as, repo := bootNode(t, db)
-	signUp, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Old1234$", IsRecoverable: true}, security.PSK{})
+	signUp, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Olive-Tunnel-83-Fabric", IsRecoverable: true}, security.PSK{})
 	require.NoError(t, err)
 	require.Len(t, strings.Fields(signUp.RecoveryPhrase), 24)
 	userId, nodePrivateKey := signUp.UserId, repo.PrivateKey()
@@ -133,7 +133,7 @@ func TestRecoveryEndToEndOnARealStore(t *testing.T) {
 	restart(db)
 
 	as, repo = bootNode(t, db)
-	restored, err := as.AuthLogin(event.LoginEvent{RecoveryPhrase: signUp.RecoveryPhrase, Username: "carol", Password: " New1234$ "}, security.PSK{})
+	restored, err := as.AuthLogin(event.LoginEvent{RecoveryPhrase: signUp.RecoveryPhrase, Username: "carol", Password: " Nylon-Rocket-19-Winter "}, security.PSK{})
 	require.NoError(t, err)
 	require.Equal(t, userId, restored.UserId, "the reset keeps the account")
 	require.Len(t, strings.Fields(restored.RecoveryPhrase), 24)
@@ -144,7 +144,7 @@ func TestRecoveryEndToEndOnARealStore(t *testing.T) {
 	restart(db)
 
 	as, repo = bootNode(t, db)
-	changed, err := as.AuthLogin(event.LoginEvent{Username: "carol", Password: "New1234$", NewLogin: "dave", NewPassword: " Dave1234$ "}, security.PSK{})
+	changed, err := as.AuthLogin(event.LoginEvent{Username: "carol", Password: "Nylon-Rocket-19-Winter", NewLogin: "dave", NewPassword: " Dove-Kitchen-57-Rapid "}, security.PSK{})
 	require.NoError(t, err)
 	require.Equal(t, userId, changed.UserId)
 	require.Empty(t, changed.RecoveryPhrase)
@@ -154,10 +154,10 @@ func TestRecoveryEndToEndOnARealStore(t *testing.T) {
 	restart(db)
 
 	for _, dead := range []event.LoginEvent{
-		{Username: "alice", Password: "Old1234$"},
-		{Username: "carol", Password: "New1234$"},
-		{RecoveryPhrase: signUp.RecoveryPhrase, Username: "eve", Password: "Eve12345$"},
-		{RecoveryPhrase: restored.RecoveryPhrase, Username: "eve", Password: "Eve12345$"},
+		{Username: "alice", Password: "Olive-Tunnel-83-Fabric"},
+		{Username: "carol", Password: "Nylon-Rocket-19-Winter"},
+		{RecoveryPhrase: signUp.RecoveryPhrase, Username: "eve", Password: "Ember-Violin-42-Slice"},
+		{RecoveryPhrase: restored.RecoveryPhrase, Username: "eve", Password: "Ember-Violin-42-Slice"},
 	} {
 		as, _ = bootNode(t, db)
 		_, err = as.AuthLogin(dead, security.PSK{})
@@ -167,7 +167,7 @@ func TestRecoveryEndToEndOnARealStore(t *testing.T) {
 	}
 
 	as, repo = bootNode(t, db)
-	final, err := as.AuthLogin(event.LoginEvent{Username: "dave", Password: "Dave1234$"}, security.PSK{})
+	final, err := as.AuthLogin(event.LoginEvent{Username: "dave", Password: "Dove-Kitchen-57-Rapid"}, security.PSK{})
 	require.NoError(t, err)
 	require.Equal(t, userId, final.UserId)
 	require.Equal(t, changed.ID, final.ID)
@@ -176,30 +176,80 @@ func TestRecoveryEndToEndOnARealStore(t *testing.T) {
 	require.Equal(t, "alice", repo.GetOwner().Login, "the first login keeps salting the wallet")
 }
 
+// A thief restores the account with a stolen phrase on another device; a new
+// login and password on the owner's device win it back on a peer.
+func TestTheOwnersDeviceWinsAgainstAStolenPhrase(t *testing.T) {
+	device := newDiskStore(t)
+	as, _ := bootNode(t, device)
+	signUp, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Olive-Tunnel-83-Fabric", IsRecoverable: true}, security.PSK{})
+	require.NoError(t, err)
+	account, err := database.NewUserRepo(device, "testnet").Get(signUp.UserId)
+	require.NoError(t, err)
+	require.Len(t, account.NodeIdChangeKey, ed25519.PublicKeySize, "peers learn the NodeId change key with the profile")
+
+	peer := newDiskStore(t)
+	require.NoError(t, peer.Run([]byte("0123456789abcdef0123456789abcdef")))
+	peerUsers := database.NewUserRepo(peer, "testnet")
+	_, err = peerUsers.Create(account)
+	require.NoError(t, err)
+	peerIdentity := identity.NewIdentity(peerUsers)
+	_, err = peerIdentity.UpdateNodeId(account)
+	require.NoError(t, err)
+
+	stolenDevice := newDiskStore(t)
+	thief, thiefRepo := bootNode(t, stolenDevice)
+	_, err = thief.AuthLogin(event.LoginEvent{RecoveryPhrase: signUp.RecoveryPhrase, Username: "eve", Password: "Ember-Violin-42-Slice"}, security.PSK{})
+	require.NoError(t, err)
+	finishRestore(t, thiefRepo, stolenDevice, domain.User{Id: signUp.UserId, NodeId: signUp.ID}, nil)
+	restart(stolenDevice)
+	thief, _ = bootNode(t, stolenDevice)
+	theft, err := thief.AuthLogin(event.LoginEvent{Username: "eve", Password: "Ember-Violin-42-Slice"}, security.PSK{})
+	require.NoError(t, err)
+	stolen, err := database.NewUserRepo(stolenDevice, "testnet").Get(signUp.UserId)
+	require.NoError(t, err)
+	moved, err := peerIdentity.UpdateNodeId(stolen)
+	require.NoError(t, err)
+	require.Equal(t, theft.ID, moved.NodeId, "the peer believes the thief, who came first")
+
+	restart(device)
+	as, _ = bootNode(t, device)
+	rescued, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Olive-Tunnel-83-Fabric", NewLogin: "carol", NewPassword: "Nylon-Rocket-19-Winter"}, security.PSK{})
+	require.NoError(t, err)
+	own, err := database.NewUserRepo(device, "testnet").Get(signUp.UserId)
+	require.NoError(t, err)
+	back, err := peerIdentity.UpdateNodeId(own)
+	require.NoError(t, err)
+	require.Equal(t, rescued.ID, back.NodeId)
+	require.False(t, back.IsFrozen)
+
+	_, err = peerIdentity.UpdateNodeId(stolen)
+	require.ErrorIs(t, err, identity.ErrUserOfAnotherNode, "the thief does not get it again")
+}
+
 func TestASecondLoginWithAWrongPasswordIsRefused(t *testing.T) {
 	db := newDiskStore(t)
 	as, _ := bootNode(t, db)
-	_, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Old1234$", IsRecoverable: true}, security.PSK{})
+	_, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Olive-Tunnel-83-Fabric", IsRecoverable: true}, security.PSK{})
 	require.NoError(t, err)
 
 	// What the remote bridge does after a logout or a page reload.
 	for _, guess := range []event.LoginEvent{
 		{Username: "alice", Password: "Guess1234$"},
-		{Username: "mallory", Password: "Old1234$"},
-		{Username: "alice", Password: "Old1234$", NewLogin: "mallory", NewPassword: "Evil1234$"},
-		{RecoveryPhrase: strings.Repeat("abandon ", 23) + "art", Username: "mallory", Password: "Evil1234$"},
+		{Username: "mallory", Password: "Olive-Tunnel-83-Fabric"},
+		{Username: "alice", Password: "Olive-Tunnel-83-Fabric", NewLogin: "mallory", NewPassword: "Acid-Lantern-66-Mango"},
+		{RecoveryPhrase: strings.Repeat("abandon ", 23) + "art", Username: "mallory", Password: "Acid-Lantern-66-Mango"},
 	} {
 		_, err = as.AuthLogin(guess, security.PSK{})
 		require.Error(t, err, "%+v", guess)
 	}
-	_, err = as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Old1234$"}, security.PSK{})
+	_, err = as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Olive-Tunnel-83-Fabric"}, security.PSK{})
 	require.NoError(t, err, "the owner still gets in")
 }
 
 func TestAWeakNewPasswordLeavesThePhraseWorking(t *testing.T) {
 	db := newDiskStore(t)
 	as, _ := bootNode(t, db)
-	signUp, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Old1234$", IsRecoverable: true}, security.PSK{})
+	signUp, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Olive-Tunnel-83-Fabric", IsRecoverable: true}, security.PSK{})
 	require.NoError(t, err)
 	restart(db)
 
@@ -210,40 +260,40 @@ func TestAWeakNewPasswordLeavesThePhraseWorking(t *testing.T) {
 		require.True(t, db.IsClosed())
 	}
 	as, _ = bootNode(t, db)
-	_, err = as.AuthLogin(event.LoginEvent{RecoveryPhrase: signUp.RecoveryPhrase, Username: "carol", Password: "Strong1234$"}, security.PSK{})
+	_, err = as.AuthLogin(event.LoginEvent{RecoveryPhrase: signUp.RecoveryPhrase, Username: "carol", Password: "Copper-Island-24-Vivid"}, security.PSK{})
 	require.NoError(t, err)
 }
 
 func TestTheLoginIsTakenAsTypedButThePasswordIsTrimmed(t *testing.T) {
 	db := newDiskStore(t)
 	as, _ := bootNode(t, db)
-	_, err := as.AuthLogin(event.LoginEvent{Username: " alice ", Password: "  Old1234$\t"}, security.PSK{})
+	_, err := as.AuthLogin(event.LoginEvent{Username: " alice ", Password: "  Olive-Tunnel-83-Fabric\t"}, security.PSK{})
 	require.NoError(t, err)
 	restart(db)
 
 	as, _ = bootNode(t, db)
-	_, err = as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Old1234$"}, security.PSK{})
+	_, err = as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Olive-Tunnel-83-Fabric"}, security.PSK{})
 	require.Error(t, err, "spaces around the login are part of the secret")
 	restart(db)
 
 	as, _ = bootNode(t, db)
-	_, err = as.AuthLogin(event.LoginEvent{Username: " alice ", Password: "Old1234$"}, security.PSK{})
+	_, err = as.AuthLogin(event.LoginEvent{Username: " alice ", Password: "Olive-Tunnel-83-Fabric"}, security.PSK{})
 	require.NoError(t, err)
 }
 
 func TestAPasswordOnlyAccountCanStillShowAPhraseLater(t *testing.T) {
 	db := newDiskStore(t)
 	as, repo := bootNode(t, db)
-	signUp, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Old1234$"}, security.PSK{})
+	signUp, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Olive-Tunnel-83-Fabric"}, security.PSK{})
 	require.NoError(t, err)
 	require.Empty(t, signUp.RecoveryPhrase)
 
-	phrase, err := repo.GetRecoveryPhrase("alice", "Old1234$")
+	phrase, err := repo.GetRecoveryPhrase("alice", "Olive-Tunnel-83-Fabric")
 	require.NoError(t, err)
 	restart(db)
 
 	as, _ = bootNode(t, db)
-	restored, err := as.AuthLogin(event.LoginEvent{RecoveryPhrase: phrase, Username: "carol", Password: "New1234$"}, security.PSK{})
+	restored, err := as.AuthLogin(event.LoginEvent{RecoveryPhrase: phrase, Username: "carol", Password: "Nylon-Rocket-19-Winter"}, security.PSK{})
 	require.NoError(t, err)
 	require.Equal(t, signUp.UserId, restored.UserId)
 }
@@ -267,13 +317,13 @@ func finishRestore(t *testing.T, repo *database.AuthRepo, db *local_store.DB, us
 func TestARestoreByPairWaitsForPeersAndNeverSignsUp(t *testing.T) {
 	oldDevice := newDiskStore(t)
 	as, _ := bootNode(t, oldDevice)
-	signUp, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Old1234$"}, security.PSK{})
+	signUp, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Olive-Tunnel-83-Fabric"}, security.PSK{})
 	require.NoError(t, err)
 	restart(oldDevice)
 
 	db := newDiskStore(t)
 	as, _ = bootNode(t, db)
-	restoring, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Old1234$", IsRestore: true}, security.PSK{})
+	restoring, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Olive-Tunnel-83-Fabric", IsRestore: true}, security.PSK{})
 	require.NoError(t, err)
 	require.Empty(t, restoring.UserId, "the account is not known until peers answer")
 	require.Empty(t, restoring.RecoveryPhrase)
@@ -283,7 +333,7 @@ func TestARestoreByPairWaitsForPeersAndNeverSignsUp(t *testing.T) {
 	restart(db)
 
 	as, repo := bootNode(t, db)
-	resumed, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Old1234$"}, security.PSK{})
+	resumed, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Olive-Tunnel-83-Fabric"}, security.PSK{})
 	require.NoError(t, err)
 	require.Empty(t, resumed.UserId, "a login into a store that is being restored goes on restoring")
 
@@ -293,7 +343,7 @@ func TestARestoreByPairWaitsForPeersAndNeverSignsUp(t *testing.T) {
 	restart(db)
 
 	as, _ = bootNode(t, db)
-	restored, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Old1234$"}, security.PSK{})
+	restored, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Olive-Tunnel-83-Fabric"}, security.PSK{})
 	require.NoError(t, err)
 	require.Equal(t, signUp.UserId, restored.UserId)
 	require.Equal(t, signUp.ID, restored.ID, "the node comes back on the NodeId peers know")
@@ -303,22 +353,22 @@ func TestARestoreByPairWaitsForPeersAndNeverSignsUp(t *testing.T) {
 func TestARestoreByPhraseSignsTheChangeAfterThePeersChain(t *testing.T) {
 	oldDevice := newDiskStore(t)
 	as, _ := bootNode(t, oldDevice)
-	signUp, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Old1234$"}, security.PSK{})
+	signUp, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Olive-Tunnel-83-Fabric"}, security.PSK{})
 	require.NoError(t, err)
 	restart(oldDevice)
 	as, oldRepo := bootNode(t, oldDevice)
-	changed, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Old1234$", NewLogin: "carol", NewPassword: "New1234$"}, security.PSK{})
+	changed, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Olive-Tunnel-83-Fabric", NewLogin: "carol", NewPassword: "Nylon-Rocket-19-Winter"}, security.PSK{})
 	require.NoError(t, err)
 	chain, err := oldRepo.GetNodeIdChanges()
 	require.NoError(t, err)
 	require.Len(t, chain, 1)
-	phrase, err := oldRepo.GetRecoveryPhrase("carol", "New1234$")
+	phrase, err := oldRepo.GetRecoveryPhrase("carol", "Nylon-Rocket-19-Winter")
 	require.NoError(t, err)
 	restart(oldDevice)
 
 	db := newDiskStore(t)
 	as, repo := bootNode(t, db)
-	restoring, err := as.AuthLogin(event.LoginEvent{RecoveryPhrase: phrase, Username: "dave", Password: "Dave1234$"}, security.PSK{})
+	restoring, err := as.AuthLogin(event.LoginEvent{RecoveryPhrase: phrase, Username: "dave", Password: "Dove-Kitchen-57-Rapid"}, security.PSK{})
 	require.NoError(t, err)
 	require.Empty(t, restoring.UserId)
 	require.Len(t, strings.Fields(restoring.RecoveryPhrase), 24)
@@ -328,7 +378,7 @@ func TestARestoreByPhraseSignsTheChangeAfterThePeersChain(t *testing.T) {
 	restart(db)
 
 	as, _ = bootNode(t, db)
-	restored, err := as.AuthLogin(event.LoginEvent{Username: "dave", Password: "Dave1234$"}, security.PSK{})
+	restored, err := as.AuthLogin(event.LoginEvent{Username: "dave", Password: "Dove-Kitchen-57-Rapid"}, security.PSK{})
 	require.NoError(t, err)
 	require.Equal(t, signUp.UserId, restored.UserId)
 	require.Equal(t, restoring.ID, restored.ID)
@@ -337,11 +387,11 @@ func TestARestoreByPhraseSignsTheChangeAfterThePeersChain(t *testing.T) {
 
 func TestALoginAfterARestoreCutShortNeverSignsUp(t *testing.T) {
 	db := newDiskStore(t)
-	require.NoError(t, database.NewAuthRepo(db, "testnet").RestoreAccess("", "alice", "Old1234$"), "the node dies before the auth service goes on")
+	require.NoError(t, database.NewAuthRepo(db, "testnet").RestoreAccess("", "alice", "Olive-Tunnel-83-Fabric"), "the node dies before the auth service goes on")
 	restart(db)
 
 	as, _ := bootNode(t, db)
-	resumed, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Old1234$"}, security.PSK{})
+	resumed, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Olive-Tunnel-83-Fabric"}, security.PSK{})
 	require.NoError(t, err)
 	require.Empty(t, resumed.UserId)
 }
@@ -349,11 +399,11 @@ func TestALoginAfterARestoreCutShortNeverSignsUp(t *testing.T) {
 func TestARestoreByPairIsRefusedOnADeviceWithAnAccount(t *testing.T) {
 	db := newDiskStore(t)
 	as, _ := bootNode(t, db)
-	_, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Old1234$"}, security.PSK{})
+	_, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Olive-Tunnel-83-Fabric"}, security.PSK{})
 	require.NoError(t, err)
 	restart(db)
 
 	as, _ = bootNode(t, db)
-	_, err = as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Old1234$", IsRestore: true}, security.PSK{})
+	_, err = as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Olive-Tunnel-83-Fabric", IsRestore: true}, security.PSK{})
 	require.ErrorIs(t, err, database.ErrAccountExists)
 }

@@ -47,15 +47,29 @@ import (
 	log "github.com/sirupsen/logrus"
 )
 
+const (
+	// defaultUsername is the public name of a new profile: the login is half of the
+	// database and identity key secret, so it never becomes the profile name.
+	defaultUsername = "Anonymous"
+
+	minPasswordLength = 8
+	maxPasswordLength = 32
+
+	errEmptyPassword             authError = "empty password"
+	errMinPasswordLength         authError = "password must be at least 8 characters"
+	errMaxPasswordLength         authError = "password must be at most 32 characters"
+	errPasswordUpperCaseRequired authError = "password must have at least one uppercase letter"
+	errPasswordLowerCaseRequired authError = "password must have at least one lowercase letter"
+	errPasswordDigitRequired     authError = "password must have at least one digit"
+	errPasswordSpecialRequired   authError = "password must have at least one special character"
+	errPasswordEasyToGuess       authError = "the password is easy to guess: take several words that have nothing to do with each other, or random characters"
+)
+
 type authError string
 
 func (e authError) Error() string {
 	return string(e)
 }
-
-// defaultUsername is the public name of a new profile: the login is half of the
-// database and identity key secret, so it never becomes the profile name.
-const defaultUsername = "Anonymous"
 
 type UserPersistencyLayer interface {
 	Create(user domain.User) (domain.User, error)
@@ -71,9 +85,13 @@ type AuthPersistencyLayer interface {
 	GetRecoveryPhrase(login, password string) (string, error)
 	GetNodeIdChanges() ([]domain.NodeIdChange, error)
 	SetNodeIdChanges(chain []domain.NodeIdChange) error
+	GetNodeIdChangeKey() (ed25519.PrivateKey, error)
 	GetFirstNodePrivateKey() ed25519.PrivateKey
 	ListNodePrivateKeys() []ed25519.PrivateKey
 	DeriveNodePrivateKey() (ed25519.PrivateKey, error)
+	ListSimpleNodePrivateKeys() ([]ed25519.PrivateKey, error)
+	IsSimpleNodeId(login, password string) (bool, error)
+	IsFirstLogin() bool
 	SetNodePrivateKey(key ed25519.PrivateKey) error
 	SessionToken() string
 	GetOwner() domain.Owner
@@ -135,12 +153,20 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 
 	login := message.Username
 	isRestore := message.RecoveryPhrase != "" || message.IsRestore
+	isPasswordChange := message.NewLogin != "" || message.NewPassword != ""
+	isFirstLogin := !isRestore && !isPasswordChange && as.authPersistence.IsFirstLogin()
+	if (isFirstLogin || message.RecoveryPhrase != "") && security.IsPasswordEasyToGuess(login, message.Password) {
+		return authInfo, errPasswordEasyToGuess
+	}
 	switch {
 	case isRestore:
 		err = as.authPersistence.RestoreAccess(message.RecoveryPhrase, login, message.Password)
-	case message.NewLogin != "" || message.NewPassword != "":
+	case isPasswordChange:
 		if err = validatePassword(message.NewPassword); err != nil {
 			return authInfo, err
+		}
+		if security.IsPasswordEasyToGuess(message.NewLogin, message.NewPassword) {
+			return authInfo, errPasswordEasyToGuess
 		}
 		err = as.authPersistence.ChangePassword(login, message.Password, message.NewLogin, message.NewPassword)
 	default:
@@ -155,12 +181,16 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 	token := as.authPersistence.SessionToken()
 	owner := as.authPersistence.GetOwner()
 
+	nodeIdChangeKey, err := as.authPersistence.GetNodeIdChangeKey()
+	if err != nil {
+		return authInfo, fmt.Errorf("get NodeId change key: %w", err)
+	}
 	chain, signErr := as.authPersistence.GetNodeIdChanges()
 	if signErr == nil && owner.UserId != "" {
 		history := as.authPersistence.ListNodePrivateKeys()
 		slices.Reverse(history)
 		var extended identity.Chain
-		if extended, signErr = identity.Chain(chain).Extend(owner.UserId, history...); signErr == nil && len(extended) > len(chain) {
+		if extended, signErr = identity.Chain(chain).Extend(owner.UserId, nodeIdChangeKey, history...); signErr == nil && len(extended) > len(chain) {
 			signErr = as.authPersistence.SetNodeIdChanges(extended)
 		}
 	}
@@ -235,6 +265,9 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 		if user.NodeIdChanges, err = as.authPersistence.GetNodeIdChanges(); err != nil {
 			log.Errorf("auth: read NodeId changes: %v", err)
 		}
+		if err == nil && len(user.NodeIdChanges) == 0 {
+			user.NodeIdChangeKey = nodeIdChangeKey.Public().(ed25519.PublicKey)
+		}
 		if owner.Login == "" {
 			owner.Login = login // an older record lacks it; later it only salts the wallet, so a new login keeps it
 		}
@@ -284,19 +317,6 @@ func (as *AuthService) AuthLogout() {
 func (as *AuthService) Reset() {
 	as.isAuthenticated.Store(false)
 }
-
-const (
-	minPasswordLength = 8
-	maxPasswordLength = 32
-
-	errEmptyPassword             authError = "empty password"
-	errMinPasswordLength         authError = "password must be at least 8 characters"
-	errMaxPasswordLength         authError = "password must be at least 32 characters"
-	errPasswordUpperCaseRequired authError = "password must have at least one uppercase letter"
-	errPasswordLowerCaseRequired authError = "password must have at least one lowercase letter"
-	errPasswordDigitRequired     authError = "password must have at least one digit"
-	errPasswordSpecialRequired   authError = "password must have at least one special character"
-)
 
 func validatePassword(pw string) error {
 	if pw == "" {

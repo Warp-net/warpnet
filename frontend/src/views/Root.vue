@@ -63,6 +63,9 @@ resulting from the use or misuse of this software.
           <template v-if="isFirstRun === true">
             <LogInComponent v-if="isRestoring" :is-new-device="true" @cancel="isRestoring = false"></LogInComponent>
             <template v-else>
+              <p v-if="isFirstStartCutShort" class="text-red-600 text-sm font-medium mt-4" role="alert">
+                {{ $t('The first start on this device was cut short, so nothing was saved. Sign up or restore your account again.') }}
+              </p>
               <button
                 @click.prevent="setSignUpStep('step1')"
                 class="rounded-full bg-blue font-bold text-lg text-white mt-4 p-3 hover:bg-darkblue"
@@ -89,7 +92,7 @@ resulting from the use or misuse of this software.
               {{ $t('Enter the demo') }}
             </button>
             <p v-if="demoError" class="text-red-600 text-sm font-medium mt-2" role="alert">{{ demoError }}</p>
-            <LogInComponent></LogInComponent>
+            <LogInComponent @failed="checkFirstStart"></LogInComponent>
           </template>
           <!-- first-run probe failed (node unreachable): offer a retry rather
                than silently showing login with no sign-up path -->
@@ -416,6 +419,7 @@ export default {
       firstRunError: false,
       firstRunErrorMessage: "",
       isRestoring: false,
+      isFirstStartCutShort: false,
       isDemo: false, // demo mode
       demoError: "", // demo mode
     };
@@ -476,6 +480,17 @@ export default {
           : t("Couldn't reach your Warpnet node. Make sure it's running.");
       }
       console.log("Is first run:", this.isFirstRun);
+    },
+    // A login into a store of a first start cut short leaves the device with none.
+    async checkFirstStart() {
+      try {
+        this.isFirstStartCutShort = await warpnetService.isFirstRun();
+      } catch (err) {
+        console.error("failed to determine first-run state:", err);
+      }
+      if (this.isFirstStartCutShort) {
+        this.isFirstRun = true;
+      }
     },
     async signMeUp() {
       try {

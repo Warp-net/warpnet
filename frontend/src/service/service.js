@@ -515,8 +515,10 @@ export const warpnetService = {
         return { recoveryPhrase }
     },
 
-    async restoreAccount() {
-        const resp = await this.sendToNode({ path: PRIVATE_POST_RESTORE, body: {} })
+    // With no userId the node only looks for the accounts this one may be.
+    async restoreAccount(userId, { isUnsignedAllowed = false, isOldAccount = false } = {}) {
+        const body = { is_old_account: isOldAccount, ...(userId ? { user_id: userId, is_unsigned_allowed: isUnsignedAllowed } : {}) }
+        const resp = await this.sendToNode({ path: PRIVATE_POST_RESTORE, body })
         if (resp && resp.code) {
             throw new Error(resp.message)
         }
@@ -1523,7 +1525,7 @@ export const warpnetService = {
         if (!resp || resp.code || !resp.phrase) {
             throw new Error(resp?.message || t('Failed to get the recovery phrase'));
         }
-        return resp.phrase;
+        return { phrase: resp.phrase, isOnlyForThisDevice: Boolean(resp.is_only_for_this_device), isSimpleNodeId: Boolean(resp.is_simple_node_id) };
     },
 
     async getSponsoredSettings() {

@@ -384,7 +384,7 @@ func TestReopenAfterClose(t *testing.T) {
 	assert.NotPanics(t, db.Close)
 }
 func testKey(username, password string) []byte {
-	key, err := security.DeriveDatabaseKey(username, password)
+	key, err := security.DeriveSimpleDatabaseKey(username, password)
 	if err != nil {
 		panic(err)
 	}

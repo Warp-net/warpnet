@@ -111,7 +111,7 @@ The account identity is deterministic from `username + password + network`. Log 
 `/ws` to register it (first login on a fresh DB creates it):
 
 - **username:** `Claude`
-- **password:** `Claude1234$` (public; passes the policy — upper/lower/digit/special, 8–32 chars)
+- **password:** `Olive-Tunnel-83-Fabric` (public; passes the policy — upper/lower/digit/special, 8–32 chars, not easy to guess). A volume made before 2027 still opens with `Claude1234$`.
 
 The avatar is a two-step flow that mirrors the Vue client
 (`frontend/src/service/service.js`: `uploadImages` → `editMyProfile`):
@@ -186,7 +186,7 @@ func main() {
 	}
 
 	call("is-first-run", nil)
-	call("/private/post/login/0.0.0", map[string]string{"username": "Claude", "password": "Claude1234$"})
+	call("/private/post/login/0.0.0", map[string]string{"username": "Claude", "password": "Olive-Tunnel-83-Fabric"})
 	time.Sleep(4 * time.Second) // let the libp2p node attach
 
 	imgResp := call("/private/post/image/0.0.0", map[string]string{"image1": dataURL})
@@ -208,7 +208,7 @@ rm -rf cmd/wsprobe   # ALWAYS remove — never commit the probe
 
 A non-empty `key1` in the image reply and a returned user with `avatar_key` set means the
 avatar is live. Open `http://localhost:4999` in the session browser and log in as
-`Claude` / `Claude1234$` to see it.
+`Claude` / `Olive-Tunnel-83-Fabric` to see it.
 
 ## 4. Open the dashboard — a fresh tab after every restart
 

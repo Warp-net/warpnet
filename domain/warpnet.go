@@ -174,6 +174,22 @@ type Tweet struct {
 	Price         *Price           `json:"price,omitempty"`
 
 	Recommendation *TweetRecommendation `json:"recommendation,omitempty"`
+
+	SignedRecord *SignedRecord `json:"signed_record,omitempty"`
+}
+
+// SignedRecord is a record in the text its author's node signed.
+type SignedRecord struct {
+	Body   string `json:"body"`
+	NodeId string `json:"node_id"`
+	Sig    []byte `json:"sig"`
+}
+
+func (r *SignedRecord) Size() int {
+	if r == nil {
+		return 0
+	}
+	return len(r.Body) + len(r.NodeId) + len(r.Sig)
 }
 
 type RecommendationReason string
@@ -220,6 +236,14 @@ func (t *Tweet) Teaser() Tweet {
 	teaser.VideoKey = nil
 	teaser.Poll = nil
 	return teaser
+}
+
+// Content returns only what the author wrote, without what each node adds itself.
+func (t *Tweet) Content() Tweet {
+	content := *t
+	content.Username, content.Network, content.Pinned = "", "", false
+	content.Moderation, content.Recommendation, content.SignedRecord = nil, nil, nil
+	return content
 }
 
 const PriceDecimals = 6
@@ -387,8 +411,11 @@ type User struct {
 	Locked bool `json:"locked,omitempty"`
 	// NodeIdChanges lists every change of the user's NodeId, oldest first.
 	NodeIdChanges []NodeIdChange `json:"node_id_changes,omitempty"`
+	// NodeIdChangeKey is the public NodeId change key of the user's first NodeId.
+	NodeIdChangeKey []byte `json:"node_id_change_key,omitempty"`
 	// IsFrozen: two NodeId changes left one NodeId, so the NodeId no longer changes.
-	IsFrozen bool `json:"is_frozen,omitempty"`
+	IsFrozen     bool          `json:"is_frozen,omitempty"`
+	SignedRecord *SignedRecord `json:"signed_record,omitempty"`
 }
 
 // NodeIdChange records that a user's NodeId changed, as it does with a new
@@ -403,6 +430,10 @@ type NodeIdChange struct {
 	IssuedAt time.Time `json:"issued_at"`
 	FromSig  []byte    `json:"from_sig"`
 	ToSig    []byte    `json:"to_sig"`
+	// NodeIdChangeKey is the device's public key for the next change, and
+	// NodeIdChangeKeySig the signature by the key known before this one.
+	NodeIdChangeKey    []byte `json:"node_id_change_key,omitempty"`
+	NodeIdChangeKeySig []byte `json:"node_id_change_key_sig,omitempty"`
 }
 
 // ListNodeIds returns every node the user has had, the current one last.
@@ -415,6 +446,24 @@ func (u User) ListNodeIds() []string {
 		ids = append(ids, h.To)
 	}
 	return ids
+}
+
+// Profile returns only what the user wrote about itself.
+func (u User) Profile() User {
+	return User{
+		Id:                 u.Id,
+		Username:           u.Username,
+		Bio:                u.Bio,
+		Birthdate:          u.Birthdate,
+		AvatarKey:          u.AvatarKey,
+		BackgroundImageKey: u.BackgroundImageKey,
+		Website:            u.Website,
+		Metadata:           u.Metadata,
+		LinkedAccounts:     u.LinkedAccounts,
+		Locked:             u.Locked,
+		CreatedAt:          u.CreatedAt.UTC(),
+		UpdatedAt:          u.UpdatedAt,
+	}
 }
 
 type UserModeration struct {

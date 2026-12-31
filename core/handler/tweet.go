@@ -29,6 +29,7 @@ package handler
 
 import (
 	"context"
+	"crypto/ed25519"
 	"errors"
 	"fmt"
 	"math/big"
@@ -37,6 +38,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Warp-net/warpnet/core/authorship"
+	"github.com/Warp-net/warpnet/core/identity"
 	"github.com/Warp-net/warpnet/core/media-meta"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/wallet"
@@ -67,6 +69,7 @@ type TweetStreamer interface {
 
 type OwnerTweetStorer interface {
 	GetOwner() domain.Owner
+	PrivateKey() ed25519.PrivateKey
 }
 
 type TweetBroadcaster interface {
@@ -190,7 +193,7 @@ func StreamNewTweetHandler(
 			return event.Accepted, nil
 		}
 
-		tweet, err := addTweet(broadcaster, tweetRepo, timelineRepo, owner, *ev)
+		tweet, err := addTweet(broadcaster, authRepo, tweetRepo, timelineRepo, *ev)
 		if err == nil && isMyOwnTweet {
 			go notifyMentioned(userRepo, streamer, tweet, "")
 		}
@@ -258,7 +261,7 @@ func StreamNewSponsoredTweetHandler(
 			return nil, fmt.Errorf("sponsored tweet: hashing images: %w", err)
 		}
 		ev.ImageHashes = hashes
-		tweet, err := addTweet(broadcaster, tweetRepo, timelineRepo, owner, *ev)
+		tweet, err := addTweet(broadcaster, authRepo, tweetRepo, timelineRepo, *ev)
 		if err != nil || len(hashes) == 0 {
 			return tweet, err
 		}
@@ -271,11 +274,12 @@ func StreamNewSponsoredTweetHandler(
 
 func addTweet(
 	broadcaster TweetBroadcaster,
+	authRepo OwnerTweetStorer,
 	tweetRepo TweetsStorer,
 	timelineRepo TimelineUpdater,
-	owner domain.Owner,
 	ev domain.Tweet,
 ) (domain.Tweet, error) {
+	owner := authRepo.GetOwner()
 	tweet, err := tweetRepo.Create(ev.UserId, ev)
 	if err != nil {
 		return tweet, err
@@ -293,19 +297,21 @@ func addTweet(
 	}
 
 	teaser := tweet.Teaser()
+	teaser = signOwnTweet(authRepo, teaser)
 	respTweetEvent := event.NewTweetEvent{
-		CreatedAt:   teaser.CreatedAt,
-		Id:          teaser.Id,
-		ParentId:    teaser.ParentId,
-		RootId:      teaser.RootId,
-		Text:        teaser.Text,
-		UserId:      teaser.UserId,
-		Username:    teaser.Username,
-		ImageKeys:   teaser.ImageKeys,
-		ImageHashes: teaser.ImageHashes,
-		VideoKey:    teaser.VideoKey,
-		Poll:        teaser.Poll,
-		Price:       teaser.Price,
+		CreatedAt:    teaser.CreatedAt,
+		Id:           teaser.Id,
+		ParentId:     teaser.ParentId,
+		RootId:       teaser.RootId,
+		Text:         teaser.Text,
+		UserId:       teaser.UserId,
+		Username:     teaser.Username,
+		ImageKeys:    teaser.ImageKeys,
+		ImageHashes:  teaser.ImageHashes,
+		VideoKey:     teaser.VideoKey,
+		Poll:         teaser.Poll,
+		Price:        teaser.Price,
+		SignedRecord: teaser.SignedRecord,
 	}
 	bt, _ := json.Marshal(respTweetEvent)
 	if err := broadcaster.PublishUpdateToFollowers(owner.UserId, event.PUBLIC_POST_TIMELINE, bt); err != nil {
@@ -565,7 +571,8 @@ func StreamGetTweetHandler(
 			if warpnet.VerifyAuthorship(s, owner.NodeId) == nil {
 				return tweet, nil
 			}
-			return tweet.Teaser(), nil
+			teaser := tweet.Teaser()
+			return signOwnTweet(authRepo, teaser), nil
 		}
 
 		authorId := ev.UserId
@@ -713,6 +720,7 @@ func refreshTweetBackground(
 
 	stored.Text = fresh.Text
 	stored.UpdatedAt = fresh.UpdatedAt
+	stored.SignedRecord = fresh.SignedRecord
 	if stored.IsReply() {
 		_, err = repo.AddReply(stored, false)
 	} else {
@@ -728,6 +736,7 @@ func StreamGetTweetsHandler(
 	userRepo TweetUserFetcher,
 	streamer TweetStreamer,
 	copyRepo TweetImageHashStorer,
+	authRepo OwnerTweetStorer,
 ) warpnet.WarpHandlerFunc {
 	pool := warpnet.NewObjectPool[event.GetAllTweetsEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
@@ -768,7 +777,8 @@ func StreamGetTweetsHandler(
 
 		if warpnet.VerifyAuthorship(s, streamer.NodeInfo().ID.String()) != nil {
 			for i := range tweets {
-				tweets[i] = tweets[i].Teaser()
+				teaser := tweets[i].Teaser()
+				tweets[i] = signOwnTweet(authRepo, teaser)
 			}
 		}
 
@@ -1596,4 +1606,19 @@ func hashTweetImages(mediaRepo TweetImageFetcher, userId string, keys []string) 
 		hashes = append(hashes, hash)
 	}
 	return hashes, nil
+}
+
+// signOwnTweet signs the owner's tweet that goes to another node.
+func signOwnTweet(authRepo OwnerTweetStorer, tweet domain.Tweet) domain.Tweet {
+	if tweet.UserId != authRepo.GetOwner().UserId {
+		return tweet
+	}
+	signer := identity.NewSigner(authRepo.PrivateKey())
+	record, err := signer.SignTweet(tweet)
+	if err != nil {
+		log.Errorf("sign tweet %s: %v", tweet.Id, err)
+		return tweet
+	}
+	tweet.SignedRecord = record
+	return tweet
 }

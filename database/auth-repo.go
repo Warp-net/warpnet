@@ -51,6 +51,8 @@ const (
 	nodePrivateKeyName     = "NODE_KEY"
 	oldNodePrivateKeysName = "OLD_NODE_KEYS"
 	nodeIdChangesName      = "NODE_ID_CHANGES"
+	nodeIdChangeKeyName    = "NODE_ID_CHANGE_KEY"
+	simpleNodeKeysName     = "SIMPLE_NODE_KEYS"
 
 	sessionTokenSize = 32
 )
@@ -58,11 +60,13 @@ const (
 var (
 	ErrNilAuthRepo         = local_store.DBError("auth repo is nil")
 	ErrEmptyCredentials    = local_store.DBError("login or password is empty")
+	ErrWrongPassword       = local_store.ErrWrongPassword
 	ErrWrongRecoveryPhrase = local_store.DBError("wrong recovery phrase")
 	ErrNoAccount           = local_store.DBError("there is no account on this device")
 	ErrSamePassword        = local_store.DBError("the new login and password must differ from the old ones")
 	ErrNoNodePrivateKey    = local_store.DBError("the store has no node private key to change")
 	ErrAccountExists       = local_store.DBError("this device already has an account: log in")
+	ErrFirstStartCutShort  = local_store.DBError("the first start on this device was cut short: sign up or restore the account again")
 )
 
 type AuthStorer interface {
@@ -75,6 +79,8 @@ type AuthStorer interface {
 	Set(key local_store.DatabaseKey, value []byte) error
 	Get(key local_store.DatabaseKey) ([]byte, error)
 	NewTxn() (local_store.WarpTransactioner, error)
+	IsEmpty() (bool, error)
+	Erase() error
 	Close()
 }
 
@@ -107,23 +113,35 @@ func (repo *AuthRepo) Authenticate(username, password string) (err error) {
 	if username == "" || password == "" {
 		return ErrEmptyCredentials
 	}
-	isNewStore := repo.db.IsFirstRun() && !repo.db.IsInMemory()
-	key, err := security.DeriveDatabaseKey(username, password)
+	isNewStore := repo.IsFirstLogin()
+	storeKey, err := repo.openStore(username, password)
 	if err != nil {
-		return err
-	}
-	if err = repo.db.Run(key); err != nil { // an opened store keeps key, so it is not wiped
 		return err
 	}
 	if isNewStore {
 		// A new account takes its node private key from the store key, so the
 		// recovery phrase brings the node back on any device.
-		nodePrivateKey, err := security.DeriveNodePrivateKey(key, repo.network)
+		nodePrivateKey, err := security.DeriveNodePrivateKey(storeKey, repo.network)
 		if err != nil {
 			return err
 		}
 		if err = repo.db.Set(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodePrivateKeyName).Build(), nodePrivateKey); err != nil {
 			return err
+		}
+	}
+	if !isNewStore && !repo.db.IsInMemory() {
+		// a store with no records is a first start cut short: nothing tells whether
+		// it was a sign-up or a restore, so the user picks again
+		isEmpty, err := repo.db.IsEmpty()
+		if err != nil {
+			return err
+		}
+		if isEmpty {
+			repo.db.Close()
+			if err = repo.db.Erase(); err != nil {
+				return err
+			}
+			return ErrFirstStartCutShort
 		}
 	}
 	return repo.startSession(username, password)
@@ -132,10 +150,9 @@ func (repo *AuthRepo) Authenticate(username, password string) (err error) {
 // RestoreAccess moves the store from the master key a recovery phrase holds
 // to the key a new login and password derive, changes the NodeId with it, and
 // opens the store. On an empty device it first creates the store: from the
-// phrase, or with no phrase from the login and password the account has now,
-// whose v1 and v2 node private keys both stay possible until peers tell which
-// one they know. Such a store gets an owner with no UserId at once, so a login
-// into it goes on restoring and never signs up.
+// phrase, or with no phrase from the login and password the account has now.
+// Such a store gets an owner with no UserId at once, so a login into it goes on
+// restoring and never signs up.
 func (repo *AuthRepo) RestoreAccess(phrase, login, password string) error {
 	if repo == nil {
 		return ErrNilAuthRepo
@@ -149,22 +166,18 @@ func (repo *AuthRepo) RestoreAccess(phrase, login, password string) error {
 	if repo.db.IsInMemory() {
 		return ErrNoAccount
 	}
-	isEmpty := repo.db.IsFirstRun()
-	if phrase == "" && !isEmpty {
+	if phrase == "" && !repo.db.IsFirstRun() {
 		return ErrAccountExists
 	}
 	if phrase == "" && (login == "" || password == "") {
 		return ErrEmptyCredentials
 	}
 	if phrase == "" {
-		storeKey, err := security.DeriveDatabaseKey(login, password)
-		if err == nil {
-			err = repo.db.Run(storeKey)
-		}
+		storeKey, err := repo.openStore(login, password)
 		if err != nil {
 			return err
 		}
-		if _, err = repo.SetOwner(domain.Owner{Login: login}); err != nil {
+		if err = repo.prepareRestore(storeKey, login, password); err != nil {
 			repo.db.Close()
 			return err
 		}
@@ -188,20 +201,18 @@ func (repo *AuthRepo) RestoreAccess(phrase, login, password string) error {
 	if err != nil {
 		return err
 	}
-	if isEmpty {
-		phraseKey, err := security.DeriveNodePrivateKey(oldStoreKey, repo.network)
-		if err == nil {
-			err = repo.db.Set(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodePrivateKeyName).Build(), phraseKey)
-		}
-		if err == nil {
-			_, err = repo.SetOwner(domain.Owner{Login: login})
-		}
-		if err != nil {
-			repo.db.Close()
-			return err
+	oldKey, err := repo.readNodePrivateKey()
+	owner := repo.GetOwner()
+	// an empty device, or a restore on one cut short
+	if err == nil && owner.UserId == "" && len(oldKey) == 0 {
+		if oldKey, err = security.DeriveNodePrivateKey(oldStoreKey, repo.network); err == nil {
+			recordKey := local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodePrivateKeyName).Build()
+			err = repo.db.Set(recordKey, oldKey)
 		}
 	}
-	oldKey, err := repo.readNodePrivateKey()
+	if err == nil && owner.UserId == "" && owner.Login == "" {
+		_, err = repo.SetOwner(domain.Owner{Login: login})
+	}
 	if err == nil && len(oldKey) != ed25519.PrivateKeySize {
 		err = ErrNoNodePrivateKey
 	}
@@ -269,12 +280,19 @@ func (repo *AuthRepo) GetRecoveryPhrase(login, password string) (string, error) 
 		return "", err
 	}
 	defer security.Wipe(masterKey)
-	passwordKey, err := security.DeriveDatabaseKey(login, password)
+	simpleStoreKey, err := security.DeriveSimpleDatabaseKey(login, password)
 	if err != nil {
 		return "", err
 	}
-	defer security.Wipe(passwordKey)
-	if subtle.ConstantTimeCompare(masterKey, passwordKey) != 1 {
+	defer security.Wipe(simpleStoreKey)
+	storeKey, err := security.DeriveDatabaseKey(login, password)
+	if err != nil {
+		return "", err
+	}
+	defer security.Wipe(storeKey)
+	isPasswordRight := subtle.ConstantTimeCompare(masterKey, storeKey) == 1 ||
+		subtle.ConstantTimeCompare(masterKey, simpleStoreKey) == 1
+	if !isPasswordRight {
 		return "", local_store.ErrWrongPassword
 	}
 	if err = repo.saveNodePrivateKey(); err != nil {
@@ -394,9 +412,8 @@ func (repo *AuthRepo) saveNodePrivateKey() error {
 	return repo.db.Set(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodePrivateKeyName).Build(), repo.PrivateKey())
 }
 
-// deriveNewStoreKey derives the store key of the new login and password. The
-// old pair gives the old key and keeps the old phrase working, so it is
-// refused.
+// deriveNewStoreKey derives the store key of the new login and password. The old
+// pair is refused, also when it derives another key now.
 func deriveNewStoreKey(oldStoreKey []byte, login, password string) ([]byte, error) {
 	if login == "" || password == "" {
 		return nil, ErrEmptyCredentials
@@ -405,7 +422,14 @@ func deriveNewStoreKey(oldStoreKey []byte, login, password string) ([]byte, erro
 	if err != nil {
 		return nil, err
 	}
-	if subtle.ConstantTimeCompare(oldStoreKey, newStoreKey) == 1 {
+	simpleStoreKey, err := security.DeriveSimpleDatabaseKey(login, password)
+	if err != nil {
+		return nil, err
+	}
+	defer security.Wipe(simpleStoreKey)
+	isSamePassword := subtle.ConstantTimeCompare(oldStoreKey, newStoreKey) == 1 ||
+		subtle.ConstantTimeCompare(oldStoreKey, simpleStoreKey) == 1
+	if isSamePassword {
 		security.Wipe(newStoreKey)
 		return nil, ErrSamePassword
 	}
@@ -454,9 +478,8 @@ func (repo *AuthRepo) rotateNodePrivateKey(oldKey ed25519.PrivateKey, newStoreKe
 	return nil
 }
 
-// DeriveNodePrivateKey returns the v2 node private key of the open store's key.
-// A store restored by a login and password that never changed has no stored
-// key yet, and its account may be on this one or on the v1 one.
+// DeriveNodePrivateKey returns the node private key of the open store's key, the
+// one the recovery phrase gives.
 func (repo *AuthRepo) DeriveNodePrivateKey() (ed25519.PrivateKey, error) {
 	storeKey, err := repo.db.GetEncryptionKey()
 	if err != nil {
@@ -464,6 +487,37 @@ func (repo *AuthRepo) DeriveNodePrivateKey() (ed25519.PrivateKey, error) {
 	}
 	defer security.Wipe(storeKey)
 	return security.DeriveNodePrivateKey(storeKey, repo.network)
+}
+
+// ListSimpleNodePrivateKeys returns the node private keys an older account has.
+func (repo *AuthRepo) ListSimpleNodePrivateKeys() ([]ed25519.PrivateKey, error) {
+	recordKey := local_store.NewPrefixBuilder(AuthRepoName).AddRootID(simpleNodeKeysName).Build()
+	data, err := repo.db.Get(recordKey)
+	if local_store.IsNotFoundError(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var keys []ed25519.PrivateKey
+	return keys, json.Unmarshal(data, &keys)
+}
+
+// IsSimpleNodeId reports whether the node private key comes from the simple store
+// key, or an even older one.
+func (repo *AuthRepo) IsSimpleNodeId(login, password string) (bool, error) {
+	storeKey, err := security.DeriveDatabaseKey(login, password)
+	if err != nil {
+		return false, err
+	}
+	defer security.Wipe(storeKey)
+	nodePrivateKey, err := security.DeriveNodePrivateKey(storeKey, repo.network)
+	return !nodePrivateKey.Equal(repo.PrivateKey()), err
+}
+
+// IsFirstLogin reports whether this device has no account yet.
+func (repo *AuthRepo) IsFirstLogin() bool {
+	return repo.db.IsFirstRun() && !repo.db.IsInMemory()
 }
 
 // SetNodePrivateKey makes key the node private key, as a restore does once
@@ -479,6 +533,25 @@ func (repo *AuthRepo) SetNodePrivateKey(key ed25519.PrivateKey) error {
 	repo.privateKey = key
 	repo.mx.Unlock()
 	return nil
+}
+
+// GetNodeIdChangeKey returns the key that signs this device's NodeId changes and
+// makes it on the first call. It is random: the login, the password and the
+// recovery phrase don't give it.
+func (repo *AuthRepo) GetNodeIdChangeKey() (ed25519.PrivateKey, error) {
+	recordKey := local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodeIdChangeKeyName).Build()
+	nodeIdChangeKey, err := repo.db.Get(recordKey)
+	if err == nil {
+		return nodeIdChangeKey, nil
+	}
+	if !local_store.IsNotFoundError(err) {
+		return nil, err
+	}
+	_, newNodeIdChangeKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return nil, err
+	}
+	return newNodeIdChangeKey, repo.db.Set(recordKey, newNodeIdChangeKey)
 }
 
 // SetNodeIdChanges keeps the signed changes of the account's NodeId.
@@ -545,4 +618,73 @@ func (repo *AuthRepo) readOldNodePrivateKeys() ([]ed25519.PrivateKey, error) {
 	}
 	var oldKeys []ed25519.PrivateKey
 	return oldKeys, json.Unmarshal(data, &oldKeys)
+}
+
+// openStore opens the store with the key the login and password derive. Older
+// stores and stores in memory have the simple one. An opened store keeps the key,
+// so it is not wiped.
+func (repo *AuthRepo) openStore(login, password string) ([]byte, error) {
+	if !repo.IsFirstLogin() {
+		simpleStoreKey, err := security.DeriveSimpleDatabaseKey(login, password)
+		if err != nil {
+			return nil, err
+		}
+		err = repo.db.Run(simpleStoreKey)
+		if repo.db.IsInMemory() || !errors.Is(err, local_store.ErrWrongPassword) {
+			return simpleStoreKey, err
+		}
+	}
+	storeKey, err := security.DeriveDatabaseKey(login, password)
+	if err != nil {
+		return nil, err
+	}
+	return storeKey, repo.db.Run(storeKey)
+}
+
+// prepareRestore writes what a restore by the login and password needs: the node
+// private keys and an owner with no UserId. The simple keys are kept apart until
+// the user says the account is an old one.
+func (repo *AuthRepo) prepareRestore(storeKey []byte, login, password string) error {
+	nodePrivateKey, err := security.DeriveNodePrivateKey(storeKey, repo.network)
+	if err != nil {
+		return err
+	}
+	simpleStoreKey, err := security.DeriveSimpleDatabaseKey(login, password)
+	if err != nil {
+		return err
+	}
+	defer security.Wipe(simpleStoreKey)
+	simpleNodePrivateKey, err := security.DeriveNodePrivateKey(simpleStoreKey, repo.network)
+	if err != nil {
+		return err
+	}
+	identityKey, err := security.DeriveIdentityKey(login, password, repo.network)
+	if err != nil {
+		return err
+	}
+	simpleNodePrivateKeysData, err := json.Marshal([]ed25519.PrivateKey{simpleNodePrivateKey, identityKey})
+	if err != nil {
+		return err
+	}
+	ownerData, err := json.Marshal(domain.Owner{Login: login, CreatedAt: time.Now()})
+	if err != nil {
+		return err
+	}
+
+	txn, err := repo.db.NewTxn()
+	if err != nil {
+		return err
+	}
+	defer txn.Rollback()
+	for name, data := range map[string][]byte{
+		nodePrivateKeyName: nodePrivateKey,
+		simpleNodeKeysName: simpleNodePrivateKeysData,
+		DefaultOwnerKey:    ownerData,
+	} {
+		recordKey := local_store.NewPrefixBuilder(AuthRepoName).AddRootID(name).Build()
+		if err = txn.Set(recordKey, data); err != nil {
+			return err
+		}
+	}
+	return txn.Commit()
 }

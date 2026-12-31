@@ -70,6 +70,12 @@ const (
 
 	defaultAverageRTT int64 = 125000
 
+	// an ed25519 NodeId in base58, as the lower-cased search query has it
+	nodeIdPrefix = "12d3koow"
+	nodeIdLength = 52
+
+	maxSignedProfileSize = 64 << 10
+
 	DefaultWarpnetUserNetwork = "warpnet"
 	mastodonNetwork           = "mastodon"
 	threadsNetwork            = "threads"
@@ -105,6 +111,9 @@ func (repo *UserRepo) CreateWithTTL(user domain.User, ttl time.Duration) (domain
 	}
 	user.NodeIdChanges = nil // only a node that knows the user follows its NodeId changes
 	user.IsFrozen = false    // only this node's own check freezes a user
+	if user.SignedRecord.Size() > maxSignedProfileSize {
+		user.SignedRecord = nil
+	}
 	if user.CreatedAt.IsZero() {
 		user.CreatedAt = time.Now()
 	}
@@ -244,6 +253,9 @@ func (repo *UserRepo) Update(userId string, newUser domain.User) (domain.User, e
 	if newUser.NodeId != "" {
 		existingUser.NodeId = newUser.NodeId
 	}
+	if newUser.SignedRecord != nil && newUser.SignedRecord.Size() <= maxSignedProfileSize {
+		existingUser.SignedRecord = newUser.SignedRecord
+	}
 	if newUser.Network != "" {
 		existingUser.Network = newUser.Network
 	}
@@ -373,6 +385,7 @@ func (repo *UserRepo) UpdateNodeId(userId, oldNodeId string, user domain.User) (
 	}
 	existingUser.NodeId = user.NodeId
 	existingUser.NodeIdChanges = user.NodeIdChanges
+	existingUser.NodeIdChangeKey = user.NodeIdChangeKey
 	existingUser.IsFrozen = user.IsFrozen
 
 	bt, err := json.Marshal(existingUser)
@@ -558,10 +571,10 @@ func (repo *UserRepo) List(limit *uint64, cursor *string) ([]domain.User, string
 }
 
 // Search returns users whose Username, Bio, or NodeId contains the
-// (lower-cased) query. This is a server-side scan-and-filter — it
-// preserves the cursor for incremental pages but still touches every
-// matching record in the prefix range. A true substring index belongs
-// here later; the API shape is forward-compatible.
+// (lower-cased) query, and a whole NodeId only the users who have it. This is a
+// server-side scan-and-filter — it preserves the cursor for incremental pages but
+// still touches every matching record in the prefix range. A true substring index
+// belongs here later; the API shape is forward-compatible.
 func (repo *UserRepo) Search(query string, limit *uint64, cursor *string) ([]domain.User, string, error) {
 	q := strings.ToLower(strings.TrimSpace(query))
 	if q == "" {
@@ -624,6 +637,12 @@ func (repo *UserRepo) Search(query string, limit *uint64, cursor *string) ([]dom
 }
 
 func matchesUserQuery(u domain.User, q string) bool {
+	isNodeId := len(q) == nodeIdLength && strings.HasPrefix(q, nodeIdPrefix)
+	if isNodeId {
+		return slices.ContainsFunc(u.ListNodeIds(), func(nodeId string) bool {
+			return strings.EqualFold(nodeId, q)
+		})
+	}
 	if strings.Contains(strings.ToLower(u.Id), q) {
 		return true
 	}

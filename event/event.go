@@ -364,18 +364,41 @@ type LoginEvent struct {
 // LoginResponse defines model for LoginResponse.
 type LoginResponse = domain.AuthNodeInfo
 
-// RestoreResponse defines model for RestoreResponse: an empty User means no
-// peer knows the account yet.
-type RestoreResponse struct {
+// RestoreEvent defines model for RestoreEvent: an empty UserId only searches
+// for the candidates, the picked one's UserId restores it.
+type RestoreEvent struct {
+	UserId            string `json:"user_id,omitempty"`
+	IsUnsignedAllowed bool   `json:"is_unsigned_allowed,omitempty"`
+	// IsOldAccount searches by the NodeIds older accounts had too.
+	IsOldAccount bool `json:"is_old_account,omitempty"`
+}
+
+// RestoreCandidate defines model for RestoreCandidate.
+type RestoreCandidate struct {
 	User            domain.User `json:"user"`
-	TweetsCount     int         `json:"tweets_count"`
-	FollowersCount  int         `json:"followers_count"`
-	FollowingsCount int         `json:"followings_count"`
+	PeersCount      int         `json:"peers_count"`
+	IsSigned        bool        `json:"is_signed"` // the account's own key names the user
+	IsProfileSigned bool        `json:"is_profile_signed"`
+	IsOnline        bool        `json:"is_online"` // the old device still answers
+}
+
+// RestoreResponse defines model for RestoreResponse: no Candidates means no peer
+// knows the account yet. Followings wait for the user to confirm them.
+type RestoreResponse struct {
+	Candidates         []RestoreCandidate `json:"candidates,omitempty"`
+	User               domain.User        `json:"user"`
+	TweetsCount        int                `json:"tweets_count"`
+	SkippedTweetsCount int                `json:"skipped_tweets_count"` // unsigned ones the user did not allow
+	FollowersCount     int                `json:"followers_count"`
+	Followings         []domain.User      `json:"followings,omitempty"`
 }
 
 // RecoveryPhraseResponse defines model for RecoveryPhraseResponse.
 type RecoveryPhraseResponse struct {
 	Phrase string `json:"phrase"`
+	// IsOnlyForThisDevice: another device can't find the account by the phrase.
+	IsOnlyForThisDevice bool `json:"is_only_for_this_device,omitempty"`
+	IsSimpleNodeId      bool `json:"is_simple_node_id,omitempty"`
 }
 
 // GetRecoveryPhraseEvent defines model for GetRecoveryPhraseEvent.

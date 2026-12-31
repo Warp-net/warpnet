@@ -29,6 +29,7 @@ package handler
 
 import (
 	"context"
+	"crypto/ed25519"
 	"errors"
 	"fmt"
 	"slices"
@@ -88,6 +89,7 @@ type UserFetcher interface {
 
 type UserAuthStorer interface {
 	GetOwner() domain.Owner
+	PrivateKey() ed25519.PrivateKey
 }
 
 type UserSearchLimiter interface {
@@ -107,6 +109,7 @@ func StreamGetUserHandler(
 	streamer UserStreamer,
 ) warpnet.WarpHandlerFunc {
 	pool := warpnet.NewObjectPool[event.GetUserEvent]()
+	userIdentity := identity.NewIdentity(repo)
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
 		ev := pool.Get()
 		defer pool.Release(ev)
@@ -144,7 +147,9 @@ func StreamGetUserHandler(
 			u.FollowersCount = int64(followersCount)   //nolint:gosec
 			u.FollowingsCount = int64(followingsCount) //nolint:gosec
 
-			return u, nil
+			signer := identity.NewSigner(authRepo.PrivateKey())
+			u.SignedRecord, err = signer.SignProfile(u)
+			return u, err
 		}
 
 		otherUser, err := repo.Get(ev.UserId)
@@ -160,6 +165,10 @@ func StreamGetUserHandler(
 			if fetchErr != nil || fetchedUser.Username == "" {
 				return nil, fmt.Errorf("get user: other user %w", err)
 			}
+			// only the user's own node tells its NodeId change key
+			if fetchedUser.NodeId != nodeId {
+				fetchedUser.NodeIdChangeKey = nil
+			}
 			_, _ = repo.Create(fetchedUser)
 			return fetchedUser, nil
 		}
@@ -173,6 +182,10 @@ func StreamGetUserHandler(
 			updatedUser, err := updateOtherUser(ev, otherUser, streamer)
 			if err != nil {
 				return
+			}
+			// only the user's own node tells its NodeId change key
+			if updatedUser.NodeId == otherUser.NodeId {
+				_, _ = userIdentity.UpdateNodeId(updatedUser)
 			}
 			_, _ = repo.Update(updatedUser.Id, updatedUser)
 		}(*ev)
@@ -501,6 +514,9 @@ func storeUsers(userRepo UserFetcher, users []domain.User, sourceNodeId string, 
 		if user.NodeId == bridge.GatewayNodeID() || bridge.IsBridgedUserID(user.Id) {
 			_, _ = userRepo.CreateWithTTL(user, bridgedUserTTL)
 			continue
+		}
+		if user.NodeId != sourceNodeId {
+			user.NodeIdChangeKey = nil
 		}
 		_, _ = userRepo.Create(user)
 		local, err := userRepo.Get(user.Id)

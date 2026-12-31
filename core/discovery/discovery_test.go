@@ -802,7 +802,7 @@ func signedNodeIdChange(t *testing.T, userId string) (from, to string, change do
 	require.NoError(t, err)
 	_, newKey, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
-	chain, err := identity.Chain(nil).Extend(userId, oldKey, newKey)
+	chain, err := identity.Chain(nil).Extend(userId, nil, oldKey, newKey)
 	require.NoError(t, err)
 	return chain[0].From, chain[0].To, chain[0]
 }

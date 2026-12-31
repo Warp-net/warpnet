@@ -29,6 +29,7 @@ resulting from the use or misuse of this software.
 package database
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"encoding/hex"
 	"fmt"
@@ -200,13 +201,13 @@ func TestChangePasswordChangesTheNodeIdAndKeepsTheWallet(t *testing.T) {
 	require.ErrorIs(t, NewAuthRepo(db, "testnet").ChangePassword("alice", "Old1234$", "alice", "Old1234$"), ErrSamePassword)
 	require.True(t, db.IsClosed())
 
-	changed := NewAuthRepo(db, "testnet")
-	require.NoError(t, changed.ChangePassword("alice", "Old1234$", "carol", "Old1234$"), "a new login alone is a new pair")
+	changedRepo := NewAuthRepo(db, "testnet")
+	require.NoError(t, changedRepo.ChangePassword("alice", "Old1234$", "carol", "Old1234$"), "a new login alone is a new pair")
 	require.False(t, db.IsClosed())
-	newNodePrivateKey := requireNodeIdChange(t, changed, nodePrivateKey, "carol", "Old1234$")
-	require.Equal(t, nodePrivateKey, changed.GetFirstNodePrivateKey())
-	require.Equal(t, "alice", changed.GetOwner().Login, "the first login keeps salting the wallet")
-	changed.Logout()
+	newNodePrivateKey := requireNodeIdChange(t, changedRepo, nodePrivateKey, "carol", "Old1234$")
+	require.Equal(t, nodePrivateKey, changedRepo.GetFirstNodePrivateKey())
+	require.Equal(t, "alice", changedRepo.GetOwner().Login, "the first login keeps salting the wallet")
+	changedRepo.Logout()
 
 	require.ErrorIs(t, NewAuthRepo(db, "testnet").RestoreAccess(oldPhrase, "dave", "Other1234$"), ErrWrongRecoveryPhrase, "a new pair turns the old phrase off")
 	relogged := NewAuthRepo(db, "testnet")
@@ -255,7 +256,7 @@ func TestRestoreByPhraseCreatesTheStoreOnAnEmptyDevice(t *testing.T) {
 	oldStoreKey := mustStoreKey(t, "alice", "Old1234$")
 	phrase, err := security.EncodeMnemonic(oldStoreKey)
 	require.NoError(t, err)
-	phraseKey, err := security.DeriveNodePrivateKey(oldStoreKey, "testnet")
+	derivedNodePrivateKey, err := security.DeriveNodePrivateKey(oldStoreKey, "testnet")
 	require.NoError(t, err)
 
 	db, err := local_store.New(t.TempDir(), local_store.DefaultOptions())
@@ -263,7 +264,7 @@ func TestRestoreByPhraseCreatesTheStoreOnAnEmptyDevice(t *testing.T) {
 	t.Cleanup(db.Close)
 	repo := NewAuthRepo(db, "testnet")
 	require.NoError(t, repo.RestoreAccess(phrase, "carol", "New1234$"))
-	requireNodeIdChange(t, repo, phraseKey, "carol", "New1234$")
+	requireNodeIdChange(t, repo, derivedNodePrivateKey, "carol", "New1234$")
 	require.Equal(t, "carol", repo.GetOwner().Login)
 	require.Empty(t, repo.GetOwner().UserId)
 	repo.Logout()
@@ -275,34 +276,184 @@ func TestRestoreByPhraseCreatesTheStoreOnAnEmptyDevice(t *testing.T) {
 	relogged.Logout()
 }
 
-func TestRestoreByPairKeepsBothNodePrivateKeysOpen(t *testing.T) {
+// newOldAccount makes the store of an account from before a guess was made dear.
+func newOldAccount(t *testing.T) (*local_store.DB, ed25519.PrivateKey) {
+	t.Helper()
+	db, err := local_store.New(t.TempDir(), local_store.DefaultOptions())
+	require.NoError(t, err)
+	t.Cleanup(db.Close)
+	storeKey, err := security.DeriveSimpleDatabaseKey("alice", "Old1234$")
+	require.NoError(t, err)
+	nodePrivateKey, err := security.DeriveNodePrivateKey(storeKey, "testnet")
+	require.NoError(t, err)
+	require.NoError(t, db.Run(storeKey))
+	require.NoError(t, NewAuthRepo(db, "testnet").SetNodePrivateKey(nodePrivateKey))
+	_, err = NewAuthRepo(db, "testnet").SetOwner(domain.Owner{UserId: "user", Login: "alice"})
+	require.NoError(t, err)
+	db.Close()
+	return db, nodePrivateKey
+}
+
+func TestAnOldAccountKeepsItsNodeIdUntilItsPairChanges(t *testing.T) {
+	db, nodePrivateKey := newOldAccount(t)
+	repo := NewAuthRepo(db, "testnet")
+	require.ErrorIs(t, repo.Authenticate("alice", "Wrong1234$"), local_store.ErrWrongPassword)
+	require.NoError(t, repo.Authenticate("alice", "Old1234$"))
+	require.Equal(t, nodePrivateKey, repo.PrivateKey(), "an update moves nobody")
+	phrase, err := repo.GetRecoveryPhrase("alice", "Old1234$")
+	require.NoError(t, err)
+	isSimpleNodeId, err := repo.IsSimpleNodeId("alice", "Old1234$")
+	require.NoError(t, err)
+	require.True(t, isSimpleNodeId)
+	require.NoError(t, repo.Authenticate("alice", "Old1234$"), "a second login into the open store")
+	require.ErrorIs(t, repo.Authenticate("alice", "Wrong1234$"), local_store.ErrWrongPassword)
+	repo.Logout()
+
+	require.ErrorIs(t, NewAuthRepo(db, "testnet").ChangePassword("alice", "Old1234$", "alice", "Old1234$"), ErrSamePassword,
+		"the same pair would stay cheap to guess by the old NodeId")
+	require.ErrorIs(t, NewAuthRepo(db, "testnet").RestoreAccess(phrase, "alice", "Old1234$"), ErrSamePassword)
+
+	changedRepo := NewAuthRepo(db, "testnet")
+	require.NoError(t, changedRepo.ChangePassword("alice", "Old1234$", "carol", "New1234$"))
+	requireNodeIdChange(t, changedRepo, nodePrivateKey, "carol", "New1234$")
+	isSimpleNodeId, err = changedRepo.IsSimpleNodeId("carol", "New1234$")
+	require.NoError(t, err)
+	require.False(t, isSimpleNodeId)
+	changedRepo.Logout()
+}
+
+func TestTheLoginAndPasswordAloneGiveTheNodeId(t *testing.T) {
+	var keys []ed25519.PrivateKey
+	for range 2 {
+		db, err := local_store.New(t.TempDir(), local_store.DefaultOptions())
+		require.NoError(t, err)
+		t.Cleanup(db.Close)
+		repo := NewAuthRepo(db, "testnet")
+		require.True(t, repo.IsFirstLogin())
+		require.NoError(t, repo.Authenticate("alice", "Old1234$"))
+		require.False(t, repo.IsFirstLogin())
+		keys = append(keys, repo.PrivateKey())
+		repo.Logout()
+	}
+	require.Equal(t, keys[0], keys[1], "two devices, one NodeId")
+
+	db, err := local_store.New(t.TempDir(), local_store.DefaultOptions())
+	require.NoError(t, err)
+	t.Cleanup(db.Close)
+	restored := NewAuthRepo(db, "testnet")
+	require.NoError(t, restored.RestoreAccess("", "alice", "Old1234$"))
+	require.Equal(t, keys[0], restored.PrivateKey(), "a restore starts on it too")
+	restored.Logout()
+}
+
+func TestRestoreByPairKeepsTheOldNodePrivateKeysApart(t *testing.T) {
 	db, err := local_store.New(t.TempDir(), local_store.DefaultOptions())
 	require.NoError(t, err)
 	t.Cleanup(db.Close)
 	repo := NewAuthRepo(db, "testnet")
 	require.NoError(t, repo.RestoreAccess("", "alice", "Old1234$"))
 
-	v1, err := security.DeriveIdentityKey("alice", "Old1234$", "testnet")
+	simpleStoreKey, err := security.DeriveSimpleDatabaseKey("alice", "Old1234$")
 	require.NoError(t, err)
-	v2, err := security.DeriveNodePrivateKey(mustStoreKey(t, "alice", "Old1234$"), "testnet")
+	simpleNodePrivateKey, err := security.DeriveNodePrivateKey(simpleStoreKey, "testnet")
 	require.NoError(t, err)
-	require.Equal(t, v1, repo.PrivateKey(), "no key is stored before peers answer")
+	identityKey, err := security.DeriveIdentityKey("alice", "Old1234$", "testnet")
+	require.NoError(t, err)
+	simpleNodePrivateKeys, err := repo.ListSimpleNodePrivateKeys()
+	require.NoError(t, err)
+	require.Equal(t, []ed25519.PrivateKey{simpleNodePrivateKey, identityKey}, simpleNodePrivateKeys)
+	require.NotContains(t, repo.ListNodePrivateKeys(), identityKey, "the node never runs on a NodeId that is cheap to guess")
+	require.NotContains(t, repo.ListNodePrivateKeys(), simpleNodePrivateKey)
 	require.Equal(t, "alice", repo.GetOwner().Login, "the store is marked as a restore before anything else")
 	require.Empty(t, repo.GetOwner().UserId)
-	derived, err := repo.DeriveNodePrivateKey()
-	require.NoError(t, err)
-	require.Equal(t, v2, derived)
 
-	require.NoError(t, repo.SetNodePrivateKey(v2))
-	require.Equal(t, v2, repo.PrivateKey())
+	require.NoError(t, repo.SetNodePrivateKey(identityKey))
 	repo.Logout()
 	relogged := NewAuthRepo(db, "testnet")
 	require.NoError(t, relogged.Authenticate("alice", "Old1234$"))
-	require.Equal(t, v2, relogged.PrivateKey(), "the key peers know stays")
+	require.Equal(t, identityKey, relogged.PrivateKey(), "the key peers know stays")
 	relogged.Logout()
 
 	require.ErrorIs(t, NewAuthRepo(db, "testnet").RestoreAccess("", "alice", "Old1234$"), ErrAccountExists)
 	require.ErrorIs(t, repo.SetNodePrivateKey(nil), ErrNoNodePrivateKey)
+}
+
+func TestAFirstStartCutShortStartsAgain(t *testing.T) {
+	storeKey := mustStoreKey(t, "alice", "Old1234$")
+
+	db, err := local_store.New(t.TempDir(), local_store.DefaultOptions())
+	require.NoError(t, err)
+	t.Cleanup(db.Close)
+	require.NoError(t, db.Run(bytes.Clone(storeKey)), "the app dies before it writes anything")
+	db.Close()
+	pairRepo := NewAuthRepo(db, "testnet")
+	require.ErrorIs(t, pairRepo.Authenticate("alice", "Wrong1234$"), local_store.ErrWrongPassword)
+	require.False(t, pairRepo.IsFirstLogin(), "a wrong password erases nothing")
+	require.ErrorIs(t, pairRepo.Authenticate("alice", "Old1234$"), ErrFirstStartCutShort)
+	require.True(t, pairRepo.IsFirstLogin(), "the user picks a sign-up or a restore again")
+	require.NoError(t, pairRepo.Authenticate("carol", "New1234$"), "and may pick another login")
+	pairRepo.Logout()
+	require.NoError(t, db.Run(mustStoreKey(t, "carol", "New1234$")))
+	recordKey := local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodePrivateKeyName).Build()
+	require.NoError(t, db.Delete(recordKey))
+	require.NoError(t, db.Set(local_store.NewPrefixBuilder("/TWEETS").AddRootID("kept").Build(), []byte("tweet")))
+	db.Close()
+	require.NotErrorIs(t, pairRepo.Authenticate("carol", "New1234$"), ErrFirstStartCutShort, "a store with any record is never erased")
+	pairRepo.Logout()
+
+	phrase, err := security.EncodeMnemonic(storeKey)
+	require.NoError(t, err)
+	derivedNodePrivateKey, err := security.DeriveNodePrivateKey(storeKey, "testnet")
+	require.NoError(t, err)
+	otherDb, err := local_store.New(t.TempDir(), local_store.DefaultOptions())
+	require.NoError(t, err)
+	t.Cleanup(otherDb.Close)
+	require.NoError(t, otherDb.Run(bytes.Clone(storeKey)))
+	otherDb.Close()
+	phraseRepo := NewAuthRepo(otherDb, "testnet")
+	require.NoError(t, phraseRepo.RestoreAccess(phrase, "carol", "New1234$"), "the same phrase works again")
+	requireNodeIdChange(t, phraseRepo, derivedNodePrivateKey, "carol", "New1234$")
+	require.Equal(t, "carol", phraseRepo.GetOwner().Login)
+	require.Empty(t, phraseRepo.GetOwner().UserId)
+	phraseRepo.Logout()
+}
+
+func TestASignUpCutShortBeforeItsOwnerStillSignsUp(t *testing.T) {
+	db, err := local_store.New(t.TempDir(), local_store.DefaultOptions())
+	require.NoError(t, err)
+	t.Cleanup(db.Close)
+	require.NoError(t, NewAuthRepo(db, "testnet").Authenticate("alice", "Old1234$"))
+	db.Close()
+
+	repo := NewAuthRepo(db, "testnet")
+	require.NoError(t, repo.Authenticate("alice", "Old1234$"))
+	require.Empty(t, repo.GetOwner().Login)
+	repo.Logout()
+}
+
+func TestTheNodeIdChangeKeyStaysOnTheDeviceAndIsDerivedFromNothing(t *testing.T) {
+	db, _ := newDiskAccount(t)
+	repo := NewAuthRepo(db, "testnet")
+	require.NoError(t, repo.Authenticate("alice", "Old1234$"))
+	nodeIdChangeKey, err := repo.GetNodeIdChangeKey()
+	require.NoError(t, err)
+	require.Len(t, nodeIdChangeKey, ed25519.PrivateKeySize)
+	repo.Logout()
+
+	repo = NewAuthRepo(db, "testnet")
+	require.NoError(t, repo.ChangePassword("alice", "Old1234$", "carol", "New1234$"))
+	keyAfterChange, err := repo.GetNodeIdChangeKey()
+	require.NoError(t, err)
+	require.Equal(t, nodeIdChangeKey, keyAfterChange, "a new login and password keep it")
+	repo.Logout()
+
+	otherDb, _ := newDiskAccount(t)
+	otherRepo := NewAuthRepo(otherDb, "testnet")
+	require.NoError(t, otherRepo.Authenticate("alice", "Old1234$"))
+	otherNodeIdChangeKey, err := otherRepo.GetNodeIdChangeKey()
+	require.NoError(t, err)
+	require.NotEqual(t, nodeIdChangeKey, otherNodeIdChangeKey, "the same login and password on another device give another key")
+	otherRepo.Logout()
 }
 
 func TestRestoreByPairNeedsBothHalves(t *testing.T) {
@@ -656,10 +807,10 @@ func TestAV1AccountMovesToV2OnItsFirstChange(t *testing.T) {
 	require.Equal(t, v1, v1Repo.PrivateKey())
 	v1Repo.Logout()
 
-	changed := NewAuthRepo(db, "testnet")
-	require.NoError(t, changed.ChangePassword("alice", "Old1234$", "carol", "New1234$"))
-	requireNodeIdChange(t, changed, v1, "carol", "New1234$")
-	require.Equal(t, v1, changed.GetFirstNodePrivateKey(), "the v1 wallet stays")
+	changedRepo := NewAuthRepo(db, "testnet")
+	require.NoError(t, changedRepo.ChangePassword("alice", "Old1234$", "carol", "New1234$"))
+	requireNodeIdChange(t, changedRepo, v1, "carol", "New1234$")
+	require.Equal(t, v1, changedRepo.GetFirstNodePrivateKey(), "the v1 wallet stays")
 }
 
 // The node private key is changed while the store is still under the old key.

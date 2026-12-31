@@ -27,6 +27,7 @@ package remote
 import (
 	"crypto/ed25519"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -36,6 +37,7 @@ import (
 
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
 	"github.com/Warp-net/warpnet/security"
@@ -54,6 +56,7 @@ type fakeAuth struct {
 	mx            sync.Mutex
 	authenticated bool
 	logins        int
+	loginErr      error
 	priv          ed25519.PrivateKey
 }
 
@@ -62,7 +65,7 @@ func newFakeAuth(t *testing.T) *fakeAuth {
 
 	_, priv, err := ed25519.GenerateKey(nil)
 	require.NoError(t, err)
-	return &fakeAuth{priv: priv}
+	return &fakeAuth{priv: priv, loginErr: database.ErrWrongPassword}
 }
 
 func (f *fakeAuth) AuthLogin(message event.LoginEvent, _ security.PSK) (event.LoginResponse, error) {
@@ -70,7 +73,7 @@ func (f *fakeAuth) AuthLogin(message event.LoginEvent, _ security.PSK) (event.Lo
 	defer f.mx.Unlock()
 	f.logins++
 	if message.Username != testUsername || message.Password != testPassword {
-		return event.LoginResponse{}, errors.New("authentication failed")
+		return event.LoginResponse{}, fmt.Errorf("authentication failed: %w", f.loginErr)
 	}
 	f.authenticated = true
 	return event.LoginResponse{UserId: "owner-id", Token: "pairing-token", ID: "node-id"}, nil
@@ -259,6 +262,59 @@ func TestBridge_FailedLoginEnrollsNothing(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized,
 		responseError(t, reconnected.send(t, event.PRIVATE_POST_TWEET, struct{}{})).Code)
 	assert.Zero(t, node.callCount())
+}
+
+func TestBridge_TooManyFailedLoginsWait(t *testing.T) {
+	srv, auth, _ := newTestBridge(t)
+	good := event.LoginEvent{Username: testUsername, Password: testPassword}
+
+	for range loginFailuresLimit {
+		dial(t, srv, clientKey(t)).send(t, event.PRIVATE_POST_LOGIN, event.LoginEvent{Username: testUsername, Password: "guess"})
+	}
+	resp := dial(t, srv, clientKey(t)).send(t, event.PRIVATE_POST_LOGIN, good)
+
+	assert.Contains(t, responseError(t, resp).Message, "too many failed logins")
+	assert.Equal(t, loginFailuresLimit, auth.logins, "a refused login costs the node nothing")
+}
+
+func TestBridge_OnlyAWrongPasswordIsAFailedLogin(t *testing.T) {
+	srv, auth, _ := newTestBridge(t)
+	auth.loginErr = errors.New("the password is easy to guess")
+	for range loginFailuresLimit {
+		dial(t, srv, clientKey(t)).send(t, event.PRIVATE_POST_LOGIN, event.LoginEvent{Username: testUsername, Password: "weak"})
+	}
+	resp := dial(t, srv, clientKey(t)).send(t, event.PRIVATE_POST_LOGIN, event.LoginEvent{Username: testUsername, Password: testPassword})
+	assert.Zero(t, responseError(t, resp).Code)
+}
+
+func TestGetClientAddr(t *testing.T) {
+	for name, tt := range map[string]struct {
+		remoteAddr string
+		forwarded  []string
+		want       string
+	}{
+		"no proxy":                          {"203.0.113.7:1", nil, "203.0.113.7:1"},
+		"a proxy on this machine":           {"127.0.0.1:1", []string{"203.0.113.7"}, "203.0.113.7"},
+		"a proxy in the local network":      {"172.17.0.1:1", []string{"2001:db8::1"}, "2001:db8::1"},
+		"the client wrote an address too":   {"127.0.0.1:1", []string{"1.1.1.1, 203.0.113.7"}, "203.0.113.7"},
+		"the client sent a header too":      {"127.0.0.1:1", []string{"1.1.1.1", "203.0.113.7"}, "203.0.113.7"},
+		"a stranger is not a proxy":         {"203.0.113.7:1", []string{"1.1.1.1"}, "203.0.113.7:1"},
+		"a local client without the header": {"192.168.1.5:1", nil, "192.168.1.5:1"},
+	} {
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/ws", nil)
+		r.RemoteAddr = tt.remoteAddr
+		r.Header["X-Forwarded-For"] = tt.forwarded
+		assert.Equal(t, tt.want, getClientAddr(r), name)
+	}
+}
+
+func TestBridge_GoodLoginsAreNotLimited(t *testing.T) {
+	srv, auth, _ := newTestBridge(t)
+	for range loginFailuresLimit + 5 {
+		resp := dial(t, srv, clientKey(t)).send(t, event.PRIVATE_POST_LOGIN, event.LoginEvent{Username: testUsername, Password: testPassword})
+		require.Zero(t, responseError(t, resp).Code, "a demo node logs every visitor in, often from one proxy")
+	}
+	assert.Equal(t, loginFailuresLimit+5, auth.logins)
 }
 
 func TestBridge_LogoutRevokesAuthorityUntilNextLogin(t *testing.T) {

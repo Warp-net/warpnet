@@ -31,6 +31,7 @@ package security
 import (
 	"bytes"
 	"crypto/ed25519"
+	"encoding/hex"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -143,4 +144,21 @@ func TestDeriveNodePrivateKey_FollowsTheStoreKeyAndTheNetwork(t *testing.T) {
 
 	_, err = DeriveNodePrivateKey(nil, testNetwork)
 	assert.ErrorIs(t, err, ErrEmptyPassword)
+}
+
+func TestTheStoreKeyIsDearToGuessOutsideTests(t *testing.T) {
+	require.GreaterOrEqual(t, databaseKeyPasses*databaseKeyMemory, 64*argonTime*argonMemory,
+		"a guess at the login and password costs at least 64 times the old one")
+	require.LessOrEqual(t, databaseKeyMemory, 128*1024, "small servers have no more memory to spare")
+}
+
+func TestOldAccountsKeepTheirStoreKey(t *testing.T) {
+	old, err := DeriveSimpleDatabaseKey(testUser, testPassword)
+	require.NoError(t, err)
+	require.Equal(t, "f611c3053a1e92830634458eeeaf8981afaaad7857654769c655457c3ac0112e", hex.EncodeToString(old), "this key opens stores that exist: it must never change")
+	key, err := DeriveDatabaseKey(testUser, testPassword)
+	require.NoError(t, err)
+	require.NotEqual(t, old, key)
+	_, err = DeriveSimpleDatabaseKey(testUser, "")
+	require.ErrorIs(t, err, ErrEmptyPassword)
 }

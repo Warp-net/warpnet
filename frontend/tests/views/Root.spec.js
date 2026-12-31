@@ -96,6 +96,24 @@ describe('Root.vue', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('offers the sign-up and the restore again after a first start cut short', async () => {
+    warpnetService.isFirstRun.mockResolvedValueOnce(false).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    render(Root, {
+      global: {
+        mocks: { $router: { push: routerPush, replace: routerReplace } },
+        directives: { escape: () => {} },
+        stubs: { LogInComponent: { template: '<button @click="$emit(\'failed\')">fail</button>' }, ProgressBar: true },
+      },
+    });
+    await fireEvent.click(await screen.findByRole('button', { name: 'fail' }));
+    expect(await screen.findByRole('button', { name: 'fail' })).toBeInTheDocument(); // a wrong password changes nothing
+
+    await fireEvent.click(screen.getByRole('button', { name: 'fail' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('The first start on this device was cut short');
+    expect(screen.getByRole('button', { name: 'Sign up' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Restore account' })).toBeInTheDocument();
+  });
+
   it('shows the loader while the first-run probe is pending', async () => {
     // A probe that never settles keeps isFirstRun unresolved.
     renderRoot({ firstRun: new Promise(() => {}) });

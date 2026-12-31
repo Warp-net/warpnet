@@ -470,7 +470,7 @@ func TestStreamGetTweetsHandlerRefreshesWhenEmpty(t *testing.T) {
 		return json.Marshal(event.TweetsResponse{Tweets: []domain.Tweet{{Id: "t1", UserId: "other-user"}}})
 	}}
 
-	out, err := StreamGetTweetsHandler(repo, userRepo, streamer, &stubImageHashes{})(
+	out, err := StreamGetTweetsHandler(repo, userRepo, streamer, &stubImageHashes{}, stubAuth{})(
 		marshal(t, event.GetAllTweetsEvent{UserId: "other-user"}), nil)
 	require.NoError(t, err)
 

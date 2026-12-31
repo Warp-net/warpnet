@@ -72,6 +72,24 @@ func (s *TweetRepoTestSuite) TestCreateAndGetTweet() {
 // tweet lands in the author's timeline keyspace, while a reply to it is a
 // tweet with a parent that lives in the thread index — retrievable via the
 // thread APIs, counted against its parent, and kept out of every timeline.
+func (s *TweetRepoTestSuite) TestASignatureOfAnySizeIsNotKept() {
+	parentId := "signed-parent"
+	for size, isKept := range map[int]bool{maxSignedTweetSize: true, maxSignedTweetSize + 1: false} {
+		record := &domain.SignedRecord{Body: strings.Repeat("x", size)}
+		tweet, err := s.repo.Create("signer", domain.Tweet{UserId: "signer", Text: "a", SignedRecord: record})
+		s.Require().NoError(err)
+		stored, err := s.repo.Get("signer", tweet.Id)
+		s.Require().NoError(err)
+		s.Equal(isKept, stored.SignedRecord != nil)
+
+		reply, err := s.repo.AddReply(domain.Tweet{UserId: "signer", Text: "a", ParentId: &parentId, SignedRecord: record}, false)
+		s.Require().NoError(err)
+		stored, err = s.repo.GetReply(parentId, reply.Id)
+		s.Require().NoError(err)
+		s.Equal(isKept, stored.SignedRecord != nil)
+	}
+}
+
 func (s *TweetRepoTestSuite) TestCreateTweetAndReply() {
 	author := ulid.Make().String()
 

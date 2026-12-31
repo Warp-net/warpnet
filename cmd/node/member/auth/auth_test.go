@@ -47,7 +47,8 @@ import (
 const testNodeID = "12D3KooWMKZFrp1BDKg9amtkv5zWnLhuUXN32nhqMvbtMdV2hz7j"
 
 type fakeAuthRepo struct {
-	mu sync.Mutex
+	isFirstLogin bool
+	mu           sync.Mutex
 
 	authErr   error
 	authCalls []string
@@ -87,8 +88,15 @@ func (f *fakeAuthRepo) ChangePassword(username, password, newUsername, newPasswo
 	return f.authErr
 }
 
-func (f *fakeAuthRepo) GetNodeIdChanges() ([]domain.NodeIdChange, error)  { return nil, nil }
-func (f *fakeAuthRepo) SetNodeIdChanges([]domain.NodeIdChange) error      { return nil }
+func (f *fakeAuthRepo) GetNodeIdChanges() ([]domain.NodeIdChange, error)         { return nil, nil }
+func (f *fakeAuthRepo) SetNodeIdChanges([]domain.NodeIdChange) error             { return nil }
+func (f *fakeAuthRepo) ListSimpleNodePrivateKeys() ([]ed25519.PrivateKey, error) { return nil, nil }
+func (f *fakeAuthRepo) IsSimpleNodeId(string, string) (bool, error)              { return false, nil }
+func (f *fakeAuthRepo) IsFirstLogin() bool                                       { return f.isFirstLogin }
+
+func (f *fakeAuthRepo) GetNodeIdChangeKey() (ed25519.PrivateKey, error) {
+	return ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize)), nil
+}
 func (f *fakeAuthRepo) GetFirstNodePrivateKey() ed25519.PrivateKey        { return f.privKey }
 func (f *fakeAuthRepo) DeriveNodePrivateKey() (ed25519.PrivateKey, error) { return f.privKey, nil }
 func (f *fakeAuthRepo) SetNodePrivateKey(ed25519.PrivateKey) error        { return nil }
@@ -319,10 +327,10 @@ func TestAuthLogin_RecoveryPhraseSetsANewLoginAndPassword(t *testing.T) {
 	users := &fakeUserRepo{}
 	as := newService(t, repo, users, &domain.AuthNodeInfo{ID: testNodeID})
 
-	resp, err := as.AuthLogin(event.LoginEvent{RecoveryPhrase: "twenty four words", Username: "carol", Password: "Renewed1234$"}, security.PSK{})
+	resp, err := as.AuthLogin(event.LoginEvent{RecoveryPhrase: "twenty four words", Username: "carol", Password: "Copper-Island-24-Vivid"}, security.PSK{})
 	require.NoError(t, err)
-	assert.Equal(t, "recovery phrase for carol:Renewed1234$", resp.RecoveryPhrase, "the old phrase is dead, so a new one is shown")
-	assert.Equal(t, []string{"phrase->carol:Renewed1234$"}, repo.authCalls)
+	assert.Equal(t, "recovery phrase for carol:Copper-Island-24-Vivid", resp.RecoveryPhrase, "the old phrase is dead, so a new one is shown")
+	assert.Equal(t, []string{"phrase->carol:Copper-Island-24-Vivid"}, repo.authCalls)
 	assert.Equal(t, "alice", repo.GetOwner().Login, "the first login keeps salting the wallet")
 	assert.True(t, as.IsAuthenticated())
 
@@ -339,13 +347,33 @@ func TestAuthLogin_NewPasswordChangesThePassword(t *testing.T) {
 	assert.ErrorIs(t, err, errMinPasswordLength, "the new password follows the same rules")
 	assert.Empty(t, repo.authCalls)
 
-	resp, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Claude1234$", NewLogin: "carol", NewPassword: " Renewed1234$ "}, security.PSK{})
+	resp, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Claude1234$", NewLogin: "carol", NewPassword: " Copper-Island-24-Vivid "}, security.PSK{})
 	require.NoError(t, err)
-	assert.Equal(t, []string{"alice:Claude1234$->carol:Renewed1234$"}, repo.authCalls)
+	assert.Equal(t, []string{"alice:Claude1234$->carol:Copper-Island-24-Vivid"}, repo.authCalls)
 	assert.Empty(t, resp.RecoveryPhrase, "changing the password turns the phrase off")
 	assert.Zero(t, repo.phraseCalls)
 	assert.Equal(t, "alice", repo.GetOwner().Login, "the first login keeps salting the wallet")
 	assert.True(t, as.IsAuthenticated())
+}
+
+func TestAuthLogin_RefusesANewPasswordThatIsEasyToGuess(t *testing.T) {
+	for name, message := range map[string]event.LoginEvent{
+		"a sign-up": {Username: "alice", Password: "Summer2026!"},
+		"a change":  {Username: "alice", Password: "Claude1234$", NewLogin: "carol", NewPassword: "Summer2026!"},
+		"a phrase":  {Username: "carol", Password: "Summer2026!", RecoveryPhrase: "twenty four words"},
+	} {
+		repo := newFakeAuthRepo()
+		repo.isFirstLogin = true
+		_, err := newService(t, repo, &fakeUserRepo{}, &domain.AuthNodeInfo{ID: testNodeID}).AuthLogin(message, security.PSK{})
+		assert.ErrorIs(t, err, errPasswordEasyToGuess, name)
+		assert.Empty(t, repo.authCalls, name)
+	}
+
+	repo := newFakeAuthRepo()
+	repo.owner = domain.Owner{UserId: "existing-id", Login: "alice"}
+	_, err := newService(t, repo, &fakeUserRepo{}, &domain.AuthNodeInfo{ID: testNodeID}).
+		AuthLogin(event.LoginEvent{Username: "alice", Password: "Claude1234$"}, security.PSK{})
+	assert.NoError(t, err, "an account that exists still logs in")
 }
 
 func TestAuthLogin_NewLoginNeedsANewPassword(t *testing.T) {

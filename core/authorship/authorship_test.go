@@ -122,6 +122,19 @@ func TestFetchActor(t *testing.T) {
 		require.Len(t, repo.created, 1)
 	})
 
+	t.Run("only the actor's own node tells its NodeId change key", func(t *testing.T) {
+		key := []byte("NodeId change key")
+		for actorNodeId, want := range map[string][]byte{nodeId.String(): key, "another-node": nil} {
+			repo := &stubUserStore{}
+			streamer := stubStreamer{fn: func(string, stream.WarpRoute, any) ([]byte, error) {
+				return json.Marshal(domain.User{Id: actorId, NodeId: actorNodeId, NodeIdChangeKey: key})
+			}}
+			_, err := FetchActor(repo, streamer, s, actorId)
+			require.NoError(t, err)
+			require.Equal(t, want, repo.created[0].NodeIdChangeKey, actorNodeId)
+		}
+	})
+
 	t.Run("an already-existing cache entry is not an error", func(t *testing.T) {
 		repo := &stubUserStore{createFn: func(domain.User) (domain.User, error) {
 			return domain.User{}, database.ErrUserAlreadyExists

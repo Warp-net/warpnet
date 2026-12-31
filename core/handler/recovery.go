@@ -28,6 +28,7 @@ resulting from the use or misuse of this software.
 package handler
 
 import (
+	"crypto/ed25519"
 	"strings"
 
 	"github.com/Warp-net/warpnet/core/warpnet"
@@ -38,6 +39,9 @@ import (
 
 type RecoveryPhraseGetter interface {
 	GetRecoveryPhrase(login, password string) (string, error)
+	ListNodePrivateKeys() []ed25519.PrivateKey
+	DeriveNodePrivateKey() (ed25519.PrivateKey, error)
+	IsSimpleNodeId(login, password string) (bool, error)
 }
 
 func StreamGetRecoveryPhraseHandler(authRepo RecoveryPhraseGetter) warpnet.WarpHandlerFunc {
@@ -55,6 +59,19 @@ func StreamGetRecoveryPhraseHandler(authRepo RecoveryPhraseGetter) warpnet.WarpH
 			log.Errorf("recovery phrase: %v", err)
 			return nil, err
 		}
-		return event.RecoveryPhraseResponse{Phrase: phrase}, nil
+		derivedNodePrivateKey, err := authRepo.DeriveNodePrivateKey()
+		if err != nil {
+			return nil, err
+		}
+		isSimpleNodeId, err := authRepo.IsSimpleNodeId(ev.Login, password)
+		if err != nil {
+			return nil, err
+		}
+		nodePrivateKeys := authRepo.ListNodePrivateKeys()
+		return event.RecoveryPhraseResponse{
+			Phrase:              phrase,
+			IsOnlyForThisDevice: !derivedNodePrivateKey.Equal(nodePrivateKeys[0]),
+			IsSimpleNodeId:      isSimpleNodeId,
+		}, nil
 	}
 }

@@ -105,7 +105,7 @@ func main() {
 	}
 	// Bring the in-memory DB up before seeding so the fixed Echo owner is
 	// cached in AuthRepo; otherwise AuthLogin mints a fresh ULID each restart.
-	dbKey, err := security.DeriveDatabaseKey(username, echoPassword)
+	dbKey, err := security.DeriveSimpleDatabaseKey(username, echoPassword)
 	if err != nil {
 		log.Fatalf("failed to derive db key: %v", err)
 	}

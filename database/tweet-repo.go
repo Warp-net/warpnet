@@ -61,6 +61,8 @@ const (
 	viewsSubspace           = "VIEWS"
 	viewersSubspace         = "VIEWERS"
 	repliesSubspace         = "REPLIES"
+
+	maxSignedTweetSize = 16 << 10
 )
 
 type TweetsStorer interface {
@@ -343,6 +345,9 @@ func (repo *TweetRepo) setPinned(userId, tweetId string, pinned bool) (domain.Tw
 func storeTweet(
 	txn local.WarpTransactioner, userId string, tweet domain.Tweet, duration time.Duration, isUpdate bool,
 ) (domain.Tweet, error) {
+	if tweet.SignedRecord.Size() > maxSignedTweetSize {
+		tweet.SignedRecord = nil
+	}
 	fixedKey := local.NewPrefixBuilder(TweetsNamespace).
 		AddRootID(userId).
 		AddRange(local.FixedRangeKey).
