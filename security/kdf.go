@@ -55,13 +55,13 @@ func DeriveIdentityKey(username, password, network string) (ed25519.PrivateKey, 
 	return GenerateKeyFromSeed(seed)
 }
 
-// The NodeId is public and the login and password alone give it, so anyone can
-// check a guess at home and only its price protects the account. It is about
-// 0.85 s on a laptop and 5 s on a Raspberry Pi 4; more memory would be too much
-// for the small servers nodes run on.
+// The price of one guess at a login and password: about 0.9 s on a laptop and 5 s
+// on a Raspberry Pi 4.
 const (
-	databaseKeyTime   = 32
-	databaseKeyMemory = 128 * 1024
+	databaseKeyTime    = 32
+	databaseKeyMemory  = 128 * 1024
+	databaseKeyThreads = 4
+	databaseKeySize    = 32
 )
 
 // DeriveDatabaseKey gives the store key of a login and password.
@@ -69,17 +69,17 @@ func DeriveDatabaseKey(username, password string) ([]byte, error) {
 	if password == "" {
 		return nil, ErrEmptyPassword
 	}
-	passes, memory := uint32(databaseKeyTime), uint32(databaseKeyMemory)
-	if testing.Testing() {
-		passes, memory = argonTime, argonMemory // tests derive hundreds of keys
-	}
 	salt := derivationSalt(databaseKeyContext, username)
-	return argon2.IDKey([]byte(password), salt, passes, memory, argonThreads, keySize), nil
+	if testing.Testing() { // tests derive hundreds of keys
+		return deriveKey([]byte(password), salt), nil
+	}
+	return argon2.IDKey(
+		[]byte(password), salt, databaseKeyTime, databaseKeyMemory, databaseKeyThreads, databaseKeySize,
+	), nil
 }
 
-// DeriveOldDatabaseKey gives the store key accounts made before the price of a
-// guess was raised. Such an account keeps it, and its NodeId with it, until its
-// login and password change.
+// DeriveOldDatabaseKey gives the store key of older accounts. They keep it, and the
+// NodeId with it, until the login and password change.
 func DeriveOldDatabaseKey(username, password string) ([]byte, error) {
 	if password == "" {
 		return nil, ErrEmptyPassword

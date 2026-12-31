@@ -91,6 +91,7 @@ import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import OnboardingTour from "@/components/OnboardingTour.vue";
 import LockScreen from "@/components/LockScreen.vue";
 import {attachScreenLock, screenLock} from "@/lib/screen-lock";
+import {watchFollows} from "@/lib/follow-worker";
 import {t} from "@/i18n";
 
 const DEEP_LINK_EVENT = "deeplink:open";
@@ -224,6 +225,7 @@ export default {
     this.unsubscribeOwner = warpnetService.subscribeOwner((owner) => {
       this.owner = owner;
       attachScreenLock(owner?.user_id);
+      watchFollows(owner?.user_id);
     });
 
     if (this.$refs.banners) {

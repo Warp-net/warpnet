@@ -540,7 +540,7 @@ func (a *App) Call(request AppMessage) (response AppMessage) {
 		node := a.node
 		if node == nil {
 			a.mx.RUnlock()
-			log.Errorf("app: node is not attached, event: %s", request.Path) // the body may carry the login and password
+			log.Errorf("app: node is not attached, event: %s", request.Path)
 			response.Body = newErrorResp("not attached server node")
 			return response
 		}

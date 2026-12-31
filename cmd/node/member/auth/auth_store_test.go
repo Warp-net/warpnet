@@ -185,7 +185,7 @@ func TestTheOwnersDeviceWinsAgainstAStolenPhrase(t *testing.T) {
 	require.NoError(t, err)
 	account, err := database.NewUserRepo(device, "testnet").Get(signUp.UserId)
 	require.NoError(t, err)
-	require.Len(t, account.CancelKey, ed25519.PublicKeySize, "peers learn the cancel key with the profile")
+	require.Len(t, account.NodeIdChangeKey, ed25519.PublicKeySize, "peers learn the NodeId change key with the profile")
 
 	peer := newDiskStore(t)
 	require.NoError(t, peer.Run([]byte("0123456789abcdef0123456789abcdef")))

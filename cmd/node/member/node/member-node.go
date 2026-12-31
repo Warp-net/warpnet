@@ -48,6 +48,7 @@ import (
 	"github.com/Warp-net/warpnet/core/notifications"
 	"github.com/Warp-net/warpnet/core/ratelimit"
 	"github.com/Warp-net/warpnet/core/rating"
+	"github.com/Warp-net/warpnet/core/restore"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/timeline"
 	"github.com/Warp-net/warpnet/core/trust"
@@ -96,7 +97,6 @@ type MemberNode struct {
 	videoEditor      VideoEditor
 	ownerId, network string
 	rateLimits       ratelimit.Settings
-	stopFollows      context.CancelFunc
 }
 
 func NewMemberNode(
@@ -343,10 +343,6 @@ func (m *MemberNode) Start() (err error) {
 	for _, addr := range m.dHashTable.BootstrapNodes() {
 		m.SetMaxNodePriority(addr.ID)
 	}
-
-	var followsCtx context.Context
-	followsCtx, m.stopFollows = context.WithCancel(m.ctx)
-	go handler.ResendSignedFollows(followsCtx, m.followRepo, m.authRepo, m.userRepo, m)
 
 	println()
 	fmt.Printf(
@@ -1030,7 +1026,7 @@ func (m *MemberNode) userHandlers(
 		},
 		{
 			event.PRIVATE_POST_RESTORE,
-			handler.StreamRestoreHandler(authRepo, userRepo, r.tweetRepo, r.mediaRepo, followRepo, m),
+			handler.StreamRestoreHandler(authRepo, restore.NewRestorer(authRepo, userRepo, r.tweetRepo, r.mediaRepo, followRepo, m)),
 		},
 		{
 			event.PUBLIC_GET_WHOTOFOLLOW,
@@ -1258,9 +1254,6 @@ func (m *MemberNode) SimpleConnect(info warpnet.WarpAddrInfo) error {
 func (m *MemberNode) Stop() {
 	if m == nil {
 		return
-	}
-	if m.stopFollows != nil {
-		m.stopFollows()
 	}
 	if m.rating != nil {
 		_ = m.rating.Close()

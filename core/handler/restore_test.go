@@ -40,6 +40,7 @@ import (
 
 	"github.com/Warp-net/warpnet/core/bridge"
 	"github.com/Warp-net/warpnet/core/identity"
+	"github.com/Warp-net/warpnet/core/restore"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
@@ -199,6 +200,19 @@ func (p restorePeersDouble) GenericStream(peer string, path stream.WarpRoute, da
 	return nil, warpnet.ErrNodeIsOffline
 }
 
+const (
+	restoreSearchTime   = 2 * time.Minute
+	restoreRequestDelay = time.Second
+	restoreTweetPages   = 100
+)
+
+func newRestoreHandler(
+	auth *restoreAuthDouble, users *restoreUsersDouble, tweets *restoreTweetsDouble,
+	media *restoreMediaDouble, follows *restoreFollowsDouble, peers restorePeersDouble,
+) warpnet.WarpHandlerFunc {
+	return StreamRestoreHandler(auth, restore.NewRestorer(auth, users, tweets, media, follows, peers))
+}
+
 func newRestoreKey(t *testing.T) (ed25519.PrivateKey, string) {
 	t.Helper()
 	_, key, err := ed25519.GenerateKey(rand.Reader)
@@ -213,12 +227,12 @@ func runRestore(t *testing.T, auth *restoreAuthDouble, members []domain.User, pe
 	users := &restoreUsersDouble{members: members, writes: auth.writes}
 	tweets := &restoreTweetsDouble{writes: auth.writes}
 	media := &restoreMediaDouble{}
-	restore := StreamRestoreHandler(auth, users, tweets, media, &restoreFollowsDouble{}, peers)
+	restoreAccount := newRestoreHandler(auth, users, tweets, media, &restoreFollowsDouble{}, peers)
 	var (
 		resp any
 		err  error
 	)
-	synctest.Test(t, func(*testing.T) { resp, err = restore([]byte(`{"user_id":"user"}`), nil) })
+	synctest.Test(t, func(*testing.T) { resp, err = restoreAccount([]byte(`{"user_id":"user"}`), nil) })
 	return resp, err, users, tweets, media
 }
 
@@ -320,13 +334,13 @@ func TestRestoreLetsTheUserPickWhenPeersDisagree(t *testing.T) {
 		p2: {{Id: "mallory", NodeId: at}},
 	}}
 	users := &restoreUsersDouble{members: members, writes: &writes}
-	restore := StreamRestoreHandler(auth, users, &restoreTweetsDouble{writes: &writes}, &restoreMediaDouble{}, &restoreFollowsDouble{}, disputed)
+	restoreAccount := newRestoreHandler(auth, users, &restoreTweetsDouble{writes: &writes}, &restoreMediaDouble{}, &restoreFollowsDouble{}, disputed)
 	synctest.Test(t, func(t *testing.T) {
-		resp, err := restore([]byte("{}"), nil)
+		resp, err := restoreAccount([]byte("{}"), nil)
 		require.NoError(t, err)
 		require.Len(t, resp.(event.RestoreResponse).Candidates, 2)
-		_, err = restore([]byte(`{"user_id":"nobody"}`), nil)
-		require.ErrorIs(t, err, errNoSuchCandidate)
+		_, err = restoreAccount([]byte(`{"user_id":"nobody"}`), nil)
+		require.ErrorIs(t, err, restore.ErrUnknownCandidate)
 	})
 	require.Empty(t, writes, "nothing is written before the user picks")
 
@@ -361,12 +375,12 @@ func TestRestoreAsksEveryPeerOnceAndSlowly(t *testing.T) {
 	writes := []string{}
 	auth := &restoreAuthDouble{keys: []ed25519.PrivateKey{testSignerKey}, derived: testSignerKey, writes: &writes}
 	users := &restoreUsersDouble{members: []domain.User{{Id: "p1", NodeId: p1}, {Id: "p3", NodeId: p3}}, writes: &writes}
-	restore := StreamRestoreHandler(auth, users, &restoreTweetsDouble{writes: &writes}, &restoreMediaDouble{}, &restoreFollowsDouble{}, peers)
+	restoreAccount := newRestoreHandler(auth, users, &restoreTweetsDouble{writes: &writes}, &restoreMediaDouble{}, &restoreFollowsDouble{}, peers)
 
 	var resp any
 	synctest.Test(t, func(t *testing.T) {
 		var err error
-		resp, err = restore([]byte("{}"), nil)
+		resp, err = restoreAccount([]byte("{}"), nil)
 		require.NoError(t, err)
 	})
 	require.Empty(t, resp.(event.RestoreResponse).Candidates, "no peer knows the account yet")
@@ -378,7 +392,7 @@ func TestRestoreAsksEveryPeerOnceAndSlowly(t *testing.T) {
 	users.members = append(users.members, domain.User{Id: "p2", NodeId: p2})
 	synctest.Test(t, func(t *testing.T) {
 		var err error
-		resp, err = restore([]byte("{}"), nil)
+		resp, err = restoreAccount([]byte("{}"), nil)
 		require.NoError(t, err)
 	})
 	require.Equal(t, "user", resp.(event.RestoreResponse).Candidates[0].User.Id)
@@ -387,7 +401,7 @@ func TestRestoreAsksEveryPeerOnceAndSlowly(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		started := time.Now()
 		var err error
-		resp, err = restore([]byte(`{"user_id":"user"}`), nil)
+		resp, err = restoreAccount([]byte(`{"user_id":"user"}`), nil)
 		require.NoError(t, err)
 		require.Less(t, time.Since(started), restoreSearchTime, "the picked user is not searched again")
 	})
@@ -409,19 +423,19 @@ func TestRestoreRunsOneAtATime(t *testing.T) {
 	writes := []string{}
 	auth := &restoreAuthDouble{keys: []ed25519.PrivateKey{testSignerKey}, derived: testSignerKey, writes: &writes}
 	users := &restoreUsersDouble{members: []domain.User{{Id: "p1", NodeId: p1}}, writes: &writes}
-	restore := StreamRestoreHandler(auth, users, &restoreTweetsDouble{writes: &writes}, &restoreMediaDouble{}, &restoreFollowsDouble{}, restorePeersDouble{})
+	restoreAccount := newRestoreHandler(auth, users, &restoreTweetsDouble{writes: &writes}, &restoreMediaDouble{}, &restoreFollowsDouble{}, restorePeersDouble{})
 
 	synctest.Test(t, func(t *testing.T) {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			_, _ = restore([]byte("{}"), nil)
+			_, _ = restoreAccount([]byte("{}"), nil)
 		}()
 		synctest.Wait()
-		_, err := restore([]byte("{}"), nil)
+		_, err := restoreAccount([]byte("{}"), nil)
 		require.ErrorIs(t, err, errRestoreRunning)
 		<-done
-		_, err = restore([]byte("{}"), nil)
+		_, err = restoreAccount([]byte("{}"), nil)
 		require.NoError(t, err, "the next restore starts once the first is over")
 	})
 }
@@ -445,12 +459,12 @@ func TestRestoreBringsBackFollowersAndFollowings(t *testing.T) {
 		{Id: "gw", NodeId: bridge.GatewayNodeID()},
 	}, writes: &writes}
 	follows := &restoreFollowsDouble{}
-	restore := StreamRestoreHandler(auth, users, &restoreTweetsDouble{writes: &writes}, &restoreMediaDouble{}, follows, peers)
+	restoreAccount := newRestoreHandler(auth, users, &restoreTweetsDouble{writes: &writes}, &restoreMediaDouble{}, follows, peers)
 
 	var resp any
 	synctest.Test(t, func(t *testing.T) {
 		var err error
-		resp, err = restore([]byte(`{"user_id":"user"}`), nil)
+		resp, err = restoreAccount([]byte(`{"user_id":"user"}`), nil)
 		require.NoError(t, err)
 	})
 	restored := resp.(event.RestoreResponse)
@@ -485,9 +499,9 @@ func TestRestoreAsksThePeersBehindACrowdOfLiars(t *testing.T) {
 
 	writes := []string{}
 	auth := &restoreAuthDouble{keys: []ed25519.PrivateKey{testSignerKey}, derived: testSignerKey, writes: &writes}
-	restore := StreamRestoreHandler(auth, &restoreUsersDouble{members: members, writes: &writes}, &restoreTweetsDouble{writes: &writes}, &restoreMediaDouble{}, &restoreFollowsDouble{}, peers)
+	restoreAccount := newRestoreHandler(auth, &restoreUsersDouble{members: members, writes: &writes}, &restoreTweetsDouble{writes: &writes}, &restoreMediaDouble{}, &restoreFollowsDouble{}, peers)
 	synctest.Test(t, func(t *testing.T) {
-		resp, err := restore([]byte("{}"), nil)
+		resp, err := restoreAccount([]byte("{}"), nil)
 		require.NoError(t, err)
 		candidates := resp.(event.RestoreResponse).Candidates
 		require.Len(t, candidates, 2, "the honest peer is heard")
@@ -502,9 +516,9 @@ func TestRestoreCountsOnePeerOnce(t *testing.T) {
 	liar := domain.User{Id: "user", NodeId: testSignerID.String()}
 	peers := restorePeersDouble{users: map[string][]domain.User{members[0].NodeId: {liar, liar, liar}}}
 	auth := &restoreAuthDouble{keys: []ed25519.PrivateKey{testSignerKey}, derived: testSignerKey, writes: &[]string{}}
-	restore := StreamRestoreHandler(auth, &restoreUsersDouble{members: members, writes: auth.writes}, &restoreTweetsDouble{writes: auth.writes}, &restoreMediaDouble{}, &restoreFollowsDouble{}, peers)
+	restoreAccount := newRestoreHandler(auth, &restoreUsersDouble{members: members, writes: auth.writes}, &restoreTweetsDouble{writes: auth.writes}, &restoreMediaDouble{}, &restoreFollowsDouble{}, peers)
 	synctest.Test(t, func(t *testing.T) {
-		resp, err := restore([]byte("{}"), nil)
+		resp, err := restoreAccount([]byte("{}"), nil)
 		require.NoError(t, err)
 		require.Equal(t, 1, resp.(event.RestoreResponse).Candidates[0].PeersCount)
 	})
@@ -530,9 +544,9 @@ func TestRestoreAsksAPeerThatFailedAgain(t *testing.T) {
 				},
 			}
 			auth := &restoreAuthDouble{keys: []ed25519.PrivateKey{testSignerKey}, derived: testSignerKey, writes: &[]string{}}
-			restore := StreamRestoreHandler(auth, &restoreUsersDouble{members: members, writes: auth.writes}, &restoreTweetsDouble{writes: auth.writes}, &restoreMediaDouble{}, &restoreFollowsDouble{}, peers)
+			restoreAccount := newRestoreHandler(auth, &restoreUsersDouble{members: members, writes: auth.writes}, &restoreTweetsDouble{writes: auth.writes}, &restoreMediaDouble{}, &restoreFollowsDouble{}, peers)
 			synctest.Test(t, func(t *testing.T) {
-				resp, err := restore([]byte("{}"), nil)
+				resp, err := restoreAccount([]byte("{}"), nil)
 				require.NoError(t, err)
 				require.Len(t, resp.(event.RestoreResponse).Candidates, 1, "one failure does not hide the account")
 				require.Equal(t, 3, asked, "the pause grows")
@@ -647,9 +661,9 @@ func TestRestoreTellsThatTheOldDeviceStillAnswers(t *testing.T) {
 		},
 	}
 	auth := &restoreAuthDouble{keys: []ed25519.PrivateKey{newKey, first}, derived: newKey, writes: &[]string{}}
-	restore := StreamRestoreHandler(auth, &restoreUsersDouble{members: members, writes: auth.writes}, &restoreTweetsDouble{writes: auth.writes}, &restoreMediaDouble{}, &restoreFollowsDouble{}, peers)
+	restoreAccount := newRestoreHandler(auth, &restoreUsersDouble{members: members, writes: auth.writes}, &restoreTweetsDouble{writes: auth.writes}, &restoreMediaDouble{}, &restoreFollowsDouble{}, peers)
 	synctest.Test(t, func(t *testing.T) {
-		resp, err := restore([]byte("{}"), nil)
+		resp, err := restoreAccount([]byte("{}"), nil)
 		require.NoError(t, err)
 		require.True(t, resp.(event.RestoreResponse).Candidates[0].IsOnline)
 	})
@@ -661,9 +675,9 @@ func TestRestoreReplacesARecordGivenUnderTheSameUserId(t *testing.T) {
 	auth := &restoreAuthDouble{keys: []ed25519.PrivateKey{testSignerKey}, derived: testSignerKey, writes: &writes}
 	users := &restoreUsersDouble{members: members, created: []domain.User{{Id: "user", NodeId: "stranger", Username: "forged"}}, writes: &writes}
 	peers := restorePeersDouble{users: map[string][]domain.User{members[0].NodeId: {{Id: "user", NodeId: testSignerID.String(), Username: "alice"}}}}
-	restore := StreamRestoreHandler(auth, users, &restoreTweetsDouble{writes: &writes}, &restoreMediaDouble{}, &restoreFollowsDouble{}, peers)
+	restoreAccount := newRestoreHandler(auth, users, &restoreTweetsDouble{writes: &writes}, &restoreMediaDouble{}, &restoreFollowsDouble{}, peers)
 	synctest.Test(t, func(t *testing.T) {
-		_, err := restore([]byte(`{"user_id":"user"}`), nil)
+		_, err := restoreAccount([]byte(`{"user_id":"user"}`), nil)
 		require.NoError(t, err)
 	})
 	require.Len(t, users.created, 1)
@@ -691,15 +705,15 @@ func TestRestoreBringsWhatIsMissingToANodeWithTheAccount(t *testing.T) {
 		followedBy: map[string]bool{peer: true},
 	}
 	media := &restoreMediaDouble{}
-	restore := StreamRestoreHandler(auth, users, tweets, media, &restoreFollowsDouble{}, peers)
+	restoreAccount := newRestoreHandler(auth, users, tweets, media, &restoreFollowsDouble{}, peers)
 	var resp any
 	synctest.Test(t, func(t *testing.T) {
 		var err error
-		resp, err = restore([]byte(`{"user_id":"user"}`), nil)
+		resp, err = restoreAccount([]byte(`{"user_id":"user"}`), nil)
 		require.NoError(t, err)
 		require.Zero(t, resp.(event.RestoreResponse).TweetsCount)
 		require.Equal(t, 1, resp.(event.RestoreResponse).UnsignedTweetsCount, "only a tweet the node lacks is counted")
-		resp, err = restore([]byte(`{"user_id":"user","is_unsigned_allowed":true}`), nil)
+		resp, err = restoreAccount([]byte(`{"user_id":"user","is_unsigned_allowed":true}`), nil)
 		require.NoError(t, err)
 	})
 	require.Equal(t, 1, resp.(event.RestoreResponse).TweetsCount)
@@ -716,11 +730,11 @@ func signedRestore(t *testing.T, request string, members []domain.User, peers re
 	t.Helper()
 	auth := &restoreAuthDouble{keys: []ed25519.PrivateKey{testSignerKey}, derived: testSignerKey, writes: &[]string{}}
 	tweets := &restoreTweetsDouble{writes: auth.writes}
-	restore := StreamRestoreHandler(auth, &restoreUsersDouble{members: members, writes: auth.writes}, tweets, &restoreMediaDouble{}, &restoreFollowsDouble{}, peers)
+	restoreAccount := newRestoreHandler(auth, &restoreUsersDouble{members: members, writes: auth.writes}, tweets, &restoreMediaDouble{}, &restoreFollowsDouble{}, peers)
 	var resp any
 	synctest.Test(t, func(t *testing.T) {
 		var err error
-		resp, err = restore([]byte(request), nil)
+		resp, err = restoreAccount([]byte(request), nil)
 		require.NoError(t, err)
 	})
 	return resp.(event.RestoreResponse), tweets
@@ -837,19 +851,19 @@ func TestRestoreAsksForOldNodeIdsOnlyWhenTheUserSaysSo(t *testing.T) {
 		},
 	}
 	auth := &restoreAuthDouble{keys: []ed25519.PrivateKey{newKey}, derived: oldKey, writes: &[]string{}}
-	restore := StreamRestoreHandler(auth, &restoreUsersDouble{members: members, writes: auth.writes}, &restoreTweetsDouble{writes: auth.writes}, &restoreMediaDouble{}, &restoreFollowsDouble{}, peers)
+	restoreAccount := newRestoreHandler(auth, &restoreUsersDouble{members: members, writes: auth.writes}, &restoreTweetsDouble{writes: auth.writes}, &restoreMediaDouble{}, &restoreFollowsDouble{}, peers)
 	synctest.Test(t, func(t *testing.T) {
-		resp, err := restore([]byte("{}"), nil)
+		resp, err := restoreAccount([]byte("{}"), nil)
 		require.NoError(t, err)
 		require.Empty(t, resp.(event.RestoreResponse).Candidates)
 		require.Equal(t, map[string]bool{newNodeId: true}, asked, "the old NodeId would make the login and password cheap to guess")
 
-		resp, err = restore([]byte(`{"is_old_account":true}`), nil)
+		resp, err = restoreAccount([]byte(`{"is_old_account":true}`), nil)
 		require.NoError(t, err)
 		require.Len(t, resp.(event.RestoreResponse).Candidates, 1, "a peer asked before is asked again about the other NodeIds")
 		require.True(t, asked[oldNodeId])
 
-		_, err = restore([]byte(`{"user_id":"user","is_old_account":true}`), nil)
+		_, err = restoreAccount([]byte(`{"user_id":"user","is_old_account":true}`), nil)
 		require.NoError(t, err)
 	})
 	require.Equal(t, oldKey, auth.pinned, "the account stays on the NodeId peers know")

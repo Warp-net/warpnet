@@ -146,7 +146,8 @@ func StreamGetUserHandler(
 			u.FollowersCount = int64(followersCount)   //nolint:gosec
 			u.FollowingsCount = int64(followingsCount) //nolint:gosec
 
-			return signOwnProfile(authRepo, u), nil
+			u.Signed, err = identity.SignProfile(authRepo.PrivateKey(), u)
+			return u, err
 		}
 
 		otherUser, err := repo.Get(ev.UserId)
@@ -180,17 +181,6 @@ func StreamGetUserHandler(
 		}(*ev)
 		return otherUser, nil
 	}
-}
-
-// signOwnProfile signs the owner's profile as it leaves, so every change is
-// signed too.
-func signOwnProfile(authRepo UserAuthStorer, user domain.User) domain.User {
-	signed, err := identity.SignProfile(authRepo.PrivateKey(), user)
-	if err != nil {
-		log.Errorf("get user: sign profile: %v", err)
-	}
-	user.Signed = signed
-	return user
 }
 
 func updateOtherUser(ev event.GetUserEvent, user domain.User, streamer UserStreamer) (domain.User, error) {
@@ -517,7 +507,7 @@ func storeUsers(userRepo UserFetcher, users []domain.User, sourceNodeId string, 
 		}
 		_, _ = userRepo.Create(user)
 		if user.NodeId != sourceNodeId {
-			user.CancelKey = nil // nobody signs it here, so only the user's own node tells it
+			user.NodeIdChangeKey = nil
 		}
 		local, err := userRepo.Get(user.Id)
 		if err != nil {

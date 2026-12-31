@@ -50,7 +50,7 @@ func SignProfile(key ed25519.PrivateKey, user domain.User) (*domain.SignedRecord
 	if err != nil {
 		return nil, err
 	}
-	user = profile(user)
+	user = copyProfile(user)
 	user.NodeId = nodeIds[0]
 	return signRecord(key, profileContext, user)
 }
@@ -64,8 +64,7 @@ func VerifyProfile(record *domain.SignedRecord, nodeIds []string) (domain.User, 
 	return user, err
 }
 
-// SignTweet signs a tweet the way other nodes see it: a sponsored one by its
-// teaser. The username, the pin and what a keeping node adds are left out.
+// SignTweet signs a tweet the way other nodes see it: a sponsored one as its teaser.
 func SignTweet(key ed25519.PrivateKey, tweet domain.Tweet) (*domain.SignedRecord, error) {
 	tweet = tweet.Teaser()
 	tweet.Username, tweet.Network, tweet.Pinned = "", "", false
@@ -88,8 +87,8 @@ func VerifyFollow(record *domain.SignedRecord, nodeIds []string) (domain.Follow,
 	return verifyRecord[domain.Follow](record, followContext, nodeIds)
 }
 
-// signRecord keeps the signed text itself: nodes drop fields they don't know and
-// merge records, so the text can't be built again from what they keep.
+// signRecord keeps the signed text itself: peers merge records and drop fields, so
+// it can't be built again from what they keep.
 func signRecord(key ed25519.PrivateKey, context string, content any) (*domain.SignedRecord, error) {
 	nodeIds, err := ListNodeIds(key)
 	if err != nil {

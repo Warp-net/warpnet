@@ -166,9 +166,8 @@ type IsFollowingResponse struct {
 }
 
 type IsFollowerResponse struct {
-	IsFollower bool `json:"is_follower"`
-	// Signed is the follow as the follower signed it.
-	Signed *domain.SignedRecord `json:"signed,omitempty"`
+	IsFollower bool                 `json:"is_follower"`
+	Signed     *domain.SignedRecord `json:"signed,omitempty"`
 }
 
 type FollowersResponse struct {
@@ -369,22 +368,18 @@ type LoginResponse = domain.AuthNodeInfo
 // RestoreEvent defines model for RestoreEvent: an empty UserId only searches
 // for the candidates, the picked one's UserId restores it.
 type RestoreEvent struct {
-	UserId string `json:"user_id,omitempty"`
-	// IsUnsignedAllowed takes the tweets nobody signed too: they are the peers' word.
-	IsUnsignedAllowed bool `json:"is_unsigned_allowed,omitempty"`
-	// IsOldAccount looks for the account by the NodeIds its login and password gave
-	// before guessing them was made dear.
+	UserId            string `json:"user_id,omitempty"`
+	IsUnsignedAllowed bool   `json:"is_unsigned_allowed,omitempty"`
+	// IsOldAccount searches by the NodeIds older accounts had too.
 	IsOldAccount bool `json:"is_old_account,omitempty"`
 }
 
-// RestoreResponse defines model for RestoreResponse: Candidates answers a
-// search, with none when no peer knows the account yet. Followings are not
-// stored: the user confirms them.
+// RestoreResponse defines model for RestoreResponse: no Candidates means no peer
+// knows the account yet. Followings wait for the user to confirm them.
 type RestoreResponse struct {
-	Candidates  []domain.RestoreCandidate `json:"candidates,omitempty"`
-	User        domain.User               `json:"user"`
-	TweetsCount int                       `json:"tweets_count"`
-	// UnsignedTweetsCount is how many tweets were left out as unsigned.
+	Candidates          []domain.RestoreCandidate  `json:"candidates,omitempty"`
+	User                domain.User                `json:"user"`
+	TweetsCount         int                        `json:"tweets_count"`
 	UnsignedTweetsCount int                        `json:"unsigned_tweets_count"`
 	FollowersCount      int                        `json:"followers_count"`
 	Followings          []domain.RestoredFollowing `json:"followings,omitempty"`
@@ -393,12 +388,9 @@ type RestoreResponse struct {
 // RecoveryPhraseResponse defines model for RecoveryPhraseResponse.
 type RecoveryPhraseResponse struct {
 	Phrase string `json:"phrase"`
-	// IsOnlyForThisDevice: the phrase does not give the account's NodeId, so
-	// no other device can find the account by it.
+	// IsOnlyForThisDevice: another device can't find the account by the phrase.
 	IsOnlyForThisDevice bool `json:"is_only_for_this_device,omitempty"`
-	// IsOldNodeId: the login and password are cheap to guess by the NodeId until
-	// they change.
-	IsOldNodeId bool `json:"is_old_node_id,omitempty"`
+	IsOldNodeId         bool `json:"is_old_node_id,omitempty"`
 }
 
 // GetRecoveryPhraseEvent defines model for GetRecoveryPhraseEvent.
@@ -466,10 +458,9 @@ type NewChatEvent struct {
 
 // NewFollowEvent defines model for NewFollowEvent.
 type NewFollowEvent = struct {
-	FollowerId  domain.ID `json:"follower_id"`
-	FollowingId domain.ID `json:"following_id"`
-	// Signed is the follow as the follower signed it.
-	Signed *domain.SignedRecord `json:"signed,omitempty"`
+	FollowerId  domain.ID            `json:"follower_id"`
+	FollowingId domain.ID            `json:"following_id"`
+	Signed      *domain.SignedRecord `json:"signed,omitempty"`
 }
 
 // NewMessageEvent defines model for NewMessageEvent.

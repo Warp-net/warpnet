@@ -179,21 +179,21 @@ func (s *UserRepoTestSuite) TestSearch_AWholeNodeIdFindsOnlyItsUser() {
 	s.Equal("z-victim", hits[0].Id)
 }
 
-func (s *UserRepoTestSuite) TestCancelKeyComesOnlyWithUpdateNodeId() {
-	key := []byte("cancel key")
-	_, err := s.repo.Create(domain.User{Id: "u-cancel", NodeId: "node-cancel", CancelKey: key})
+func (s *UserRepoTestSuite) TestNodeIdChangeKeyComesOnlyWithUpdateNodeId() {
+	key := []byte("NodeId change key")
+	_, err := s.repo.Create(domain.User{Id: "u-cancel", NodeId: "node-cancel", NodeIdChangeKey: key})
 	s.Require().NoError(err)
-	_, err = s.repo.Update("u-cancel", domain.User{CancelKey: key})
+	_, err = s.repo.Update("u-cancel", domain.User{NodeIdChangeKey: key})
 	s.Require().NoError(err)
 	stored, err := s.repo.Get("u-cancel")
 	s.Require().NoError(err)
-	s.Empty(stored.CancelKey)
+	s.Empty(stored.NodeIdChangeKey)
 
-	_, err = s.repo.UpdateNodeId("u-cancel", "node-cancel", domain.User{NodeId: "node-cancel", CancelKey: key})
+	_, err = s.repo.UpdateNodeId("u-cancel", "node-cancel", domain.User{NodeId: "node-cancel", NodeIdChangeKey: key})
 	s.Require().NoError(err)
 	stored, err = s.repo.Get("u-cancel")
 	s.Require().NoError(err)
-	s.Equal(key, stored.CancelKey)
+	s.Equal(key, stored.NodeIdChangeKey)
 }
 
 func (s *UserRepoTestSuite) TestSearch_CaseInsensitive() {

@@ -59,7 +59,6 @@ func StreamGetRecoveryPhraseHandler(authRepo RecoveryPhraseGetter) warpnet.WarpH
 			log.Errorf("recovery phrase: %v", err)
 			return nil, err
 		}
-		// an account older than the phrase keeps the node private key of its login and password
 		phraseKey, err := authRepo.DeriveNodePrivateKey()
 		if err != nil {
 			return nil, err

@@ -46,6 +46,8 @@ import (
 )
 
 const (
+	loginFailuresLimit = 10
+
 	testUsername = "owner"
 	testPassword = "Owner1234$"
 )
@@ -265,34 +267,22 @@ func TestBridge_TooManyFailedLoginsWait(t *testing.T) {
 	srv, auth, _ := newTestBridge(t)
 	good := event.LoginEvent{Username: testUsername, Password: testPassword}
 
-	for range maxLoginFailures {
+	for range loginFailuresLimit {
 		dial(t, srv, clientKey(t)).send(t, event.PRIVATE_POST_LOGIN, event.LoginEvent{Username: testUsername, Password: "guess"})
 	}
 	resp := dial(t, srv, clientKey(t)).send(t, event.PRIVATE_POST_LOGIN, good)
 
 	assert.Contains(t, responseError(t, resp).Message, "too many failed logins")
-	assert.Equal(t, maxLoginFailures, auth.logins, "a refused login costs the node nothing")
+	assert.Equal(t, loginFailuresLimit, auth.logins, "a refused login costs the node nothing")
 }
 
 func TestBridge_GoodLoginsAreNotLimited(t *testing.T) {
 	srv, auth, _ := newTestBridge(t)
-	for range maxLoginFailures + 5 {
+	for range loginFailuresLimit + 5 {
 		resp := dial(t, srv, clientKey(t)).send(t, event.PRIVATE_POST_LOGIN, event.LoginEvent{Username: testUsername, Password: testPassword})
 		require.Zero(t, responseError(t, resp).Code, "a demo node logs every visitor in, often from one proxy")
 	}
-	assert.Equal(t, maxLoginFailures+5, auth.logins)
-}
-
-func TestClientSubnet(t *testing.T) {
-	for addr, want := range map[string]string{
-		"203.0.113.7:4999":            "203.0.113.7",
-		"[::ffff:203.0.113.7]:4999":   "203.0.113.7",
-		"[2001:db8:1:2:aaaa::1]:4999": "2001:db8:1:2::/64",
-		"[2001:db8:1:2:bbbb::9]:1":    "2001:db8:1:2::/64",
-		"pipe":                        "pipe",
-	} {
-		assert.Equal(t, want, clientSubnet(addr))
-	}
+	assert.Equal(t, loginFailuresLimit+5, auth.logins)
 }
 
 func TestBridge_LogoutRevokesAuthorityUntilNextLogin(t *testing.T) {

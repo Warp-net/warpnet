@@ -422,28 +422,28 @@ func TestASignUpCutShortBeforeItsOwnerStillSignsUp(t *testing.T) {
 	again.Logout()
 }
 
-func TestTheCancelKeyStaysOnTheDeviceAndIsDerivedFromNothing(t *testing.T) {
+func TestTheNodeIdChangeKeyStaysOnTheDeviceAndIsDerivedFromNothing(t *testing.T) {
 	db, _ := newDiskAccount(t)
 	repo := NewAuthRepo(db, "testnet")
 	require.NoError(t, repo.Authenticate("alice", "Old1234$"))
-	cancelKey, err := repo.GetCancelKey()
+	nodeIdChangeKey, err := repo.GetNodeIdChangeKey()
 	require.NoError(t, err)
-	require.Len(t, cancelKey, ed25519.PrivateKeySize)
+	require.Len(t, nodeIdChangeKey, ed25519.PrivateKeySize)
 	repo.Logout()
 
 	repo = NewAuthRepo(db, "testnet")
 	require.NoError(t, repo.ChangePassword("alice", "Old1234$", "carol", "New1234$"))
-	kept, err := repo.GetCancelKey()
+	kept, err := repo.GetNodeIdChangeKey()
 	require.NoError(t, err)
-	require.Equal(t, cancelKey, kept, "a new login and password keep it")
+	require.Equal(t, nodeIdChangeKey, kept, "a new login and password keep it")
 	repo.Logout()
 
 	other, _ := newDiskAccount(t)
 	same := NewAuthRepo(other, "testnet")
 	require.NoError(t, same.Authenticate("alice", "Old1234$"))
-	another, err := same.GetCancelKey()
+	another, err := same.GetNodeIdChangeKey()
 	require.NoError(t, err)
-	require.NotEqual(t, cancelKey, another, "the same login and password on another device give another key")
+	require.NotEqual(t, nodeIdChangeKey, another, "the same login and password on another device give another key")
 	same.Logout()
 }
 

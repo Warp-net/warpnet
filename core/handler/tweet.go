@@ -319,21 +319,6 @@ func addTweet(
 	return tweet, nil
 }
 
-// signOwnTweet signs the owner's tweet as it leaves for another node, so an
-// edit and a tweet older than signatures are signed too.
-func signOwnTweet(authRepo OwnerTweetStorer, tweet domain.Tweet) domain.Tweet {
-	if tweet.UserId != authRepo.GetOwner().UserId {
-		return tweet
-	}
-	signed, err := identity.SignTweet(authRepo.PrivateKey(), tweet)
-	if err != nil {
-		log.Errorf("sign tweet %s: %v", tweet.Id, err)
-		return tweet
-	}
-	tweet.Signed = signed
-	return tweet
-}
-
 func validateTweetEvent(ev event.NewTweetEvent) error {
 	if ev.UserId == "" {
 		return warpnet.WarpError("empty user id")
@@ -1618,4 +1603,18 @@ func hashTweetImages(mediaRepo TweetImageFetcher, userId string, keys []string) 
 		hashes = append(hashes, hash)
 	}
 	return hashes, nil
+}
+
+// signOwnTweet signs the owner's tweet that goes to another node.
+func signOwnTweet(authRepo OwnerTweetStorer, tweet domain.Tweet) domain.Tweet {
+	if tweet.UserId != authRepo.GetOwner().UserId {
+		return tweet
+	}
+	signed, err := identity.SignTweet(authRepo.PrivateKey(), tweet)
+	if err != nil {
+		log.Errorf("sign tweet %s: %v", tweet.Id, err)
+		return tweet
+	}
+	tweet.Signed = signed
+	return tweet
 }

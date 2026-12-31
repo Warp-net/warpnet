@@ -64,24 +64,24 @@ func TestStoreUsersFollowsANodeIdChangeFromAThirdPartyCopy(t *testing.T) {
 	require.Equal(t, "alice", got.Username, "a copy changes the node and the chain, nothing else")
 }
 
-func TestStoreUsersTakesTheCancelKeyOnlyFromTheUsersNode(t *testing.T) {
+func TestStoreUsersTakesTheNodeIdChangeKeyOnlyFromTheUsersNode(t *testing.T) {
 	user, _ := rotatedUser(t, "alice-id", "alice")
 	users := newMemoryUserRepo(t)
 
 	forged := user
-	forged.CancelKey = []byte("a stranger's key")
+	forged.NodeIdChangeKey = []byte("a stranger's key")
 	storeUsers(users, []domain.User{forged}, "some-other-node", warpnet.NodeInfo{})
 	got, err := users.Get("alice-id")
 	require.NoError(t, err)
-	require.Empty(t, got.CancelKey)
+	require.Empty(t, got.NodeIdChangeKey)
 
 	own := user
-	own.CancelKey = []byte("alice's key")
+	own.NodeIdChangeKey = []byte("alice's key")
 	storeUsers(users, []domain.User{own}, user.NodeId, warpnet.NodeInfo{})
 	storeUsers(users, []domain.User{forged}, "some-other-node", warpnet.NodeInfo{})
 	got, err = users.Get("alice-id")
 	require.NoError(t, err)
-	require.Equal(t, own.CancelKey, got.CancelKey)
+	require.Equal(t, own.NodeIdChangeKey, got.NodeIdChangeKey)
 }
 
 func TestStoreUsersIgnoresAForgedChainInACopy(t *testing.T) {

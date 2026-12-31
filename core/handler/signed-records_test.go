@@ -2,11 +2,8 @@
 package handler
 
 import (
-	"context"
 	"slices"
-	"sync"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/Warp-net/warpnet/core/identity"
@@ -141,46 +138,25 @@ func TestAFollowedNodeKeepsOnlyAGoodSignedFollow(t *testing.T) {
 	}
 }
 
-func TestSignedFollowsAreSentAgainSlowly(t *testing.T) {
-	auth := stubAuth{owner: domain.Owner{UserId: "me", NodeId: "own-node"}}
-	repo := stubFollowRepo{getFollowingsFn: func(string, *uint64, *string) ([]string, string, error) {
-		return []string{"friend", "offline", "mastodon", "second"}, event.EndCursor, nil
-	}}
+func TestAFollowSentAgainCarriesTheSignature(t *testing.T) {
+	auth := stubAuth{owner: domain.Owner{UserId: "me", NodeId: testSignerID.String()}}
+	repo := stubFollowRepo{followFn: func(string, string) error { return database.ErrAlreadyFollowed }}
 	users := stubFollowUserRepo{getFn: func(id string) (domain.User, error) {
-		u := domain.User{Id: id, NodeId: "node-" + id, IsOffline: id == "offline"}
-		if id == "mastodon" {
-			u.Network = "mastodon"
-		}
-		return u, nil
+		return domain.User{Id: id, NodeId: "friend-node"}, nil
 	}}
-	synctest.Test(t, func(t *testing.T) {
-		var mx sync.Mutex
-		var sent []string
-		var times []time.Time
-		streamer := stubFollowStreamer{genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
-			mx.Lock()
-			defer mx.Unlock()
-			follow, err := identity.VerifyFollow(data.(event.NewFollowEvent).Signed, signerNodeIds)
-			require.NoError(t, err)
-			require.Equal(t, nodeId, follow.FollowingNodeId)
-			sent, times = append(sent, nodeId), append(times, time.Now())
-			return []byte(event.Accepted), nil
-		}}
-		ctx, cancel := context.WithCancel(t.Context())
-		go ResendSignedFollows(ctx, repo, auth, users, streamer)
-		time.Sleep(resendFollowsDelay + time.Minute)
-		synctest.Wait()
-		mx.Lock()
-		require.Equal(t, []string{"node-friend", "node-second"}, sent)
-		mx.Unlock()
-		time.Sleep(resendFollowsInterval)
-		synctest.Wait()
-		mx.Lock()
-		require.Len(t, sent, 4, "once a week again")
-		mx.Unlock()
-		cancel()
-		synctest.Wait()
-	})
+	sent := make(chan event.NewFollowEvent, 1)
+	streamer := stubFollowStreamer{genericStreamFn: func(_ string, _ stream.WarpRoute, data any) ([]byte, error) {
+		sent <- data.(event.NewFollowEvent)
+		return []byte(event.Accepted), nil
+	}}
+	h := StreamFollowHandler(stubFollowBroadcaster{}, repo, auth, users, stubModerationNotifier{}, streamer)
+	_, err := h(marshal(t, event.NewFollowEvent{FollowerId: "me", FollowingId: "friend"}), streamFrom(testSignerID))
+	require.NoError(t, err)
+
+	follow, err := identity.VerifyFollow((<-sent).Signed, signerNodeIds)
+	require.NoError(t, err)
+	require.Equal(t, "friend", follow.FollowingId)
+	require.Equal(t, "friend-node", follow.FollowingNodeId)
 }
 
 // The owner's node, a peer's store and the restore are the real code: what the

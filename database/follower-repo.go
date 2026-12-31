@@ -178,14 +178,6 @@ func (repo *FollowRepo) IsFollower(ownerId, otherUserId string) bool {
 	return true
 }
 
-func signedFollowKey(fromUserId, toUserId string) local_store.DatabaseKey {
-	return local_store.NewPrefixBuilder(FollowRepoName).
-		AddSubPrefix(signedFollowSubName).
-		AddRootID(toUserId).
-		AddParentId(fromUserId).
-		Build()
-}
-
 // SetSignedFollow keeps a follow as the follower signed it.
 func (repo *FollowRepo) SetSignedFollow(fromUserId, toUserId string, signed domain.SignedRecord) error {
 	if fromUserId == "" || toUserId == "" {
@@ -195,13 +187,12 @@ func (repo *FollowRepo) SetSignedFollow(fromUserId, toUserId string, signed doma
 	if err != nil {
 		return err
 	}
-	return repo.db.Set(signedFollowKey(fromUserId, toUserId), data)
+	return repo.db.Set(buildSignedFollowKey(fromUserId, toUserId), data)
 }
 
-// GetSignedFollow returns the follow as the follower signed it, or nil when it
-// was never signed.
+// GetSignedFollow returns the follow as the follower signed it, nil when never.
 func (repo *FollowRepo) GetSignedFollow(fromUserId, toUserId string) (*domain.SignedRecord, error) {
-	data, err := repo.db.Get(signedFollowKey(fromUserId, toUserId))
+	data, err := repo.db.Get(buildSignedFollowKey(fromUserId, toUserId))
 	if local_store.IsNotFoundError(err) {
 		return nil, nil //nolint:nilnil
 	}
@@ -267,7 +258,7 @@ func (repo *FollowRepo) Unfollow(fromUserId, toUserId string) error {
 	if err := txn.Delete(fixedFollowerKey); err != nil {
 		return err
 	}
-	if err := txn.Delete(signedFollowKey(fromUserId, toUserId)); err != nil {
+	if err := txn.Delete(buildSignedFollowKey(fromUserId, toUserId)); err != nil {
 		return err
 	}
 	if len(sortableFollowerKey) != 0 {
@@ -506,4 +497,12 @@ func (repo *FollowRepo) ListFollowRequests(targetUserId string, limit *uint64, c
 		ids = append(ids, string(item.Value))
 	}
 	return ids, cur, nil
+}
+
+func buildSignedFollowKey(fromUserId, toUserId string) local_store.DatabaseKey {
+	return local_store.NewPrefixBuilder(FollowRepoName).
+		AddSubPrefix(signedFollowSubName).
+		AddRootID(toUserId).
+		AddParentId(fromUserId).
+		Build()
 }

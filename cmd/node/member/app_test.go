@@ -499,7 +499,7 @@ func (f *fakeAuthStore) ListOldDerivedNodePrivateKeys() ([]ed25519.PrivateKey, e
 func (f *fakeAuthStore) IsOldNodeId(string, string) (bool, error) { return false, nil }
 func (f *fakeAuthStore) IsSignUp() bool                           { return false }
 
-func (f *fakeAuthStore) GetCancelKey() (ed25519.PrivateKey, error) {
+func (f *fakeAuthStore) GetNodeIdChangeKey() (ed25519.PrivateKey, error) {
 	return ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize)), nil
 }
 func (f *fakeAuthStore) GetFirstNodePrivateKey() ed25519.PrivateKey        { return f.key }

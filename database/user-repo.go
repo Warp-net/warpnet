@@ -103,9 +103,9 @@ func (repo *UserRepo) CreateWithTTL(user domain.User, ttl time.Duration) (domain
 	if user.Id == "" {
 		return user, local_store.DBError("user id is empty")
 	}
-	user.NodeIdChanges = nil // only a node that knows the user follows its NodeId changes
-	user.CancelKey = nil     // only the user's own node tells its cancel key
-	user.IsFrozen = false    // only this node's own check freezes a user
+	user.NodeIdChanges = nil   // only a node that knows the user follows its NodeId changes
+	user.NodeIdChangeKey = nil // only the user's own node tells its NodeId change key
+	user.IsFrozen = false      // only this node's own check freezes a user
 	if user.CreatedAt.IsZero() {
 		user.CreatedAt = time.Now()
 	}
@@ -377,7 +377,7 @@ func (repo *UserRepo) UpdateNodeId(userId, oldNodeId string, user domain.User) (
 	}
 	existingUser.NodeId = user.NodeId
 	existingUser.NodeIdChanges = user.NodeIdChanges
-	existingUser.CancelKey = user.CancelKey
+	existingUser.NodeIdChangeKey = user.NodeIdChangeKey
 	existingUser.IsFrozen = user.IsFrozen
 
 	bt, err := json.Marshal(existingUser)
@@ -563,8 +563,7 @@ func (repo *UserRepo) List(limit *uint64, cursor *string) ([]domain.User, string
 }
 
 // Search returns users whose Username, Bio, or NodeId contains the
-// (lower-cased) query. A whole NodeId finds only the users who have it: names
-// and profile texts that carry it would push them off the first page. This is a server-side scan-and-filter — it
+// (lower-cased) query, and a whole NodeId only the users who have it. This is a server-side scan-and-filter — it
 // preserves the cursor for incremental pages but still touches every
 // matching record in the prefix range. A true substring index belongs
 // here later; the API shape is forward-compatible.

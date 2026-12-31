@@ -71,7 +71,7 @@ type AuthPersistencyLayer interface {
 	GetRecoveryPhrase(login, password string) (string, error)
 	GetNodeIdChanges() ([]domain.NodeIdChange, error)
 	SetNodeIdChanges(chain []domain.NodeIdChange) error
-	GetCancelKey() (ed25519.PrivateKey, error)
+	GetNodeIdChangeKey() (ed25519.PrivateKey, error)
 	GetFirstNodePrivateKey() ed25519.PrivateKey
 	ListNodePrivateKeys() []ed25519.PrivateKey
 	DeriveNodePrivateKey() (ed25519.PrivateKey, error)
@@ -139,7 +139,6 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 
 	login := message.Username
 	isRestore := message.RecoveryPhrase != "" || message.IsRestore
-	// only a pair the user picks now is checked: an old one must still log in
 	isChange := message.NewLogin != "" || message.NewPassword != ""
 	isNewPair := message.RecoveryPhrase != "" || (!isRestore && !isChange && as.authPersistence.IsSignUp())
 	if isNewPair && security.IsEasyToGuess(login, message.Password) {
@@ -168,16 +167,16 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 	token := as.authPersistence.SessionToken()
 	owner := as.authPersistence.GetOwner()
 
-	cancelKey, err := as.authPersistence.GetCancelKey()
+	nodeIdChangeKey, err := as.authPersistence.GetNodeIdChangeKey()
 	if err != nil {
-		return authInfo, fmt.Errorf("get cancel key: %w", err)
+		return authInfo, fmt.Errorf("get NodeId change key: %w", err)
 	}
 	chain, signErr := as.authPersistence.GetNodeIdChanges()
 	if signErr == nil && owner.UserId != "" {
 		history := as.authPersistence.ListNodePrivateKeys()
 		slices.Reverse(history)
 		var extended identity.Chain
-		if extended, signErr = identity.Chain(chain).Extend(owner.UserId, cancelKey, history...); signErr == nil && len(extended) > len(chain) {
+		if extended, signErr = identity.Chain(chain).Extend(owner.UserId, nodeIdChangeKey, history...); signErr == nil && len(extended) > len(chain) {
 			signErr = as.authPersistence.SetNodeIdChanges(extended)
 		}
 	}
@@ -252,10 +251,8 @@ func (as *AuthService) AuthLogin(message event.LoginEvent, psk security.PSK) (au
 		if user.NodeIdChanges, err = as.authPersistence.GetNodeIdChanges(); err != nil {
 			log.Errorf("auth: read NodeId changes: %v", err)
 		}
-		// Before any change the user record tells this device's cancel key; after
-		// one, each change tells the next.
 		if err == nil && len(user.NodeIdChanges) == 0 {
-			user.CancelKey = cancelKey.Public().(ed25519.PublicKey)
+			user.NodeIdChangeKey = nodeIdChangeKey.Public().(ed25519.PublicKey)
 		}
 		if owner.Login == "" {
 			owner.Login = login // an older record lacks it; later it only salts the wallet, so a new login keeps it

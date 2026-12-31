@@ -127,7 +127,6 @@ type discoveryService struct {
 
 	aliasCache *expirable.LRU[warpnet.WarpPeerID, warpnet.WarpPeerID]
 
-	// isMoveNotified: the owner knows its account moved to another node
 	isMoveNotified atomic.Bool
 
 	events warpnet.PeerEmitter
@@ -377,7 +376,7 @@ func (s *discoveryService) handleAsMember(peer discoveredPeer) {
 	// another node would give the owner that node's NodeId.
 	if ownerId := s.node.NodeInfo().OwnerId; ownerId != "" && info.OwnerId == ownerId {
 		log.Warnf("discovery: node %s claims this node's owner %s", pi.ID.String(), ownerId)
-		s.notifyIfMoved(pi, ownerId)
+		s.notifyMovedAccount(pi, ownerId)
 		return
 	}
 
@@ -457,10 +456,8 @@ func (s *discoveryService) handleAsMember(peer discoveredPeer) {
 	}
 }
 
-// notifyIfMoved warns the owner once when the node of pi proves with our own
-// key's signature that the account moved to it: whoever did it had the login
-// and password or the recovery phrase.
-func (s *discoveryService) notifyIfMoved(pi warpnet.WarpAddrInfo, ownerId string) {
+// notifyMovedAccount warns the owner once that the account moved to the node of pi.
+func (s *discoveryService) notifyMovedAccount(pi warpnet.WarpAddrInfo, ownerId string) {
 	if s.isMoveNotified.Load() {
 		return
 	}
