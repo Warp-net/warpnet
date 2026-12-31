@@ -686,7 +686,8 @@ func (r *Restorer) restoreImages(peers []string, user domain.User, tweets []doma
 func buildTweetVersion(tweet domain.Tweet, user domain.User) tweetVersion {
 	version := tweetVersion{tweet: tweet, signerIndex: -1, peersCount: 1}
 	nodeIds := user.ListNodeIds()
-	signedTweet, err := identity.VerifyTweet(tweet.SignedRecord, nodeIds)
+	record := (*identity.Record)(tweet.SignedRecord)
+	signedTweet, err := record.VerifyTweet(nodeIds)
 	if err == nil && signedTweet.Id == tweet.Id && signedTweet.UserId == tweet.UserId {
 		version.tweet = signedTweet
 		for index, nodeId := range nodeIds {

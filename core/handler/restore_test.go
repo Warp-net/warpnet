@@ -743,17 +743,17 @@ func signedRestore(t *testing.T, request string, members []domain.User, peers re
 func signedAccount(t *testing.T) domain.User {
 	t.Helper()
 	account := domain.User{Id: "user", NodeId: testSignerID.String(), Username: "alice"}
-	signed, err := identity.SignProfile(testSignerKey, account)
-	require.NoError(t, err)
-	account.SignedRecord = signed
+	signed := &identity.Record{}
+	require.NoError(t, signed.SignProfile(testSignerKey, account))
+	account.SignedRecord = (*domain.SignedRecord)(signed)
 	return account
 }
 
 func signedTweet(t *testing.T, key ed25519.PrivateKey, tweet domain.Tweet) domain.Tweet {
 	t.Helper()
-	signed, err := identity.SignTweet(key, tweet)
-	require.NoError(t, err)
-	tweet.SignedRecord = signed
+	signed := &identity.Record{}
+	require.NoError(t, signed.SignTweet(key, tweet))
+	tweet.SignedRecord = (*domain.SignedRecord)(signed)
 	return tweet
 }
 

@@ -33,7 +33,7 @@ func TestTheOwnersNodeSignsWhatLeavesIt(t *testing.T) {
 			marshal(t, event.GetAllTweetsEvent{UserId: "user"}), nil)
 		require.NoError(t, err)
 		tweets := resp.(event.TweetsResponse).Tweets
-		signed, err := identity.VerifyTweet(tweets[0].SignedRecord, signerNodeIds)
+		signed, err := (*identity.Record)(tweets[0].SignedRecord).VerifyTweet(signerNodeIds)
 		require.NoError(t, err)
 		require.Equal(t, "edited text", signed.Text)
 		require.True(t, signed.UpdatedAt.Equal(edited))
@@ -45,7 +45,7 @@ func TestTheOwnersNodeSignsWhatLeavesIt(t *testing.T) {
 		resp, err := StreamGetTweetHandler(repo, auth, stubTweetUserRepo{}, stubStreamer{})(
 			marshal(t, event.GetTweetEvent{UserId: "user", TweetId: "t1"}), nil)
 		require.NoError(t, err)
-		_, err = identity.VerifyTweet(resp.(domain.Tweet).SignedRecord, signerNodeIds)
+		_, err = (*identity.Record)(resp.(domain.Tweet).SignedRecord).VerifyTweet(signerNodeIds)
 		require.NoError(t, err)
 	})
 
@@ -58,7 +58,7 @@ func TestTheOwnersNodeSignsWhatLeavesIt(t *testing.T) {
 		}}, stubTimelineRepo{}, stubFollowChecker{}, stubTweetUserRepo{}, stubModerationNotifier{}, stubStreamer{}, nil)
 		_, err := h(marshal(t, event.NewTweetEvent{UserId: "user", Text: "hello"}), nil)
 		require.NoError(t, err)
-		signed, err := identity.VerifyTweet(published.SignedRecord, signerNodeIds)
+		signed, err := (*identity.Record)(published.SignedRecord).VerifyTweet(signerNodeIds)
 		require.NoError(t, err)
 		require.Equal(t, "new", signed.Id)
 		require.Equal(t, "hello", signed.Text)
@@ -71,7 +71,7 @@ func TestTheOwnersNodeSignsWhatLeavesIt(t *testing.T) {
 		resp, err := StreamGetUserHandler(stubUserTweetsCounter{}, stubUserFollowsCounter{}, repo, auth, stubUserStreamer{})(
 			marshal(t, event.GetUserEvent{UserId: "user"}), nil)
 		require.NoError(t, err)
-		signed, err := identity.VerifyProfile(resp.(domain.User).SignedRecord, signerNodeIds)
+		signed, err := (*identity.Record)(resp.(domain.User).SignedRecord).VerifyProfile(signerNodeIds)
 		require.NoError(t, err)
 		require.Equal(t, "alice", signed.Username)
 		require.Empty(t, signed.Network)
@@ -82,9 +82,9 @@ func TestAPeerKeepsTheSignedProfileThroughItsOwnMerges(t *testing.T) {
 	users := newMemoryUserRepo(t)
 	account := domain.User{Id: "user", NodeId: testSignerID.String(), Username: "alice", Bio: "cats"}
 	sign := func(u domain.User) domain.User {
-		signed, err := identity.SignProfile(testSignerKey, u)
-		require.NoError(t, err)
-		u.SignedRecord = signed
+		signed := &identity.Record{}
+		require.NoError(t, signed.SignProfile(testSignerKey, u))
+		u.SignedRecord = (*domain.SignedRecord)(signed)
 		return u
 	}
 	storeUsers(users, []domain.User{sign(account)}, account.NodeId, stubStreamer{}.NodeInfo())
@@ -97,7 +97,7 @@ func TestAPeerKeepsTheSignedProfileThroughItsOwnMerges(t *testing.T) {
 	kept, err := users.Get("user")
 	require.NoError(t, err)
 	require.Equal(t, "cats", kept.Bio, "a merge keeps the old bio")
-	signed, err := identity.VerifyProfile(kept.SignedRecord, signerNodeIds)
+	signed, err := (*identity.Record)(kept.SignedRecord).VerifyProfile(signerNodeIds)
 	require.NoError(t, err)
 	require.Empty(t, signed.Bio, "the signed profile is the user's last word")
 }

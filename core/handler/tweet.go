@@ -1613,11 +1613,11 @@ func signOwnTweet(authRepo OwnerTweetStorer, tweet domain.Tweet) domain.Tweet {
 	if tweet.UserId != authRepo.GetOwner().UserId {
 		return tweet
 	}
-	signed, err := identity.SignTweet(authRepo.PrivateKey(), tweet)
-	if err != nil {
+	record := &identity.Record{}
+	if err := record.SignTweet(authRepo.PrivateKey(), tweet); err != nil {
 		log.Errorf("sign tweet %s: %v", tweet.Id, err)
 		return tweet
 	}
-	tweet.SignedRecord = signed
+	tweet.SignedRecord = (*domain.SignedRecord)(record)
 	return tweet
 }

@@ -433,6 +433,24 @@ func (u User) ListNodeIds() []string {
 	return ids
 }
 
+// Profile returns only what the user wrote about itself.
+func (u User) Profile() User {
+	return User{
+		Id:                 u.Id,
+		Username:           u.Username,
+		Bio:                u.Bio,
+		Birthdate:          u.Birthdate,
+		AvatarKey:          u.AvatarKey,
+		BackgroundImageKey: u.BackgroundImageKey,
+		Website:            u.Website,
+		Metadata:           u.Metadata,
+		LinkedAccounts:     u.LinkedAccounts,
+		Locked:             u.Locked,
+		CreatedAt:          u.CreatedAt.UTC(),
+		UpdatedAt:          u.UpdatedAt,
+	}
+}
+
 // RestoreCandidate is a user peers keep on the NodeId a restore looks for.
 type RestoreCandidate struct {
 	User       User `json:"user"`

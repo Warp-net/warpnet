@@ -287,7 +287,8 @@ func (i *Identity) ListRestoreCandidates(ownNodeIds []string, peersCopies []doma
 	signedUserIds := map[string]bool{}
 	for _, u := range ownCopies {
 		copiesByUser[u.Id] = append(copiesByUser[u.Id], u)
-		profile, err := VerifyProfile(u.SignedRecord, ownNodeIds)
+		record := (*Record)(u.SignedRecord)
+		profile, err := record.VerifyProfile(ownNodeIds)
 		if len(u.NodeIdChanges) > 0 || (err == nil && profile.Id == u.Id) {
 			signedUserIds[u.Id] = true
 		}
@@ -410,7 +411,8 @@ func (i *Identity) mergeUserCopies(ownNodeIds []string, copies []domain.User) do
 	var user domain.User
 	for _, nodeId := range slices.Backward(signerNodeIds) {
 		for _, u := range copies {
-			profile, err := VerifyProfile(u.SignedRecord, []string{nodeId})
+			record := (*Record)(u.SignedRecord)
+			profile, err := record.VerifyProfile([]string{nodeId})
 			isNewer := user.Id == "" || getUpdatedAt(profile).After(getUpdatedAt(user))
 			if err == nil && profile.Id == u.Id && isNewer {
 				user = profile
@@ -426,13 +428,13 @@ func (i *Identity) mergeUserCopies(ownNodeIds []string, copies []domain.User) do
 	if !isProfileSigned {
 		profiles, nodeIds := make([]string, 0, len(copies)), make([]string, 0, len(copies))
 		for _, u := range copies {
-			profile := copyProfile(u)
+			profile := u.Profile()
 			profile.UpdatedAt = nil // peers set it themselves
 			content, _ := json.Marshal(profile)
 			profiles = append(profiles, string(content))
 			nodeIds = append(nodeIds, u.NodeId)
 		}
-		user = copyProfile(copies[findMostCommonIndex(profiles)])
+		user = copies[findMostCommonIndex(profiles)].Profile()
 		user.NodeId = nodeIds[findMostCommonIndex(nodeIds)]
 	}
 
