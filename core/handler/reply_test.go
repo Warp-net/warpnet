@@ -76,6 +76,9 @@ func (s stubReplyUserRepo) Get(userId string) (domain.User, error) {
 	}
 	return domain.User{Id: userId, NodeId: "node-2"}, nil
 }
+func (s stubReplyUserRepo) Search(string, *uint64, *string) ([]domain.User, string, error) {
+	return nil, "", nil
+}
 func (s stubReplyUserRepo) Create(user domain.User) (domain.User, error) {
 	if s.createFn != nil {
 		return s.createFn(user)

@@ -58,6 +58,7 @@ export default {
   "Retweets": "Ретвиты",
   "Follows": "Новые подписчики",
   "Replies": "Ответы",
+  "Mentions": "Упоминания",
   "Messages": "Сообщения",
   "Moderation": "Модерация",
   "Order limits": "Лимиты заказов",
@@ -88,6 +89,7 @@ export default {
   "retweeted your tweet": "ретвитнул(а) ваш твит",
   "quoted your tweet": "процитировал(а) ваш твит",
   "replied to your tweet": "ответил(а) на ваш твит",
+  "mentioned you": "упомянул(а) вас",
   "sent you a message": "отправил(а) вам сообщение",
   "joined Warpnet": "присоединился(-ась) к Warpnet",
   "bought {n} of your tweets within an hour; their next orders wait": [

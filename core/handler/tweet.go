@@ -57,6 +57,7 @@ const sponsoredPriceLimit = 1_000_000_000_000
 type TweetUserFetcher interface {
 	Get(userId string) (user domain.User, err error)
 	Create(user domain.User) (domain.User, error)
+	Search(query string, limit *uint64, cursor *string) ([]domain.User, string, error)
 }
 
 type TweetStreamer interface {
@@ -189,7 +190,11 @@ func StreamNewTweetHandler(
 			return event.Accepted, nil
 		}
 
-		return addTweet(broadcaster, tweetRepo, timelineRepo, owner, *ev)
+		tweet, err := addTweet(broadcaster, tweetRepo, timelineRepo, owner, *ev)
+		if err == nil && isMyOwnTweet {
+			go notifyMentioned(userRepo, streamer, tweet, "")
+		}
+		return tweet, err
 	}
 }
 
@@ -467,10 +472,16 @@ func handleNewReply(
 		return nil, err
 	}
 
-	if ev.ParentUserId == nil || *ev.ParentUserId == "" {
+	var parentUserId string
+	if ev.ParentUserId != nil {
+		parentUserId = *ev.ParentUserId
+	}
+	if ev.UserId == ownNodeInfo.OwnerId {
+		go notifyMentioned(userRepo, streamer, reply, parentUserId)
+	}
+	if parentUserId == "" {
 		return reply, nil
 	}
-	parentUserId := *ev.ParentUserId
 
 	parentUser, err := userRepo.Get(parentUserId)
 	if errors.Is(err, database.ErrUserNotFound) {

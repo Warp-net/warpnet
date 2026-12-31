@@ -265,6 +265,7 @@ const TYPE_FILTERS = [
   ['retweet', 'Retweets'],
   ['follow', 'Follows'],
   ['reply', 'Replies'],
+  ['mention', 'Mentions'],
   ['message', 'Messages'],
   ['moderation', 'Moderation'],
   ['order_limit', 'Order limits'],
@@ -286,6 +287,7 @@ const ACTIONS = [
   { re: / quoted your tweet$/, one: () => t('quoted your tweet'),
     group: (n) => tn(n, 'and {n} other quoted your tweet', 'and {n} others quoted your tweet') },
   { re: / replied to your tweet$/, one: () => t('replied to your tweet') },
+  { re: / mentioned you$/, one: () => t('mentioned you') },
   { re: / sent you a message$/, one: () => t('sent you a message') },
   { re: / joined Warpnet$/, one: () => t('joined Warpnet') },
   { re: / bought (\d+) of your tweets within an hour; their next orders wait$/,
@@ -449,10 +451,11 @@ export default {
           console.error('Failed to find the reply:', err);
         }
       }
+      const { userId, parentId } = this.tweetAddress(notification);
       this.$router.push({
         name: 'Tweet',
         params: { id: notification.tweet_id },
-        query: { u: notification.user_id || '' },
+        query: parentId ? { u: userId, parent: parentId, root: parentId } : { u: userId },
       });
     },
     openActor(notification, actorId) {
@@ -583,14 +586,23 @@ export default {
         }
       }));
     },
-    // Every tweet a notification names is the viewer's own, so it loads
-    // from the local store.
+    // A mention names the actor's tweet, which may be a reply; every other
+    // notification names the viewer's own.
+    tweetAddress(n) {
+      return n.type === 'mention'
+        ? { userId: n.actor_id || '', parentId: n.parent_id || '' }
+        : { userId: n.user_id || '', parentId: '' };
+    },
     hydrateTweets(list) {
       (list || []).forEach((n) => {
         const id = n && n.tweet_id;
         if (!id || this.tweets[id] || this.pendingTweets.has(id)) return;
         this.pendingTweets.add(id);
-        warpnetService.getTweet({ userId: n.user_id || this.ownerProfile.user_id, tweetId: id })
+        const { userId, parentId } = this.tweetAddress(n);
+        const request = parentId
+          ? warpnetService.getReply({ parentId, rootId: parentId, replyId: id, userId })
+          : warpnetService.getTweet({ userId: userId || this.ownerProfile.user_id, tweetId: id });
+        request
           .then((t) => { if (t && t.id) this.tweets[id] = t; })
           .catch(() => {})
           .finally(() => this.pendingTweets.delete(id));

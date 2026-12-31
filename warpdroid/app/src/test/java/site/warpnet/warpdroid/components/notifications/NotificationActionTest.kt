@@ -28,6 +28,7 @@ class NotificationActionTest {
             "retweeted your tweet",
             "quoted your tweet",
             "replied to your tweet",
+            "mentioned you",
             "sent you a message",
             "joined Warpnet",
         ).forEach { action -> assertEquals(" $action", notificationAction("bob $action")) }

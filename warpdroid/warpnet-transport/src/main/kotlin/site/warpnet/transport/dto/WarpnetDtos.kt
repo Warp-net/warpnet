@@ -107,6 +107,7 @@ data class WarpnetNotification(
     @Json(name = "user_id") val userId: String = "",
     @Json(name = "actor_id") val actorId: String? = null,
     @Json(name = "tweet_id") val tweetId: String? = null,
+    @Json(name = "parent_id") val parentId: String? = null,
     @Json(name = "is_read") val isRead: Boolean = false,
 )
 
