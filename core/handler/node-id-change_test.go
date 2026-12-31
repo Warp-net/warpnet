@@ -4,12 +4,16 @@ package handler
 import (
 	"crypto/ed25519"
 	"testing"
+	"time"
 
 	"github.com/Warp-net/warpnet/core/identity"
+	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
 	local_store "github.com/Warp-net/warpnet/database/local-store"
 	"github.com/Warp-net/warpnet/domain"
+	"github.com/Warp-net/warpnet/event"
+	"github.com/Warp-net/warpnet/json"
 	"github.com/stretchr/testify/require"
 )
 
@@ -120,4 +124,44 @@ func TestStoreUsersKeepsTheChainOfAUserItMeetsAfterTheChange(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, after.NodeId, got.NodeId)
 	require.Len(t, got.NodeIdChanges, 1, "a user met after the change keeps its old NodeIds")
+}
+
+func TestAProfileRefreshTakesTheNodeIdChangeKeyFromTheUsersOwnNode(t *testing.T) {
+	ownKey, ownNodeId := newRestoreKey(t)
+	ownerNewKey, ownerNewNodeId := newRestoreKey(t)
+	thiefKey, thiefNodeId := newRestoreKey(t)
+	nodeIdChangeKey, _ := newRestoreKey(t)
+	thiefNodeIdChangeKey, _ := newRestoreKey(t)
+
+	users := newMemoryUserRepo(t)
+	known := domain.User{Id: "alice-id", Username: "alice", NodeId: ownNodeId}
+	_, err := users.Create(known)
+	require.NoError(t, err)
+
+	answer := known
+	answer.NodeIdChangeKey = nodeIdChangeKey.Public().(ed25519.PublicKey)
+	streamer := stubUserStreamer{genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
+		return json.Marshal(answer)
+	}}
+	h := StreamGetUserHandler(stubUserTweetsCounter{}, stubUserFollowsCounter{}, users, stubAuth{owner: domain.Owner{UserId: "me", NodeId: "my-node"}}, streamer)
+	_, err = h(marshal(t, event.GetUserEvent{UserId: "alice-id"}), nil)
+	require.NoError(t, err)
+	require.Eventually(t, func() bool {
+		stored, err := users.Get("alice-id")
+		return err == nil && len(stored.NodeIdChangeKey) > 0
+	}, 5*time.Second, 10*time.Millisecond)
+
+	change := func(changeKey, newKey ed25519.PrivateKey, newNodeId string) domain.User {
+		chain, err := identity.Chain(nil).Extend("alice-id", changeKey, ownKey, newKey)
+		require.NoError(t, err)
+		return domain.User{Id: "alice-id", NodeId: newNodeId, NodeIdChanges: chain}
+	}
+	userIdentity := identity.NewIdentity(users)
+	stolen, err := userIdentity.UpdateNodeId(change(thiefNodeIdChangeKey, thiefKey, thiefNodeId))
+	require.NoError(t, err)
+	require.Equal(t, thiefNodeId, stolen.NodeId)
+	rescued, err := userIdentity.UpdateNodeId(change(nodeIdChangeKey, ownerNewKey, ownerNewNodeId))
+	require.NoError(t, err, "the key learned before the theft proves the owner")
+	require.Equal(t, ownerNewNodeId, rescued.NodeId)
+	require.False(t, rescued.IsFrozen)
 }

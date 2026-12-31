@@ -109,6 +109,7 @@ func StreamGetUserHandler(
 	streamer UserStreamer,
 ) warpnet.WarpHandlerFunc {
 	pool := warpnet.NewObjectPool[event.GetUserEvent]()
+	userIdentity := identity.NewIdentity(repo)
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
 		ev := pool.Get()
 		defer pool.Release(ev)
@@ -177,6 +178,10 @@ func StreamGetUserHandler(
 			updatedUser, err := updateOtherUser(ev, otherUser, streamer)
 			if err != nil {
 				return
+			}
+			// only the user's own node tells its NodeId change key
+			if updatedUser.NodeId == otherUser.NodeId {
+				_, _ = userIdentity.UpdateNodeId(updatedUser)
 			}
 			_, _ = repo.Update(updatedUser.Id, updatedUser)
 		}(*ev)
