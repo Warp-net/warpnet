@@ -34,7 +34,6 @@ import (
 	"github.com/hashicorp/golang-lru/v2/expirable"
 	"math/rand/v2"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/Warp-net/warpnet/core/backoff"
@@ -85,7 +84,6 @@ type UserStorer interface {
 
 type UserIdentity interface {
 	UpdateNodeId(user domain.User) (domain.User, error)
-	IsNodeIdChangedElsewhere(own, claimed domain.User) bool
 }
 
 type Notifier interface {
@@ -126,8 +124,6 @@ type discoveryService struct {
 	stopChan        chan struct{}
 
 	aliasCache *expirable.LRU[warpnet.WarpPeerID, warpnet.WarpPeerID]
-
-	isAccountRestoreNotified atomic.Bool
 
 	events warpnet.PeerEmitter
 }
@@ -376,7 +372,6 @@ func (s *discoveryService) handleAsMember(peer discoveredPeer) {
 	// another node would give the owner that node's NodeId.
 	if ownerId := s.node.NodeInfo().OwnerId; ownerId != "" && info.OwnerId == ownerId {
 		log.Warnf("discovery: node %s claims this node's owner %s", pi.ID.String(), ownerId)
-		s.notifyAccountRestored(pi, ownerId)
 		return
 	}
 
@@ -453,34 +448,6 @@ func (s *discoveryService) handleAsMember(peer discoveredPeer) {
 		ActorId:     newUser.Id,
 	}); err != nil {
 		log.Warnf("discovery: notify new user %s: %v", newUser.Id, err)
-	}
-}
-
-// notifyAccountRestored warns the owner once that the node of pi restored the account.
-func (s *discoveryService) notifyAccountRestored(pi warpnet.WarpAddrInfo, ownerId string) {
-	if s.isAccountRestoreNotified.Load() {
-		return
-	}
-	own, err := s.userRepo.Get(ownerId)
-	if err != nil {
-		log.Warnf("discovery: get owner %s: %v", ownerId, err)
-		return
-	}
-	claimed, err := s.requestNodeUser(pi, ownerId)
-	if err != nil {
-		log.Warnf("discovery: owner's record of node %s: %v", pi.ID.String(), err)
-		return
-	}
-	if !s.identity.IsNodeIdChangedElsewhere(own, claimed) || !s.isAccountRestoreNotified.CompareAndSwap(false, true) {
-		return
-	}
-	if err := s.notifier.Add(domain.Notification{
-		Type:        domain.NotificationAccountRestoredType,
-		Text:        "Your account was restored on another device. If it was not you, someone has your login and password or your recovery phrase: change your login and password on this device now to take the account back",
-		RecepientId: ownerId,
-	}); err != nil {
-		s.isAccountRestoreNotified.Store(false)
-		log.Warnf("discovery: notify that the account was restored: %v", err)
 	}
 }
 

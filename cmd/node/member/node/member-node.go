@@ -89,6 +89,7 @@ type MemberNode struct {
 	rating           PeerRater
 	ratings          PeersRatings
 	trustCircle      TrustCircle
+	restoreDetector  ForeignRestoreDetector
 	timeline         Timeline
 	events           warpnet.PeerEmitter
 	privKey          ed25519.PrivateKey
@@ -337,6 +338,9 @@ func (m *MemberNode) Start() (err error) {
 
 	m.trustCircle = trust.NewCircle(m.ownerId, m.followRepo, m.userRepo, m)
 	m.trustCircle.Start()
+
+	m.restoreDetector = restore.NewForeignRestoreDetector(m.ownerId, m.userRepo, m.node.Node().Network(), m, m.notifier)
+	m.restoreDetector.Start()
 
 	m.setupHandlers(m.authRepo, m.userRepo, m.followRepo, outboxRepo, m.db, m.statsDb)
 
@@ -1268,6 +1272,9 @@ func (m *MemberNode) Stop() {
 
 	if m.trustCircle != nil {
 		m.trustCircle.Close()
+	}
+	if m.restoreDetector != nil {
+		m.restoreDetector.Close()
 	}
 	if m.walletClient != nil {
 		m.walletClient.Close()

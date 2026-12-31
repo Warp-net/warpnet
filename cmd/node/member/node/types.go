@@ -170,6 +170,11 @@ type PeerRater interface {
 	Close() error
 }
 
+type ForeignRestoreDetector interface {
+	Start()
+	Close()
+}
+
 // TrustCircle places authors in the owner's trust circle, refreshed between
 // Start and Close.
 type TrustCircle interface {

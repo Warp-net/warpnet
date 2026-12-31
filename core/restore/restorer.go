@@ -220,7 +220,7 @@ func (r *Restorer) restoreContent(
 	user domain.User, nodeIds []string, isUnsignedAllowed bool, startedAt time.Time,
 ) (event.RestoreResponse, error) {
 	resp := event.RestoreResponse{User: user}
-	peerNodeIds := r.search.listPeers(user.Id)
+	peerNodeIds := r.search.listPeerNodeIds(user.Id)
 
 	signedTweets, unsignedTweets := r.tweets.request(user, peerNodeIds, startedAt.Add(tweetsTimeLimit))
 	tweets := signedTweets

@@ -107,7 +107,7 @@ func (s *accountSearch) listCopies() []domain.User {
 	return slices.Concat(s.copiesByPeer.Values()...)
 }
 
-func (s *accountSearch) listPeers(userId string) []string {
+func (s *accountSearch) listPeerNodeIds(userId string) []string {
 	return slices.DeleteFunc(s.copiesByPeer.Keys(), func(peerNodeId string) bool {
 		copies, _ := s.copiesByPeer.Peek(peerNodeId)
 		return !slices.ContainsFunc(copies, func(u domain.User) bool {
