@@ -50,6 +50,7 @@ type RetweetedUserFetcher interface {
 	GetBatch(retweetersIds ...string) (users []domain.User, err error)
 	Get(userId string) (users domain.User, err error)
 	Create(user domain.User) (domain.User, error)
+	Search(query string, limit *uint64, cursor *string) ([]domain.User, string, error)
 }
 
 type OwnerReTweetStorer interface {
@@ -161,6 +162,9 @@ func StreamNewReTweetHandler(
 
 		if isQuote {
 			sourceTweetId = *retweetEvent.QuotedTweetId
+			if isOwnerRetweeter {
+				go notifyMentioned(userRepo, streamer, retweet, sourceAuthorId)
+			}
 		}
 
 		if isOwnerRetweeter {

@@ -115,6 +115,7 @@ export default {
         { key: 'reaction', label: 'Reactions to your tweets' },
         { key: 'retweet', label: 'Retweets and quotes' },
         { key: 'reply', label: 'Replies to your tweets' },
+        { key: 'mention', label: 'Mentions of you' },
         { key: 'message', label: 'Direct messages' },
         { key: 'moderation', label: 'Moderation results' },
         { key: 'new_user', label: 'New user discovered' },

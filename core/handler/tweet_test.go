@@ -214,6 +214,9 @@ func (s stubTweetUserRepo) Get(userId string) (domain.User, error) {
 func (s stubTweetUserRepo) GetByNodeID(string) (domain.User, error) {
 	return domain.User{}, database.ErrUserNotFound
 }
+func (s stubTweetUserRepo) Search(string, *uint64, *string) ([]domain.User, string, error) {
+	return nil, "", nil
+}
 func (s stubTweetUserRepo) Create(user domain.User) (domain.User, error) {
 	if s.createFn != nil {
 		return s.createFn(user)
@@ -1280,6 +1283,9 @@ type mockUserFetcher struct {
 	CreateFunc func(domain.User) (domain.User, error)
 }
 
+func (m *mockUserFetcher) Search(string, *uint64, *string) ([]domain.User, string, error) {
+	return nil, "", nil
+}
 func (m *mockUserFetcher) Get(id string) (domain.User, error) {
 	if m.GetFunc != nil {
 		return m.GetFunc(id)

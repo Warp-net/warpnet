@@ -67,6 +67,7 @@ public enum ProtocolIds {
   public static let PRIVATE_POST_WALLET_WITHDRAW = "/private/post/wallet/withdraw/0.0.0"
   public static let PUBLIC_POST_TIMELINE = "/public/post/timeline/0.0.0"
   public static let PUBLIC_DELETE_TIMELINE = "/public/delete/timeline/0.0.0"
+  public static let PUBLIC_POST_MENTION = "/public/post/mention/0.0.0"
   public static let PUBLIC_POST_REPLY = "/public/post/reply/0.0.0"
   public static let PUBLIC_POST_REPLY_EDIT = "/public/post/reply/edit/0.0.0"
   public static let PUBLIC_DELETE_REPLY = "/public/delete/reply/0.0.0"

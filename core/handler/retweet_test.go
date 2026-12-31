@@ -26,6 +26,9 @@ type stubRetweetUserRepo struct {
 	createFn   func(user domain.User) (domain.User, error)
 }
 
+func (s stubRetweetUserRepo) Search(string, *uint64, *string) ([]domain.User, string, error) {
+	return nil, "", nil
+}
 func (s stubRetweetUserRepo) Create(user domain.User) (domain.User, error) {
 	if s.createFn != nil {
 		return s.createFn(user)

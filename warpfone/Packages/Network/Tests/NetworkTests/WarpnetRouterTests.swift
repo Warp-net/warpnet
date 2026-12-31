@@ -442,6 +442,30 @@ final class WarpnetRouterTests: XCTestCase {
     XCTAssertEqual(binding.calls(to: ProtocolIds.PUBLIC_GET_TWEETS).first?["parent_id"] as? String, "01MINE")
   }
 
+  func testMentionNoticesShowTheActorsTweet() async throws {
+    let (router, binding) = await makeRouter { route, body in
+      switch route {
+      case ProtocolIds.PRIVATE_GET_NOTIFICATIONS:
+        return ScriptedNode.json(["notifications": [
+          ["id": "01", "type": "mention", "actor_id": "01BOB", "tweet_id": "01REPLY", "parent_id": "01PARENT",
+           "created_at": "2026-10-17T08:00:30Z"],
+        ], "cursor": "end"])
+      case ProtocolIds.PUBLIC_GET_TWEET:
+        return ScriptedNode.json(ScriptedNode.tweet("01REPLY", by: "01BOB", text: "ask them"))
+      default:
+        return Self.standardNode(route, body, timeline: [])
+      }
+    }
+    let notifications = try await decoder.decode([Models.Notification].self,
+                                                 from: router.route(Notifications.notifications(minId: nil, maxId: nil, types: nil, limit: 20),
+                                                                    method: .get).body)
+    XCTAssertEqual(notifications.first?.supportedType, .mention)
+    XCTAssertEqual(notifications.first?.status?.account.id, "01BOB")
+    let request = binding.calls(to: ProtocolIds.PUBLIC_GET_TWEET).first
+    XCTAssertEqual(request?["user_id"] as? String, "01BOB")
+    XCTAssertEqual(request?["parent_id"] as? String, "01PARENT")
+  }
+
   func testPushesHydrateOnlyWhatIsNewer() async throws {
     let (router, binding) = await makeRouter { route, body in
       if route == ProtocolIds.PRIVATE_GET_PUSHES {

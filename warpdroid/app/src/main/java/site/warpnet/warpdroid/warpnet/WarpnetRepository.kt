@@ -914,14 +914,15 @@ class WarpnetRepository @Inject constructor(
         val user: suspend (String) -> WarpnetUser? = { id ->
             userCache.getOrLoad(id) { runCatching { getUser(id) }.getOrNull() }
         }
-        // Name who acted and the tweet they acted on. Every tweet a
-        // notification names is the viewer's own.
+        // Name who acted and the tweet they acted on. A mention names the
+        // actor's tweet, every other notification the viewer's own.
         page.notifications.map { wire ->
             async {
                 val base = wire.toNotification()
                 val actor = wire.actorId?.takeIf { it.isNotBlank() }?.let { user(it) }
                 val status = wire.tweetId?.takeIf { it.isNotBlank() }?.let { id ->
-                    runCatching { fetchTweetRaw(id, userId) }.getOrNull()
+                    val authorId = wire.actorId.takeIf { wire.type == "mention" } ?: userId
+                    runCatching { fetchTweetRaw(id, authorId, parentId = wire.parentId.orEmpty()) }.getOrNull()
                         ?.let { it.toTweet(author = user(it.userId)) }
                 }
                 base.copy(account = actor?.toTimelineUser() ?: base.account, status = status)

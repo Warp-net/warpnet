@@ -460,6 +460,7 @@ type Notification struct {
 	RecepientId string           `json:"user_id"`
 	ActorId     string           `json:"actor_id,omitempty"`
 	TweetId     string           `json:"tweet_id,omitempty"`
+	ParentId    string           `json:"parent_id,omitempty"`
 	IsRead      bool             `json:"is_read"`
 	CreatedAt   time.Time        `json:"created_at"`
 }

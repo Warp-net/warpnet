@@ -611,6 +611,10 @@ func (m *MemberNode) tweetHandlers(
 			handler.StreamNewTweetHandler(m.pubsubService, authRepo, r.tweetRepo, r.timelineRepo, m.followRepo, userRepo, m.notifier, m, m.timeline),
 		},
 		{
+			event.PUBLIC_POST_MENTION,
+			handler.StreamMentionHandler(userRepo, m.notifier, m),
+		},
+		{
 			event.PUBLIC_POST_REPLY,
 			handler.StreamNewReplyHandler(r.tweetRepo, userRepo, m.notifier, m, m.ratings),
 		},

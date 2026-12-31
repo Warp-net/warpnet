@@ -146,6 +146,7 @@ export default {
   "Reactions to your tweets": "Реакции на ваши твиты",
   "Retweets and quotes": "Ретвиты и цитаты",
   "Replies to your tweets": "Ответы на ваши твиты",
+  "Mentions of you": "Упоминания вас",
   "Direct messages": "Личные сообщения",
   "Moderation results": "Результаты модерации",
   "New user discovered": "Обнаружен новый пользователь",

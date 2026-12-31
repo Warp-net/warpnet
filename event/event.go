@@ -397,6 +397,14 @@ type UpdateEvent struct {
 // UpdateResponse defines model for UpdateResponse.
 type UpdateResponse = domain.UpdateInfo
 
+// MentionEvent defines model for MentionEvent. ParentId is set when the
+// mention is in a reply, which is found only under its parent.
+type MentionEvent struct {
+	UserId   domain.ID `json:"user_id"`
+	TweetId  domain.ID `json:"tweet_id"`
+	ParentId domain.ID `json:"parent_id,omitempty"`
+}
+
 // Message defines model for Message.
 type Message struct {
 	Body        json.RawMessage `json:"body"`
