@@ -29,14 +29,11 @@ package restore
 
 import (
 	"errors"
-	"slices"
 	"time"
 
-	"github.com/Warp-net/warpnet/core/identity"
 	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
-	log "github.com/sirupsen/logrus"
 )
 
 const followsDeadline = 19 * time.Minute
@@ -46,7 +43,7 @@ const followsDeadline = 19 * time.Minute
 // the user's word: a member may pass for a friend of the user.
 func (r *Restorer) restoreFollows(
 	user domain.User, nodeIds []string, start time.Time,
-) (followersCount int, followings []domain.FollowingCandidate, err error) {
+) (followersCount int, followings []domain.User, err error) {
 	members, err := r.listOnlineMembers(nodeIds)
 	if err != nil {
 		return 0, nil, err
@@ -80,18 +77,9 @@ func (r *Restorer) restoreFollows(
 		if err := r.requestPeer(member.NodeId, event.PUBLIC_POST_IS_FOLLOWER, request, &follower); err != nil {
 			continue
 		}
-		if !follower.IsFollower || r.followRepo.IsFollowing(user.Id, member.Id) {
-			continue
+		if follower.IsFollower && !r.followRepo.IsFollowing(user.Id, member.Id) {
+			followings = append(followings, member)
 		}
-
-		// a follow the user signed names the followed node: another node only repeats it
-		follow, err := identity.VerifyFollow(follower.SignedRecord, user.ListNodeIds())
-		isSigned := err == nil && follow.FollowerId == user.Id && follow.FollowingId == member.Id
-		if isSigned && !slices.Contains(member.ListNodeIds(), follow.FollowingNodeId) {
-			log.Warnf("restore: node %s shows a follow of another node", member.NodeId)
-			continue
-		}
-		followings = append(followings, domain.FollowingCandidate{User: member, IsSigned: isSigned})
 	}
 	return followersCount, followings, nil
 }

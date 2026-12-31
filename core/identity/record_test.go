@@ -47,8 +47,6 @@ func TestASignedRecordIsItsAuthorsOnly(t *testing.T) {
 	require.ErrorIs(t, err, ErrBadSignedRecord)
 	_, err = VerifyProfile(signed, nodeIds)
 	require.ErrorIs(t, err, ErrBadSignedRecord, "one kind of record never passes for another")
-	_, err = VerifyFollow(signed, nodeIds)
-	require.ErrorIs(t, err, ErrBadSignedRecord)
 }
 
 func TestASponsoredTweetIsSignedAsOthersSeeIt(t *testing.T) {

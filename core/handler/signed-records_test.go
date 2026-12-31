@@ -102,63 +102,6 @@ func TestAPeerKeepsTheSignedProfileThroughItsOwnMerges(t *testing.T) {
 	require.Empty(t, signed.Bio, "the signed profile is the user's last word")
 }
 
-func TestAFollowedNodeKeepsOnlyAGoodSignedFollow(t *testing.T) {
-	const ownNodeId = "own-node"
-	follow := domain.Follow{FollowerId: "fan", FollowingId: "me", FollowingNodeId: ownNodeId}
-	stranger, _ := newRestoreKey(t)
-	for name, tt := range map[string]struct {
-		change func(f *domain.Follow)
-		key    int
-		isKept bool
-	}{
-		"a good one":       {change: func(*domain.Follow) {}, isKept: true},
-		"another node":     {change: func(f *domain.Follow) { f.FollowingNodeId = "other-node" }},
-		"another user":     {change: func(f *domain.Follow) { f.FollowingId = "other" }},
-		"another fan":      {change: func(f *domain.Follow) { f.FollowerId = "other" }},
-		"a stranger's key": {change: func(*domain.Follow) {}, key: 1},
-	} {
-		t.Run(name, func(t *testing.T) {
-			f := follow
-			tt.change(&f)
-			key := testSignerKey
-			if tt.key == 1 {
-				key = stranger
-			}
-			signed, err := identity.SignFollow(key, f)
-			require.NoError(t, err)
-			repo := stubFollowRepo{signed: map[string]domain.SignedRecord{}, followFn: func(string, string) error { return database.ErrAlreadyFollowed }}
-			auth := stubAuth{owner: domain.Owner{UserId: "me", NodeId: ownNodeId}}
-			h := StreamFollowHandler(stubFollowBroadcaster{}, repo, auth, stubFollowUserRepo{getFn: func(id string) (domain.User, error) {
-				return domain.User{Id: id, NodeId: testSignerID.String()}, nil
-			}}, stubModerationNotifier{}, stubFollowStreamer{})
-			_, err = h(marshal(t, event.NewFollowEvent{FollowerId: "fan", FollowingId: "me", SignedRecord: signed}), streamFrom(testSignerID))
-			require.NoError(t, err, "the follow itself stands either way")
-			require.Equal(t, tt.isKept, len(repo.signed) == 1)
-		})
-	}
-}
-
-func TestAFollowSentAgainCarriesTheSignature(t *testing.T) {
-	auth := stubAuth{owner: domain.Owner{UserId: "me", NodeId: testSignerID.String()}}
-	repo := stubFollowRepo{followFn: func(string, string) error { return database.ErrAlreadyFollowed }}
-	users := stubFollowUserRepo{getFn: func(id string) (domain.User, error) {
-		return domain.User{Id: id, NodeId: "friend-node"}, nil
-	}}
-	sent := make(chan event.NewFollowEvent, 1)
-	streamer := stubFollowStreamer{genericStreamFn: func(_ string, _ stream.WarpRoute, data any) ([]byte, error) {
-		sent <- data.(event.NewFollowEvent)
-		return []byte(event.Accepted), nil
-	}}
-	h := StreamFollowHandler(stubFollowBroadcaster{}, repo, auth, users, stubModerationNotifier{}, streamer)
-	_, err := h(marshal(t, event.NewFollowEvent{FollowerId: "me", FollowingId: "friend"}), streamFrom(testSignerID))
-	require.NoError(t, err)
-
-	follow, err := identity.VerifyFollow((<-sent).SignedRecord, signerNodeIds)
-	require.NoError(t, err)
-	require.Equal(t, "friend", follow.FollowingId)
-	require.Equal(t, "friend-node", follow.FollowingNodeId)
-}
-
 // The owner's node, a peer's store and the restore are the real code: what the
 // peer keeps after its own changes must still prove the account.
 func TestAnAccountComesBackFromOnePeerAmongLiars(t *testing.T) {

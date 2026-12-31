@@ -28,16 +28,13 @@ resulting from the use or misuse of this software.
 package handler
 
 import (
-	"crypto/ed25519"
 	"errors"
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/Warp-net/warpnet/core/authorship"
 	"github.com/Warp-net/warpnet/core/bridge"
-	"github.com/Warp-net/warpnet/core/identity"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
@@ -53,7 +50,6 @@ type FollowNodeStreamer interface {
 
 type FollowingAuthStorer interface {
 	GetOwner() domain.Owner
-	PrivateKey() ed25519.PrivateKey
 }
 
 type FollowingUserStorer interface {
@@ -74,8 +70,6 @@ type FollowingStorer interface {
 	GetFollowings(userId string, limit *uint64, cursor *string) ([]string, string, error)
 	IsFollowing(ownerId, otherUserId string) bool
 	IsFollower(ownerId, otherUserId string) bool
-	SetSignedFollow(fromUserId, toUserId string, signed domain.SignedRecord) error
-	GetSignedFollow(fromUserId, toUserId string) (*domain.SignedRecord, error)
 	AddFollowRequest(targetUserId, followerId string) error
 	RemoveFollowRequest(targetUserId, followerId string) error
 	ListFollowRequests(targetUserId string, limit *uint64, cursor *string) ([]string, string, error)
@@ -135,15 +129,6 @@ func StreamFollowHandler(
 			if err != nil && !errors.Is(err, database.ErrAlreadyFollowed) {
 				return nil, err
 			}
-			follow, signErr := identity.VerifyFollow(ev.SignedRecord, followerUser.ListNodeIds())
-			isSigned := signErr == nil && follow.FollowerId == ev.FollowerId &&
-				follow.FollowingId == ownerUserId && follow.FollowingNodeId == owner.NodeId
-			if isSigned {
-				signErr = followRepo.SetSignedFollow(ev.FollowerId, ownerUserId, *ev.SignedRecord)
-				if signErr != nil {
-					log.Errorf("follow handler: storing signed follow: %v", signErr)
-				}
-			}
 			if err == nil {
 				if notifyErr := notifyRepo.Add(domain.Notification{
 					Type:        domain.NotificationFollowType,
@@ -172,19 +157,9 @@ func StreamFollowHandler(
 		}
 
 		if owner.NodeId != followingUser.NodeId {
-			signed, err := identity.SignFollow(authRepo.PrivateKey(), domain.Follow{
-				FollowerId:      ownerUserId,
-				FollowingId:     ev.FollowingId,
-				FollowingNodeId: followingUser.NodeId,
-				CreatedAt:       time.Now().UTC(),
-			})
-			if err != nil {
-				return nil, err
-			}
 			go notifyFollowedNode(streamer, followingUser.NodeId, event.PUBLIC_POST_FOLLOW, event.NewFollowEvent{
-				FollowingId:  ev.FollowingId,
-				FollowerId:   ev.FollowerId,
-				SignedRecord: signed,
+				FollowingId: ev.FollowingId,
+				FollowerId:  ev.FollowerId,
 			})
 		}
 		if isAlreadyFollowed {
@@ -244,14 +219,7 @@ func StreamIsFollowerHandler(
 		ownerUserId := authRepo.GetOwner().UserId
 
 		isFollower := followRepo.IsFollower(ownerUserId, ev.UserId)
-		if !isFollower {
-			return event.IsFollowerResponse{}, nil
-		}
-		signed, err := followRepo.GetSignedFollow(ev.UserId, ownerUserId)
-		if err != nil {
-			log.Errorf("is follower: signed follow of %s: %v", ev.UserId, err)
-		}
-		return event.IsFollowerResponse{IsFollower: true, SignedRecord: signed}, nil
+		return event.IsFollowerResponse{IsFollower: isFollower}, nil
 	}
 }
 

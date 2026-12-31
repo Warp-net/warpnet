@@ -140,7 +140,7 @@ describe('Settings/Recovery.vue', () => {
 
   it('brings back what a restore missed and asks before following', async () => {
     warpnetService.getOwnerProfile.mockReturnValue({ user_id: 'user' });
-    warpnetService.restoreAccount.mockResolvedValueOnce({ tweets_count: 4, followers_count: 1, unsigned_tweets_count: 2, followings: [{ user: { id: 'bob', username: 'bob' } }] });
+    warpnetService.restoreAccount.mockResolvedValueOnce({ tweets_count: 4, followers_count: 1, unsigned_tweets_count: 2, followings: [{ id: 'bob', username: 'bob' }] });
     renderPage();
     await fireEvent.click(screen.getByLabelText(/^Also take tweets without your signature/));
     await fireEvent.click(screen.getByRole('button', { name: 'Ask other nodes' }));

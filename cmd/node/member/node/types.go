@@ -248,8 +248,6 @@ type FollowStorer interface {
 	GetFollowings(userId string, limit *uint64, cursor *string) ([]domain.ID, string, error)
 	IsFollowing(ownerId, otherUserId string) bool
 	IsFollower(ownerId, otherUserId string) bool
-	SetSignedFollow(fromUserId, toUserId string, signed domain.SignedRecord) error
-	GetSignedFollow(fromUserId, toUserId string) (*domain.SignedRecord, error)
 	AddFollowRequest(targetUserId, followerId string) error
 	RemoveFollowRequest(targetUserId, followerId string) error
 	ListFollowRequests(targetUserId string, limit *uint64, cursor *string) ([]domain.ID, string, error)

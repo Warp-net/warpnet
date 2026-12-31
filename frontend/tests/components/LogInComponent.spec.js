@@ -503,9 +503,9 @@ describe('LogInComponent on a device with no account', () => {
 
   it('follows again only the people the user ticks', async () => {
     const followings = [
-      { user: { id: 'ann', username: 'ann' }, is_signed: true },
-      { user: { id: 'bob', username: 'bob' } },
-      { user: { id: 'eve', username: 'fake friend' } },
+      { id: 'ann', username: 'ann' },
+      { id: 'bob', username: 'bob' },
+      { id: 'eve', username: 'fake friend' },
     ];
     warpnetService.restoreAccount.mockResolvedValueOnce(search).mockResolvedValueOnce({ ...found, followings, unsigned_tweets_count: 7 });
     warpnetService.followUser.mockResolvedValue(undefined);
@@ -513,10 +513,10 @@ describe('LogInComponent on a device with no account', () => {
     await pick();
 
     const follow = await screen.findByRole('button', { name: 'Follow the selected' });
-    expect(screen.getByLabelText(/^ann/)).toBeChecked();
-    expect(screen.getByLabelText(/^fake friend/)).not.toBeChecked();
+    expect(follow).toBeDisabled();
     expect(screen.getByText(/^Tweets left out because nobody signed them: 7\./)).toBeInTheDocument();
     expect(routerPush).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByLabelText(/^ann/));
     await fireEvent.click(screen.getByLabelText(/^bob/));
     await fireEvent.click(follow);
 

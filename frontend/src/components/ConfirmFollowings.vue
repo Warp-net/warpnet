@@ -3,19 +3,18 @@
   <div class="text-left">
     <p class="font-bold">{{ $t('Whom did you follow?') }}</p>
     <p class="text-sm mt-1">
-      {{ $t('The nodes of these people say that you followed them. Those you signed yourself are ticked. For the rest there is only the word of the node, and a node can call itself anyone: tick only the people you know, because your private messages to a person go to that node.') }}
+      {{ $t('The nodes of these people say that you followed them, and a node can call itself anyone: tick only the people you know, because your private messages to a person go to that node.') }}
     </p>
-    <button type="button" class="text-blue text-sm flat-btn mt-2" @click="selectedIds = followings.map(({ user }) => user.id)">
+    <button type="button" class="text-blue text-sm flat-btn mt-2" @click="selectedIds = followings.map((user) => user.id)">
       {{ $t('Select all') }}
     </button>
     <ul class="mt-2 max-h-[16rem] overflow-y-auto space-y-2">
-      <li v-for="{ user, is_signed: isSigned } in followings" :key="user.id">
+      <li v-for="user in followings" :key="user.id">
         <label class="flex items-start gap-2">
           <input v-model="selectedIds" type="checkbox" :value="user.id" class="mt-1" />
           <span class="min-w-0">
             <span class="font-bold break-words">{{ user.username || user.id }}</span>
             <span class="block text-xs break-all">{{ user.id }}</span>
-            <span class="block text-xs" :class="isSigned ? 'text-green-700' : 'text-red-700'">{{ isSigned ? $t('Signed by you') : $t('Not signed') }}</span>
           </span>
         </label>
       </li>
@@ -50,7 +49,7 @@ export default {
   emits: ["done"],
   data() {
     return {
-      selectedIds: this.followings.filter((following) => following.is_signed).map(({ user }) => user.id),
+      selectedIds: [],
       failedCount: 0,
       isBusy: false,
     };

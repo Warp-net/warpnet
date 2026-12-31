@@ -166,8 +166,7 @@ type IsFollowingResponse struct {
 }
 
 type IsFollowerResponse struct {
-	IsFollower   bool                 `json:"is_follower"`
-	SignedRecord *domain.SignedRecord `json:"signed_record,omitempty"`
+	IsFollower bool `json:"is_follower"`
 }
 
 type FollowersResponse struct {
@@ -377,12 +376,12 @@ type RestoreEvent struct {
 // RestoreResponse defines model for RestoreResponse: no Candidates means no peer
 // knows the account yet. Followings wait for the user to confirm them.
 type RestoreResponse struct {
-	Candidates          []domain.RestoreCandidate   `json:"candidates,omitempty"`
-	User                domain.User                 `json:"user"`
-	TweetsCount         int                         `json:"tweets_count"`
-	UnsignedTweetsCount int                         `json:"unsigned_tweets_count"`
-	FollowersCount      int                         `json:"followers_count"`
-	Followings          []domain.FollowingCandidate `json:"followings,omitempty"`
+	Candidates          []domain.RestoreCandidate `json:"candidates,omitempty"`
+	User                domain.User               `json:"user"`
+	TweetsCount         int                       `json:"tweets_count"`
+	UnsignedTweetsCount int                       `json:"unsigned_tweets_count"`
+	FollowersCount      int                       `json:"followers_count"`
+	Followings          []domain.User             `json:"followings,omitempty"`
 }
 
 // RecoveryPhraseResponse defines model for RecoveryPhraseResponse.
@@ -458,9 +457,8 @@ type NewChatEvent struct {
 
 // NewFollowEvent defines model for NewFollowEvent.
 type NewFollowEvent = struct {
-	FollowerId   domain.ID            `json:"follower_id"`
-	FollowingId  domain.ID            `json:"following_id"`
-	SignedRecord *domain.SignedRecord `json:"signed_record,omitempty"`
+	FollowerId  domain.ID `json:"follower_id"`
+	FollowingId domain.ID `json:"following_id"`
 }
 
 // NewMessageEvent defines model for NewMessageEvent.

@@ -185,14 +185,6 @@ type SignedRecord struct {
 	Sig    []byte `json:"sig"`
 }
 
-// Follow is what a follower signs.
-type Follow struct {
-	FollowerId      string    `json:"follower_id"`
-	FollowingId     string    `json:"following_id"`
-	FollowingNodeId string    `json:"following_node_id"`
-	CreatedAt       time.Time `json:"created_at"`
-}
-
 type RecommendationReason string
 
 const (
@@ -450,13 +442,6 @@ type RestoreCandidate struct {
 	IsProfileSigned bool `json:"is_profile_signed"`
 	// IsOnline: the old device still answers.
 	IsOnline bool `json:"is_online"`
-}
-
-// FollowingCandidate is a user whose node says that the account follows it.
-type FollowingCandidate struct {
-	User User `json:"user"`
-	// IsSigned: the account itself signed this follow.
-	IsSigned bool `json:"is_signed"`
 }
 
 type UserModeration struct {

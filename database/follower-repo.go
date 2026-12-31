@@ -33,8 +33,6 @@ import (
 	"time"
 
 	"github.com/Warp-net/warpnet/database/local-store"
-	"github.com/Warp-net/warpnet/domain"
-	"github.com/Warp-net/warpnet/json"
 )
 
 var ErrAlreadyFollowed = local_store.DBError("already followed")
@@ -46,7 +44,6 @@ const (
 	followingCountSubName = "FOLLOWINGCOUNT"
 	followerCountSubName  = "FOLLOWERCOUNT"
 	followRequestSubName  = "REQUEST"
-	signedFollowSubName   = "SIGNED"
 )
 
 type FollowerStorer interface {
@@ -178,33 +175,6 @@ func (repo *FollowRepo) IsFollower(ownerId, otherUserId string) bool {
 	return true
 }
 
-// SetSignedFollow keeps a follow as the follower signed it.
-func (repo *FollowRepo) SetSignedFollow(fromUserId, toUserId string, signed domain.SignedRecord) error {
-	if fromUserId == "" || toUserId == "" {
-		return local_store.DBError("invalid follow params")
-	}
-	data, err := json.Marshal(signed)
-	if err != nil {
-		return err
-	}
-	signedFollowKey := buildSignedFollowKey(fromUserId, toUserId)
-	return repo.db.Set(signedFollowKey, data)
-}
-
-// GetSignedFollow returns the follow as the follower signed it, nil when never.
-func (repo *FollowRepo) GetSignedFollow(fromUserId, toUserId string) (*domain.SignedRecord, error) {
-	signedFollowKey := buildSignedFollowKey(fromUserId, toUserId)
-	data, err := repo.db.Get(signedFollowKey)
-	if local_store.IsNotFoundError(err) {
-		return nil, nil //nolint:nilnil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var signed domain.SignedRecord
-	return &signed, json.Unmarshal(data, &signed)
-}
-
 func (repo *FollowRepo) Unfollow(fromUserId, toUserId string) error {
 	if fromUserId == "" || toUserId == "" {
 		return local_store.DBError("invalid unfollow params")
@@ -258,10 +228,6 @@ func (repo *FollowRepo) Unfollow(fromUserId, toUserId string) error {
 		}
 	}
 	if err := txn.Delete(fixedFollowerKey); err != nil {
-		return err
-	}
-	signedFollowKey := buildSignedFollowKey(fromUserId, toUserId)
-	if err := txn.Delete(signedFollowKey); err != nil {
 		return err
 	}
 	if len(sortableFollowerKey) != 0 {
@@ -500,12 +466,4 @@ func (repo *FollowRepo) ListFollowRequests(targetUserId string, limit *uint64, c
 		ids = append(ids, string(item.Value))
 	}
 	return ids, cur, nil
-}
-
-func buildSignedFollowKey(fromUserId, toUserId string) local_store.DatabaseKey {
-	return local_store.NewPrefixBuilder(FollowRepoName).
-		AddSubPrefix(signedFollowSubName).
-		AddRootID(toUserId).
-		AddParentId(fromUserId).
-		Build()
 }

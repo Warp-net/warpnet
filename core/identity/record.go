@@ -41,7 +41,6 @@ const ErrBadSignedRecord = warpnet.WarpError("the record is not signed by the us
 const (
 	profileContext = "warpnet/signed-profile/v1"
 	tweetContext   = "warpnet/signed-tweet/v1"
-	followContext  = "warpnet/signed-follow/v1"
 )
 
 // SignProfile signs what the user wrote about itself, bound to the NodeId of key.
@@ -75,16 +74,6 @@ func SignTweet(key ed25519.PrivateKey, tweet domain.Tweet) (*domain.SignedRecord
 // VerifyTweet returns the tweet one of nodeIds signed.
 func VerifyTweet(record *domain.SignedRecord, nodeIds []string) (domain.Tweet, error) {
 	return verifyRecord[domain.Tweet](record, tweetContext, nodeIds)
-}
-
-// SignFollow signs that the owner of key follows a user on a certain node.
-func SignFollow(key ed25519.PrivateKey, follow domain.Follow) (*domain.SignedRecord, error) {
-	return signRecord(key, followContext, follow)
-}
-
-// VerifyFollow returns the follow one of nodeIds signed.
-func VerifyFollow(record *domain.SignedRecord, nodeIds []string) (domain.Follow, error) {
-	return verifyRecord[domain.Follow](record, followContext, nodeIds)
 }
 
 // signRecord keeps the signed text itself: peers merge records and drop fields, so

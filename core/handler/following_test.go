@@ -23,7 +23,6 @@ import (
 )
 
 type stubFollowRepo struct {
-	signed          map[string]domain.SignedRecord
 	followFn        func(from, to string) error
 	unfollowFn      func(from, to string) error
 	getFollowersFn  func(userId string, limit *uint64, cursor *string) ([]string, string, error)
@@ -85,20 +84,6 @@ func (s stubFollowRepo) ListFollowRequests(targetUserId string, limit *uint64, c
 		return s.listFollowRequestsFn(targetUserId, limit, cursor)
 	}
 	return nil, "end", nil
-}
-
-func (s stubFollowRepo) SetSignedFollow(from, to string, signed domain.SignedRecord) error {
-	if s.signed != nil {
-		s.signed[from+">"+to] = signed
-	}
-	return nil
-}
-
-func (s stubFollowRepo) GetSignedFollow(from, to string) (*domain.SignedRecord, error) {
-	if signed, ok := s.signed[from+">"+to]; ok {
-		return &signed, nil
-	}
-	return nil, nil
 }
 
 func (s stubFollowRepo) IsFollower(ownerId, otherUserId string) bool {

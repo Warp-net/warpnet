@@ -472,8 +472,7 @@ func TestRestoreBringsBackFollowersAndFollowings(t *testing.T) {
 	require.Equal(t, "user", restored.User.Id)
 	require.Equal(t, 1, restored.FollowersCount)
 	require.Len(t, restored.Followings, 1)
-	require.Equal(t, "idol", restored.Followings[0].User.Id)
-	require.False(t, restored.Followings[0].IsSigned)
+	require.Equal(t, "idol", restored.Followings[0].Id)
 	require.Equal(t, [][2]string{{"fan", "user"}}, follows.follows,
 		"a member says itself that the user follows it, so the following waits for the user's word")
 	require.Equal(t, "owner", writes[len(writes)-1], "the owner is still written last")
@@ -796,45 +795,6 @@ func TestRestoreTrustsOneSignedTweetAgainstAnyNumberOfLiars(t *testing.T) {
 	resp, tweets = signedRestore(t, `{"user_id":"user","is_unsigned_allowed":true}`, members, peers)
 	require.Len(t, tweets.created, 2, "and comes when the user allows it")
 	require.Zero(t, resp.UnsignedTweetsCount)
-}
-
-func TestRestoreMarksOnlyTheFollowsTheUserSigned(t *testing.T) {
-	members := newRestoreMembers(t, 5)
-	friend, impostor, unsigned, moved, thief := members[0], members[1], members[2], members[3], members[4]
-	_, realNodeId := newRestoreKey(t)
-	oldFriendKey, oldFriendNodeId := newRestoreKey(t)
-	newFriendKey, newFriendNodeId := newRestoreKey(t)
-	moved.NodeId = newFriendNodeId
-	var err error
-	moved.NodeIdChanges, err = identity.Chain(nil).Extend(moved.Id, nil, oldFriendKey, newFriendKey)
-	require.NoError(t, err)
-	members[3] = moved
-
-	sign := func(key ed25519.PrivateKey, followingId, nodeId string) *domain.SignedRecord {
-		signed, err := identity.SignFollow(key, domain.Follow{FollowerId: "user", FollowingId: followingId, FollowingNodeId: nodeId})
-		require.NoError(t, err)
-		return signed
-	}
-	follows := map[string]*domain.SignedRecord{
-		friend.NodeId:   sign(testSignerKey, friend.Id, friend.NodeId),
-		impostor.NodeId: sign(testSignerKey, impostor.Id, realNodeId), // the real friend's, replayed
-		moved.NodeId:    sign(testSignerKey, moved.Id, oldFriendNodeId),
-		thief.NodeId:    sign(oldFriendKey, thief.Id, thief.NodeId), // signed by a stranger
-	}
-	peers := restorePeersDouble{users: map[string][]domain.User{friend.NodeId: {signedAccount(t)}}, answer: func(peer string, path stream.WarpRoute, _ any) (any, error) {
-		if path == event.PUBLIC_POST_IS_FOLLOWER {
-			return event.IsFollowerResponse{IsFollower: true, SignedRecord: follows[peer]}, nil
-		}
-		return nil, nil
-	}}
-
-	resp, _ := signedRestore(t, `{"user_id":"user"}`, members, peers)
-	got := map[string]bool{}
-	for _, f := range resp.Followings {
-		got[f.User.Id] = f.IsSigned
-	}
-	require.Equal(t, map[string]bool{friend.Id: true, moved.Id: true, unsigned.Id: false, thief.Id: false}, got,
-		"a node that shows a follow of another node is left out")
 }
 
 func TestRestoreAsksForOldNodeIdsOnlyWhenTheUserSaysSo(t *testing.T) {
