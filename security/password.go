@@ -63,7 +63,7 @@ var keyboardSequences = []string{
 // Russian, transliterated or typed on the English layout.
 var commonPasswords = strings.Fields(`
 admin adobe amanda andrew angel anthony apple ashley austin baby bailey banana baseball basketball batman
-biteme blink buster charlie cheese chelsea chocolate claude computer cookie corvette dakota dallas daniel david
+biteme blink buster charlie cheese chelsea chocolate computer cookie corvette dakota dallas daniel david
 default donald dragon eagles facebook ferrari flower football freedom george ginger google guest hannah harley
 heather hello hockey hunter iloveyou internet jackson jasmine jennifer jessica jordan joseph joshua justin
 killer lakers letmein linkedin london loveme lovely maggie marina martin master matrix matthew melissa mercedes

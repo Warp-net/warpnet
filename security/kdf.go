@@ -45,6 +45,15 @@ const (
 	nodePrivateKeyContext    = "warpnet/kdf/v2/node-key"
 )
 
+// The price of one guess at a login and password: about 0.9 s on a laptop and 5 s
+// on a Raspberry Pi 4.
+const (
+	databaseKeyPasses  = 32
+	databaseKeyMemory  = 128 * 1024
+	databaseKeyThreads = 4
+	databaseKeySize    = 32
+)
+
 func DeriveIdentityKey(username, password, network string) (ed25519.PrivateKey, error) {
 	if password == "" {
 		return nil, ErrEmptyPassword
@@ -54,15 +63,6 @@ func DeriveIdentityKey(username, password, network string) (ed25519.PrivateKey, 
 
 	return GenerateKeyFromSeed(seed)
 }
-
-// The price of one guess at a login and password: about 0.9 s on a laptop and 5 s
-// on a Raspberry Pi 4.
-const (
-	databaseKeyPasses  = 32
-	databaseKeyMemory  = 128 * 1024
-	databaseKeyThreads = 4
-	databaseKeySize    = 32
-)
 
 // DeriveDatabaseKey gives the store key of a login and password.
 func DeriveDatabaseKey(username, password string) ([]byte, error) {

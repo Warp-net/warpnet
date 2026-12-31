@@ -358,7 +358,7 @@ func TestAuthLogin_NewPasswordChangesThePassword(t *testing.T) {
 
 func TestAuthLogin_RefusesANewPasswordThatIsEasyToGuess(t *testing.T) {
 	for name, message := range map[string]event.LoginEvent{
-		"a sign-up": {Username: "alice", Password: "Claude1234$"},
+		"a sign-up": {Username: "alice", Password: "Summer2026!"},
 		"a change":  {Username: "alice", Password: "Claude1234$", NewLogin: "carol", NewPassword: "Summer2026!"},
 		"a phrase":  {Username: "carol", Password: "Summer2026!", RecoveryPhrase: "twenty four words"},
 	} {

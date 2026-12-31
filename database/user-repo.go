@@ -70,6 +70,10 @@ const (
 
 	defaultAverageRTT int64 = 125000
 
+	// an ed25519 NodeId in base58, as the lower-cased search query has it
+	nodeIdPrefix = "12d3koow"
+	nodeIdLength = 52
+
 	DefaultWarpnetUserNetwork = "warpnet"
 	mastodonNetwork           = "mastodon"
 	threadsNetwork            = "threads"
@@ -563,10 +567,10 @@ func (repo *UserRepo) List(limit *uint64, cursor *string) ([]domain.User, string
 }
 
 // Search returns users whose Username, Bio, or NodeId contains the
-// (lower-cased) query, and a whole NodeId only the users who have it. This is a server-side scan-and-filter — it
-// preserves the cursor for incremental pages but still touches every
-// matching record in the prefix range. A true substring index belongs
-// here later; the API shape is forward-compatible.
+// (lower-cased) query, and a whole NodeId only the users who have it. This is a
+// server-side scan-and-filter — it preserves the cursor for incremental pages but
+// still touches every matching record in the prefix range. A true substring index
+// belongs here later; the API shape is forward-compatible.
 func (repo *UserRepo) Search(query string, limit *uint64, cursor *string) ([]domain.User, string, error) {
 	q := strings.ToLower(strings.TrimSpace(query))
 	if q == "" {
@@ -627,12 +631,6 @@ func (repo *UserRepo) Search(query string, limit *uint64, cursor *string) ([]dom
 		pageCursor = next
 	}
 }
-
-// An ed25519 NodeId in base58, as the lower-cased search query has it.
-const (
-	nodeIdPrefix = "12d3koow"
-	nodeIdLength = 52
-)
 
 func matchesUserQuery(u domain.User, q string) bool {
 	isNodeId := len(q) == nodeIdLength && strings.HasPrefix(q, nodeIdPrefix)

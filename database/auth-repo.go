@@ -109,7 +109,7 @@ func (repo *AuthRepo) Authenticate(username, password string) (err error) {
 	if username == "" || password == "" {
 		return ErrEmptyCredentials
 	}
-	isNewStore := repo.db.IsFirstRun() && !repo.db.IsInMemory()
+	isNewStore := repo.IsFirstLogin()
 	key, err := repo.openStore(username, password)
 	if err != nil {
 		return err
@@ -618,8 +618,7 @@ func (repo *AuthRepo) readOldNodePrivateKeys() ([]ed25519.PrivateKey, error) {
 // stores and stores in memory have the simple one. An opened store keeps the key,
 // so it is not wiped.
 func (repo *AuthRepo) openStore(login, password string) ([]byte, error) {
-	isNewStore := repo.db.IsFirstRun() && !repo.db.IsInMemory()
-	if !isNewStore {
+	if !repo.IsFirstLogin() {
 		simpleKey, err := security.DeriveSimpleDatabaseKey(login, password)
 		if err != nil {
 			return nil, err

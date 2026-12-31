@@ -40,7 +40,6 @@ import (
 
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/domain"
-	"github.com/Warp-net/warpnet/json"
 )
 
 const (
@@ -216,9 +215,10 @@ func NewIdentity(users UserStorer) *Identity {
 }
 
 // UpdateNodeId moves the stored user to the NodeId of user when its chain
-// passes through the NodeId the store knows. Of two different changes of one NodeId, the one
-// signed by the NodeId change key wins; with none, the user is frozen. It returns the
-// user as stored; an error means user is not the stored one's record.
+// passes through the NodeId the store knows. Of two different changes of one
+// NodeId, the one signed by the NodeId change key wins; with none, the user is
+// frozen. It returns the user as stored; an error means user is not the stored
+// one's record.
 func (i *Identity) UpdateNodeId(user domain.User) (domain.User, error) {
 	stored, err := i.users.Get(user.Id)
 	if err != nil {
@@ -254,70 +254,43 @@ func (i *Identity) IsNodeIdChangedElsewhere(own, claimed domain.User) bool {
 // ListRestoreCandidates returns the users who may be the account on ownNodeIds,
 // the one most peers keep first. peersCopies has one copy of a user per peer.
 func (i *Identity) ListRestoreCandidates(ownNodeIds []string, peersCopies []domain.User) ([]domain.RestoreCandidate, error) {
-	// drop the copies with a broken chain
-	copies := slices.DeleteFunc(slices.Clone(peersCopies), func(u domain.User) bool {
+	copies := userCopies(slices.DeleteFunc(slices.Clone(peersCopies), func(u domain.User) bool {
 		chain := Chain(u.NodeIdChanges)
 		return len(chain) > 0 && (chain[len(chain)-1].To != u.NodeId || chain.Verify(u.Id) != nil)
+	}))
+	slices.SortStableFunc(copies, func(a, b domain.User) int {
+		return getUpdatedAt(b).Compare(getUpdatedAt(a))
 	})
-
-	// take the copies on our NodeIds, newest first
 	ownCopies := slices.DeleteFunc(slices.Clone(copies), func(u domain.User) bool {
 		return !slices.Contains(ownNodeIds, u.NodeId)
 	})
-	slices.SortStableFunc(ownCopies, func(a, b domain.User) int {
-		return getUpdatedAt(b).Compare(getUpdatedAt(a))
-	})
-
-	// stop when a chain goes from our NodeIds to another one and no chain of ours differs from it
-	for _, u := range copies {
-		hasNewerNodeId := !slices.Contains(ownNodeIds, u.NodeId) &&
-			slices.ContainsFunc(u.ListNodeIds(), func(id string) bool { return slices.Contains(ownNodeIds, id) })
-		hasOwnChain := slices.ContainsFunc(ownCopies, func(ours domain.User) bool {
-			_, isDifferent := Chain(u.NodeIdChanges).findFirstDifference(ours.NodeIdChanges)
-			isLonger := len(ours.NodeIdChanges) > len(u.NodeIdChanges)
-			return ours.Id == u.Id && (isDifferent || isLonger)
-		})
-		if hasNewerNodeId && !hasOwnChain {
-			return nil, ErrOldNodeId
-		}
+	if copies.hasNewerNodeId(ownNodeIds, ownCopies) {
+		return nil, ErrOldNodeId
 	}
-
-	// group the copies by user, and mark the users a chain or a profile signed by our key names
-	copiesByUser := map[string][]domain.User{}
-	signedUserIds := map[string]bool{}
-	for _, u := range ownCopies {
-		copiesByUser[u.Id] = append(copiesByUser[u.Id], u)
-		record := (*Record)(u.SignedRecord)
-		profile, err := record.VerifyProfile(ownNodeIds)
-		if len(u.NodeIdChanges) > 0 || (err == nil && profile.Id == u.Id) {
-			signedUserIds[u.Id] = true
-		}
-	}
-	if len(copiesByUser) == 0 {
+	if len(ownCopies) == 0 {
 		return nil, ErrUnknownNodeId
 	}
 
-	// merge the copies of each user; next to a signed user the others are only claims
-	var candidates []domain.RestoreCandidate
-	for userId, userCopies := range copiesByUser {
-		if len(signedUserIds) > 0 && !signedUserIds[userId] {
-			continue
+	copiesByUser := map[string]userCopies{}
+	for _, u := range ownCopies {
+		copiesByUser[u.Id] = append(copiesByUser[u.Id], u)
+	}
+	var signed, unsigned []domain.RestoreCandidate
+	for _, sameUserCopies := range copiesByUser {
+		candidate := sameUserCopies.merge(ownNodeIds)
+		candidate.User.IsFrozen = copies.hasConflict(candidate.User)
+		if candidate.IsSigned {
+			signed = append(signed, candidate)
+		} else {
+			unsigned = append(unsigned, candidate)
 		}
-		candidate := i.mergeUserCopies(ownNodeIds, userCopies)
-
-		// another change of the same NodeId freezes the user, unless the NodeId change key signed ours
-		chain := Chain(candidate.User.NodeIdChanges)
-		for _, u := range copies {
-			index, isFound := chain.findFirstDifference(u.NodeIdChanges)
-			if u.Id == userId && isFound && chain[index].From == u.NodeIdChanges[index].From &&
-				!chain.isSignedByNodeIdChangeKey(index, candidate.User.NodeIdChangeKey) {
-				candidate.User.IsFrozen = true
-			}
-		}
-		candidates = append(candidates, candidate)
 	}
 
-	// the most kept first
+	// next to a signed user the others are only claims
+	candidates := signed
+	if len(candidates) == 0 {
+		candidates = unsigned
+	}
 	slices.SortFunc(candidates, func(a, b domain.RestoreCandidate) int {
 		return cmp.Or(cmp.Compare(b.PeersCount, a.PeersCount), cmp.Compare(a.User.Id, b.User.Id))
 	})
@@ -392,92 +365,4 @@ func (i *Identity) applyNodeIdChanges(stored, incoming domain.User) (domain.User
 	stored.NodeId = incoming.NodeId
 	stored.NodeIdChanges = chain
 	return stored, nil
-}
-
-// mergeUserCopies merges one user's copies, sorted from the newest. A signature
-// decides; without one, the value most peers keep does.
-func (i *Identity) mergeUserCopies(ownNodeIds []string, copies []domain.User) domain.RestoreCandidate {
-	// the longest chain
-	longest := slices.MaxFunc(copies, func(a, b domain.User) int {
-		return cmp.Compare(len(a.NodeIdChanges), len(b.NodeIdChanges))
-	})
-	hasChain := len(longest.NodeIdChanges) > 0
-	signerNodeIds := ownNodeIds
-	if hasChain {
-		signerNodeIds = longest.ListNodeIds()
-	}
-
-	// the newest profile signed by the latest NodeId that signed any
-	var user domain.User
-	for _, nodeId := range slices.Backward(signerNodeIds) {
-		for _, u := range copies {
-			record := (*Record)(u.SignedRecord)
-			profile, err := record.VerifyProfile([]string{nodeId})
-			isNewer := user.Id == "" || getUpdatedAt(profile).After(getUpdatedAt(user))
-			if err == nil && profile.Id == u.Id && isNewer {
-				user = profile
-			}
-		}
-		if user.Id != "" {
-			break
-		}
-	}
-	isProfileSigned := user.Id != ""
-
-	// with no signed one, the profile and the NodeId most peers keep
-	if !isProfileSigned {
-		profiles, nodeIds := make([]string, 0, len(copies)), make([]string, 0, len(copies))
-		for _, u := range copies {
-			profile := u.Profile()
-			profile.UpdatedAt = nil // peers set it themselves
-			content, _ := json.Marshal(profile)
-			profiles = append(profiles, string(content))
-			nodeIds = append(nodeIds, u.NodeId)
-		}
-		user = copies[findMostCommonIndex(profiles)].Profile()
-		user.NodeId = nodeIds[findMostCommonIndex(nodeIds)]
-	}
-
-	// the chain, its NodeId and the first NodeId change key most peers keep
-	if hasChain {
-		user.NodeId = longest.NodeId
-		user.NodeIdChanges = longest.NodeIdChanges
-		var nodeIdChangeKeys []string
-		for _, u := range copies {
-			if len(u.NodeIdChangeKey) > 0 {
-				nodeIdChangeKeys = append(nodeIdChangeKeys, string(u.NodeIdChangeKey))
-			}
-		}
-		if len(nodeIdChangeKeys) > 0 {
-			user.NodeIdChangeKey = []byte(nodeIdChangeKeys[findMostCommonIndex(nodeIdChangeKeys)])
-		}
-	}
-	return domain.RestoreCandidate{
-		User:            user,
-		PeersCount:      len(copies),
-		IsSigned:        hasChain || isProfileSigned,
-		IsProfileSigned: isProfileSigned,
-	}
-}
-
-// findMostCommonIndex returns the first index of the value met most often.
-func findMostCommonIndex(values []string) int {
-	counts := map[string]int{}
-	for _, value := range values {
-		counts[value]++
-	}
-	mostCommon := 0
-	for index, value := range values {
-		if counts[value] > counts[values[mostCommon]] {
-			mostCommon = index
-		}
-	}
-	return mostCommon
-}
-
-func getUpdatedAt(u domain.User) time.Time {
-	if u.UpdatedAt == nil {
-		return time.Time{}
-	}
-	return *u.UpdatedAt
 }

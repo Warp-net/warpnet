@@ -63,7 +63,7 @@ func StreamGetRecoveryPhraseHandler(authRepo RecoveryPhraseGetter) warpnet.WarpH
 		if err != nil {
 			return nil, err
 		}
-		isOldNodeId, err := authRepo.IsSimpleNodeId(ev.Login, password)
+		isSimpleNodeId, err := authRepo.IsSimpleNodeId(ev.Login, password)
 		if err != nil {
 			return nil, err
 		}
@@ -71,7 +71,7 @@ func StreamGetRecoveryPhraseHandler(authRepo RecoveryPhraseGetter) warpnet.WarpH
 		return event.RecoveryPhraseResponse{
 			Phrase:              phrase,
 			IsOnlyForThisDevice: !phraseKey.Equal(nodePrivateKeys[0]),
-			IsSimpleNodeId:      isOldNodeId,
+			IsSimpleNodeId:      isSimpleNodeId,
 		}, nil
 	}
 }
