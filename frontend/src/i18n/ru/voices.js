@@ -12,7 +12,6 @@ export default {
   "Voice messages this user uploads will show up here.": "Здесь появятся голосовые, которые загрузит пользователь.",
   "This user is offline. Voice messages you have already listened to can still be played.": "Пользователь не в сети. Голосовые, которые вы уже слушали, можно включить.",
   "This user is offline, the voice messages will show up when they are back.": "Пользователь не в сети, голосовые появятся, когда он вернётся.",
-  "This user has an old version of Warpnet without voices.": "У пользователя старая версия Warpnet, в ней ещё нет голосовых.",
   "Add to my voices": "Добавить к себе",
   "Already in your voices": "Уже есть у вас",
   "Being copied to you": "Копируется к вам",

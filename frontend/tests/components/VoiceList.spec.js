@@ -174,12 +174,6 @@ describe('voices of others', () => {
     expect(screen.getAllByLabelText('Add to my voices')).toHaveLength(4);
   });
 
-  it('says when the user has an old version', async () => {
-    warpnetService.getVoices.mockResolvedValue({ voices: [], total: 0, hasMore: false, isUnsupported: true });
-    await show(guest);
-    expect(await screen.findByText('This user has an old version of Warpnet without voices.')).toBeTruthy();
-  });
-
   it('shows what is still being copied in the own list', async () => {
     stored = [voice('1', 'Анна', { is_copying: true, is_waiting: true, source_user_id: 'friend' })];
     await show();

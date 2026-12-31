@@ -1123,7 +1123,6 @@
     <string name="voice_empty_foreign">Voice messages this user uploads will show up here.</string>
     <string name="voice_empty_updates">When people you follow add voice messages, they show up here.</string>
     <string name="voice_empty_offline">This user is offline, the voice messages will show up when they are back.</string>
-    <string name="voice_empty_old">This user has an old version of Warpnet without voices.</string>
     <string name="voice_error_add">Couldn’t add the voice message</string>
     <string name="voice_error_load">Couldn’t load the voices</string>
     <string name="voice_error_search">Couldn’t search the voices</string>

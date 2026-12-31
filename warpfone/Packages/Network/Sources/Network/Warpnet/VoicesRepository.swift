@@ -7,7 +7,6 @@ public struct VoicesPage: Sendable {
   public var total = 0
   public var hasMore = false
   public var isOffline = false
-  public var isUnsupported = false
 
   public init() {}
 }
@@ -165,7 +164,6 @@ public actor VoicesRepository {
     page.total = answer.total
     page.hasMore = !answer.cursor.isEmpty && answer.cursor != WarpnetRepository.endCursor
     page.isOffline = answer.isOffline
-    page.isUnsupported = answer.isUnsupported
     return page
   }
 

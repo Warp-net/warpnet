@@ -815,7 +815,6 @@
     <string name="voice_empty_foreign">Здесь появятся голосовые, которые загрузит пользователь.</string>
     <string name="voice_empty_updates">Здесь появятся голосовые, которые добавят люди из ваших подписок.</string>
     <string name="voice_empty_offline">Пользователь не в сети, голосовые появятся, когда он вернётся.</string>
-    <string name="voice_empty_old">У пользователя старая версия Warpnet, в ней ещё нет голосовых.</string>
     <string name="voice_error_add">Не удалось добавить голосовое</string>
     <string name="voice_error_load">Не удалось загрузить голосовые</string>
     <string name="voice_error_search">Не удалось выполнить поиск</string>

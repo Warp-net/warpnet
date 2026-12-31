@@ -5175,16 +5175,6 @@
         }
       }
     },
-    "warpnet.voices.empty.old" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This user has an old version of Warpnet without voices."
-          }
-        }
-      }
-    },
     "warpnet.voices.empty.own" : {
       "localizations" : {
         "en" : {

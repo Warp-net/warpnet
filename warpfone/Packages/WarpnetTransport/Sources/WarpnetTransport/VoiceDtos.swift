@@ -295,14 +295,12 @@ public struct VoicesResponse: Decodable, Equatable, Sendable {
   public var total: Int
   public var cursor: String
   public var isOffline: Bool
-  public var isUnsupported: Bool
 
   enum CodingKeys: String, CodingKey {
     case voices
     case total
     case cursor
     case isOffline = "is_offline"
-    case isUnsupported = "is_unsupported"
   }
 
   public init(from decoder: Decoder) throws {
@@ -311,7 +309,6 @@ public struct VoicesResponse: Decodable, Equatable, Sendable {
     total = try c.value(.total, 0)
     cursor = try c.value(.cursor, "")
     isOffline = try c.value(.isOffline, false)
-    isUnsupported = try c.value(.isUnsupported, false)
   }
 }
 

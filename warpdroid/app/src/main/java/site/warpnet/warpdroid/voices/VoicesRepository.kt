@@ -58,7 +58,6 @@ data class VoicesPage(
     val total: Int = voices.size,
     val hasMore: Boolean = false,
     val isOffline: Boolean = false,
-    val isUnsupported: Boolean = false,
 )
 
 @Singleton
@@ -174,7 +173,6 @@ internal fun VoicesResponse.toPage() = VoicesPage(
     total = total,
     hasMore = cursor.isNotEmpty() && cursor != END_CURSOR,
     isOffline = isOffline,
-    isUnsupported = isUnsupported,
 )
 
 internal fun readData(raw: ByteArray): ByteArray? {

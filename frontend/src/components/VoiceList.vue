@@ -152,7 +152,6 @@ export default {
       isLoading: false,
       isLoaded: false,
       isOffline: false,
-      isUnsupported: false,
       sourceNames: {},
       overlay: null,
       removing: null,
@@ -172,7 +171,6 @@ export default {
       };
     },
     emptyReason() {
-      if (this.isUnsupported) return t("This user has an old version of Warpnet without voices.");
       if (this.isOffline) return t("This user is offline, the voice messages will show up when they are back.");
       return this.isSelf ? t("Voice messages you upload will show up here.") : t("Voice messages this user uploads will show up here.");
     },
@@ -245,7 +243,6 @@ export default {
       this.total = page.total;
       this.hasMore = page.hasMore;
       this.isOffline = page.isOffline;
-      this.isUnsupported = page.isUnsupported;
       this.isLoaded = true;
     },
     async reload() {

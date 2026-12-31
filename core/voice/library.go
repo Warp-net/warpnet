@@ -182,11 +182,6 @@ func (l *Library) Voices(userId string, limit *uint64, cursor *string) (event.Vo
 
 	var resp event.VoicesResponse
 	err := l.request(userId, event.PUBLIC_GET_VOICES, event.GetVoicesEvent{UserId: userId, Limit: limit, Cursor: cursor}, &resp)
-	if errors.Is(err, ErrOldVersion) {
-		return event.VoicesResponse{
-			UserId: userId, Voices: []domain.Voice{}, Cursor: event.EndCursor, IsUnsupported: true,
-		}, nil
-	}
 	if errors.Is(err, ErrOwnerOffline) {
 		stored, err := l.storedVoices(userId, limit, cursor)
 		stored.IsOffline = true

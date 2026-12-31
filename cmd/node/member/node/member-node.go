@@ -29,7 +29,6 @@ import (
 	"crypto/ed25519"
 	"errors"
 	"fmt"
-	"slices"
 
 	memberPubSub "github.com/Warp-net/warpnet/cmd/node/member/pubsub"
 	"github.com/Warp-net/warpnet/config"
@@ -444,16 +443,6 @@ func (m *MemberNode) GenericStream(nodeIdStr streamNodeID, path stream.WarpRoute
 		m.setUserOffline(nodeIdStr)
 	}
 	return bt, err
-}
-
-func (m *MemberNode) IsRouteUnknown(nodeIdStr streamNodeID, path stream.WarpRoute) bool {
-	host, nodeId := m.node.Node(), warpnet.FromStringToPeerID(nodeIdStr)
-	connectedness := host.Network().Connectedness(nodeId)
-	if connectedness != warpnet.Connected && connectedness != warpnet.Limited {
-		return false
-	}
-	protocols, err := host.Peerstore().GetProtocols(nodeId)
-	return err == nil && len(protocols) > 0 && !slices.Contains(protocols, path.ProtocolID())
 }
 
 func (m *MemberNode) setUserOffline(nodeIdStr streamNodeID) {

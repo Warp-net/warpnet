@@ -80,7 +80,7 @@ func (l *Library) Status(userId string) (*domain.Voice, error) {
 	}
 	var resp event.VoiceStatusResponse
 	err := l.request(userId, event.PUBLIC_GET_VOICE_STATUS, event.GetVoiceStatusEvent{UserId: userId}, &resp)
-	if errors.Is(err, ErrOldVersion) || errors.Is(err, ErrOwnerOffline) {
+	if errors.Is(err, ErrOwnerOffline) {
 		return nil, nil
 	}
 	if err != nil || resp.Voice == nil {

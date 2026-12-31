@@ -124,7 +124,6 @@ data class VoicesResponse(
     val total: Int = 0,
     val cursor: String = "",
     @Json(name = "is_offline") val isOffline: Boolean = false,
-    @Json(name = "is_unsupported") val isUnsupported: Boolean = false,
 )
 
 @JsonClass(generateAdapter = true)

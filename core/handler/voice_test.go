@@ -36,7 +36,6 @@ import (
 	"time"
 
 	"github.com/Warp-net/warpnet/core/audio"
-	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/voice"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
@@ -60,8 +59,6 @@ func (voiceNode) NodeInfo() warpnet.NodeInfo {
 }
 
 type voiceStreamer struct{ mediaStreamerDouble }
-
-func (*voiceStreamer) IsRouteUnknown(string, stream.WarpRoute) bool { return false }
 
 type noFollows struct{}
 

@@ -283,7 +283,6 @@ private fun Footer(state: VoicesViewModel.State, isSelf: Boolean, onRetry: () ->
     }
     val reason = when {
         state.isUpdates -> R.string.voice_empty_updates
-        state.page.isUnsupported -> R.string.voice_empty_old
         state.page.isOffline -> R.string.voice_empty_offline
         isSelf -> R.string.voice_empty_own
         else -> R.string.voice_empty_foreign

@@ -1011,7 +1011,6 @@ export const warpnetService = {
             total: result.total || 0,
             hasMore: !!result.cursor && result.cursor !== endCursor,
             isOffline: !!result.is_offline,
-            isUnsupported: !!result.is_unsupported,
         };
     },
 

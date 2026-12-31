@@ -196,7 +196,6 @@ public struct VoicesListView: View {
 
   private var emptyReason: LocalizedStringKey {
     if model.isUpdates { return "warpnet.voices.empty.updates" }
-    if model.page.isUnsupported { return "warpnet.voices.empty.old" }
     if model.page.isOffline { return "warpnet.voices.empty.offline" }
     return model.isSelf ? "warpnet.voices.empty.own" : "warpnet.voices.empty.foreign"
   }

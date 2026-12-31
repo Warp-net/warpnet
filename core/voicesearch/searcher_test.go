@@ -364,8 +364,6 @@ func (n *testNode) spread(data []byte) error {
 	return nil
 }
 
-func (n *testNode) IsRouteUnknown(string, stream.WarpRoute) bool { return false }
-
 func (n *testNode) GenericStream(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
 	other, ok := n.net.nodes[nodeId]
 	if !ok || other.isAway.Load() {

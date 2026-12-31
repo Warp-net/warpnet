@@ -111,7 +111,6 @@ func (f *followers) PublishUpdateToFollowers(ownerId, dest string, bt []byte) er
 type holder struct {
 	sound []byte
 	err   error
-	isOld bool
 }
 
 type ask struct {
@@ -143,13 +142,6 @@ func (n *fakeNetwork) offsets(userId string) (offsets []int64) {
 		}
 	}
 	return offsets
-}
-
-func (n *fakeNetwork) IsRouteUnknown(nodeId string, _ stream.WarpRoute) bool {
-	n.mx.Lock()
-	defer n.mx.Unlock()
-	h, ok := n.holders[nodeId]
-	return ok && h.isOld
 }
 
 func (n *fakeNetwork) GenericStream(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
@@ -243,16 +235,6 @@ func TestLibrary_ForeignListIsCleanedAndRemembered(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, list.IsOffline)
 	require.Len(t, list.Voices, 1)
-
-	network.set(friend, &holder{err: errors.New("stream: new: failed to negotiate protocol: protocols not supported: [/x]")})
-	list, err = l.Voices(friend, nil, nil)
-	require.NoError(t, err)
-	require.True(t, list.IsUnsupported)
-	require.Empty(t, list.Voices)
-	network.set(friend, &holder{isOld: true})
-	list, err = l.Voices(friend, nil, nil)
-	require.NoError(t, err)
-	require.True(t, list.IsUnsupported)
 }
 
 func TestLibrary_ListenedVoicePlaysWithoutItsOwner(t *testing.T) {
@@ -534,7 +516,7 @@ func TestLibrary_CopyRefuses(t *testing.T) {
 	}
 }
 
-func TestLibrary_HolderFromDigestsServesAStrangersVoice(t *testing.T) {
+func TestLibrary_HolderFromAudioTagsServesAStrangersVoice(t *testing.T) {
 	sound := newTestAudio(units.MiB)
 	network := newNetwork(sound)
 	l, _ := newLibrary(t, network)

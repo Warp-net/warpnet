@@ -29,7 +29,6 @@ package voice
 
 import (
 	"errors"
-	"strings"
 
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
@@ -39,10 +38,7 @@ import (
 )
 
 const (
-	unknownRouteText = "protocols not supported"
-
 	ErrOwnerOffline warpnet.WarpError = "The owner of this voice message is offline, please try again later"
-	ErrOldVersion   warpnet.WarpError = "The owner of this voice message has an old version of Warpnet without voices"
 	ErrRateLimited  warpnet.WarpError = "voices: the peer asks to slow down"
 )
 
@@ -52,7 +48,6 @@ type UsersReader interface {
 
 type NodeStreamer interface {
 	GenericStream(nodeId string, path stream.WarpRoute, data any) ([]byte, error)
-	IsRouteUnknown(nodeId string, path stream.WarpRoute) bool
 }
 
 func (l *Library) request(userId string, path stream.WarpRoute, request, response any) error {
@@ -73,15 +68,9 @@ func NewRequester(streamer NodeStreamer) *Requester {
 }
 
 func (r *Requester) Request(nodeId string, path stream.WarpRoute, request, response any) error {
-	if r.streamer.IsRouteUnknown(nodeId, path) {
-		return ErrOldVersion
-	}
 	answer, err := r.streamer.GenericStream(nodeId, path, request)
 	if errors.Is(err, warpnet.ErrNodeIsOffline) {
 		return ErrOwnerOffline
-	}
-	if err != nil && strings.Contains(err.Error(), unknownRouteText) {
-		return ErrOldVersion
 	}
 	if err != nil {
 		return err

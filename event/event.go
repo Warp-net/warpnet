@@ -732,8 +732,7 @@ type VoicesResponse struct {
 	Total  int            `json:"total"`
 	Cursor string         `json:"cursor"`
 
-	IsOffline     bool `json:"is_offline,omitempty"`
-	IsUnsupported bool `json:"is_unsupported,omitempty"`
+	IsOffline bool `json:"is_offline,omitempty"`
 }
 
 type GetVoiceEvent struct {
