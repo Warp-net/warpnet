@@ -12,7 +12,7 @@
     <div
       ref="menu"
       role="menu"
-      class="absolute w-56 py-1 bg-paper dark:bg-darktheme-card border border-lighter rounded-md shadow-lg"
+      class="absolute w-60 rounded-lg bg-lightest shadow-lg"
       :style="{ left: `${x}px`, top: `${y}px` }"
       @click.stop
       @mousedown.right.stop
@@ -22,7 +22,7 @@
         v-for="(section, i) in sections"
         :key="i"
         role="group"
-        :class="i > 0 ? 'mt-1 pt-1 border-t border-lighter' : ''"
+        :class="i > 0 ? 'mt-1 pt-1 border-t border-[color:var(--gd-tab-edge)]' : ''"
       >
         <button
           v-for="item in section"
@@ -30,10 +30,10 @@
           type="button"
           role="menuitem"
           :disabled="item.isDisabled"
-          class="block w-full text-left px-4 py-2 text-sm flat-btn"
+          class="block w-full text-left px-3 py-2 text-sm outline-none flat-btn"
           :class="[
-            item.isDestructive ? 'text-red-600' : '',
-            item.isDisabled ? 'opacity-40 cursor-default' : 'hover:bg-gray-100',
+            item.isDestructive ? 'text-red-700 dark:text-red-500 font-semibold' : '',
+            item.isDisabled ? 'opacity-40 cursor-default' : 'hover:bg-[color:var(--gd-tab-plate)] focus:bg-[color:var(--gd-tab-plate)]',
           ]"
           @click="choose(item)"
         >{{ item.label }}</button>
