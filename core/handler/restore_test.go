@@ -275,6 +275,7 @@ func TestRestoreTakesTheAccountFromPeersThatAgree(t *testing.T) {
 	require.Equal(t, []string{avatar}, media.images, "only an image signed by the user's NodeId is kept")
 	require.Len(t, users.created, 1)
 	require.Equal(t, "alice", users.created[0].Username)
+	require.Equal(t, "warpnet", users.created[0].Network)
 	require.Equal(t, testSignerKey, auth.pinned, "the key peers know stays the node's key")
 	require.Equal(t, "user", auth.owner.UserId)
 	require.Equal(t, account.CreatedAt, auth.owner.CreatedAt)
@@ -643,7 +644,7 @@ func TestRestoreChecksImagesOfAUserPeersCallBridged(t *testing.T) {
 	auth := &restoreAuthDouble{keys: []ed25519.PrivateKey{testSignerKey}, derived: testSignerKey, writes: &[]string{}}
 	_, err, users, _, media := runRestore(t, auth, members, peers)
 	require.NoError(t, err)
-	require.Empty(t, users.created[0].Network)
+	require.Equal(t, "warpnet", users.created[0].Network)
 	require.Empty(t, media.images, "an unsigned image is refused")
 }
 
