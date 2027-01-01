@@ -73,7 +73,7 @@ type VoiceLibrary interface {
 	ReadForeignStatus(userId string, answer []byte) (event.VoiceStatusResponse, error)
 	GetStoredAudio(audioKey string, offset int64) (event.VoiceAudioResponse, error)
 	Copy(source domain.Voice) (voice domain.Voice, isDuplicate bool, err error)
-	ChooseCopySource(voiceId string) (nodeId string, request event.GetVoiceAudioEvent, isNeeded bool)
+	ChooseCopySource(voiceId string) (nodeId string, request event.GetVoiceAudioEvent, isFound bool)
 	GetReadyVoice(voiceId string) (domain.Voice, error)
 	AddUpdate(authorId string, voices []domain.Voice) error
 	ListUpdates(limit *uint64, cursor *string) (event.VoicesResponse, error)
@@ -200,8 +200,8 @@ func StreamCopyVoiceHandler(
 		}
 		go func() {
 			for {
-				nodeId, request, isNeeded := library.ChooseCopySource(copied.Id)
-				if !isNeeded {
+				nodeId, request, isFound := library.ChooseCopySource(copied.Id)
+				if !isFound {
 					return
 				}
 				isCopied, err := requestVoiceAudio(library, streamer, nodeId, request)

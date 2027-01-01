@@ -93,8 +93,8 @@ func downloadWith(t *testing.T, l *Library, audioKey string, data []byte) (isCop
 func failToGive(t *testing.T, l *Library, repo *database.VoiceRepo, copied domain.Voice, nodeId string) {
 	t.Helper()
 	l.SkipSource(nodeId, copied.AudioKey, warpnet.ErrNodeIsOffline)
-	_, _, isNeeded := l.ChooseCopySource(copied.Id)
-	require.False(t, isNeeded)
+	_, _, isFound := l.ChooseCopySource(copied.Id)
+	require.False(t, isFound)
 	waiting, err := repo.GetVoice(me, copied.Id)
 	require.NoError(t, err)
 	require.True(t, waiting.IsWaiting)
@@ -160,22 +160,22 @@ func TestLibrary_Copy(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, isReady)
 
-	nodeId, _, isNeeded := l.ChooseCopySource(copied.Id)
-	require.True(t, isNeeded)
+	nodeId, _, isFound := l.ChooseCopySource(copied.Id)
+	require.True(t, isFound)
 	require.Equal(t, friend, nodeId)
-	_, _, isNeeded = l.ChooseCopySource(copied.Id)
-	require.False(t, isNeeded) // it is on its way already
+	_, _, isFound = l.ChooseCopySource(copied.Id)
+	require.False(t, isFound) // it is on its way already
 	failToGive(t, l, repo, copied, nodeId)
 	l.minFree = math.MaxUint64
-	_, _, isNeeded = l.ChooseCopySource(copied.Id)
-	require.False(t, isNeeded)
+	_, _, isFound = l.ChooseCopySource(copied.Id)
+	require.False(t, isFound)
 	_, _, err = l.Copy(newTestVoice(newTestAudio(20)))
 	require.ErrorIs(t, err, ErrLowDiskSpace)
 
 	require.True(t, downloadWith(t, l, source.AudioKey, data))
 	require.Zero(t, l.active.Len())
-	_, _, isNeeded = l.ChooseCopySource(copied.Id)
-	require.False(t, isNeeded)
+	_, _, isFound = l.ChooseCopySource(copied.Id)
+	require.False(t, isFound)
 	ready, err := l.GetReadyVoice(copied.Id)
 	require.NoError(t, err)
 	require.Equal(t, copied.Id, ready.Id)
@@ -272,8 +272,8 @@ func TestLibrary_CopyIsNotWaitingWhileTheNodesAnswer(t *testing.T) {
 
 	require.NoError(t, repo.DeleteVoice(me, copied.Id))
 	require.False(t, downloadWith(t, l, copied.AudioKey, data))
-	_, _, isNeeded := l.ChooseCopySource(copied.Id)
-	require.False(t, isNeeded)
+	_, _, isFound := l.ChooseCopySource(copied.Id)
+	require.False(t, isFound)
 	_, err = repo.GetAudio(copied.AudioKey)
 	require.ErrorIs(t, err, database.ErrAudioNotFound)
 }

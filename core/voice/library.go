@@ -310,10 +310,10 @@ func (l *Library) Copy(source domain.Voice) (_ domain.Voice, isDuplicate bool, e
 	return voice, false, nil
 }
 
-// ChooseCopySource tells which node to ask for the next chunk of a voice that the owner copies. Nothing is
-// needed once the copy is ready or deleted, while another call asks for the same, or when nobody can give
-// the audio now: then the copy waits.
-func (l *Library) ChooseCopySource(voiceId string) (nodeId string, request event.GetVoiceAudioEvent, isNeeded bool) {
+// ChooseCopySource finds a node to ask for the next chunk of a voice that the owner copies. There is none once
+// the copy is ready or deleted, while another call asks for the same chunk, when the disk is full, or when
+// nobody can give the audio now: then the copy waits.
+func (l *Library) ChooseCopySource(voiceId string) (nodeId string, request event.GetVoiceAudioEvent, isFound bool) {
 	copied, err := l.repo.GetVoice(l.ownerId, voiceId)
 	if err != nil || !copied.IsCopying {
 		return "", request, false
