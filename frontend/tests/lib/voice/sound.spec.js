@@ -1,8 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 vi.mock('@/service/service', () => ({ warpnetService: { getVoiceSound: vi.fn() } }));
-
-vi.mock('@/lib/voice/copies', () => ({ isOthers: (v) => v.user_id !== 'me' }));
 vi.mock('@/lib/voice/cache', () => ({ voiceCache: { read: vi.fn(), write: vi.fn() } }));
 
 import { warpnetService } from '@/service/service';
@@ -78,11 +76,12 @@ describe('voice sound', () => {
     expect(warpnetService.getVoiceSound).not.toHaveBeenCalled();
   });
 
-  it('does not keep own voices, the node has them', async () => {
-    new VoiceSound({ ...voice, user_id: 'me' });
+  it('keeps own voices too, a repeated list must not depend on the node', async () => {
+    voiceCache.read.mockResolvedValue(new Uint8Array([1, 2]));
+    const sound = new VoiceSound({ ...voice, user_id: 'me' });
     await vi.advanceTimersByTimeAsync(0);
-    expect(voiceCache.read).not.toHaveBeenCalled();
-    expect(voiceCache.write).not.toHaveBeenCalled();
+    expect(sound.isWhole).toBe(true);
+    expect(warpnetService.getVoiceSound).not.toHaveBeenCalled();
   });
 
   it('stops asking once closed', async () => {
