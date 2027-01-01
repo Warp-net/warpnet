@@ -37,6 +37,7 @@ import (
 
 	"github.com/Warp-net/warpnet/core/identity"
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	log "github.com/sirupsen/logrus"
@@ -46,10 +47,6 @@ const ErrUnknownCandidate = warpnet.WarpError("no peer knows this user on the ac
 
 const (
 	candidatesLimit = 10
-
-	// what the storage says
-	userAlreadyExists = "user already exists"
-	alreadyFollowed   = "already followed"
 
 	// since the start of a restore
 	tweetsTimeLimit  = 12 * time.Minute
@@ -264,7 +261,7 @@ func (r *Restorer) restoreContent(
 func (r *Restorer) storeAccount(user domain.User, node possibleNode) error {
 	// a peer may have given a record under this UserId meanwhile
 	_, err := r.userRepo.Create(user)
-	if err != nil && err.Error() == userAlreadyExists {
+	if errors.Is(err, database.ErrUserAlreadyExists) {
 		if err := r.userRepo.Delete(user.Id); err != nil {
 			return err
 		}

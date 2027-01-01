@@ -28,8 +28,10 @@ resulting from the use or misuse of this software.
 package restore
 
 import (
+	"errors"
 	"time"
 
+	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 )
@@ -66,7 +68,7 @@ func (r *followRestorer) restore(
 		}
 		if followingAnswer.IsFollowing {
 			err := r.repo.Follow(member.Id, userId)
-			if err != nil && err.Error() != alreadyFollowed {
+			if err != nil && !errors.Is(err, database.ErrAlreadyFollowed) {
 				return followersCount, followings, err
 			}
 			if err == nil {

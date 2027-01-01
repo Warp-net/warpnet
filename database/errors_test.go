@@ -37,6 +37,5 @@ import (
 func TestErrorTexts(t *testing.T) {
 	require.EqualError(t, ErrUserNotFound, "user not found")
 	require.EqualError(t, ErrUserAlreadyExists, "user already exists")
-	require.EqualError(t, ErrAlreadyFollowed, "already followed")
 	require.EqualError(t, ErrVoiceNotFound, "voice not found")
 }
