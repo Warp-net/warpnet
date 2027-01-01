@@ -46,6 +46,31 @@ import site.warpnet.warpdroid.ui.tweetcomponents.text.toInlineContent
 import site.warpnet.warpdroid.ui.warpdroidColors
 import site.warpnet.warpdroid.viewdata.TweetViewData
 
+/** Opens what the node already sent: nothing is requested, links stay plain text. */
+@Composable
+private fun HiddenText(text: String) {
+    var isShown by remember(text) { mutableStateOf(false) }
+
+    WarpdroidOutlinedButton(
+        text = stringResource(
+            if (isShown) R.string.post_content_warning_show_less else R.string.post_content_warning_show_more
+        ),
+        onClick = { isShown = !isShown },
+        size = WarpdroidButtonSize.Small,
+        modifier = Modifier
+            .widthIn(min = 150.dp)
+            .padding(top = 6.dp)
+    )
+    if (isShown) {
+        Text(
+            text = text,
+            color = warpdroidColors.primaryTextColor,
+            style = LocalPreferences.current.statusTextStyles.medium,
+            modifier = Modifier.padding(top = 6.dp)
+        )
+    }
+}
+
 @Composable
 fun ColumnScope.TweetContent(
     statusViewData: TweetViewData.Concrete,
@@ -65,6 +90,9 @@ fun ColumnScope.TweetContent(
             style = LocalPreferences.current.statusTextStyles.medium,
             modifier = Modifier.padding(top = 6.dp)
         )
+        if (status.hiddenText.isNotEmpty()) {
+            HiddenText(status.hiddenText)
+        }
         return
     }
 

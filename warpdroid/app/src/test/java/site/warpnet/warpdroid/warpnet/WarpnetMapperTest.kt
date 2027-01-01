@@ -43,11 +43,13 @@ class WarpnetMapperTest {
     )
 
     @Test
-    fun `a hidden tweet carries the reason and nothing else`() {
+    fun `a hidden tweet carries the reason and its text apart from the content`() {
         val hidden = tweet(imageKeys = listOf("k"), moderation = WarpnetModeration(isOk = false, reason = " spam ")).toTweet(null)
         assertEquals("spam", hidden.hiddenReason)
         assertEquals("", hidden.content)
+        assertTrue(hidden.hiddenText.isNotEmpty())
         assertTrue(hidden.attachments.isEmpty())
+        assertEquals("", tweet().toTweet(null).hiddenText)
 
         assertEquals("", tweet(moderation = WarpnetModeration(isOk = false)).toTweet(null).hiddenReason)
         assertNull(tweet(moderation = WarpnetModeration(isOk = true, reason = "fine")).toTweet(null).hiddenReason)
