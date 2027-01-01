@@ -241,7 +241,8 @@ struct WarpnetRouter: Sendable {
                                              userId: address.userId,
                                              username: author?.username ?? tweet.username,
                                              imageKeys: tweet.imageKeys,
-                                             videoKey: tweet.videoKey),
+                                             videoKey: tweet.videoKey,
+                                             voices: tweet.voices),
                                 toggling: "retweet:\(address.tweetId)")
       await repository.setRetweeted(true, tweetId: address.tweetId)
       await adjustStats(address.tweetId) { $0.retweetsCount += 1 }
@@ -326,7 +327,8 @@ struct WarpnetRouter: Sendable {
                              username: author.username,
                              imageKeys: images.isEmpty ? nil : images,
                              videoKey: video,
-                             poll: poll)
+                             poll: poll,
+                             voices: json.voices.flatMap { $0.isEmpty ? nil : $0.map(WarpnetVoice.init) })
     let created: WarpnetTweet = try await repository.call(ProtocolIds.PRIVATE_POST_TWEET, draft)
     await repository.forgetUser(viewer.userId)
     guard let status = await repository.status(created) else { throw WarpnetRoutingError.emptyResponse(ProtocolIds.PRIVATE_POST_TWEET) }
@@ -508,11 +510,11 @@ struct WarpnetRouter: Sendable {
       return try await response(relationship(with: id, viewerId: pairing.userId, blocking: false))
 
     case let .mute(id):
-      try await repository.send(ProtocolIds.PRIVATE_POST_SETTINGS_MUTE, MuteEvent(muterId: pairing.userId, muteeId: id))
+      try await repository.send(ProtocolIds.PRIVATE_POST_SETTINGS_MUTE, MuteEvent(muteeId: id))
       return try await response(relationship(with: id, viewerId: pairing.userId, muting: true))
 
     case let .unmute(id):
-      try await repository.send(ProtocolIds.PRIVATE_POST_SETTINGS_UNMUTE, MuteEvent(muterId: pairing.userId, muteeId: id))
+      try await repository.send(ProtocolIds.PRIVATE_POST_SETTINGS_UNMUTE, MuteEvent(muteeId: id))
       return try await response(relationship(with: id, viewerId: pairing.userId, muting: false))
 
     case let .updateCredentials(json):
@@ -668,7 +670,10 @@ struct WarpnetRouter: Sendable {
         else { return nil }
         return await repository.status(reply, filterContext: "notifications")
       }
-      return try? await repository.status(at: StatusAddress(tweetId: tweetId, userId: viewerId), filterContext: "notifications")
+      // A mention names the actor's tweet, every other notice the viewer's own.
+      let authorId = item.type == "mention" ? item.actorId ?? viewerId : viewerId
+      let address = StatusAddress(tweetId: tweetId, userId: authorId, parentId: item.parentId ?? "")
+      return try? await repository.status(at: address, filterContext: "notifications")
     }
     return zip(supported, statuses).map { entry, status in
       let (item, type) = entry

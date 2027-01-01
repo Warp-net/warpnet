@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"net/netip"
+	"sync"
 	"testing"
 	"time"
 
@@ -132,4 +133,99 @@ func TestPunchWaitsForProbesInFlight(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the prognosis never ran after the series")
 	}
+}
+
+// sequentialObserver is a NAT that gives every new flow the next port.
+type sequentialObserver struct {
+	preservingObserver
+}
+
+func (s *sequentialObserver) ObserveAddr(context.Context, string) (netip.AddrPort, netip.AddrPort, error) {
+	s.next++
+	local := netip.AddrPortFrom(netip.MustParseAddr("10.0.0.2"), 40000)
+	return local, netip.AddrPortFrom(netip.MustParseAddr("11.0.1.1"), uint16(20000+s.next)), nil //#nosec G115 -- a test port
+}
+
+func TestDCUtRSendsThePrognosis(t *testing.T) {
+	addr := func(s string) warpnet.WarpAddress {
+		a, err := warpnet.NewMultiaddr(s)
+		require.NoError(t, err)
+		return a
+	}
+	stale, v6 := addr("/ip4/11.0.1.1/tcp/4001"), addr("/ip6/2001:db8::1/tcp/4001")
+	own := []warpnet.WarpAddress{stale, v6}
+
+	h := NewHolePuncher(t.Context(), PredictPorts())
+	require.Equal(t, own, h.FilterLocal("", own), "the NAT is not probed yet")
+
+	n := newNATState(t.Context(), 4001, &slowObserver{})
+	t.Cleanup(n.close)
+	h.nat.Store(n)
+	go func() {
+		n.probe(t.Context())
+		close(n.firstProbe)
+	}()
+	h.dcutrRounds[""] = dcutrRound{untried: own, at: time.Now().Add(-dcutrTryGap - time.Second)}
+	sent := h.FilterLocal("", own) // waits for the probes above: the node has just started
+	require.Len(t, sent, dcutrPorts+1)
+	require.Contains(t, sent, addr("/ip4/11.0.1.1/tcp/20009"), "the port after the eight probes")
+	require.Contains(t, sent, v6)
+	require.NotContains(t, sent, stale)
+
+	second := h.FilterLocal("", own)
+	require.Len(t, second, dcutrPorts+1)
+	require.NotSubset(t, sent, second[:dcutrPorts])
+	require.NotContains(t, second, addr("/ip4/11.0.1.1/tcp/20009"), "the NAT keeps the mapping of the first try, the second sends other ports of it")
+	require.Contains(t, h.FilterLocal("other", own), addr("/ip4/11.0.1.1/tcp/20009"), "every peer gets its own mapping")
+
+	h.punching[""], h.punching["knocked"] = struct{}{}, struct{}{}
+	require.NotContains(t, h.FilterLocal("", own), stale, "a knock does not end the round that made the mapping")
+	require.Equal(t, own, h.FilterLocal("knocked", own), "a punch without a relay is running, its ports are among the addresses")
+	require.Empty(t, n.prognosis, "the prognosis goes to one peer, the host does not advertise it")
+}
+
+func TestUnknownNATDoesNotHoldDCUtR(t *testing.T) {
+	a, err := warpnet.NewMultiaddr("/ip4/11.0.1.1/tcp/4001")
+	require.NoError(t, err)
+	own := []warpnet.WarpAddress{a}
+	h := NewHolePuncher(t.Context(), PredictPorts())
+	n := newNATState(t.Context(), 4001, &sequentialObserver{})
+	t.Cleanup(n.close)
+	h.nat.Store(n)
+	close(n.firstProbe) // the first series got no answers
+	start := time.Now()
+	require.Equal(t, own, h.FilterLocal("", own))
+	require.Less(t, time.Since(start), time.Second)
+}
+
+// slowObserver is a Mainline whose nodes take their time to answer.
+type slowObserver struct {
+	sequentialObserver
+}
+
+func (s *slowObserver) ObserveAddr(ctx context.Context, target string) (netip.AddrPort, netip.AddrPort, error) {
+	time.Sleep(50 * time.Millisecond)
+	return s.sequentialObserver.ObserveAddr(ctx, target)
+}
+
+func TestTwoKnocksOnOnePeerShareThePrognosis(t *testing.T) {
+	dead, err := warpnet.NewMultiaddr("/ip4/127.0.0.1/tcp/1")
+	require.NoError(t, err)
+	observer := &slowObserver{}
+	n := newNATState(t.Context(), 4001, observer)
+	t.Cleanup(n.close)
+	h := NewHolePuncher(t.Context(), PredictPorts())
+	h.nat.Store(n)
+	h.Run(loopbackNode{newLoopbackHost(t)})
+	t.Cleanup(h.Close)
+
+	id := newLoopbackHost(t).ID()
+	var wg sync.WaitGroup
+	for range 2 {
+		wg.Go(func() {
+			h.HolePunchHandler(warpnet.WarpAddrInfo{ID: id, Addrs: []warpnet.WarpAddress{dead}})
+		})
+	}
+	wg.Wait()
+	require.Equal(t, 8, observer.next, "the board and the routing find a peer at once, one series serves both")
 }

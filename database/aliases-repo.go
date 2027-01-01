@@ -44,8 +44,6 @@ const (
 	MaxAliases = 10
 
 	aliasPageSize = 100
-
-	aliasTTL = time.Hour * 72
 )
 
 var (
@@ -132,8 +130,8 @@ func (repo *AliasesRepo) GetNodeIDs() (ids []string, err error) {
 }
 
 // SetAlias pairs a device or refreshes the one already paired under the
-// same node id. A device owns a single record, so a pair refresh renews
-// its TTL instead of claiming another slot.
+// same node id. A device owns a single record, so a pair refresh updates
+// it instead of claiming another slot.
 func (repo *AliasesRepo) SetAlias(alias domain.Alias) error {
 	if repo.db == nil {
 		return ErrNilAliasesRepo
@@ -203,7 +201,7 @@ func (repo *AliasesRepo) SetAlias(alias domain.Alias) error {
 	if err != nil {
 		return err
 	}
-	if err := txn.SetWithTTL(aliasKey, data, aliasTTL); err != nil {
+	if err := txn.Set(aliasKey, data); err != nil {
 		return err
 	}
 	return txn.Commit()
@@ -213,9 +211,8 @@ func (repo *AliasesRepo) SetAlias(alias domain.Alias) error {
 // middleware reads the alias set on every private request — but the device
 // keeps a usable pairing payload, and the session token that payload
 // carries stays valid for as long as this node process runs. So the
-// tombstone is kept without a TTL: it outlives an active alias's 72h
-// window on purpose, and only a later SetAlias for the same node id with a
-// different token (a fresh login's session token) ever overwrites it.
+// tombstone is kept for good, and only a later SetAlias for the same node
+// id with a different token (a fresh login's session token) overwrites it.
 func (repo *AliasesRepo) DeleteAlias(nodeId string) error {
 	if repo.db == nil {
 		return ErrNilAliasesRepo

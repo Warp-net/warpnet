@@ -47,6 +47,14 @@
         android:layout_height="match_parent"
         android:background="@android:color/transparent" />
 
+    <androidx.compose.ui.platform.ComposeView
+        android:id="@+id/searchVoicePanel"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:elevation="8dp"
+        app:layout_insetEdge="bottom" />
+
     <include layout="@layout/item_tweet_bottom_sheet" />
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

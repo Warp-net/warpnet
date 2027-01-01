@@ -48,6 +48,7 @@ type AuthNodeInfo struct {
 	Addresses      []string `json:"addresses"`
 	BootstrapPeers []string `json:"bootstrap_peers"`
 	Network        string   `json:"network,omitempty"`
+	RecoveryPhrase string   `json:"recovery_phrase,omitempty"`
 }
 
 // UpdateInfo defines model for UpdateInfo.
@@ -164,6 +165,7 @@ type Tweet struct {
 	ImageKeys     []string         `json:"image_keys,omitempty"`
 	ImageHashes   []string         `json:"image_hashes,omitempty"`
 	VideoKey      *string          `json:"video_key,omitempty"`
+	Voices        []Voice          `json:"voices,omitempty"`
 	Network       string           `json:"network"`
 	Moderation    *TweetModeration `json:"moderation,omitempty"`
 	Pinned        bool             `json:"pinned,omitempty"`
@@ -173,6 +175,22 @@ type Tweet struct {
 	Price         *Price           `json:"price,omitempty"`
 
 	Recommendation *TweetRecommendation `json:"recommendation,omitempty"`
+
+	SignedRecord *SignedRecord `json:"signed_record,omitempty"`
+}
+
+// SignedRecord is a record in the text its author's node signed.
+type SignedRecord struct {
+	Body   string `json:"body"`
+	NodeId string `json:"node_id"`
+	Sig    []byte `json:"sig"`
+}
+
+func (r *SignedRecord) Size() int {
+	if r == nil {
+		return 0
+	}
+	return len(r.Body) + len(r.NodeId) + len(r.Sig)
 }
 
 type RecommendationReason string
@@ -217,8 +235,17 @@ func (t *Tweet) Teaser() Tweet {
 	teaser.Text = ""
 	teaser.ImageKeys = nil
 	teaser.VideoKey = nil
+	teaser.Voices = nil
 	teaser.Poll = nil
 	return teaser
+}
+
+// Content returns only what the author wrote, without what each node adds itself.
+func (t *Tweet) Content() Tweet {
+	content := *t
+	content.Username, content.Network, content.Pinned = "", "", false
+	content.Moderation, content.Recommendation, content.SignedRecord = nil, nil, nil
+	return content
 }
 
 const PriceDecimals = 6
@@ -384,6 +411,61 @@ type User struct {
 	// inbound follow lands in the follow-request queue instead of being
 	// accepted automatically.
 	Locked bool `json:"locked,omitempty"`
+	// NodeIdChanges lists every change of the user's NodeId, oldest first.
+	NodeIdChanges []NodeIdChange `json:"node_id_changes,omitempty"`
+	// NodeIdChangeKey is the public NodeId change key of the user's first NodeId.
+	NodeIdChangeKey []byte `json:"node_id_change_key,omitempty"`
+	// IsFrozen: two NodeId changes left one NodeId, so the NodeId no longer changes.
+	IsFrozen     bool          `json:"is_frozen,omitempty"`
+	SignedRecord *SignedRecord `json:"signed_record,omitempty"`
+}
+
+// NodeIdChange records that a user's NodeId changed, as it does with a new
+// login and password. Both NodeIds sign it, and a NodeId carries its ed25519 key,
+// so anyone can check it.
+type NodeIdChange struct {
+	UserId   string    `json:"user_id"`
+	From     string    `json:"from"`
+	To       string    `json:"to"`
+	Seq      uint64    `json:"seq"`
+	Prev     []byte    `json:"prev,omitempty"`
+	IssuedAt time.Time `json:"issued_at"`
+	FromSig  []byte    `json:"from_sig"`
+	ToSig    []byte    `json:"to_sig"`
+	// NodeIdChangeKey is the device's public key for the next change, and
+	// NodeIdChangeKeySig the signature by the key known before this one.
+	NodeIdChangeKey    []byte `json:"node_id_change_key,omitempty"`
+	NodeIdChangeKeySig []byte `json:"node_id_change_key_sig,omitempty"`
+}
+
+// ListNodeIds returns every node the user has had, the current one last.
+func (u User) ListNodeIds() []string {
+	if len(u.NodeIdChanges) == 0 {
+		return []string{u.NodeId}
+	}
+	ids := []string{u.NodeIdChanges[0].From}
+	for _, h := range u.NodeIdChanges {
+		ids = append(ids, h.To)
+	}
+	return ids
+}
+
+// Profile returns only what the user wrote about itself.
+func (u User) Profile() User {
+	return User{
+		Id:                 u.Id,
+		Username:           u.Username,
+		Bio:                u.Bio,
+		Birthdate:          u.Birthdate,
+		AvatarKey:          u.AvatarKey,
+		BackgroundImageKey: u.BackgroundImageKey,
+		Website:            u.Website,
+		Metadata:           u.Metadata,
+		LinkedAccounts:     u.LinkedAccounts,
+		Locked:             u.Locked,
+		CreatedAt:          u.CreatedAt.UTC(),
+		UpdatedAt:          u.UpdatedAt,
+	}
 }
 
 type UserModeration struct {
@@ -429,6 +511,7 @@ type Notification struct {
 	RecepientId string           `json:"user_id"`
 	ActorId     string           `json:"actor_id,omitempty"`
 	TweetId     string           `json:"tweet_id,omitempty"`
+	ParentId    string           `json:"parent_id,omitempty"`
 	IsRead      bool             `json:"is_read"`
 	CreatedAt   time.Time        `json:"created_at"`
 }
@@ -444,6 +527,27 @@ type NotificationSettings struct {
 	// Types is the per-notification-type email toggle. A type absent from
 	// the map (or false) means "do not email for this type".
 	Types map[NotificationType]bool `json:"types"`
+}
+
+type BlockLevel int
+
+func (b BlockLevel) Next() BlockLevel {
+	if b >= PermanentBlock {
+		return PermanentBlock
+	}
+	return b + 1
+}
+
+const (
+	InitialBlock BlockLevel = iota + 1
+	MediumBlock
+	AdvancedBlock
+	PermanentBlock
+)
+
+type BlocklistTerm struct {
+	PeerID string
+	Level  BlockLevel
 }
 
 type GatewaySettings struct {
@@ -467,6 +571,17 @@ type WalletSettings struct {
 type MeshtasticSettings struct {
 	Device  string `json:"device"`
 	Channel uint32 `json:"channel"`
+}
+
+type RateLimitSettings struct {
+	NetworkLowWater      int `json:"network_low_water"`
+	NetworkHighWater     int `json:"network_high_water"`
+	DiscoveryBurst       int `json:"discovery_burst"`
+	DiscoveryPerTenSec   int `json:"discovery_per_ten_sec"`
+	StreamReadBurst      int `json:"stream_read_burst"`
+	StreamReadPerMinute  int `json:"stream_read_per_minute"`
+	StreamWriteBurst     int `json:"stream_write_burst"`
+	StreamWritePerMinute int `json:"stream_write_per_minute"`
 }
 
 type SponsoredSettings struct {
@@ -556,4 +671,27 @@ type WalletAddress struct {
 	Chain     string    `json:"chain"`
 	UpdatedAt time.Time `json:"updated_at"`
 	UserId    string    `json:"user_id"`
+}
+
+type VoicesPage struct {
+	Voices []Voice `json:"voices"`
+	Total  int     `json:"total"`
+	Cursor string  `json:"cursor"`
+}
+
+type Voice struct {
+	Id           ID        `json:"id"`
+	UserId       ID        `json:"user_id"`
+	AudioKey     string    `json:"audio_key"`
+	Speaker      string    `json:"speaker"`
+	Title        string    `json:"title"`
+	Album        string    `json:"album,omitempty"`
+	DurationMs   int64     `json:"duration_ms"`
+	Size         int64     `json:"size"`
+	IsCopying    bool      `json:"is_copying,omitempty"`
+	IsWaiting    bool      `json:"is_waiting,omitempty"`
+	IsAdded      bool      `json:"is_added,omitempty"`
+	Holders      int       `json:"holders,omitempty"`
+	SourceUserId ID        `json:"source_user_id,omitempty"`
+	CreatedAt    time.Time `json:"created_at"`
 }

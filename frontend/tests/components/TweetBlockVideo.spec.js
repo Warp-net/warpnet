@@ -212,6 +212,54 @@ describe('TweetBlock video', () => {
     });
   });
 
+  it('shows a spinner until the image arrives', async () => {
+    let arrive;
+    warpnetService.getImage.mockImplementation(({key}) =>
+      key ? new Promise((resolve) => { arrive = resolve; }) : Promise.resolve(null));
+    const {container, findByText, queryByText} = renderTweet({
+      ...videoTweet,
+      video_key: undefined,
+      image_keys: ['img1'],
+    });
+
+    await findByText('Loading image…');
+    arrive('data:image/jpeg;base64,img1');
+
+    await waitFor(() => {
+      expect(container.querySelectorAll('img[alt="Tweet image"]').length).toBe(1);
+    });
+    expect(queryByText('Loading image…')).toBeNull();
+  });
+
+  it.each([
+    ['is unavailable', () => Promise.resolve(null)],
+    ['request fails', () => Promise.reject(new Error('timeout'))],
+  ])('offers a retry of the one image that %s', async (_, fail) => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    let isBroken = true;
+    warpnetService.getImage.mockImplementation(({key}) => {
+      if (!key) return Promise.resolve(null);
+      return key === 'img2' && isBroken ? fail() : Promise.resolve(`data:image/jpeg;base64,${key}`);
+    });
+    const {container, findByText} = renderTweet({
+      ...videoTweet,
+      video_key: undefined,
+      image_keys: ['img1', 'img2'],
+    });
+
+    await findByText("Couldn't load the image.");
+    expect(container.querySelectorAll('img[alt="Tweet image"]').length).toBe(1);
+
+    isBroken = false;
+    await fireEvent.click(await findByText('Try again'));
+
+    await waitFor(() => {
+      const srcs = [...container.querySelectorAll('img[alt="Tweet image"]')].map((img) => img.getAttribute('src'));
+      expect(srcs).toEqual(['data:image/jpeg;base64,img1', 'data:image/jpeg;base64,img2']);
+    });
+    warnSpy.mockRestore();
+  });
+
   it('renders no video block for a tweet without a video key', async () => {
     const {container} = renderTweet({...videoTweet, video_key: undefined});
 

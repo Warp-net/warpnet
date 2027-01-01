@@ -40,7 +40,6 @@ import (
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/oklog/ulid/v2"
 	"github.com/stretchr/testify/suite"
-	"go.uber.org/goleak"
 )
 
 type TweetRepoTestSuite struct {
@@ -51,17 +50,8 @@ type TweetRepoTestSuite struct {
 }
 
 func (s *TweetRepoTestSuite) SetupSuite() {
-	var err error
-	s.db, err = local_store.New("", local_store.DefaultOptions().WithInMemory(true))
-	s.Require().NoError(err)
-	auth := NewAuthRepo(s.db, "test")
-	s.Require().NoError(auth.Authenticate("test", "test"))
-
+	s.db = newTestDB(s.T())
 	s.repo = NewTweetRepo(s.db, nil)
-}
-
-func (s *TweetRepoTestSuite) TearDownSuite() {
-	s.db.Close()
 }
 
 func (s *TweetRepoTestSuite) TestCreateAndGetTweet() {
@@ -82,6 +72,24 @@ func (s *TweetRepoTestSuite) TestCreateAndGetTweet() {
 // tweet lands in the author's timeline keyspace, while a reply to it is a
 // tweet with a parent that lives in the thread index — retrievable via the
 // thread APIs, counted against its parent, and kept out of every timeline.
+func (s *TweetRepoTestSuite) TestASignatureOfAnySizeIsNotKept() {
+	parentId := "signed-parent"
+	for size, isKept := range map[int]bool{maxSignedTweetSize: true, maxSignedTweetSize + 1: false} {
+		record := &domain.SignedRecord{Body: strings.Repeat("x", size)}
+		tweet, err := s.repo.Create("signer", domain.Tweet{UserId: "signer", Text: "a", SignedRecord: record})
+		s.Require().NoError(err)
+		stored, err := s.repo.Get("signer", tweet.Id)
+		s.Require().NoError(err)
+		s.Equal(isKept, stored.SignedRecord != nil)
+
+		reply, err := s.repo.AddReply(domain.Tweet{UserId: "signer", Text: "a", ParentId: &parentId, SignedRecord: record}, false)
+		s.Require().NoError(err)
+		stored, err = s.repo.GetReply(parentId, reply.Id)
+		s.Require().NoError(err)
+		s.Equal(isKept, stored.SignedRecord != nil)
+	}
+}
+
 func (s *TweetRepoTestSuite) TestCreateTweetAndReply() {
 	author := ulid.Make().String()
 
@@ -920,8 +928,6 @@ func (s *TweetRepoTestSuite) TestGetUserRepliesAcrossThreads() {
 }
 
 func TestTweetRepoTestSuite(t *testing.T) {
-	defer goleak.VerifyNone(t)
-
 	suite.Run(t, new(TweetRepoTestSuite))
 }
 
@@ -980,17 +986,8 @@ type TweetRepoLifecycleTestSuite struct {
 }
 
 func (s *TweetRepoLifecycleTestSuite) SetupSuite() {
-	var err error
-	s.db, err = local_store.New("", local_store.DefaultOptions().WithInMemory(true))
-	s.Require().NoError(err)
-	auth := NewAuthRepo(s.db, "test")
-	s.Require().NoError(auth.Authenticate("test", "test"))
-
+	s.db = newTestDB(s.T())
 	s.repo = NewTweetRepo(s.db, nil)
-}
-
-func (s *TweetRepoLifecycleTestSuite) TearDownSuite() {
-	s.db.Close()
 }
 
 func (s *TweetRepoLifecycleTestSuite) newTweet(userId, text string) domain.Tweet {
@@ -1828,7 +1825,5 @@ func (s *TweetRepoLifecycleTestSuite) TestListPaginatesNewestFirstWithoutRepeats
 }
 
 func TestTweetRepoLifecycleTestSuite(t *testing.T) {
-	defer goleak.VerifyNone(t)
-
 	suite.Run(t, new(TweetRepoLifecycleTestSuite))
 }

@@ -34,8 +34,6 @@ import (
 	"testing"
 	"time"
 
-	"go.uber.org/goleak"
-
 	"github.com/Warp-net/warpnet/database/local-store"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/json"
@@ -51,15 +49,8 @@ type AliasesRepoTestSuite struct {
 }
 
 func (s *AliasesRepoTestSuite) SetupTest() {
-	var err error
-	s.db, err = local_store.New("", local_store.DefaultOptions().WithInMemory(true))
-	s.Require().NoError(err)
-	s.Require().NoError(s.db.Run("test", "test"))
+	s.db = newTestDB(s.T())
 	s.repo = NewAliasesRepo(s.db)
-}
-
-func (s *AliasesRepoTestSuite) TearDownTest() {
-	s.db.Close()
 }
 
 func (s *AliasesRepoTestSuite) TestSetAndGetAlias_RoundTrip() {
@@ -159,10 +150,7 @@ func (s *AliasesRepoTestSuite) TestSetAlias_LimitReached() {
 }
 
 func TestSetAlias_SimultaneousPairingKeepsTheLimit(t *testing.T) {
-	db, err := local_store.New("", local_store.DefaultOptions().WithInMemory(true))
-	assert.NoError(t, err)
-	defer db.Close()
-	assert.NoError(t, NewAuthRepo(db, "test").Authenticate("test", "test"))
+	db := newTestDB(t)
 	repo := NewAliasesRepo(db)
 
 	const devices = MaxAliases * 3
@@ -193,10 +181,7 @@ func TestSetAlias_SimultaneousPairingKeepsTheLimit(t *testing.T) {
 }
 
 func TestAliases_TombstonesNeverHideLiveDevices(t *testing.T) {
-	db, err := local_store.New("", local_store.DefaultOptions().WithInMemory(true))
-	assert.NoError(t, err)
-	defer db.Close()
-	assert.NoError(t, NewAuthRepo(db, "test").Authenticate("test", "test"))
+	db := newTestDB(t)
 	repo := NewAliasesRepo(db)
 
 	const revoked = aliasPageSize*2 + 5
@@ -222,10 +207,7 @@ func TestAliases_TombstonesNeverHideLiveDevices(t *testing.T) {
 
 func TestGetAliases_RecordsFillingWholePages(t *testing.T) {
 	for _, total := range []int{aliasPageSize, aliasPageSize * 2} {
-		db, err := local_store.New("", local_store.DefaultOptions().WithInMemory(true))
-		assert.NoError(t, err)
-		assert.NoError(t, db.Run("test", "test"))
-		repo := NewAliasesRepo(db)
+		repo := NewAliasesRepo(newTestDB(t))
 
 		const live = 3
 		for i := range total - live {
@@ -240,7 +222,6 @@ func TestGetAliases_RecordsFillingWholePages(t *testing.T) {
 		ids, err := repo.GetNodeIDs()
 		assert.NoError(t, err)
 		assert.Len(t, ids, live, "%d records", total)
-		db.Close()
 	}
 }
 
@@ -369,11 +350,7 @@ func (s *AliasesRepoTestSuite) TestDeleteAlias_KeepsTheDeviceOut() {
 	assert.Empty(s.T(), ids)
 }
 
-// TestDeleteAlias_TombstoneOutlivesAliasTTL guards against the revocation
-// tombstone expiring before the pairing token it blocks does: the session
-// token behind a QR lives for as long as the node process runs, which can
-// easily exceed a fixed TTL, so the tombstone itself must carry none.
-func (s *AliasesRepoTestSuite) TestDeleteAlias_TombstoneOutlivesAliasTTL() {
+func (s *AliasesRepoTestSuite) TestAlias_NeverExpires() {
 	const phone = "12D3KooWQ3umNTQweTREML1gqyag4T2Ps82wLnHV7fUNQA8CnMa9"
 
 	s.Require().NoError(s.repo.SetAlias(domain.Alias{NodeId: phone, Token: "tok"}))
@@ -384,10 +361,9 @@ func (s *AliasesRepoTestSuite) TestDeleteAlias_TombstoneOutlivesAliasTTL() {
 		AddParentId(phone).
 		Build()
 
-	// Sanity check: a live pairing does carry the 72h TTL.
 	liveExpiry, err := s.db.GetExpiration(aliasKey)
 	s.Require().NoError(err)
-	assert.NotZero(s.T(), liveExpiry, "a live alias should carry the alias TTL")
+	assert.Zero(s.T(), liveExpiry, "a paired device stays paired until the owner removes it")
 
 	s.Require().NoError(s.repo.DeleteAlias(phone))
 
@@ -484,6 +460,5 @@ func TestAlias_JSONRoundTrip(t *testing.T) {
 }
 
 func TestAliasesRepoTestSuite(t *testing.T) {
-	defer goleak.VerifyNone(t)
 	suite.Run(t, new(AliasesRepoTestSuite))
 }

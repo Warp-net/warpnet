@@ -19,6 +19,7 @@ import android.os.Parcelable
 import com.squareup.moshi.Json
 import com.squareup.moshi.JsonClass
 import kotlinx.parcelize.Parcelize
+import site.warpnet.transport.dto.WarpnetVoice
 
 @JsonClass(generateAdapter = true)
 data class NewTweet(
@@ -30,7 +31,8 @@ data class NewTweet(
     @Json(name = "media_ids") val mediaIds: List<String> = emptyList(),
     @Json(name = "media_attributes") val mediaAttributes: List<MediaAttribute> = emptyList(),
     val language: String? = null,
-    val poll: NewPoll? = null
+    val poll: NewPoll? = null,
+    val voices: List<WarpnetVoice> = emptyList()
 )
 
 @JsonClass(generateAdapter = true)

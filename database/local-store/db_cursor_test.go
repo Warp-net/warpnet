@@ -12,7 +12,7 @@ func newTestDB(t *testing.T) *DB {
 	if err != nil {
 		t.Fatalf("new db: %v", err)
 	}
-	if err := db.Run("user", "pass"); err != nil {
+	if err := db.Run(testKey("user", "pass")); err != nil {
 		t.Fatalf("run db: %v", err)
 	}
 	t.Cleanup(db.Close)

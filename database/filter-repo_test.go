@@ -4,8 +4,6 @@ package database
 import (
 	"testing"
 
-	"go.uber.org/goleak"
-
 	"github.com/Warp-net/warpnet/database/local-store"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/google/uuid"
@@ -20,16 +18,8 @@ type FilterRepoTestSuite struct {
 }
 
 func (s *FilterRepoTestSuite) SetupSuite() {
-	var err error
-	s.db, err = local_store.New("", local_store.DefaultOptions().WithInMemory(true))
-	s.Require().NoError(err)
-	authRepo := NewAuthRepo(s.db, "test")
-	s.Require().NoError(authRepo.Authenticate("test", "test"))
+	s.db = newTestDB(s.T())
 	s.repo = NewFilterRepo(s.db)
-}
-
-func (s *FilterRepoTestSuite) TearDownSuite() {
-	s.db.Close()
 }
 
 func (s *FilterRepoTestSuite) TestCreateGetList() {
@@ -148,7 +138,6 @@ func (s *FilterRepoTestSuite) TestIsolatedByUser() {
 }
 
 func TestFilterRepoTestSuite(t *testing.T) {
-	defer goleak.VerifyNone(t)
 	suite.Run(t, new(FilterRepoTestSuite))
 }
 

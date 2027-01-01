@@ -25,11 +25,13 @@ resulting from the use or misuse of this software.
 import {buildQRCode} from "@/lib/qr";
 import {encodeQRPayload} from "@/lib/qr-payload";
 import {generateUUID} from "@/lib/uuid";
-import {Call, ConsumePendingDeepLink, DataLocation, DeleteData, ExportData, ImportData, IsDemo, IsFirstRun, IsDesktop, SelectNetwork, Network} from "@/lib/transport";
+import {Call, ConsumePendingDeepLink, DataLocation, DeleteData, ExportData, ImportData, IsDemo, IsFirstRun, IsDesktop} from "@/lib/transport";
 import {DEFAULT_REACTION} from "@/lib/emoji";
 import {isOwnTweetEcho} from "@/lib/network";
 import {resetScreenLock} from "@/lib/screen-lock";
 import {isWalletHidden, storeWalletHidden} from "@/lib/wallet";
+import {voiceCache} from "@/lib/voice/cache";
+import {explainVoiceError} from "@/lib/voice/errors";
 import {t} from "@/i18n";
 
 export const PUBLIC_GET_TWEET = "/public/get/tweet/0.0.0"
@@ -64,6 +66,7 @@ export const PRIVATE_GET_SETTINGS_WALLET = "/private/get/settings/wallet/0.0.0"
 export const PRIVATE_POST_SETTINGS_WALLET = "/private/post/settings/wallet/0.0.0"
 export const PRIVATE_GET_SETTINGS_MESHTASTIC = "/private/get/settings/meshtastic/0.0.0"
 export const PRIVATE_POST_SETTINGS_MESHTASTIC = "/private/post/settings/meshtastic/0.0.0"
+export const PRIVATE_GET_SETTINGS_RECOVERY = "/private/get/settings/recovery/0.0.0"
 export const PRIVATE_POST_BOOKMARK = "/private/post/bookmark/0.0.0"
 export const PRIVATE_POST_UNBOOKMARK = "/private/post/unbookmark/0.0.0"
 export const PRIVATE_GET_BOOKMARKS = "/private/get/bookmarks/0.0.0"
@@ -135,12 +138,27 @@ export const PRIVATE_POST_UPLOAD_IMAGE = "/private/post/image/0.0.0"
 export const PUBLIC_GET_IMAGE = "/public/get/image/0.0.0"
 export const PRIVATE_POST_UPLOAD_VIDEO = "/private/post/video/0.0.0"
 export const PUBLIC_GET_VIDEO = "/public/get/video/0.0.0"
+export const PRIVATE_POST_UPLOAD_VOICE = "/private/post/voice/upload/0.0.0"
+export const PRIVATE_POST_VOICE_EDIT = "/private/post/voice/edit/0.0.0"
+export const PRIVATE_POST_VOICE_MOVE = "/private/post/voice/move/0.0.0"
+export const PRIVATE_POST_VOICE_COPY = "/private/post/voice/copy/0.0.0"
+export const PRIVATE_POST_VOICE_ALBUM = "/private/post/voice/album/0.0.0"
+export const PRIVATE_POST_VOICE_STATUS = "/private/post/voice/status/0.0.0"
+export const PRIVATE_GET_VOICE_SEARCH = "/private/get/voice/search/0.0.0"
+export const PRIVATE_GET_VOICE_UPDATES = "/private/get/voice/updates/0.0.0"
+export const PRIVATE_DELETE_VOICE_ALBUM = "/private/delete/voice/album/0.0.0"
+export const PRIVATE_DELETE_VOICE = "/private/delete/voice/0.0.0"
+export const PUBLIC_GET_VOICES = "/public/get/voices/0.0.0"
+export const PUBLIC_GET_VOICE = "/public/get/voice/0.0.0"
+export const PUBLIC_GET_VOICE_STATUS = "/public/get/voice/status/0.0.0"
+export const PUBLIC_GET_VOICE_AUDIO = "/public/get/voice/audio/0.0.0"
 export const PRIVATE_POST_UPLOAD_CHAT_IMAGE = "/private/post/chat/image/0.0.0"
 export const PUBLIC_GET_CHAT_IMAGE = "/public/get/chat/image/0.0.0"
 export const PRIVATE_POST_UPLOAD_CHAT_VIDEO = "/private/post/chat/video/0.0.0"
 export const PUBLIC_GET_CHAT_VIDEO = "/public/get/chat/video/0.0.0"
 export const PRIVATE_POST_LOGIN = "/private/post/login/0.0.0"
 export const PRIVATE_POST_LOGOUT = "/private/post/logout/0.0.0"
+export const PRIVATE_POST_RESTORE = "/private/post/restore/0.0.0"
 export const PRIVATE_GET_UPDATE = "/private/get/update/0.0.0"
 export const PRIVATE_POST_UPDATE = "/private/post/update/0.0.0"
 export const PUBLIC_POST_IS_FOLLOWING  = "/public/post/isfollowing/0.0.0"
@@ -174,7 +192,7 @@ const QR_STORAGE = "warpnet.qr";
 // button yields readable data. Same ephemeral terms as QR_STORAGE.
 const QR_PAYLOAD_STORAGE = "warpnet.qr.payload";
 const notificationSubscribers = new Set();
-let latestNotifications = { unread_count: 0, notifications: [] };
+let latestNotifications = { unread_count: 0, unread_messages: [], notifications: [] };
 // Subscribers to owner-profile changes (username/avatar edits). The owner
 // object lives in the non-reactive stateMap, so components that render it
 // (SideNav) must be notified explicitly — mutating the raw object bypasses
@@ -195,6 +213,8 @@ const bookmarkedIdsCache = new Set();
 let bookmarkedCachePrimed = false;
 let bookmarksPrimePromise = null;
 const defaultLimit = 20
+const voicesPageLimit = 50
+const voiceNotFound = "voice not found"
 const endCursor = "end"
 
 // Tracks in-flight POST requests so duplicate submissions (e.g. a user
@@ -384,14 +404,6 @@ export const warpnetService = {
         try { return Boolean(await IsDemo()) } catch (e) { return false }
     },
 
-    async selectNetwork(network) {
-        return SelectNetwork(network);
-    },
-
-    async network() {
-        return Network();
-    },
-
     async dataLocation() {
         return DataLocation();
     },
@@ -448,6 +460,11 @@ export const warpnetService = {
             body: {
                 username: form.username,
                 password: form.password,
+                new_login: form.newLogin,
+                new_password: form.newPassword,
+                recovery_phrase: form.recoveryPhrase,
+                is_recoverable: form.isRecoverable,
+                is_restore: form.isRestore,
             }
         }
         const resp = await this.sendToNode(request);
@@ -456,6 +473,9 @@ export const warpnetService = {
         }
         if (resp.code) {
             throw new Error(resp.message)
+        }
+        if (!resp.user_id) {
+            return { recoveryPhrase: resp.recovery_phrase, isRestoring: true, network: resp.network }
         }
         resetScreenLock(resp.user_id)
         // Seed the owner profile from the flat AuthNodeInfo first so any
@@ -491,7 +511,8 @@ export const warpnetService = {
         // maximum level (9) and Base45-encoded so it fits in a QR alphanumeric
         // segment. The Android client reverses the same pipeline before the
         // pair handshake.
-        const fullPayload = JSON.stringify(resp)
+        const { recovery_phrase: recoveryPhrase, ...pairing } = resp
+        const fullPayload = JSON.stringify(pairing)
         let qrData = ""
         try {
             qrData = await encodeQRPayload(fullPayload)
@@ -509,6 +530,17 @@ export const warpnetService = {
         warpnetService.setQRPayload(fullPayload)
 
         startRefreshNotifications()
+        return { recoveryPhrase }
+    },
+
+    // With no userId the node only looks for the accounts this one may be.
+    async restoreAccount(userId, { isUnsignedAllowed = false, isOldAccount = false } = {}) {
+        const body = { is_old_account: isOldAccount, ...(userId ? { user_id: userId, is_unsigned_allowed: isUnsignedAllowed } : {}) }
+        const resp = await this.sendToNode({ path: PRIVATE_POST_RESTORE, body })
+        if (resp && resp.code) {
+            throw new Error(resp.message)
+        }
+        return resp
     },
 
     async logoutUser() {
@@ -536,6 +568,7 @@ export const warpnetService = {
         try {
             localStorage.removeItem(`first_run_seen`)
         } catch (e) {}
+        await voiceCache.clear()
     },
 
     async getProfile(userId, nodeId) {
@@ -906,6 +939,97 @@ export const warpnetService = {
         };
     },
 
+    async uploadVoice(file) {
+        const result = await this.sendVoiceRequest(PRIVATE_POST_UPLOAD_VOICE, {
+            file_name: file.name,
+            data: Buffer.from(await file.arrayBuffer()).toString('base64'),
+        });
+        return {voice: result.voice, isDuplicate: !!result.is_duplicate};
+    },
+
+    async editVoice({id, speaker, title, album}) {
+        return this.sendVoiceRequest(PRIVATE_POST_VOICE_EDIT, {voice_id: id, speaker, title, album});
+    },
+
+    async moveVoice({voiceId, beforeId}) {
+        return this.sendVoiceRequest(PRIVATE_POST_VOICE_MOVE, {voice_id: voiceId, before_id: beforeId});
+    },
+
+    async copyVoice(voice) {
+        const result = await this.sendVoiceRequest(PRIVATE_POST_VOICE_COPY, {voice});
+        return result.voice;
+    },
+
+    async deleteVoice(voiceId) {
+        return this.sendVoiceRequest(PRIVATE_DELETE_VOICE, {voice_id: voiceId});
+    },
+
+    async isVoiceDeleted(voice) {
+        try {
+            await this.sendVoiceRequest(PUBLIC_GET_VOICE, {user_id: voice.user_id, voice_id: voice.id});
+            return false;
+        } catch (err) {
+            return !!err?.message?.includes(voiceNotFound);
+        }
+    },
+
+    async renameAlbum({speaker, album, title}) {
+        return this.sendVoiceRequest(PRIVATE_POST_VOICE_ALBUM, {speaker, album, title});
+    },
+
+    async deleteAlbum({speaker, album}) {
+        return this.sendVoiceRequest(PRIVATE_DELETE_VOICE_ALBUM, {speaker, album});
+    },
+
+    async setVoiceStatus(voice) {
+        return this.sendVoiceRequest(PRIVATE_POST_VOICE_STATUS, {voice: voice || undefined});
+    },
+
+    async getVoiceStatus(userId) {
+        const result = await this.sendVoiceRequest(PUBLIC_GET_VOICE_STATUS, {user_id: userId});
+        return result.voice || null;
+    },
+
+    async searchVoices({query, isNetwork = false}) {
+        const result = await this.sendVoiceRequest(PRIVATE_GET_VOICE_SEARCH, {query, is_network: isNetwork});
+        return {near: result.near || [], network: result.network || [], isLimited: !!result.is_limited};
+    },
+
+    async getVoiceUpdates({offset = 0}) {
+        return this.getVoicesPage(PRIVATE_GET_VOICE_UPDATES, {}, offset);
+    },
+
+    async getVoices({userId, offset = 0}) {
+        return this.getVoicesPage(PUBLIC_GET_VOICES, {user_id: userId}, offset);
+    },
+
+    async getVoicesPage(path, body, offset) {
+        const result = await this.sendVoiceRequest(path, {
+            ...body,
+            cursor: String(offset),
+            limit: voicesPageLimit,
+        });
+        return {
+            voices: result.voices || [],
+            total: result.total || 0,
+            hasMore: !!result.cursor && result.cursor !== endCursor,
+            isOffline: !!result.is_offline,
+        };
+    },
+
+    async getVoiceSound({userId, audioKey, offset}) {
+        const result = await this.sendVoiceRequest(PUBLIC_GET_VOICE_AUDIO, {user_id: userId, audio_key: audioKey, offset});
+        return {size: result.size || 0, data: new Uint8Array(Buffer.from(result.data || '', 'base64'))};
+    },
+
+    async sendVoiceRequest(path, body) {
+        const result = await this.sendToNode({path, body});
+        if (result?.code && result.message) {
+            throw new Error(explainVoiceError(result.message));
+        }
+        return result || {};
+    },
+
     async getMyTimeline(cursorReset) {
         let cursor = this.getCursor('timeline')
         if (cursorReset) {
@@ -1052,6 +1176,7 @@ export const warpnetService = {
         this.setCursor('notifications', resp.cursor || 'end')
         latestNotifications = {
             unread_count: resp.unread_count || 0,
+            unread_messages: resp.unread_messages || [],
             notifications: resp.notifications || [],
         };
         for (const cb of notificationSubscribers) {
@@ -1166,7 +1291,6 @@ export const warpnetService = {
         const resp = await this.sendToNode({
             path: PRIVATE_POST_SETTINGS_MUTE,
             body: {
-                muter_id: owner.user_id,
                 mutee_id: targetUserId,
             },
         });
@@ -1181,7 +1305,6 @@ export const warpnetService = {
         const resp = await this.sendToNode({
             path: PRIVATE_POST_SETTINGS_UNMUTE,
             body: {
-                muter_id: owner.user_id,
                 mutee_id: targetUserId,
             },
         });
@@ -1505,6 +1628,14 @@ export const warpnetService = {
             throw new Error(resp?.message || t('Failed to save Meshtastic settings'));
         }
         return resp;
+    },
+
+    async getRecoveryPhrase(login, password) {
+        const resp = await this.sendToNode({ path: PRIVATE_GET_SETTINGS_RECOVERY, body: { login, password } });
+        if (!resp || resp.code || !resp.phrase) {
+            throw new Error(resp?.message || t('Failed to get the recovery phrase'));
+        }
+        return { phrase: resp.phrase, isOnlyForThisDevice: Boolean(resp.is_only_for_this_device), isSimpleNodeId: Boolean(resp.is_simple_node_id) };
     },
 
     async getSponsoredSettings() {
@@ -1920,11 +2051,13 @@ export const warpnetService = {
         // Optimistic local update so the SideNav badge ticks down
         // without waiting for the next poll. Flip the matching
         // notification's is_read and decrement unread_count.
-        const target = latestNotifications.notifications.find(n => n && n.id === notificationId);
+        const target = latestNotifications.notifications.find(n => n && n.id === notificationId)
+            || latestNotifications.unread_messages.find(n => n.id === notificationId);
         if (target && !target.is_read) {
             target.is_read = true;
             latestNotifications = {
                 unread_count: Math.max(0, (latestNotifications.unread_count || 1) - 1),
+                unread_messages: latestNotifications.unread_messages.filter(n => n.id !== notificationId),
                 notifications: latestNotifications.notifications,
             };
             for (const cb of notificationSubscribers) {
@@ -1948,6 +2081,7 @@ export const warpnetService = {
         // waiting for the next poll.
         latestNotifications = {
             unread_count: 0,
+            unread_messages: [],
             notifications: latestNotifications.notifications.map(
                 n => n && !n.is_read ? { ...n, is_read: true } : n
             ),
@@ -1959,9 +2093,7 @@ export const warpnetService = {
     },
 
     async markMessageNotificationsRead() {
-        const items = (latestNotifications.notifications || [])
-            .filter(n => n && n.type === 'message' && !n.is_read);
-        await Promise.all(items.map(n => this.markNotificationRead(n.id).catch(() => {})));
+        await Promise.all(latestNotifications.unread_messages.map(n => this.markNotificationRead(n.id).catch(() => {})));
     },
 
     subscribeNotifications(callback) {
@@ -2036,7 +2168,7 @@ export const warpnetService = {
     },
 
     // price is in the wallet token's base units.
-    async createTweet({text, imageKeys, videoKey, poll, price}) {
+    async createTweet({text, imageKeys, videoKey, poll, price, voices}) {
         const owner = this.getOwnerProfile()
 
         const request ={
@@ -2051,6 +2183,9 @@ export const warpnetService = {
         }
         if (videoKey) {
             request.body.video_key = videoKey;
+        }
+        if (voices?.length) {
+            request.body.voices = voices;
         }
         if (poll) {
             request.body.poll = {
@@ -2067,6 +2202,9 @@ export const warpnetService = {
         // then drop a draft that was never posted.
         if (price && (!resp || resp.code || !resp.id)) {
             throw new Error(t("Your node can't publish sponsored tweets yet."));
+        }
+        if (voices?.length && !resp?.id) {
+            throw new Error(resp?.message ? explainVoiceError(resp.message) : t("Couldn't send the voice messages"));
         }
         return resp;
     },
@@ -2321,7 +2459,7 @@ export const warpnetService = {
 
     // create reply — a reply is a tweet with a parent, posted through the
     // tweet route; the backend routes it into the thread by its parent_id.
-    async replyTweet({rootId, parentId, parentUserId, text}) {
+    async replyTweet({rootId, parentId, parentUserId, text, voices}) {
         const owner = this.getOwnerProfile()
 
         const request = {
@@ -2336,7 +2474,13 @@ export const warpnetService = {
                 created_at: new Date().toISOString(),
             },
         }
+        if (voices?.length) {
+            request.body.voices = voices;
+        }
         const created = await this.sendToNode(request);
+        if (voices?.length && !created?.id) {
+            throw new Error(created?.message ? explainVoiceError(created.message) : t("Couldn't send the voice messages"));
+        }
         tweetStatsReads.delete(parentId)
         tweetStatsReads.delete(rootId)
         return created
@@ -2570,7 +2714,7 @@ export const warpnetService = {
         localStorage.removeItem(cacheKey)
     },
 
-    async retweetTweet({tweetId, userId, username, text, comment, parentId, imageKeys, videoKey}) {
+    async retweetTweet({tweetId, userId, username, text, comment, parentId, imageKeys, videoKey, voices}) {
         const owner = this.getOwnerProfile()
         tweetId = sourceTweetId(tweetId)
 
@@ -2606,6 +2750,7 @@ export const warpnetService = {
                 parent_id: parentId,
                 image_keys: imageKeys,
                 video_key: videoKey,
+                voices: voices,
                 retweeted_by: owner.user_id,
                 created_at: new Date().toISOString(),
                 root_id: "",

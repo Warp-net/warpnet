@@ -30,6 +30,14 @@ object WarpnetLimits {
     /** Mirrors `messageLimit` in core/handler/chat.go, counted in code points. */
     const val MAX_MESSAGE_CHARS: Int = 5000
 
+    const val MAX_ATTACHED_VOICES: Int = 10
+
+    const val MAX_VOICE_BYTES: Long = 36L * 1024L * 1024L
+
+    const val FIRST_SOUND_PART_BYTES: Int = 256 * 1024
+
+    const val NEXT_SOUND_PART_BYTES: Int = 2 * 1024 * 1024
+
     val ACCEPTED_VIDEO_MIME_TYPES: Set<String> = setOf(
         "video/mp4",
         "video/quicktime",

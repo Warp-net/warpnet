@@ -2,17 +2,18 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	stdjson "encoding/json"
 	"errors"
+	"os"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/Warp-net/warpnet/cmd/node/member/auth"
-	"github.com/Warp-net/warpnet/config"
 	"github.com/Warp-net/warpnet/core/selfupdate"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
@@ -20,6 +21,7 @@ import (
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
 	"github.com/Warp-net/warpnet/security"
+	log "github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/require"
 )
 
@@ -121,13 +123,6 @@ func TestNewApp(t *testing.T) {
 	a := NewApp()
 	require.NotNil(t, a)
 	require.False(t, a.IsFirstRun(), "a pre-startup app has no database to ask")
-	require.Equal(t, config.Config().Node.Network, a.Network())
-}
-
-func TestSelectNetworkRejectsUnknown(t *testing.T) {
-	a := NewApp()
-	err := a.SelectNetwork("not-a-network")
-	require.ErrorIs(t, err, errUnknownNetwork)
 }
 
 func TestDeepLinkPlumbing(t *testing.T) {
@@ -289,8 +284,14 @@ func TestAppCall(t *testing.T) {
 	})
 
 	t.Run("routed call without an attached node", func(t *testing.T) {
+		var logged bytes.Buffer
+		log.SetOutput(&logged)
+		defer log.SetOutput(os.Stderr)
 		a := liveApp(t, &stubAuthService{}, nil)
-		resp := a.Call(AppMessage{MessageId: "1", Path: "/private/get/info", Body: []byte("{}")})
+		resp := a.Call(AppMessage{MessageId: "1", Path: "/private/get/info", Body: []byte(`{"login":"alice","password":"Secret1234$"}`)})
+		require.Contains(t, logged.String(), "/private/get/info")
+		require.NotContains(t, logged.String(), "alice")
+		require.NotContains(t, logged.String(), "Secret1234$")
 		require.Contains(t, errBody(t, resp.Body), "not attached server node")
 	})
 
@@ -481,6 +482,32 @@ func (f *fakeAuthStore) SessionToken() string           { return "session-token"
 func (f *fakeAuthStore) GetOwner() domain.Owner         { return f.owner }
 func (f *fakeAuthStore) PrivateKey() ed25519.PrivateKey { return f.key }
 func (f *fakeAuthStore) Logout()                        { f.open = false }
+func (f *fakeAuthStore) RestoreAccess(_, _, _ string) error {
+	f.open = true
+	return nil
+}
+func (f *fakeAuthStore) ChangePassword(_, _, _, _ string) error {
+	f.open = true
+	return nil
+}
+func (f *fakeAuthStore) GetRecoveryPhrase(string, string) (string, error) { return "", nil }
+func (f *fakeAuthStore) GetNodeIdChanges() ([]domain.NodeIdChange, error) { return nil, nil }
+func (f *fakeAuthStore) SetNodeIdChanges([]domain.NodeIdChange) error     { return nil }
+func (f *fakeAuthStore) ListSimpleNodePrivateKeys() ([]ed25519.PrivateKey, error) {
+	return nil, nil
+}
+func (f *fakeAuthStore) IsSimpleNodeId(string, string) (bool, error) { return false, nil }
+func (f *fakeAuthStore) IsFirstLogin() bool                          { return false }
+
+func (f *fakeAuthStore) GetNodeIdChangeKey() (ed25519.PrivateKey, error) {
+	return ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize)), nil
+}
+func (f *fakeAuthStore) GetFirstNodePrivateKey() ed25519.PrivateKey        { return f.key }
+func (f *fakeAuthStore) DeriveNodePrivateKey() (ed25519.PrivateKey, error) { return f.key, nil }
+func (f *fakeAuthStore) SetNodePrivateKey(ed25519.PrivateKey) error        { return nil }
+func (f *fakeAuthStore) ListNodePrivateKeys() []ed25519.PrivateKey {
+	return []ed25519.PrivateKey{f.key}
+}
 
 func (f *fakeAuthStore) SetOwner(o domain.Owner) (domain.Owner, error) {
 	f.owner = o
@@ -491,6 +518,10 @@ type fakeUserStore struct{}
 
 func (fakeUserStore) Create(u domain.User) (domain.User, error)           { return u, nil }
 func (fakeUserStore) Update(_ string, u domain.User) (domain.User, error) { return u, nil }
+func (fakeUserStore) Get(id string) (domain.User, error)                  { return domain.User{Id: id}, nil }
+func (fakeUserStore) UpdateNodeId(_, _ string, u domain.User) (domain.User, error) {
+	return u, nil
+}
 
 func TestAppSignsInAgainAfterLogout(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())

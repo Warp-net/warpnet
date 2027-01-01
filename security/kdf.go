@@ -29,13 +29,29 @@ package security
 
 import (
 	"crypto/ed25519"
+	"crypto/hkdf"
+	"crypto/sha256"
 	"strings"
+	"testing"
+
+	"golang.org/x/crypto/argon2"
 )
 
 const (
-	identityKeyContext = "warpnet/kdf/v1/identity-key"
-	databaseKeyContext = "warpnet/kdf/v1/database-key"
-	walletSeedContext  = "warpnet/kdf/v1/wallet-seed"
+	identityKeyContext       = "warpnet/kdf/v1/identity-key"
+	databaseKeyContext       = "warpnet/kdf/database-key"
+	simpleDatabaseKeyContext = "warpnet/kdf/v1/database-key"
+	walletSeedContext        = "warpnet/kdf/v1/wallet-seed"
+	nodePrivateKeyContext    = "warpnet/kdf/v2/node-key"
+)
+
+// The price of one guess at a login and password: about 0.9 s on a laptop and 5 s
+// on a Raspberry Pi 4.
+const (
+	databaseKeyPasses  = 32
+	databaseKeyMemory  = 128 * 1024
+	databaseKeyThreads = 4
+	databaseKeySize    = 32
 )
 
 func DeriveIdentityKey(username, password, network string) (ed25519.PrivateKey, error) {
@@ -48,11 +64,43 @@ func DeriveIdentityKey(username, password, network string) (ed25519.PrivateKey, 
 	return GenerateKeyFromSeed(seed)
 }
 
+// DeriveDatabaseKey gives the store key of a login and password.
 func DeriveDatabaseKey(username, password string) ([]byte, error) {
 	if password == "" {
 		return nil, ErrEmptyPassword
 	}
-	return deriveKey([]byte(password), derivationSalt(databaseKeyContext, username)), nil
+	salt := derivationSalt(databaseKeyContext, username)
+	if testing.Testing() { // tests derive hundreds of keys
+		return deriveKey([]byte(password), salt), nil
+	}
+	return argon2.IDKey(
+		[]byte(password), salt, databaseKeyPasses, databaseKeyMemory, databaseKeyThreads, databaseKeySize,
+	), nil
+}
+
+// DeriveSimpleDatabaseKey gives the store key of an older account in one pass over
+// 64 MiB. The account keeps it until its login and password change.
+func DeriveSimpleDatabaseKey(username, password string) ([]byte, error) {
+	if password == "" {
+		return nil, ErrEmptyPassword
+	}
+	return deriveKey([]byte(password), derivationSalt(simpleDatabaseKeyContext, username)), nil
+}
+
+// DeriveNodePrivateKey gives a v2 node private key from the store key. The
+// recovery phrase is that store key, so the phrase and the login and password
+// that derive it all bring the node back, and a new pair gives the node a new
+// key and NodeId.
+func DeriveNodePrivateKey(storeKey []byte, network string) (ed25519.PrivateKey, error) {
+	if len(storeKey) == 0 {
+		return nil, ErrEmptyPassword
+	}
+	seed, err := hkdf.Key(sha256.New, storeKey, nil, nodePrivateKeyContext+"\x00"+network, ed25519.SeedSize)
+	if err != nil {
+		return nil, err
+	}
+	defer Wipe(seed)
+	return GenerateKeyFromSeed(seed)
 }
 
 func DeriveWalletSeed(identityKey ed25519.PrivateKey, network, username string) []byte {

@@ -48,9 +48,13 @@ type BlocksStorer interface {
 
 // MutesStorer is the narrow surface mute handlers need from MutesRepo.
 type MutesStorer interface {
-	Mute(muterId, muteeId string) error
-	Unmute(muterId, muteeId string) error
-	List(muterId string, limit *uint64, cursor *string) ([]string, string, error)
+	Mute(userId string) error
+	Unmute(userId string) error
+	List(limit *uint64, cursor *string) ([]string, string, error)
+}
+
+type MuteAuthStorer interface {
+	GetOwner() domain.Owner
 }
 
 // BlockUserFetcher looks up the blockee so the handler can escalate the
@@ -67,8 +71,8 @@ type BlockUserFetcher interface {
 // straight to BlocklistPermanent (no exponential escalation) on
 // Block, and BlocklistRemove on Unblock.
 type PeerBlocklister interface {
-	BlocklistPermanent(peerId string) error
-	BlocklistRemove(peerId string) error
+	BlocklistPermanent(peerId []byte) error
+	BlocklistRemove(peerId []byte) error
 }
 
 func StreamBlockHandler(repo BlocksStorer, userRepo BlockUserFetcher, nodeRepo PeerBlocklister) warpnet.WarpHandlerFunc {
@@ -143,7 +147,7 @@ func StreamGetBlocksHandler(repo BlocksStorer) warpnet.WarpHandlerFunc {
 	}
 }
 
-func StreamMuteHandler(repo MutesStorer) warpnet.WarpHandlerFunc {
+func StreamMuteHandler(repo MutesStorer, authRepo MuteAuthStorer) warpnet.WarpHandlerFunc {
 	pool := warpnet.NewObjectPool[event.MuteEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
 		ev := pool.Get()
@@ -151,16 +155,13 @@ func StreamMuteHandler(repo MutesStorer) warpnet.WarpHandlerFunc {
 		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
-		if ev.MuterId == "" {
-			return nil, warpnet.WarpError("mute: empty muter id")
-		}
 		if ev.MuteeId == "" {
 			return nil, warpnet.WarpError("mute: empty mutee id")
 		}
-		if ev.MuterId == ev.MuteeId {
+		if ev.MuteeId == authRepo.GetOwner().UserId {
 			return nil, warpnet.WarpError("mute: cannot mute yourself")
 		}
-		if err := repo.Mute(ev.MuterId, ev.MuteeId); err != nil {
+		if err := repo.Mute(ev.MuteeId); err != nil {
 			return nil, err
 		}
 		return event.Accepted, nil
@@ -175,13 +176,10 @@ func StreamUnmuteHandler(repo MutesStorer) warpnet.WarpHandlerFunc {
 		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
-		if ev.MuterId == "" {
-			return nil, warpnet.WarpError("unmute: empty muter id")
-		}
 		if ev.MuteeId == "" {
 			return nil, warpnet.WarpError("unmute: empty mutee id")
 		}
-		if err := repo.Unmute(ev.MuterId, ev.MuteeId); err != nil {
+		if err := repo.Unmute(ev.MuteeId); err != nil {
 			return nil, err
 		}
 		return event.Accepted, nil
@@ -196,10 +194,7 @@ func StreamGetMutesHandler(repo MutesStorer) warpnet.WarpHandlerFunc {
 		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
-		if ev.UserId == "" {
-			return nil, warpnet.WarpError("mutes: empty user id")
-		}
-		ids, cur, err := repo.List(ev.UserId, ev.Limit, ev.Cursor)
+		ids, cur, err := repo.List(ev.Limit, ev.Cursor)
 		if err != nil {
 			return nil, err
 		}
@@ -230,8 +225,10 @@ func escalateToPeerBlocklist(userRepo BlockUserFetcher, nodeRepo PeerBlocklister
 		log.Infof("block: target user %s is bridged, gateway node %s stays unblocked", blockeeId, u.NodeId)
 		return
 	}
-	if err := nodeRepo.BlocklistPermanent(u.NodeId); err != nil {
-		log.Warnf("block: peer blocklist for %s (%s): %v", blockeeId, u.NodeId, err)
+	for _, nodeId := range u.ListNodeIds() { // every node the user had, so a new login can't escape it
+		if err := nodeRepo.BlocklistPermanent([]byte(warpnet.FromStringToPeerID(nodeId))); err != nil {
+			log.Warnf("block: peer blocklist for %s (%s): %v", blockeeId, nodeId, err)
+		}
 	}
 }
 
@@ -251,7 +248,9 @@ func removePeerBlocklist(userRepo BlockUserFetcher, nodeRepo PeerBlocklister, bl
 	case bridge.IsBridged(u.Network) || u.NodeId == bridge.GatewayNodeID():
 		return
 	}
-	if err := nodeRepo.BlocklistRemove(u.NodeId); err != nil {
-		log.Warnf("unblock: peer blocklist remove for %s (%s): %v", blockeeId, u.NodeId, err)
+	for _, nodeId := range u.ListNodeIds() {
+		if err := nodeRepo.BlocklistRemove([]byte(warpnet.FromStringToPeerID(nodeId))); err != nil {
+			log.Warnf("unblock: peer blocklist remove for %s (%s): %v", blockeeId, nodeId, err)
+		}
 	}
 }

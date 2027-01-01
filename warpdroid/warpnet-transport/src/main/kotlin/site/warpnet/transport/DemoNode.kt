@@ -62,6 +62,7 @@ import site.warpnet.transport.dto.PollVoteEvent
 import site.warpnet.transport.dto.ReactionEvent
 import site.warpnet.transport.dto.ReactionsCountResponse
 import site.warpnet.transport.dto.SearchUsersEvent
+import site.warpnet.transport.dto.SearchVoicesResponse
 import site.warpnet.transport.dto.Trust
 import site.warpnet.transport.dto.TweetStatsResponse
 import site.warpnet.transport.dto.TweetsResponse
@@ -75,6 +76,8 @@ import site.warpnet.transport.dto.UploadVideoEvent
 import site.warpnet.transport.dto.UploadVideoResponse
 import site.warpnet.transport.dto.UserStatusResponse
 import site.warpnet.transport.dto.UsersResponse
+import site.warpnet.transport.dto.VoiceStatusResponse
+import site.warpnet.transport.dto.VoicesResponse
 import site.warpnet.transport.dto.ViewEvent
 import site.warpnet.transport.dto.ViewsCountResponse
 import site.warpnet.transport.dto.WarpnetChat
@@ -186,6 +189,12 @@ internal class DemoNode(private val moshi: Moshi = Moshi.Builder().build()) {
             val id = read<GetFollowingsEvent>(body).userId
             json(FollowingsResponse(follows.filter { it.first == id }.map { it.second }, END_CURSOR, id))
         }
+        ProtocolIds.PUBLIC_GET_VOICES,
+        ProtocolIds.PRIVATE_GET_VOICE_UPDATES,
+        -> json(VoicesResponse(voices = emptyList(), cursor = END_CURSOR))
+        ProtocolIds.PRIVATE_GET_VOICE_SEARCH -> json(SearchVoicesResponse())
+        ProtocolIds.PUBLIC_GET_VOICE_STATUS -> json(VoiceStatusResponse())
+
         ProtocolIds.PRIVATE_GET_FOLLOW_REQUESTS -> json(GetFollowRequestsResponse(cursor = END_CURSOR))
 
         ProtocolIds.PRIVATE_GET_TIMELINE -> json(TweetsResponse(homeTimeline(), END_CURSOR))

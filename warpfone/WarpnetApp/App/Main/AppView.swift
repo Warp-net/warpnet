@@ -40,6 +40,7 @@ struct AppView: View {
     }
     .task {
       await pairing.restoreIfNeeded()
+      await pairing.retryWhileUnreachable()
     }
     .onChange(of: watcher.openedPushId) { _, id in
       if id != nil {

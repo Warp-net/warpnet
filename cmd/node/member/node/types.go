@@ -26,6 +26,7 @@ package node
 
 import (
 	"context"
+	"crypto/ed25519"
 	"time"
 
 	"github.com/Warp-net/warpnet/cmd/node/member/pubsub"
@@ -33,7 +34,6 @@ import (
 	"github.com/Warp-net/warpnet/core/holepunch"
 	"github.com/Warp-net/warpnet/core/mdns"
 	"github.com/Warp-net/warpnet/core/meshrelay"
-	"github.com/Warp-net/warpnet/core/ratelimit"
 	"github.com/Warp-net/warpnet/core/rating"
 	"github.com/Warp-net/warpnet/core/video"
 	"github.com/Warp-net/warpnet/core/wallet"
@@ -90,9 +90,9 @@ type DistributedHashTableCloser interface {
 
 type NodeProvider interface {
 	datastore.Datastore
-	BlocklistExponential(peerId string) error
-	BlocklistPermanent(peerId string) error
-	BlocklistRemove(peerId string) error
+	BlocklistExponential(peerId []byte) error
+	BlocklistPermanent(peerId []byte) error
+	BlocklistRemove(peerId []byte) error
 }
 
 type StatsProvider interface {
@@ -190,7 +190,17 @@ type RatingStorer interface {
 
 type AuthProvider interface {
 	GetOwner() domain.Owner
+	PrivateKey() ed25519.PrivateKey
+	SetOwner(o domain.Owner) (domain.Owner, error)
 	SessionToken() string
+	GetRecoveryPhrase(login, password string) (string, error)
+	GetFirstNodePrivateKey() ed25519.PrivateKey
+	ListNodePrivateKeys() []ed25519.PrivateKey
+	DeriveNodePrivateKey() (ed25519.PrivateKey, error)
+	ListSimpleNodePrivateKeys() ([]ed25519.PrivateKey, error)
+	IsSimpleNodeId(login, password string) (bool, error)
+	SetNodePrivateKey(key ed25519.PrivateKey) error
+	SetNodeIdChanges(chain []domain.NodeIdChange) error
 }
 
 type OrderProvider interface {
@@ -198,17 +208,19 @@ type OrderProvider interface {
 	Save(o domain.Order) error
 	CountConfirmed(buyerId string, from, to time.Time) (int, error)
 	Delete(tweetId, buyerId string) error
-	IsPayerTaken(payer, buyerNodeId string) (bool, error)
+	IsPayerTaken(payer string, buyerNodeIds []string) (bool, error)
 	ListByBuyer(buyerId string) ([]domain.Order, error)
 }
 
 type UserProvider interface {
 	Create(user domain.User) (domain.User, error)
+	Delete(userId string) error
 	GetByNodeID(nodeID string) (user domain.User, err error)
 	Get(userId string) (user domain.User, err error)
 	List(limit *uint64, cursor *string) ([]domain.User, string, error)
 	Search(query string, limit *uint64, cursor *string) ([]domain.User, string, error)
 	Update(userId string, newUser domain.User) (updatedUser domain.User, err error)
+	UpdateNodeId(userId, oldNodeId string, user domain.User) (domain.User, error)
 	GetBatch(userIds ...string) (users []domain.User, err error)
 	CreateWithTTL(user domain.User, ttl time.Duration) (domain.User, error)
 	WhoToFollow(network string, limit *uint64, cursor *string) ([]domain.User, string, error)
@@ -265,6 +277,7 @@ type StatsStorer interface {
 }
 
 type BlocksProvider interface {
+	IsBlocked(blockerId, blockeeId string) (bool, error)
 	Block(blockerId string, blockeeId string) error
 	List(blockerId string, limit *uint64, cursor *string) ([]string, string, error)
 	Unblock(blockerId string, blockeeId string) error
@@ -331,10 +344,30 @@ type MediaProvider interface {
 	ListImageHashes() ([]domain.TweetImageHashes, error)
 }
 
+type VoiceProvider interface {
+	AddVoice(voice domain.Voice, audio []byte) (domain.Voice, error)
+	EditVoice(edited domain.Voice) (domain.Voice, error)
+	GetVoice(userId, voiceId string) (domain.Voice, error)
+	FindVoiceByAudio(userId, audioKey string) (domain.Voice, error)
+	MoveVoice(userId, voiceId, beforeId string) error
+	DeleteVoice(userId, voiceId string) error
+	RenameAlbum(userId, speaker, album, title string) error
+	SetAudio(userId string, audio []byte) (domain.Voice, error)
+	ListVoices(userId string, limit *uint64, cursor *string) (domain.VoicesPage, error)
+	ListReadyVoices(userId string, limit *uint64, cursor *string) (domain.VoicesPage, error)
+	ListKnownVoices() ([]domain.Voice, error)
+	SetOthersVoicesWithTTL(userId string, offset int, voices []domain.Voice) error
+	ListOthersByAudio(audioKey string) (userIds []string, err error)
+	GetAudio(audioKey string) ([]byte, error)
+	AddVoiceUpdates(authorId string, voices []domain.Voice) error
+	ListVoiceUpdates(isFollowed func(authorId string) bool, limit *uint64, cursor *string) (domain.VoicesPage, error)
+}
+
 type MutesProvider interface {
-	List(muterId string, limit *uint64, cursor *string) ([]string, string, error)
-	Mute(muterId string, muteeId string) error
-	Unmute(muterId string, muteeId string) error
+	IsMuted(userId string) (bool, error)
+	List(limit *uint64, cursor *string) ([]string, string, error)
+	Mute(userId string) error
+	Unmute(userId string) error
 }
 
 type NotificationProvider interface {
@@ -343,7 +376,7 @@ type NotificationProvider interface {
 	MarkAllRead(userId string) error
 	MarkRead(userId string, notificationId string) error
 	ReverseList(userId string, cursor *string, limit *uint64) ([]domain.Notification, string, error)
-	UnreadCount(userId string) (uint64, error)
+	UnreadCount(userId string) (count uint64, messages []domain.Notification, err error)
 }
 
 type PollProvider interface {
@@ -357,14 +390,14 @@ type SettingsProvider interface {
 	GetMeshtasticSettings() (domain.MeshtasticSettings, error)
 	GetNetworkSettings() (domain.NetworkSettings, error)
 	GetNotificationSettings(userId string) (domain.NotificationSettings, error)
-	GetRateLimitSettings() (ratelimit.Settings, error)
+	GetRateLimitSettings() (domain.RateLimitSettings, error)
 	GetSponsoredSettings() (domain.SponsoredSettings, error)
 	GetWalletSettings() (domain.WalletSettings, error)
 	SetGatewaySettings(s domain.GatewaySettings) error
 	SetMeshtasticSettings(s domain.MeshtasticSettings) error
 	SetNetworkSettings(s domain.NetworkSettings) error
 	SetNotificationSettings(userId string, s domain.NotificationSettings) error
-	SetRateLimitSettings(s ratelimit.Settings) error
+	SetRateLimitSettings(s domain.RateLimitSettings) error
 	SetSponsoredSettings(s domain.SponsoredSettings) error
 	SetWalletSettings(s domain.WalletSettings) error
 }

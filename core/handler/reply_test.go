@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Warp-net/warpnet/core/stream"
+	"github.com/Warp-net/warpnet/core/voice"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
@@ -76,6 +77,9 @@ func (s stubReplyUserRepo) Get(userId string) (domain.User, error) {
 	}
 	return domain.User{Id: userId, NodeId: "node-2"}, nil
 }
+func (s stubReplyUserRepo) Search(string, *uint64, *string) ([]domain.User, string, error) {
+	return nil, "", nil
+}
 func (s stubReplyUserRepo) Create(user domain.User) (domain.User, error) {
 	if s.createFn != nil {
 		return s.createFn(user)
@@ -114,7 +118,7 @@ func TestStreamNewReplyHandler(t *testing.T) {
 			stubFollowChecker{},
 			userRepo,
 			notifier,
-			streamer, nil)
+			streamer, nil, &voice.Voices{})
 	}
 
 	t.Run("invalid payload", func(t *testing.T) {
@@ -291,7 +295,7 @@ func TestStreamGetRepliesHandler(t *testing.T) {
 	parentId := "parent-1"
 
 	t.Run("invalid payload", func(t *testing.T) {
-		h := StreamGetTweetsHandler(stubTweetRepo{}, stubTweetUserRepo{}, stubStreamer{}, &stubImageHashes{})
+		h := StreamGetTweetsHandler(stubTweetRepo{}, stubTweetUserRepo{}, stubStreamer{}, &stubImageHashes{}, stubAuth{})
 		_, err := h([]byte("{"), nil)
 		if err == nil {
 			t.Fatal("expected error")
@@ -308,6 +312,7 @@ func TestStreamGetRepliesHandler(t *testing.T) {
 				return nil, "", nil
 			}},
 			stubTweetUserRepo{}, stubStreamer{}, &stubImageHashes{},
+			stubAuth{},
 		)
 		_, err := h(marshal(t, event.GetAllTweetsEvent{RootId: rootId}), nil)
 		if err != nil {
@@ -322,7 +327,7 @@ func TestStreamGetRepliesHandler(t *testing.T) {
 		replies := []domain.Tweet{{Id: "r1", Text: "reply"}}
 		h := StreamGetTweetsHandler(stubTweetRepo{repliesFn: func(parentID string, limit *uint64, cursor *string) ([]domain.Tweet, string, error) {
 			return replies, "end", nil
-		}}, stubTweetUserRepo{}, stubStreamer{}, &stubImageHashes{})
+		}}, stubTweetUserRepo{}, stubStreamer{}, &stubImageHashes{}, stubAuth{})
 		resp, err := h(marshal(t, event.GetAllTweetsEvent{RootId: rootId, ParentId: parentId}), nil)
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)
@@ -340,7 +345,7 @@ func TestStreamGetRepliesHandler(t *testing.T) {
 		boom := errors.New("db down")
 		h := StreamGetTweetsHandler(stubTweetRepo{repliesFn: func(string, *uint64, *string) ([]domain.Tweet, string, error) {
 			return nil, "", boom
-		}}, stubTweetUserRepo{}, stubStreamer{}, &stubImageHashes{})
+		}}, stubTweetUserRepo{}, stubStreamer{}, &stubImageHashes{}, stubAuth{})
 		_, err := h(marshal(t, event.GetAllTweetsEvent{RootId: rootId, ParentId: parentId}), nil)
 		if !errors.Is(err, boom) {
 			t.Fatalf("expected db error, got %v", err)
@@ -370,7 +375,7 @@ func TestStreamGetRepliesHandler(t *testing.T) {
 	t.Run("waits for the root author's home node when nothing is cached", func(t *testing.T) {
 		cache := &threadCache{}
 		h := StreamGetTweetsHandler(cache.repo(), remoteAuthor,
-			answering(event.TweetsResponse{Cursor: "end", Tweets: []domain.Tweet{{Id: "m1", ParentId: &parent}}}), &stubImageHashes{})
+			answering(event.TweetsResponse{Cursor: "end", Tweets: []domain.Tweet{{Id: "m1", ParentId: &parent}}}), &stubImageHashes{}, stubAuth{})
 		resp, err := h(marshal(t, event.GetAllTweetsEvent{RootId: rootId, RootUserId: "author-1"}), nil)
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)
@@ -389,7 +394,7 @@ func TestStreamGetRepliesHandler(t *testing.T) {
 		forwarded := event.TweetsResponse{Cursor: "end", Tweets: []domain.Tweet{
 			{Id: "01LOCAL", ParentId: &parent}, {Id: "r2", ParentId: &parent}, {Id: "r3", ParentId: &parent},
 		}}
-		h := StreamGetTweetsHandler(cache.repo(), remoteAuthor, answering(forwarded), &stubImageHashes{})
+		h := StreamGetTweetsHandler(cache.repo(), remoteAuthor, answering(forwarded), &stubImageHashes{}, stubAuth{})
 		resp, err := h(marshal(t, event.GetAllTweetsEvent{RootId: rootId, RootUserId: "author-1"}), nil)
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)
@@ -407,7 +412,7 @@ func TestStreamGetRepliesHandler(t *testing.T) {
 			<-release
 			return nil, warpnet.ErrNodeIsOffline
 		}}
-		h := StreamGetTweetsHandler(cache.repo(), remoteAuthor, streamer, &stubImageHashes{})
+		h := StreamGetTweetsHandler(cache.repo(), remoteAuthor, streamer, &stubImageHashes{}, stubAuth{})
 		resp, err := h(marshal(t, event.GetAllTweetsEvent{RootId: rootId, RootUserId: "author-1"}), nil)
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)
@@ -427,7 +432,7 @@ func TestStreamGetRepliesHandler(t *testing.T) {
 		}}
 		h := StreamGetTweetsHandler(stubTweetRepo{repliesFn: func(string, *uint64, *string) ([]domain.Tweet, string, error) {
 			return local, "", nil
-		}}, userRepo, streamer, &stubImageHashes{})
+		}}, userRepo, streamer, &stubImageHashes{}, stubAuth{})
 		resp, err := h(marshal(t, event.GetAllTweetsEvent{RootId: rootId, RootUserId: "author-1"}), nil)
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)
@@ -468,7 +473,7 @@ func TestStreamNewReplyHandler_Public(t *testing.T) {
 			userRepo,
 			notifier,
 			stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner, ID: nodeID}},
-			stubPeersRatings{},
+			stubPeersRatings{}, &voice.Voices{},
 		)
 	}
 
@@ -579,7 +584,7 @@ func TestStreamNewReplyHandler_Public(t *testing.T) {
 			localParent,
 			stubModerationNotifier{},
 			stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner, ID: nodeID}},
-			stubPeersRatings{floored: nodeID},
+			stubPeersRatings{floored: nodeID}, &voice.Voices{},
 		)
 		video := "video-1"
 		ev := makeReply()
@@ -593,6 +598,23 @@ func TestStreamNewReplyHandler_Public(t *testing.T) {
 		}
 	})
 
+	t.Run("tells a floored peer why a reply of voices alone is refused", func(t *testing.T) {
+		h := StreamNewReplyHandler(
+			stubTweetRepo{},
+			localParent,
+			stubModerationNotifier{},
+			stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner, ID: nodeID}},
+			stubPeersRatings{floored: nodeID}, &voice.Voices{},
+		)
+		ev := makeReply()
+		ev.Text = ""
+		ev.Voices = []domain.Voice{newAttachedVoice(ev.UserId)}
+		_, err := h(marshal(t, ev), conn)
+		if err == nil || !strings.Contains(err.Error(), "low rating") {
+			t.Fatalf("expected the rating as the reason, got %v", err)
+		}
+	})
+
 	t.Run("keeps the media of a peer above the floor", func(t *testing.T) {
 		var stored domain.Tweet
 		h := StreamNewReplyHandler(
@@ -603,7 +625,7 @@ func TestStreamNewReplyHandler_Public(t *testing.T) {
 			localParent,
 			stubModerationNotifier{},
 			stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner, ID: nodeID}},
-			stubPeersRatings{floored: "another-node"},
+			stubPeersRatings{floored: "another-node"}, &voice.Voices{},
 		)
 		video := "video-1"
 		ev := makeReply()
@@ -643,7 +665,7 @@ func TestHandleNewReply_ForwardRoute(t *testing.T) {
 			stubFollowChecker{},
 			stubReplyUserRepo{},
 			stubModerationNotifier{},
-			streamer, nil)
+			streamer, nil, &voice.Voices{})
 	}
 
 	t.Run("uses the public reply route", func(t *testing.T) {

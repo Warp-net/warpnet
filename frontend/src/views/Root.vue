@@ -61,28 +61,25 @@ resulting from the use or misuse of this software.
           </p>
           <p>{{ $t('Join Warpnet today.') }}</p>
           <template v-if="isFirstRun === true">
-            <button
-              @click.prevent="setSignUpStep('step1')"
-              class="rounded-full bg-blue font-bold text-lg text-white mt-4 p-3 hover:bg-darkblue"
-            >
-              {{ $t('Sign up') }}
-            </button>
-            <!-- First-launch network choice; picking one relaunches the app on it. -->
-            <div
-              v-if="isDesktop"
-              class="mt-3 text-sm font-normal text-dark"
-            >
-              <label for="network-select" class="mr-2">{{ $t('Network') }}</label>
-              <select
-                id="network-select"
-                v-model="network"
-                @change="switchNetwork"
-                class="bg-lightblue border-b-2 border-dark rounded p-1"
+            <LogInComponent v-if="isRestoring" :is-new-device="true" @cancel="isRestoring = false"></LogInComponent>
+            <template v-else>
+              <p v-if="isFirstStartCutShort" class="text-red-600 text-sm font-medium mt-4" role="alert">
+                {{ $t('The first start on this device was cut short, so nothing was saved. Sign up or restore your account again.') }}
+              </p>
+              <button
+                @click.prevent="setSignUpStep('step1')"
+                class="rounded-full bg-blue font-bold text-lg text-white mt-4 p-3 hover:bg-darkblue"
               >
-                <option value="warpnet">{{ $t('Warpnet (main)') }}</option>
-                <option value="testnet">{{ $t('Testnet') }}</option>
-              </select>
-            </div>
+                {{ $t('Sign up') }}
+              </button>
+              <button
+                v-if="!isDemo"
+                @click.prevent="isRestoring = true"
+                class="rounded-full border-2 border-blue font-bold text-lg text-blue mt-4 p-3 hover:bg-lightblue"
+              >
+                {{ $t('Restore account') }}
+              </button>
+            </template>
           </template>
           <template v-else-if="isFirstRun === false">
             <!-- demo mode: guests enter without a password -->
@@ -95,7 +92,7 @@ resulting from the use or misuse of this software.
               {{ $t('Enter the demo') }}
             </button>
             <p v-if="demoError" class="text-red-600 text-sm font-medium mt-2" role="alert">{{ demoError }}</p>
-            <LogInComponent></LogInComponent>
+            <LogInComponent @failed="checkFirstStart"></LogInComponent>
           </template>
           <!-- first-run probe failed (node unreachable): offer a retry rather
                than silently showing login with no sign-up path -->
@@ -234,7 +231,7 @@ resulting from the use or misuse of this software.
               <p class="font-bold text-xl mb-1 text-red-700">{{ $t('Local Storage Disclaimer') }}</p>
               <label class="flex justify-between items-top cursor-pointer">
                 <span>
-                  {{ $t('I understand that all my data is stored locally on my device, and if I lose access to this device, my WarpNet account will be permanently lost.') }}
+                  {{ $t('I understand that all my data is stored locally on my device. If I lose access to this device, my WarpNet account comes back only as far as other nodes keep it.') }}
                 </span>
                 <input class="mt-2 ml-4 mr-4" type="checkbox" v-model="localStorageLoss" />
               </label>
@@ -323,6 +320,10 @@ resulting from the use or misuse of this software.
           </div>
         </div>
 
+        <div v-if="showModal === 'phrase'" class="pt-5 px-8 pb-8">
+          <p class="text-2xl font-bold pb-4">{{ $t('Your recovery phrase') }}</p>
+          <RecoveryPhrase :phrase="recoveryPhrase" @confirmed="finishSignUp" />
+        </div>
         <div v-if="showModal === 'step4'">
           <div class="pl-1 pr-4 py-1 h-12">
             <button
@@ -341,9 +342,27 @@ resulting from the use or misuse of this software.
               <p class="text-2xl font-bold">{{ $t('Create your account') }}</p>
             </div>
 
+            <fieldset class="mb-6">
+              <legend class="font-bold text-xl mb-2">{{ $t('Account recovery') }}</legend>
+              <label class="flex items-start gap-3 cursor-pointer mb-3">
+                <input class="mt-1" type="radio" :value="true" v-model="isRecoverable" />
+                <span>
+                  <span class="block font-semibold">{{ $t('With a recovery phrase') }}</span>
+                  <span class="block text-sm text-dark">{{ $t('You get 24 words. If you forget your login or password, they let you set new ones, on this device or on a new one.') }}</span>
+                </span>
+              </label>
+              <label class="flex items-start gap-3 cursor-pointer">
+                <input class="mt-1" type="radio" :value="false" v-model="isRecoverable" />
+                <span>
+                  <span class="block font-semibold">{{ $t('Login and password only') }}</span>
+                  <span class="block text-sm text-dark">{{ $t('Most private: only your login and password open the account. If you forget them, the account is lost. You can turn recovery on later in Settings.') }}</span>
+                </span>
+              </label>
+            </fieldset>
+
             <p>
               {{ $t('By signing up, you agree to our') }}
-              <a href="https://warpnet.site/legal-doc" target="_blank" rel="noopener" class="text-blue">{{ $t('Terms and Privacy Policy') }}</a>.
+              <a href="https://warpnet.site/legal" target="_blank" rel="noopener" class="text-blue">{{ $t('Terms and Privacy Policy') }}</a>.
             </p>
             <button
               v-if="!isLoading"
@@ -378,6 +397,7 @@ export default {
     ProgressBar: defineAsyncComponent(() => import('@/components/ProgressBar.vue')),
     LogInComponent: defineAsyncComponent(() => import('@/components/LogInComponent.vue')),
     PasswordRules: defineAsyncComponent(() => import('@/components/PasswordRules.vue')),
+    RecoveryPhrase: defineAsyncComponent(() => import('@/components/RecoveryPhrase.vue')),
   },
   data() {
     return {
@@ -388,17 +408,18 @@ export default {
       isFirstRun: null,
       isLoading: false,
       showModal: "",
-      network: "warpnet",
-      activeNetwork: "warpnet",
-      isDesktop: false,
 
       userResponsibility: false,
       contentDistribution: false,
       futureAds: false,
       localStorageLoss: false,
       signUpError: "",
+      recoveryPhrase: "",
+      isRecoverable: true,
       firstRunError: false,
       firstRunErrorMessage: "",
+      isRestoring: false,
+      isFirstStartCutShort: false,
       isDemo: false, // demo mode
       demoError: "", // demo mode
     };
@@ -418,7 +439,7 @@ export default {
     },
     // Current sign-up step (1–4), drives the modal progress bar.
     signupStep() {
-      return { step1: 1, step2: 2, step3: 3, step4: 4 }[this.showModal] || 1;
+      return { step1: 1, step2: 2, step3: 3, step4: 4, phrase: 4 }[this.showModal] || 1;
     },
   },
   async mounted() {
@@ -427,15 +448,6 @@ export default {
     if (await warpnetService.resumeSession()) {
       this.$router.replace({ name: "Home" });
       return;
-    }
-    this.isDesktop = warpnetService.isDesktopNode();
-    if (this.isDesktop) {
-      try {
-        this.activeNetwork = await warpnetService.network();
-        this.network = this.activeNetwork;
-      } catch (e) {
-        console.warn("failed to get active network:", e);
-      }
     }
     this.isDemo = await warpnetService.isDemo(); // demo mode
     await this.resolveFirstRun();
@@ -469,33 +481,32 @@ export default {
       }
       console.log("Is first run:", this.isFirstRun);
     },
-    // On success the app relaunches itself on the chosen network.
-    async switchNetwork() {
-      if (this.network === this.activeNetwork) return;
+    // A login into a store of a first start cut short leaves the device with none.
+    async checkFirstStart() {
       try {
-        await warpnetService.selectNetwork(this.network);
-      } catch (e) {
-        console.error("failed to switch network:", e);
-        this.network = this.activeNetwork;
+        this.isFirstStartCutShort = await warpnetService.isFirstRun();
+      } catch (err) {
+        console.error("failed to determine first-run state:", err);
+      }
+      if (this.isFirstStartCutShort) {
+        this.isFirstRun = true;
       }
     },
     async signMeUp() {
       try {
         this.isLoading = true;
         this.signUpError = "";
-        await warpnetService.signInUser({
+        const result = await warpnetService.signInUser({
           username: this.username,
           password: this.password,
+          isRecoverable: this.isRecoverable,
         });
-        this.setStep("");
-        queueOnboarding();
-        // No Vue route by id — route via Search (same as SearchBar).
-        const deepLink = parseDeepLink(await warpnetService.consumePendingDeepLink());
-        if (deepLink && deepLink.kind === "user") {
-          this.$router.push({ name: "Search", query: { q: deepLink.id } });
+        if (result?.recoveryPhrase) {
+          this.recoveryPhrase = result.recoveryPhrase;
+          this.setStep("phrase");
           return;
         }
-        this.$router.push({ name: "Home" });
+        await this.finishSignUp();
       } catch (error) {
         console.error("error signing up:", error);
         this.signUpError = error?.message || t("Sign-up failed. Please try again.");
@@ -503,11 +514,26 @@ export default {
         this.isLoading = false;
       }
     },
+    async finishSignUp() {
+      this.setStep("");
+      this.recoveryPhrase = "";
+      queueOnboarding();
+      // No Vue route by id — route via Search (same as SearchBar).
+      const deepLink = parseDeepLink(await warpnetService.consumePendingDeepLink());
+      if (deepLink && deepLink.kind === "user") {
+        this.$router.push({ name: "Search", query: { q: deepLink.id } });
+        return;
+      }
+      this.$router.push({ name: "Home" });
+    },
     async setStep(step) {
       this.signUpError = "";
       this.showModal = step || ""
     },
     setSignUpStep(step) {
+      if (this.showModal === "phrase") {
+        return;
+      }
       switch (step) {
         case "step2":
           if (!this.username) {
@@ -523,6 +549,9 @@ export default {
       this.setStep(step);
     },
     esc() {
+      if (this.showModal === "phrase") {
+        return;
+      }
       this.setStep("");
       this.isLoading = false;
     },

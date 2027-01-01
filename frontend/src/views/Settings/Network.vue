@@ -99,7 +99,26 @@
         </p>
       </form>
     </div>
-    <DefaultRightBar :profile="ownerProfile" />
+    <DefaultRightBar :profile="ownerProfile">
+      <div v-if="access" role="note" class="bg-lightest rounded-lg px-4 py-3" data-testid="network-access">
+        <p class="font-bold mb-1">{{ access.title }}</p>
+        <p>{{ access.text }}</p>
+      </div>
+      <div v-if="isPortClosed" role="note" class="bg-lightest rounded-lg px-4 py-3">
+        <p class="font-bold mb-1">{{ $t('How to open the port at home') }}</p>
+        <ol class="list-decimal pl-5 space-y-1">
+          <li>{{ $t('Turn on UPnP in the router settings and restart Warpnet: it asks the router to open the port itself.') }}</li>
+          <li>{{ $t('If the router has no UPnP, forward TCP port {port} to this computer in its settings.', { port: settings.port }) }}</li>
+          <li>{{ $t('If the internet address the router shows starts with 10. or with 100.64 to 100.127, your provider shares it among customers. Ask the provider for a public address, or allow incoming IPv6 connections to this port.') }}</li>
+        </ol>
+      </div>
+      <div v-if="isPortClosed" role="note" class="bg-lightest rounded-lg px-4 py-3">
+        <p class="font-bold mb-1">{{ $t('Your own relay') }}</p>
+        <p>
+          {{ $t('Any Warpnet node that is reachable directly, such as one on a server, can relay for this node. Add it to the bootstrap peers.') }}
+        </p>
+      </div>
+    </DefaultRightBar>
   </div>
 </template>
 
@@ -148,9 +167,33 @@ export default {
       ownerProfile: {},
       settings: {},
       bootstrap: [],
+      reachability: '',
+      relayState: '',
     };
   },
   computed: {
+    isPortClosed() {
+      return this.reachability === 'private';
+    },
+    access() {
+      if (this.reachability === 'public') {
+        return { title: t('Reachable directly'), text: t('Phones and other nodes connect to this node without a relay.') };
+      }
+      if (this.reachability === 'unknown') {
+        return { title: t('Checking access from outside'), text: t('This takes a few minutes after the start.') };
+      }
+      if (!this.isPortClosed) return null;
+      if (this.relayState === 'running') {
+        return {
+          title: t('Reachable only through a relay'),
+          text: t('The router does not let connections in. Phones and other nodes start through a relay and switch to a direct connection when both networks allow it.'),
+        };
+      }
+      return {
+        title: t('Not reachable from outside'),
+        text: t('The router does not let connections in, and no relay has accepted this node yet.'),
+      };
+    },
     listenFields() {
       return [
         { key: 'host_v4', label: t('IPv4 host'), hint: t('0.0.0.0 listens on every IPv4 interface'), inputmode: 'decimal' },
@@ -189,6 +232,15 @@ export default {
         this._savedTimer = setTimeout(() => { this.savedMessage = ''; }, 3000);
       }
     },
+    async loadAccess() {
+      try {
+        const info = await warpnetService.getNodeInfo();
+        this.reachability = info?.reachability || '';
+        this.relayState = info?.relay_state || '';
+      } catch (err) {
+        console.error('Failed to load node reachability:', err);
+      }
+    },
     save() {
       if (!isValidPort(this.settings.port)) {
         return this.fail(t('Port must be between 1 and 65535'));
@@ -209,6 +261,7 @@ export default {
   },
   async created() {
     this.ownerProfile = warpnetService.getOwnerProfile();
+    this.loadAccess();
     try {
       const saved = await warpnetService.getNetworkSettings();
       if (saved && typeof saved === 'object') {

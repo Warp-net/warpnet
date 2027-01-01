@@ -30,6 +30,8 @@ public protocol AnyStatus {
   var isFromUnfamiliar: Bool? { get }
   /// False where a reply would be dropped, as on Threads.
   var acceptsReplies: Bool? { get }
+  var isSponsored: Bool? { get }
+  var voices: [Voice]? { get }
   var isHidden: Bool { get }
 }
 
@@ -68,12 +70,14 @@ public final class Status: AnyStatus, Codable, Identifiable, Equatable, Hashable
   public let filtered: [Filtered]?
   public let isFromUnfamiliar: Bool?
   public let acceptsReplies: Bool?
+  public let isSponsored: Bool?
+  public let voices: [Voice]?
   
   public var isHidden: Bool {
     filtered?.first?.filter.filterAction == .hide
   }
 
-  public init(id: String, content: HTMLString, account: Account, createdAt: ServerDate, editedAt: ServerDate?, reblog: ReblogStatus?, mediaAttachments: [MediaAttachment], mentions: [Mention], repliesCount: Int, reblogsCount: Int, favouritesCount: Int, favourited: Bool?, reblogged: Bool?, pinned: Bool?, bookmarked: Bool?, emojis: [Emoji], url: String?, inReplyToId: String?, inReplyToAccountId: String?, poll: Poll?, filtered: [Filtered]?, myReaction: String? = nil, viewsCount: Int? = nil, reactions: [String: Int]? = nil, isFromUnfamiliar: Bool? = nil, acceptsReplies: Bool? = nil) {
+  public init(id: String, content: HTMLString, account: Account, createdAt: ServerDate, editedAt: ServerDate?, reblog: ReblogStatus?, mediaAttachments: [MediaAttachment], mentions: [Mention], repliesCount: Int, reblogsCount: Int, favouritesCount: Int, favourited: Bool?, reblogged: Bool?, pinned: Bool?, bookmarked: Bool?, emojis: [Emoji], url: String?, inReplyToId: String?, inReplyToAccountId: String?, poll: Poll?, filtered: [Filtered]?, myReaction: String? = nil, viewsCount: Int? = nil, reactions: [String: Int]? = nil, isFromUnfamiliar: Bool? = nil, acceptsReplies: Bool? = nil, isSponsored: Bool? = nil, voices: [Voice]? = nil) {
     self.id = id
     self.content = content
     self.account = account
@@ -100,6 +104,8 @@ public final class Status: AnyStatus, Codable, Identifiable, Equatable, Hashable
     self.filtered = filtered
     self.isFromUnfamiliar = isFromUnfamiliar
     self.acceptsReplies = acceptsReplies
+    self.isSponsored = isSponsored
+    self.voices = voices
   }
 
   public static func placeholder(forSettings: Bool = false) -> Status {
@@ -160,7 +166,9 @@ public final class Status: AnyStatus, Codable, Identifiable, Equatable, Hashable
                    viewsCount: reblog.viewsCount,
                    reactions: reblog.reactions,
                    isFromUnfamiliar: reblog.isFromUnfamiliar,
-                   acceptsReplies: reblog.acceptsReplies)
+                   acceptsReplies: reblog.acceptsReplies,
+                   isSponsored: reblog.isSponsored,
+                   voices: reblog.voices)
     }
     return nil
   }
@@ -200,12 +208,14 @@ public final class ReblogStatus: AnyStatus, Codable, Identifiable, Equatable, Ha
   public let filtered: [Filtered]?
   public let isFromUnfamiliar: Bool?
   public let acceptsReplies: Bool?
+  public let isSponsored: Bool?
+  public let voices: [Voice]?
   
   public var isHidden: Bool {
     filtered?.first?.filter.filterAction == .hide
   }
 
-  public init(id: String, content: HTMLString, account: Account, createdAt: ServerDate, editedAt: ServerDate?, mediaAttachments: [MediaAttachment], mentions: [Mention], repliesCount: Int, reblogsCount: Int, favouritesCount: Int, favourited: Bool?, reblogged: Bool?, pinned: Bool?, bookmarked: Bool?, emojis: [Emoji], url: String?, inReplyToId: String?, inReplyToAccountId: String?, poll: Poll?, filtered: [Filtered]?, myReaction: String? = nil, viewsCount: Int? = nil, reactions: [String: Int]? = nil, isFromUnfamiliar: Bool? = nil, acceptsReplies: Bool? = nil) {
+  public init(id: String, content: HTMLString, account: Account, createdAt: ServerDate, editedAt: ServerDate?, mediaAttachments: [MediaAttachment], mentions: [Mention], repliesCount: Int, reblogsCount: Int, favouritesCount: Int, favourited: Bool?, reblogged: Bool?, pinned: Bool?, bookmarked: Bool?, emojis: [Emoji], url: String?, inReplyToId: String?, inReplyToAccountId: String?, poll: Poll?, filtered: [Filtered]?, myReaction: String? = nil, viewsCount: Int? = nil, reactions: [String: Int]? = nil, isFromUnfamiliar: Bool? = nil, acceptsReplies: Bool? = nil, isSponsored: Bool? = nil, voices: [Voice]? = nil) {
     self.id = id
     self.content = content
     self.account = account
@@ -231,6 +241,8 @@ public final class ReblogStatus: AnyStatus, Codable, Identifiable, Equatable, Ha
     self.filtered = filtered
     self.isFromUnfamiliar = isFromUnfamiliar
     self.acceptsReplies = acceptsReplies
+    self.isSponsored = isSponsored
+    self.voices = voices
   }
 }
 

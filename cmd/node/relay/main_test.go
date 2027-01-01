@@ -29,15 +29,21 @@ func TestMainRunsAndShutsDownOnInterrupt(t *testing.T) {
 		main()
 	}()
 
-	// give main() time to reach its own signal.Notify
-	time.Sleep(2 * time.Second)
-	if err := syscall.Kill(syscall.Getpid(), syscall.SIGINT); err != nil {
-		t.Fatalf("deliver interrupt: %v", err)
-	}
-
-	select {
-	case <-done:
-	case <-time.After(60 * time.Second):
-		t.Fatal("the relay did not shut down after the interrupt")
+	// main() misses the interrupts sent before its own signal.Notify, so they
+	// repeat; the first one it does catch waits until the node is up
+	ticker := time.NewTicker(50 * time.Millisecond)
+	defer ticker.Stop()
+	deadline := time.After(60 * time.Second)
+	for {
+		select {
+		case <-done:
+			return
+		case <-deadline:
+			t.Fatal("the relay did not shut down after the interrupt")
+		case <-ticker.C:
+			if err := syscall.Kill(syscall.Getpid(), syscall.SIGINT); err != nil {
+				t.Fatalf("deliver interrupt: %v", err)
+			}
+		}
 	}
 }

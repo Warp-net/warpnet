@@ -11,6 +11,7 @@ vi.mock('@/service/service', () => ({
     getProfile: vi.fn(),
     getImage: vi.fn(),
     getTweet: vi.fn(),
+    getReply: vi.fn(),
     getNotificationsPage: vi.fn(),
     createChat: vi.fn(),
     getFollowRequests: vi.fn(),
@@ -223,6 +224,31 @@ describe('Notifications.vue', () => {
     await fireEvent.click(screen.getByText('bob', { selector: 'button' }));
     expect(routerPush).toHaveBeenLastCalledWith({ name: 'Profile', params: { id: 'bob' } });
     expect(screen.getByText(/reacted your tweet/)).toBeInTheDocument();
+  });
+
+  it('opens the actor\'s tweet from a mention, under its parent when it is a reply', async () => {
+    const mention = { type: 'mention', user_id: 'alice', actor_id: 'bob', text: 'bob mentioned you', created_at: new Date().toISOString() };
+    warpnetService.getNotifications.mockResolvedValueOnce({
+      unread_count: 2,
+      notifications: [
+        { ...mention, id: 'n1', tweet_id: 't1' },
+        { ...mention, id: 'n2', tweet_id: 'r1', parent_id: 'p1' },
+      ],
+    });
+    warpnetService.getTweet.mockResolvedValue({ id: 't1', user_id: 'bob', text: 'hi @alice' });
+    warpnetService.getReply.mockResolvedValue({ id: 'r1', user_id: 'bob', text: 'ask @alice' });
+
+    renderNotifications();
+
+    await fireEvent.click(await screen.findByText('hi @alice'));
+    expect(warpnetService.getTweet).toHaveBeenCalledWith({ userId: 'bob', tweetId: 't1' });
+    expect(routerPush).toHaveBeenLastCalledWith({ name: 'Tweet', params: { id: 't1' }, query: { u: 'bob' } });
+
+    await fireEvent.click(await screen.findByText('ask @alice'));
+    expect(warpnetService.getReply).toHaveBeenCalledWith({ parentId: 'p1', rootId: 'p1', replyId: 'r1', userId: 'bob' });
+    expect(routerPush).toHaveBeenLastCalledWith({
+      name: 'Tweet', params: { id: 'r1' }, query: { u: 'bob', parent: 'p1', root: 'p1' },
+    });
   });
 
   it('names the actor by their profile, not by the name stored in the text', async () => {

@@ -42,15 +42,7 @@ type WalletRepoTestSuite struct {
 }
 
 func (s *WalletRepoTestSuite) SetupSuite() {
-	var err error
-	s.db, err = local_store.New("", local_store.DefaultOptions().WithInMemory(true))
-	s.Require().NoError(err)
-	authRepo := NewAuthRepo(s.db, "test")
-	s.Require().NoError(authRepo.Authenticate("test", "test"))
-}
-
-func (s *WalletRepoTestSuite) TearDownSuite() {
-	s.db.Close()
+	s.db = newTestDB(s.T())
 }
 
 func (s *WalletRepoTestSuite) TestSetGetList() {

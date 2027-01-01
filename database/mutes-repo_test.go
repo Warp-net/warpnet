@@ -31,8 +31,6 @@ package database
 import (
 	"testing"
 
-	"go.uber.org/goleak"
-
 	"github.com/Warp-net/warpnet/database/local-store"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/suite"
@@ -44,54 +42,43 @@ type MutesRepoTestSuite struct {
 }
 
 func (s *MutesRepoTestSuite) SetupSuite() {
-	var err error
-	s.db, err = local_store.New("", local_store.DefaultOptions().WithInMemory(true))
-	s.Require().NoError(err)
-	authRepo := NewAuthRepo(s.db, "test")
-	s.Require().NoError(authRepo.Authenticate("test", "test"))
-}
-
-func (s *MutesRepoTestSuite) TearDownSuite() {
-	s.db.Close()
+	s.db = newTestDB(s.T())
 }
 
 func (s *MutesRepoTestSuite) TestMuteUnmute() {
 	repo := NewMutesRepo(s.db)
-	muter := uuid.New().String()
 	mutee := uuid.New().String()
 
-	s.Require().NoError(repo.Mute(muter, mutee))
-	has, err := repo.IsMuted(muter, mutee)
+	s.Require().NoError(repo.Mute(mutee))
+	has, err := repo.IsMuted(mutee)
 	s.Require().NoError(err)
 	s.True(has)
 
-	s.Require().NoError(repo.Unmute(muter, mutee))
-	has, err = repo.IsMuted(muter, mutee)
+	s.Require().NoError(repo.Unmute(mutee))
+	has, err = repo.IsMuted(mutee)
 	s.Require().NoError(err)
 	s.False(has)
 }
 
 func (s *MutesRepoTestSuite) TestUnmuteNonexistentIsNoop() {
 	repo := NewMutesRepo(s.db)
-	s.NoError(repo.Unmute(uuid.New().String(), uuid.New().String()))
+	s.NoError(repo.Unmute(uuid.New().String()))
 }
 
 func TestMutesRepoTestSuite(t *testing.T) {
-	defer goleak.VerifyNone(t)
 	suite.Run(t, new(MutesRepoTestSuite))
 }
 
 func (s *MutesRepoTestSuite) TestList_Multiple() {
 	repo := NewMutesRepo(s.db)
-	muter := uuid.New().String()
 	mutee1 := uuid.New().String()
 	mutee2 := uuid.New().String()
 
-	s.Require().NoError(repo.Mute(muter, mutee1))
-	s.Require().NoError(repo.Mute(muter, mutee2))
+	s.Require().NoError(repo.Mute(mutee1))
+	s.Require().NoError(repo.Mute(mutee2))
 
 	limit := uint64(10)
-	ids, _, err := repo.List(muter, &limit, nil)
+	ids, _, err := repo.List(&limit, nil)
 	s.Require().NoError(err)
 	s.Require().Len(ids, 2)
 	s.ElementsMatch([]string{mutee1, mutee2}, ids)

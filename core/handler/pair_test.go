@@ -130,6 +130,37 @@ func TestStreamNodesPairingHandler(t *testing.T) {
 		}
 	})
 
+	t.Run("paired device renews with a token from an earlier session", func(t *testing.T) {
+		var capturedAlias domain.Alias
+		repo := &stubAliasRepo{
+			setAliasFn: func(alias domain.Alias) error {
+				capturedAlias = alias
+				return nil
+			},
+		}
+		auth := &stubPairAuth{token: serverToken}
+		h := StreamNodesPairingHandler(auth, repo, stubNodeAddresser{})
+		paired := &warpnet.WarpStreamBody{WarpStream: stream, PairedAlias: true}
+
+		if _, err := h(marshal(t, domain.AuthNodeInfo{Token: "previous-session-token"}), paired); err != nil {
+			t.Fatalf("unexpected err: %v", err)
+		}
+		if repo.saved != 1 || capturedAlias.NodeId != remotePeer.String() {
+			t.Fatalf("expected the paired device to be renewed, got %d saves of %q", repo.saved, capturedAlias.NodeId)
+		}
+	})
+
+	t.Run("unpaired device with a token from an earlier session", func(t *testing.T) {
+		auth := &stubPairAuth{token: serverToken}
+		h := StreamNodesPairingHandler(auth, &stubAliasRepo{}, stubNodeAddresser{})
+		unpaired := &warpnet.WarpStreamBody{WarpStream: stream, PairedAlias: false}
+
+		_, err := h(marshal(t, domain.AuthNodeInfo{Token: "previous-session-token"}), unpaired)
+		if err == nil || err.Error() != "token mismatch" {
+			t.Fatalf("unexpected err: %v", err)
+		}
+	})
+
 	t.Run("device repo error", func(t *testing.T) {
 		repoErr := errors.New("db down")
 		auth := &stubPairAuth{token: serverToken}

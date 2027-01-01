@@ -41,5 +41,10 @@ import WarpnetTransport
   public func setUnpaired() {
     currentAccount = Self.unpairedAccount
     currentClient = .init(server: Self.unpairedAccount.server)
+    VoicePlayer.shared.reset()
+    VoiceCopier.shared.reset()
+    Task {
+      await VoiceStore.shared.clear()
+    }
   }
 }

@@ -60,6 +60,10 @@ type FollowsReader interface {
 	IsFollowing(ownerId, otherUserId string) bool
 }
 
+type MutesReader interface {
+	IsMuted(userId string) (bool, error)
+}
+
 type UsersReader interface {
 	Get(userId string) (domain.User, error)
 }
@@ -77,6 +81,7 @@ type Timeline struct {
 	repo      Storer
 	tweets    TweetsStorer
 	follows   FollowsReader
+	mutes     MutesReader
 	users     UsersReader
 	streamer  NodeStreamer
 	publisher FollowersPublisher
@@ -88,6 +93,7 @@ func NewTimeline(
 	repo Storer,
 	tweets TweetsStorer,
 	follows FollowsReader,
+	mutes MutesReader,
 	users UsersReader,
 	streamer NodeStreamer,
 	publisher FollowersPublisher,
@@ -97,6 +103,7 @@ func NewTimeline(
 		repo:      repo,
 		tweets:    tweets,
 		follows:   follows,
+		mutes:     mutes,
 		users:     users,
 		streamer:  streamer,
 		publisher: publisher,
@@ -110,9 +117,13 @@ func (tl *Timeline) AddTweet(tweet domain.Tweet, isMediaAllowed bool) (domain.Tw
 	if tweet.UserId == tl.ownerId || !tl.follows.IsFollowing(tl.ownerId, tweet.UserId) {
 		return domain.Tweet{}, false, nil
 	}
+	if !isMediaAllowed && isOnlyVoices(tweet) {
+		return domain.Tweet{}, false, nil
+	}
 	if !isMediaAllowed {
 		tweet.ImageKeys = nil
 		tweet.VideoKey = nil
+		tweet.Voices = nil
 	}
 	tweet.Recommendation = nil
 
@@ -194,9 +205,13 @@ func (tl *Timeline) IngestTweet(recommenderId string, ref domain.Tweet, isMediaA
 	if !ok {
 		return nil
 	}
+	if !isMediaAllowed && isOnlyVoices(tweet) {
+		return nil
+	}
 	if !isMediaAllowed {
 		tweet.ImageKeys = nil
 		tweet.VideoKey = nil
+		tweet.Voices = nil
 	}
 	tweet.Recommendation = &domain.TweetRecommendation{Reason: ref.Recommendation.Reason, At: time.Now()}
 	return tl.repo.AddTweetToTimeline(tl.ownerId, tweet)
@@ -212,6 +227,16 @@ func (tl *Timeline) isAllowed(recommenderId string, ref domain.Tweet) bool {
 	}
 	if tl.tweets.IsBlocklisted(ref.Id) {
 		return false
+	}
+	for _, userId := range []string{recommenderId, ref.UserId} {
+		isMuted, err := tl.mutes.IsMuted(userId)
+		if err != nil {
+			log.Warnf("timeline: recommendation: %v", err)
+			return false
+		}
+		if isMuted {
+			return false
+		}
 	}
 	isPresent, err := tl.repo.Exists(tl.ownerId, ref.Id)
 	if err != nil {
@@ -261,4 +286,8 @@ func (tl *Timeline) isRecommendable(tweet domain.Tweet) bool {
 	}
 	age := time.Since(tweet.CreatedAt)
 	return age >= -time.Minute && age <= tl.limiter.quotas.maxAge
+}
+
+func isOnlyVoices(tweet domain.Tweet) bool {
+	return tweet.Text == "" && len(tweet.Voices) > 0
 }

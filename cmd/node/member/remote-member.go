@@ -90,7 +90,7 @@ func main() {
 	defer db.Close()
 
 	readyChan := make(chan domain.AuthNodeInfo, 1)
-	userRepo := database.NewUserRepo(db)
+	userRepo := database.NewUserRepo(db, network)
 	authRepo := database.NewAuthRepo(db, network)
 	authService := auth.NewAuthService(ctx, authRepo, userRepo, readyChan)
 
@@ -171,6 +171,12 @@ func main() {
 			log.Infoln("remote: database authentication passed")
 		}
 
+		if n != nil && info.UserId != "" && n.NodeInfo().OwnerId != info.UserId {
+			log.Infoln("remote: the restore found the owner, starting the node under it")
+			bridgeHandler.AttachNode(nil)
+			n.Stop()
+			n = nil
+		}
 		if n == nil {
 			privateKey := authService.PrivateKey()
 			ownNodeId, err := warpnet.IDFromPublicKey(privateKey.Public().(ed25519.PublicKey))

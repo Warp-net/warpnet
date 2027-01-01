@@ -51,17 +51,12 @@ type faultStore struct {
 	mx     sync.Mutex
 }
 
+func (s *faultStore) IsEmpty() (bool, error) { return s.db.IsEmpty() }
+func (s *faultStore) Erase() error           { return s.db.Erase() }
+
 func newFaultStore(t *testing.T) *faultStore {
 	t.Helper()
-	db, err := local_store.New("", local_store.DefaultOptions().WithInMemory(true))
-	if err != nil {
-		t.Fatalf("open in-memory db: %v", err)
-	}
-	if err := db.Run("test", "test"); err != nil {
-		t.Fatalf("run db: %v", err)
-	}
-	t.Cleanup(db.Close)
-	return &faultStore{db: db, failOn: map[string]int{}, counts: map[string]int{}}
+	return &faultStore{db: newTestDB(t), failOn: map[string]int{}, counts: map[string]int{}}
 }
 
 // failNewTxn makes NewTxn / NewReadTxn return err instead of a transaction.
@@ -164,10 +159,16 @@ func (s *faultStore) Sync() error {
 	return s.db.Sync()
 }
 
-func (s *faultStore) IsClosed() bool                      { return s.db.IsClosed() }
-func (s *faultStore) InnerDB() *local_store.WarpDB        { return s.db.InnerDB() }
-func (s *faultStore) Close()                              { s.db.Close() }
-func (s *faultStore) Run(username, password string) error { return s.db.Run(username, password) }
+func (s *faultStore) IsClosed() bool                    { return s.db.IsClosed() }
+func (s *faultStore) InnerDB() *local_store.WarpDB      { return s.db.InnerDB() }
+func (s *faultStore) Close()                            { s.db.Close() }
+func (s *faultStore) Run(encryptionKey []byte) error    { return s.db.Run(encryptionKey) }
+func (s *faultStore) IsFirstRun() bool                  { return s.db.IsFirstRun() }
+func (s *faultStore) IsInMemory() bool                  { return s.db.IsInMemory() }
+func (s *faultStore) GetEncryptionKey() ([]byte, error) { return s.db.GetEncryptionKey() }
+func (s *faultStore) ChangeEncryptionKey(oldKey, newKey []byte) error {
+	return s.db.ChangeEncryptionKey(oldKey, newKey)
+}
 
 // faultTxn delegates to a real transaction unless the store has scheduled the
 // current call to fail.

@@ -96,6 +96,28 @@
                         app:layout_constraintTop_toTopOf="@+id/accountFollowButton" />
 
                     <com.google.android.material.button.MaterialButton
+                        android:id="@+id/accountMessageButton"
+                        style="@style/WarpdroidButton.Outlined"
+                        android:layout_width="wrap_content"
+                        android:layout_height="0dp"
+                        android:layout_marginStart="16dp"
+                        android:layout_marginEnd="6dp"
+                        android:contentDescription="@string/action_send_direct_message"
+                        android:minWidth="36dp"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        app:icon="@drawable/ic_mail_24dp"
+                        app:iconPadding="0dp"
+                        app:iconSize="24dp"
+                        app:layout_constrainedHeight="true"
+                        app:layout_constraintBottom_toBottomOf="@+id/accountFollowButton"
+                        app:layout_constraintEnd_toStartOf="@id/accountSubscribeButton"
+                        app:layout_constraintHorizontal_bias="1"
+                        app:layout_constraintHorizontal_chainStyle="packed"
+                        app:layout_constraintStart_toStartOf="@id/accountMuteButton"
+                        app:layout_constraintTop_toTopOf="@+id/accountFollowButton" />
+
+                    <com.google.android.material.button.MaterialButton
                         android:id="@+id/accountMuteButton"
                         style="@style/WarpdroidButton.Outlined"
                         android:layout_width="wrap_content"
@@ -109,7 +131,7 @@
                         app:iconPadding="0dp"
                         app:layout_constrainedHeight="true"
                         app:layout_constraintBottom_toBottomOf="@+id/accountFollowButton"
-                        app:layout_constraintEnd_toStartOf="@id/accountSubscribeButton"
+                        app:layout_constraintEnd_toStartOf="@id/accountMessageButton"
                         app:layout_constraintHorizontal_bias="1"
                         app:layout_constraintHorizontal_chainStyle="packed"
                         app:layout_constraintStart_toStartOf="@id/guideAvatar"
@@ -225,6 +247,14 @@
                         app:layout_constraintTop_toBottomOf="@id/accountFieldList"
                         tools:text="April, 1971" />
 
+                    <androidx.compose.ui.platform.ComposeView
+                        android:id="@+id/accountVoiceStatus"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        app:layout_constraintEnd_toEndOf="parent"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toBottomOf="@id/accountDateJoined" />
+
                     <LinearLayout
                         android:id="@+id/accountStatuses"
                         android:layout_width="wrap_content"
@@ -234,7 +264,7 @@
                         android:orientation="vertical"
                         app:layout_constraintEnd_toStartOf="@id/accountFollowing"
                         app:layout_constraintStart_toStartOf="parent"
-                        app:layout_constraintTop_toBottomOf="@id/accountDateJoined">
+                        app:layout_constraintTop_toBottomOf="@id/accountVoiceStatus">
 
                         <TextView
                             android:id="@+id/accountStatusesTextView"
@@ -265,7 +295,7 @@
                         android:orientation="vertical"
                         app:layout_constraintEnd_toStartOf="@id/accountFollowers"
                         app:layout_constraintStart_toEndOf="@id/accountStatuses"
-                        app:layout_constraintTop_toBottomOf="@id/accountDateJoined">
+                        app:layout_constraintTop_toBottomOf="@id/accountVoiceStatus">
 
                         <TextView
                             android:id="@+id/accountFollowingTextView"
@@ -295,7 +325,7 @@
                         android:orientation="vertical"
                         app:layout_constraintEnd_toEndOf="parent"
                         app:layout_constraintStart_toEndOf="@id/accountFollowing"
-                        app:layout_constraintTop_toBottomOf="@id/accountDateJoined">
+                        app:layout_constraintTop_toBottomOf="@id/accountVoiceStatus">
 
                         <TextView
                             android:id="@+id/accountFollowersTextView"
@@ -402,8 +432,17 @@
             android:layout_gravity="bottom|end"
             android:layout_margin="16dp"
             android:contentDescription="@string/action_mention"
+            app:layout_dodgeInsetEdges="bottom"
             app:srcCompat="@drawable/ic_edit_24dp_filled"
             app:tint="?attr/colorOnPrimary" />
+
+        <androidx.compose.ui.platform.ComposeView
+            android:id="@+id/accountVoicePanel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom"
+            android:elevation="8dp"
+            app:layout_insetEdge="bottom" />
 
         <include layout="@layout/item_tweet_bottom_sheet" />
 

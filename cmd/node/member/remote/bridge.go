@@ -26,11 +26,15 @@ package remote
 
 import (
 	"crypto/ed25519"
+	"errors"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/security"
 	"net/http"
+	"net/netip"
 	"net/url"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -104,6 +108,9 @@ type BridgeHandler struct {
 	node    Node
 	clients map[string]struct{}
 
+	loginMx sync.Mutex
+	limiter *loginLimiter
+
 	dataPath string
 }
 
@@ -119,6 +126,7 @@ func NewBridgeHandler(
 		psk:       psk,
 		firstRun:  firstRun,
 		clients:   make(map[string]struct{}),
+		limiter:   newLoginLimiter(),
 	}
 }
 
@@ -149,6 +157,7 @@ func (b *BridgeHandler) unenroll(pub []byte) {
 
 type clientConn struct {
 	static     []byte
+	remoteAddr string
 	authorized atomic.Bool
 }
 
@@ -187,7 +196,7 @@ func (b *BridgeHandler) Handle() http.HandlerFunc {
 		var inflight sync.WaitGroup
 		sem := make(chan struct{}, maxInflightDispatches)
 
-		c := &clientConn{static: channel.RemoteStatic()}
+		c := &clientConn{static: channel.RemoteStatic(), remoteAddr: getClientAddr(r)}
 		c.authorized.Store(b.isEnrolled(c.static))
 
 		respond := func(req event.Message) {
@@ -308,12 +317,36 @@ func (b *BridgeHandler) isAuthorized(c *clientConn) bool {
 	return c.authorized.Load() && b.auth.IsAuthenticated()
 }
 
+// getClientAddr takes X-Forwarded-For only from a proxy on this machine or in its
+// network, and only the last address in it: a client can write the others itself.
+func getClientAddr(r *http.Request) string {
+	forwarded := r.Header.Values("X-Forwarded-For")
+	addrPort, err := netip.ParseAddrPort(r.RemoteAddr)
+	if err != nil || len(forwarded) == 0 {
+		return r.RemoteAddr
+	}
+	addr := addrPort.Addr().Unmap()
+	if !addr.IsLoopback() && !addr.IsPrivate() {
+		return r.RemoteAddr
+	}
+	addrs := strings.Split(forwarded[len(forwarded)-1], ",")
+	return strings.TrimSpace(addrs[len(addrs)-1])
+}
+
 func (b *BridgeHandler) login(body json.RawMessage, c *clientConn) json.RawMessage {
 	var ev event.LoginEvent
 	if err := json.Unmarshal(body, &ev); err != nil {
 		return newErrorResp(err.Error())
 	}
+	b.loginMx.Lock()
+	defer b.loginMx.Unlock()
+	if !b.limiter.isAllowed(c.remoteAddr) {
+		return newErrorResp("too many failed logins: try again in a minute")
+	}
 	loginResp, err := b.auth.AuthLogin(ev, b.psk)
+	if errors.Is(err, database.ErrWrongPassword) || errors.Is(err, database.ErrWrongRecoveryPhrase) {
+		b.limiter.addFailure(c.remoteAddr)
+	}
 	if err != nil {
 		log.Errorf("remote: auth: %v", err)
 		return newErrorResp(err.Error())

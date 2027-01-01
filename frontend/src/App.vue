@@ -62,6 +62,8 @@ resulting from the use or misuse of this software.
     <LockScreen v-if="isScreenLocked" />
     <router-view v-else :key="$route.fullPath" />
 
+    <VoicePlayer v-show="!isScreenLocked" />
+
     <ConfirmDialog
       :show="pendingUpdate !== null"
       :title="$t('Update available')"
@@ -71,6 +73,7 @@ resulting from the use or misuse of this software.
       @confirm="isUpdateInstallable ? answerUpdate(true) : downloadUpdate()"
       @cancel="isUpdateInstallable ? answerUpdate(false) : dismissUpdate()"
     />
+    <ContextMenu />
     <ToastHost />
     <OnboardingTour />
   </div>
@@ -85,9 +88,13 @@ import {connection} from "@/lib/connection";
 import {isExperimentalNetwork} from "@/lib/network";
 import {toast} from "@/lib/toast";
 import ToastHost from "@/components/ToastHost.vue";
+import ContextMenu from "@/components/ContextMenu.vue";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import OnboardingTour from "@/components/OnboardingTour.vue";
 import LockScreen from "@/components/LockScreen.vue";
+import VoicePlayer from "@/components/VoicePlayer.vue";
+import {player, stopPlayer} from "@/lib/voice/player";
+import {resetCopies} from "@/lib/voice/copies";
 import {attachScreenLock, screenLock} from "@/lib/screen-lock";
 import {t} from "@/i18n";
 
@@ -107,7 +114,7 @@ function dismissedUpdate() {
 
 export default {
   name: "App",
-  components: { ToastHost, ConfirmDialog, OnboardingTour, LockScreen },
+  components: { ToastHost, ContextMenu, ConfirmDialog, OnboardingTour, LockScreen, VoicePlayer },
   data() {
     return {
       connection,
@@ -221,6 +228,11 @@ export default {
     // to the owner profile rather than read it once at mount.
     this.unsubscribeOwner = warpnetService.subscribeOwner((owner) => {
       this.owner = owner;
+      if (!owner) {
+        stopPlayer();
+        player.isBroadcast = false;
+        resetCopies();
+      }
       attachScreenLock(owner?.user_id);
     });
 

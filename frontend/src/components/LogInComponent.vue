@@ -22,97 +22,409 @@ Use at your own risk. The maintainers shall not be liable for any damages or dat
 resulting from the use or misuse of this software.
 -->
 <template>
-    <div class="w-full bg-lightblue border-b-2 border-dark mt-10 mb-6 p-2 input_field">
-      <label for="login-username" class="text-dark text-center block">{{ $t('Login') }}</label>
-      <input
-          id="login-username"
-          v-model="username"
-          class="w-full bg-lightblue text-lg text-center"
-          type="text"
-          ref="username"
-          autocomplete="username"
-          @keydown.enter="$refs.password.focus()"
-      />
-    </div>
-    <div class="w-full bg-lightblue border-b-2 border-dark mt-6 mb-2 p-2 input_field">
-      <label for="login-password" class="text-dark text-center block">{{ $t('Password') }}</label>
-      <input
-          id="login-password"
-          v-model="password"
-          class="w-full bg-lightblue text-lg text-center"
-          :type="revealPassword ? 'text' : 'password'"
-          ref="password"
-          autocomplete="current-password"
-          @keydown.enter="signIn"
-      />
-    </div>
-    <div class="flex justify-end mb-6">
-      <button
-        type="button"
-        @click="revealPassword = !revealPassword"
-        class="text-blue text-sm flat-btn"
-        :aria-pressed="revealPassword"
-      >
-        <i :class="revealPassword ? 'fas fa-eye-slash' : 'fas fa-eye'" aria-hidden="true"></i>
-        {{ revealPassword ? $t('Hide password') : $t('Reveal password') }}
-      </button>
-    </div>
-    <div class="flex justify-center mt-6">
-      <button
-        v-if="!isLoading"
-        @click.prevent="signIn"
-        class="w-full md:w-1/3 font-bold rounded-full bg-blue text-white p-3 hover:bg-darkblue"
-      >
-        {{ $t('Log in') }}
-      </button>
-      <div v-else class="w-full rounded-full mt-4 py-3">
-        <ProgressBar/>
+    <div v-if="searching" class="mt-10 p-3 rounded-lg bg-lightblue text-center" role="status">
+      <template v-if="found">
+        <p class="font-normal">{{ $t('Found your account: {name}.', { name: found.user.username || found.user.id }) }}</p>
+        <p class="font-normal mt-2 text-sm">{{ $t('{n} tweets came back from other nodes.', { n: found.tweets_count || 0 }) }}</p>
+        <p class="font-normal mt-1 text-sm">{{ $t('Followers back: {n}.', { n: found.followers_count || 0 }) }}</p>
+        <p v-if="found.skipped_tweets_count" class="font-normal mt-1 text-sm">{{ $t('Tweets left out because nobody signed them: {n}. You can bring them back in Settings, Recovery phrase.', { n: found.skipped_tweets_count }) }}</p>
+        <p v-if="restoreError" class="text-red-700 text-sm font-medium mt-2" role="alert">{{ restoreError }}</p>
+        <ConfirmFollowings v-else-if="isConfirmingFollowings" class="mt-4" :followings="found.followings" @done="finishRestore" />
+      </template>
+      <p v-else-if="picked" class="font-normal">
+        <i class="fas fa-circle-notch fa-spin mr-2" aria-hidden="true"></i>{{ $t('Restoring {name}…', { name: picked.username || picked.id }) }}
+      </p>
+      <div v-else-if="candidates.length" class="text-left">
+        <p v-if="restoreError" class="mb-3 text-red-700 text-sm font-medium" role="alert">{{ restoreError }}</p>
+        <p class="font-bold">{{ $t('Is this your account?') }}</p>
+        <p class="font-normal text-sm mt-1">{{ $t('This is what other nodes answered, and nodes can lie. Check the name and the profile: once restored, the choice stays on this device.') }}</p>
+        <ul class="mt-3 space-y-3">
+          <li v-for="candidate in candidates" :key="candidate.user.id" class="rounded-lg border border-lighter bg-white p-3">
+            <p class="font-bold break-words">{{ candidate.user.username || candidate.user.id }}</p>
+            <p class="font-normal text-xs break-all">{{ candidate.user.id }}</p>
+            <p v-if="candidate.user.bio" class="font-normal text-sm mt-1 break-words">{{ candidate.user.bio }}</p>
+            <p v-if="candidate.user.website" class="font-normal text-sm mt-1 break-all">{{ candidate.user.website }}</p>
+            <p class="font-normal text-sm mt-2">{{ $t('Nodes that keep it: {n}.', { n: candidate.peers_count }) }}</p>
+            <p v-if="candidate.is_signed" class="font-normal text-sm text-green-700">{{ $t("Signed with your account's key: the account is yours.") }}</p>
+            <p v-else class="font-normal text-sm text-red-700">{{ $t('Not signed: there is only the word of these nodes.') }}</p>
+            <p v-if="candidate.is_signed && !candidate.is_profile_signed" class="font-normal text-sm text-red-700">{{ $t('The profile itself is not signed: check the name and the text.') }}</p>
+            <p v-if="candidate.is_online" class="font-normal text-sm text-red-700">{{ $t('A device with this account is online now. If it is yours, log in there instead of restoring.') }}</p>
+            <button type="button" @click="pickAccount(candidate.user)" class="mt-3 text-white bg-blue rounded-full font-semibold px-5 py-2 hover:bg-darkblue">
+              {{ $t('Restore this account') }}
+            </button>
+          </li>
+        </ul>
+        <button type="button" @click="searchAccount" class="mt-3 text-blue text-sm flat-btn">
+          {{ $t('None of these: search further') }}
+        </button>
+      </div>
+      <p v-else-if="restoreError" class="text-red-700 text-sm font-medium" role="alert">{{ restoreError }}</p>
+      <p v-else-if="isNodeRestoring" class="font-normal">
+        <i class="fas fa-circle-notch fa-spin mr-2" aria-hidden="true"></i>{{ $t('The node goes on with the restore it began. Wait: you get in as soon as it ends.') }}
+      </p>
+      <template v-else>
+        <p class="font-normal">
+          <i class="fas fa-circle-notch fa-spin mr-2" aria-hidden="true"></i>{{ $t('Looking for your account on {network}…', { network: restoreNetwork }) }}
+        </p>
+        <p v-if="isSearchingOldAccounts" class="font-normal mt-2 text-sm">{{ $t('Searching among older accounts too.') }}</p>
+        <p v-else-if="isOldAccount" class="font-normal mt-2 text-sm">{{ $t('The search among older accounts starts when this one ends: in two minutes or less.') }}</p>
+        <div v-else-if="mode !== 'restore'" class="mt-3 text-sm">
+          <p class="font-normal">{{ $t('Did you make the account in 2026 or earlier and never change its login and password since? Then it is found by its old node ID. For a newer account do not turn this on: it makes your password easier to guess.') }}</p>
+          <button type="button" @click="isOldAccount = true" class="mt-1 text-blue flat-btn">{{ $t('My account is older') }}</button>
+        </div>
+        <p v-if="searchRounds > 0" class="font-normal mt-2 text-sm">{{ $t('No node knows the account yet. The nodes that know you may be offline: the search goes on.') }}</p>
+      </template>
+      <p v-if="!restoreError && !isConfirmingFollowings" class="font-bold mt-4 text-sm" data-testid="restore-stay-on">
+        <i class="fas fa-exclamation-triangle mr-1" aria-hidden="true"></i>{{ isDesktop ? $t('Do not turn off the computer, put it to sleep or close the app until the restore is over: it can take up to half an hour.') : $t('Do not turn off or put to sleep the computer the node runs on, and do not stop the node, until the restore is over: it can take up to half an hour.') }}
+      </p>
+      <div v-if="!found && !picked && !isNodeRestoring" class="mt-4">
+        <button v-if="isDesktop" type="button" @click="cancelRestore" class="text-blue text-sm flat-btn">
+          {{ $t('Stop and delete the data on this device') }}
+        </button>
+        <p v-else-if="dataLocation" class="text-sm break-words">{{ $t('To start over, stop the node and remove its data folder: {path}', { path: dataLocation }) }}</p>
       </div>
     </div>
-    <div v-if="showErrorModal" class="mt-4 p-3 rounded-lg bg-red-50 border border-red-200 text-center" role="alert">
-      <p class="text-red-700 text-sm font-medium">{{ errorMessage }}</p>
-      <button type="button" @click="showErrorModal = false" class="mt-2 text-xs text-red-500 hover:text-red-700 underline flat-btn">
-        {{ $t('Dismiss') }}
-      </button>
+    <div v-else-if="newPhrase" class="mt-10 p-3 rounded-lg bg-lightblue text-center" role="status">
+      <p class="font-normal">{{ $t('Your login and password are changed.') }}</p>
+      <p class="font-normal mt-2 text-sm">{{ $t('Your node has a new ID now: paired phones have to pair again.') }}</p>
+      <p class="font-normal mt-4">{{ $t('Here is your new recovery phrase. Destroy the old one: it no longer opens the account on this device, but nodes that have not seen the change yet may still believe whoever has it.') }}</p>
+      <RecoveryPhrase class="mt-2 text-left" :phrase="newPhrase" @confirmed="$router.push({ name: 'Home' })" />
     </div>
+    <template v-else>
+      <ul v-if="isNewDevice" class="mt-6 text-sm font-normal list-disc pl-5 space-y-1">
+        <li class="font-bold">{{ isDesktop ? $t('Do not turn off the computer, put it to sleep or close the app until the restore is over: it can take up to half an hour.') : $t('Do not turn off or put to sleep the computer the node runs on, and do not stop the node, until the restore is over: it can take up to half an hour.') }}</li>
+        <li>{{ $t('Your account comes back from what other nodes keep: your profile, the tweets your followers saw, and your followers and followings whose nodes are online during the restore. Messages are not restored.') }}</li>
+        <li>{{ $t('Your wallet is not restored: import it with the private key you exported.') }}</li>
+        <li>{{ $t('Paired phones have to pair again. Bookmarks, mutes, filters and settings stay on the old device.') }}</li>
+        <li>{{ $t('Restore only if the old device is lost. If it still works, log in there.') }}</li>
+        <li v-if="mode === 'restore'">{{ $t('An older account that never changed its login and password is found by them, not by the phrase.') }}</li>
+      </ul>
+      <div v-if="mode === 'restore'" class="w-full bg-lightblue border-b-2 border-dark mt-10 mb-6 p-2 input_field">
+        <label for="login-recovery-phrase" class="text-dark text-center block">{{ $t('Recovery phrase') }}</label>
+        <textarea
+            id="login-recovery-phrase"
+            v-model="recoveryPhrase"
+            class="w-full bg-lightblue text-lg text-center"
+            rows="4"
+            ref="recoveryPhrase"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+        ></textarea>
+      </div>
+      <div class="w-full bg-lightblue border-b-2 border-dark mb-6 p-2 input_field" :class="mode === 'restore' ? 'mt-6' : 'mt-10'">
+        <label for="login-username" class="text-dark text-center block">{{ loginLabel }}</label>
+        <input
+            id="login-username"
+            v-model="username"
+            class="w-full bg-lightblue text-lg text-center"
+            type="text"
+            ref="username"
+            :autocomplete="mode === 'restore' ? 'off' : 'username'"
+            @keydown.enter="$refs.password.focus()"
+        />
+      </div>
+      <div class="w-full bg-lightblue border-b-2 border-dark mt-6 mb-2 p-2 input_field">
+        <label for="login-password" class="text-dark text-center block">{{ passwordLabel }}</label>
+        <input
+            id="login-password"
+            v-model="password"
+            class="w-full bg-lightblue text-lg text-center"
+            :type="revealPassword ? 'text' : 'password'"
+            ref="password"
+            :autocomplete="mode === 'restore' ? 'new-password' : 'current-password'"
+            @keydown.enter="mode === 'change' ? $refs.newLogin.focus() : signIn()"
+        />
+      </div>
+      <div v-if="mode === 'change'" class="w-full bg-lightblue border-b-2 border-dark mt-6 mb-2 p-2 input_field">
+        <label for="login-new-login" class="text-dark text-center block">{{ $t('New login') }}</label>
+        <input
+            id="login-new-login"
+            v-model="newLogin"
+            class="w-full bg-lightblue text-lg text-center"
+            type="text"
+            ref="newLogin"
+            autocomplete="off"
+            @keydown.enter="$refs.newPassword.focus()"
+        />
+      </div>
+      <div v-if="mode === 'change'" class="w-full bg-lightblue border-b-2 border-dark mt-6 mb-2 p-2 input_field">
+        <label for="login-new-password" class="text-dark text-center block">{{ $t('New password') }}</label>
+        <input
+            id="login-new-password"
+            v-model="newPassword"
+            class="w-full bg-lightblue text-lg text-center"
+            :type="revealPassword ? 'text' : 'password'"
+            ref="newPassword"
+            autocomplete="new-password"
+            @keydown.enter="signIn"
+        />
+      </div>
+      <PasswordRules v-if="mode === 'restore' || mode === 'change'" :password="mode === 'change' ? newPassword : password" />
+      <div class="flex justify-between items-start mb-6">
+        <div v-if="isNewDevice" class="flex flex-col items-start">
+          <button v-if="mode === 'restore'" type="button" @click="setMode('restore-pair')" class="text-blue text-sm flat-btn">
+            {{ $t('I remember my login and password') }}
+          </button>
+          <button v-else type="button" @click="setMode('restore')" class="text-blue text-sm flat-btn">
+            {{ $t('I have the recovery phrase') }}
+          </button>
+          <button type="button" @click="$emit('cancel')" class="text-blue text-sm flat-btn">
+            {{ $t('Back') }}
+          </button>
+        </div>
+        <div v-else-if="mode === 'login'" class="flex flex-col items-start">
+          <button type="button" @click="setMode('restore')" class="text-blue text-sm flat-btn">
+            {{ $t('Forgot password?') }}
+          </button>
+          <button type="button" @click="setMode('change')" class="text-blue text-sm flat-btn">
+            {{ $t('Change login and password') }}
+          </button>
+        </div>
+        <button v-else type="button" @click="setMode('login')" class="text-blue text-sm flat-btn">
+          {{ $t('Back to login') }}
+        </button>
+        <button
+          type="button"
+          @click="revealPassword = !revealPassword"
+          class="text-blue text-sm flat-btn"
+          :aria-pressed="revealPassword"
+        >
+          <i :class="revealPassword ? 'fas fa-eye-slash' : 'fas fa-eye'" aria-hidden="true"></i>
+          {{ revealPassword ? $t('Hide password') : $t('Reveal password') }}
+        </button>
+      </div>
+      <div class="flex justify-center mt-6">
+        <button
+          v-if="!isLoading"
+          @click.prevent="signIn"
+          class="w-full md:w-1/3 font-bold rounded-full bg-blue text-white p-3 hover:bg-darkblue"
+        >
+          {{ submitLabel }}
+        </button>
+        <div v-else class="w-full rounded-full mt-4 py-3">
+          <ProgressBar/>
+        </div>
+      </div>
+      <div v-if="showErrorModal" ref="error" class="mt-4 p-3 rounded-lg bg-red-50 border border-red-200 text-center" role="alert">
+        <p class="text-red-700 text-sm font-medium">{{ errorMessage }}</p>
+        <button type="button" @click="showErrorModal = false" class="mt-2 text-xs text-red-500 hover:text-red-700 underline flat-btn">
+          {{ $t('Dismiss') }}
+        </button>
+      </div>
+    </template>
   </template>
 
 <script>
 import {defineAsyncComponent} from "vue";
 import {warpnetService} from "@/service/service";
 import {t} from "@/i18n";
+
+// what core/handler/restore.go answers
+const restoreRunningError = "a restore is already running on this node";
+const accountRestoredError = "the account is already on this node";
+const restoreCheckMs = 5000;
+
 export default {
   name: "LogInComponent",
   components: {
     ProgressBar: defineAsyncComponent(() => import('./ProgressBar.vue')),
+    PasswordRules: defineAsyncComponent(() => import('./PasswordRules.vue')),
+    RecoveryPhrase: defineAsyncComponent(() => import('./RecoveryPhrase.vue')),
+    ConfirmFollowings: defineAsyncComponent(() => import('./ConfirmFollowings.vue')),
   },
+  props: {
+    isNewDevice: { type: Boolean, default: false },
+  },
+  emits: ["cancel", "failed"],
   data() {
     return {
       username: "",
       password: "",
+      newLogin: "",
+      newPassword: "",
+      recoveryPhrase: "",
+      // Settings sends the user here to change the password: the store has
+      // to be closed for that.
+      mode: this.isNewDevice ? "restore" : this.$route?.query?.mode === "change-password" ? "change" : "login",
+      newPhrase: "",
+      searching: false,
+      searchRounds: 0,
+      isOldAccount: false,
+      isSearchingOldAccounts: false,
+      isNodeRestoring: false,
+      candidates: [],
+      picked: null,
+      found: null,
+      isConfirmingFollowings: false,
+      restoreError: "",
+      restoreNetwork: "",
+      isDesktop: warpnetService.isDesktopNode(),
+      dataLocation: "",
       revealPassword: false,
       isLoading: false,
       showErrorModal: false,
       errorMessage: "",
     };
   },
+  computed: {
+    loginLabel() {
+      return this.mode === "restore" ? t("New login") : t("Login");
+    },
+    passwordLabel() {
+      return { restore: t("New password"), change: t("Current password") }[this.mode] || t("Password");
+    },
+    submitLabel() {
+      if (this.isNewDevice) {
+        return t("Restore account");
+      }
+      return { restore: t("Set new login and password"), change: t("Change login and password") }[this.mode] || t("Log in");
+    },
+  },
   created: function () {
     this.$nextTick(() => this.$refs.username.focus());
   },
   methods: {
+    setMode(mode) {
+      this.mode = mode;
+      this.username = "";
+      this.password = "";
+      this.newLogin = "";
+      this.newPassword = "";
+      this.showErrorModal = false;
+      this.$nextTick(() => (mode === "restore" ? this.$refs.recoveryPhrase : this.$refs.username).focus());
+    },
     async signIn() {
+      if (this.isLoading) {
+        return; // Enter still reaches the fields while the button is hidden
+      }
       this.isLoading = true;
       this.showErrorModal = false;
       try {
-        await warpnetService.signInUser({username: this.username, password: this.password});
-        this.$router.push({ name: "Home" });
+        let result;
+        if (this.mode === "restore") {
+          result = await warpnetService.signInUser({
+            recoveryPhrase: this.recoveryPhrase,
+            username: this.username,
+            password: this.password,
+          });
+          this.recoveryPhrase = "";
+          this.newPhrase = result?.recoveryPhrase || "";
+        } else if (this.mode === "restore-pair") {
+          result = await warpnetService.signInUser({username: this.username, password: this.password, isRestore: true});
+        } else if (this.mode === "change") {
+          await warpnetService.signInUser({
+            username: this.username,
+            password: this.password,
+            newLogin: this.newLogin,
+            newPassword: this.newPassword,
+          });
+        } else {
+          result = await warpnetService.signInUser({username: this.username, password: this.password});
+        }
+        if (result?.isRestoring) {
+          await this.restore(result.network);
+          return;
+        }
+        if (!this.newPhrase) {
+          this.$router.push({ name: "Home" });
+        }
       } catch (error) {
         console.log("error signing in", error);
         this.errorMessage = error?.message || t("Unknown error during sign-in.");
         this.showErrorModal = true;
+        this.$nextTick(() => this.$refs.error?.scrollIntoView?.({ block: "nearest" }));
+        this.$emit("failed");
       } finally {
         this.isLoading = false;
       }
+    },
+    async restore(network) {
+      this.searching = true;
+      this.restoreNetwork = network || "";
+      if (!this.isDesktop) {
+        try {
+          this.dataLocation = await warpnetService.dataLocation();
+        } catch (error) {
+          console.log("data location", error);
+        }
+      }
+      await this.searchAccount();
+    },
+    async searchAccount() {
+      this.candidates = [];
+      this.searchRounds = 0;
+      this.restoreError = "";
+      try {
+        while (this.searching && !this.candidates.length) {
+          this.isSearchingOldAccounts = this.isOldAccount;
+          try {
+            const result = await warpnetService.restoreAccount("", { isOldAccount: this.isOldAccount });
+            this.candidates = result?.candidates || [];
+            this.searchRounds++;
+            this.isNodeRestoring = false;
+          } catch (error) {
+            if (error?.message !== restoreRunningError) throw error;
+            // the page lost the answer, but the node goes on with the restore
+            this.isNodeRestoring = true;
+            await new Promise((resolve) => setTimeout(resolve, restoreCheckMs));
+          }
+        }
+      } catch (error) {
+        this.isNodeRestoring = false;
+        if (error?.message === accountRestoredError) {
+          await this.enterRestoredAccount();
+          return;
+        }
+        console.log("error searching for the account", error);
+        this.restoreError = error?.message || t("Unknown error during sign-in.");
+      }
+    },
+    async pickAccount(user) {
+      this.picked = user;
+      this.restoreError = "";
+      try {
+        // as the search that found it: another flag starts the search over and tells peers the old node IDs
+        this.found = await warpnetService.restoreAccount(user.id, { isOldAccount: this.isSearchingOldAccounts });
+        await warpnetService.logoutUser();
+        await warpnetService.signInUser({username: this.username, password: this.password});
+        this.username = "";
+        this.password = "";
+        if (this.found.followings?.length) {
+          this.isConfirmingFollowings = true;
+          return;
+        }
+        this.finishRestore();
+      } catch (error) {
+        console.log("error restoring", error);
+        this.picked = null;
+        if ([restoreRunningError, accountRestoredError].includes(error?.message)) {
+          await this.searchAccount();
+          return;
+        }
+        this.restoreError = error?.message || t("Unknown error during sign-in.");
+      }
+    },
+    async enterRestoredAccount() {
+      try {
+        await warpnetService.logoutUser();
+        await warpnetService.signInUser({username: this.username, password: this.password});
+        this.finishRestore();
+      } catch (error) {
+        console.log("error signing in to the restored account", error);
+        this.restoreError = error?.message || t("Unknown error during sign-in.");
+      }
+    },
+    finishRestore() {
+      if (this.newPhrase) {
+        this.searching = false;
+        return;
+      }
+      this.$router.push({ name: "Home" });
+    },
+    async cancelRestore() {
+      this.searching = false;
+      await warpnetService.deleteData();
     },
   },
 };

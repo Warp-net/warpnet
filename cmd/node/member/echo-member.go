@@ -105,7 +105,11 @@ func main() {
 	}
 	// Bring the in-memory DB up before seeding so the fixed Echo owner is
 	// cached in AuthRepo; otherwise AuthLogin mints a fresh ULID each restart.
-	if err := db.Run(username, echoPassword); err != nil {
+	dbKey, err := security.DeriveSimpleDatabaseKey(username, echoPassword)
+	if err != nil {
+		log.Fatalf("failed to derive db key: %v", err)
+	}
+	if err := db.Run(dbKey); err != nil {
 		log.Fatalf("failed to run db: %v", err)
 	}
 	readyChan := make(chan domain.AuthNodeInfo, 10)
@@ -118,7 +122,7 @@ func main() {
 		Login:           username,
 	})
 
-	userRepo := database.NewUserRepo(db)
+	userRepo := database.NewUserRepo(db, network)
 	if _, err := userRepo.Create(domain.User{
 		CreatedAt:     time.Now(),
 		Id:            echoOwnerID,

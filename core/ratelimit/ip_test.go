@@ -33,6 +33,7 @@ import (
 	"testing"
 
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -52,7 +53,7 @@ func addrs(t *testing.T, ss ...string) []warpnet.WarpAddress {
 }
 
 func TestIPLimiter_OneFloodingHostNeverShedsTheRest(t *testing.T) {
-	rl := NewIPLimiter(Settings{DiscoveryBurst: 2, DiscoveryPerTenSec: 1})
+	rl := NewIPLimiter(domain.RateLimitSettings{DiscoveryBurst: 2, DiscoveryPerTenSec: 1})
 	flooder := addrs(t, "/ip4/1.2.3.4/tcp/4001")
 
 	for range 2 {
@@ -67,7 +68,7 @@ func TestIPLimiter_OneFloodingHostNeverShedsTheRest(t *testing.T) {
 }
 
 func TestIPLimiter_OneHostIsOneBucket(t *testing.T) {
-	rl := NewIPLimiter(Settings{DiscoveryBurst: 2, DiscoveryPerTenSec: 1})
+	rl := NewIPLimiter(domain.RateLimitSettings{DiscoveryBurst: 2, DiscoveryPerTenSec: 1})
 
 	require.True(t, rl.Allow(addrs(t, "/ip4/1.2.3.4/tcp/4001")))
 	require.True(t, rl.Allow(addrs(t, "/ip4/1.2.3.4/tcp/4002")))
@@ -79,7 +80,7 @@ func TestIPLimiter_OneHostIsOneBucket(t *testing.T) {
 }
 
 func TestIPLimiter_PeersWithoutAnAddressShareABucket(t *testing.T) {
-	rl := NewIPLimiter(Settings{DiscoveryBurst: 2, DiscoveryPerTenSec: 1})
+	rl := NewIPLimiter(domain.RateLimitSettings{DiscoveryBurst: 2, DiscoveryPerTenSec: 1})
 
 	require.True(t, rl.Allow(nil)) // DHT reports an ID only
 	require.True(t, rl.Allow(addrs(t, "/dns4/example.com/tcp/4001")))
@@ -89,7 +90,7 @@ func TestIPLimiter_PeersWithoutAnAddressShareABucket(t *testing.T) {
 }
 
 func TestIPLimiter_ACircuitAddressChargesTheRelay(t *testing.T) {
-	rl := NewIPLimiter(Settings{DiscoveryBurst: 1, DiscoveryPerTenSec: 1})
+	rl := NewIPLimiter(domain.RateLimitSettings{DiscoveryBurst: 1, DiscoveryPerTenSec: 1})
 	relayed := "/ip4/1.2.3.4/tcp/4001/p2p/" + peerID + "/p2p-circuit"
 
 	require.True(t, rl.Allow(addrs(t, relayed)))
@@ -98,10 +99,10 @@ func TestIPLimiter_ACircuitAddressChargesTheRelay(t *testing.T) {
 }
 
 func TestIPLimiterTakesTheOwnersLimits(t *testing.T) {
-	assert.Equal(t, PerTenSeconds(10, 5), NewIPLimiter(Settings{DiscoveryBurst: 10, DiscoveryPerTenSec: 5}).limit)
+	assert.Equal(t, PerTenSeconds(10, 5), NewIPLimiter(domain.RateLimitSettings{DiscoveryBurst: 10, DiscoveryPerTenSec: 5}).limit)
 	assert.Equal(t,
 		PerTenSeconds(int64(Defaults.DiscoveryBurst), int64(Defaults.DiscoveryPerTenSec)),
-		NewIPLimiter(Settings{}).limit,
+		NewIPLimiter(domain.RateLimitSettings{}).limit,
 	)
 }
 

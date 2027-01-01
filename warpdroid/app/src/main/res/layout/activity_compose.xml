@@ -167,6 +167,11 @@
                 android:scrollbars="none"
                 android:visibility="gone" />
 
+            <androidx.compose.ui.platform.ComposeView
+                android:id="@+id/composeVoices"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+
         </LinearLayout>
 
     </androidx.core.widget.NestedScrollView>
@@ -258,6 +263,17 @@
             android:padding="4dp"
             app:srcCompat="@drawable/ic_attach_file_24dp"
             app:tooltipText="@string/action_add_media" />
+
+        <ImageButton
+            android:id="@+id/composeAddVoicesButton"
+            style="@style/WarpdroidImageButton"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginEnd="4dp"
+            android:contentDescription="@string/voice_attach"
+            android:padding="4dp"
+            app:srcCompat="@drawable/ic_voice_wave_24dp"
+            app:tooltipText="@string/voice_attach" />
 
         <ImageButton
             android:id="@+id/composeToggleVisibilityButton"

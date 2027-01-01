@@ -59,6 +59,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.parcelize.Parcelize
 import timber.log.Timber
+import site.warpnet.transport.dto.WarpnetVoice
 
 @AndroidEntryPoint
 class SendTweetService : Service() {
@@ -240,7 +241,8 @@ class SendTweetService : Service() {
                         focus = mediaItem.focus?.toWarpnetApiString(),
                         thumbnail = null
                     )
-                }
+                },
+                voices = statusToSend.voices
             )
 
             val sendResult = if (isNew) {
@@ -461,7 +463,8 @@ data class TweetToSend(
     var retries: Int,
     val language: String?,
     val statusId: String?,
-    val poll: NewPoll? = null
+    val poll: NewPoll? = null,
+    val voices: List<WarpnetVoice> = emptyList()
 ) : Parcelable
 
 @Parcelize

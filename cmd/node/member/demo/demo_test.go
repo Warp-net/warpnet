@@ -27,7 +27,7 @@ type fakeAuth struct {
 func (f *fakeAuth) AuthLogin(ev event.LoginEvent, _ security.PSK) (event.LoginResponse, error) {
 	f.logins++
 	f.login = ev
-	return event.LoginResponse{UserId: "owner-id", Token: "pairing-token", PSK: "test-psk"}, nil
+	return event.LoginResponse{UserId: "owner-id", Token: "pairing-token", PSK: "test-psk", RecoveryPhrase: "demo words"}, nil
 }
 
 func (f *fakeAuth) PrivateKey() ed25519.PrivateKey { return nil }
@@ -67,8 +67,25 @@ func TestAuth_VisitorEntersWithoutPasswordAndGetsThePairingData(t *testing.T) {
 	assert.Equal(t, "owner-id", resp.UserId)
 	assert.Equal(t, "pairing-token", resp.Token)
 	assert.Equal(t, "test-psk", resp.PSK)
+	assert.Empty(t, resp.RecoveryPhrase, "the account's phrase never reaches a visitor")
 	assert.True(t, a.IsAuthenticated())
 	assert.Equal(t, 1, inner.logins, "visitors never reach the real sign-in")
+}
+
+func TestAuth_VisitorsCannotResetOrChangeTheAccount(t *testing.T) {
+	a, inner := startedAuth(t)
+
+	for _, attempt := range []event.LoginEvent{
+		{RecoveryPhrase: strings.Repeat("abandon ", 23) + "art", Username: "mallory", Password: "Evil1234$"},
+		{Username: "owner", Password: "Guess1234$", NewLogin: "mallory", NewPassword: "Evil1234$"},
+		{Username: "mallory", Password: "Evil1234$", IsRecoverable: true},
+	} {
+		resp, err := a.AuthLogin(attempt, nil)
+		require.NoError(t, err)
+		assert.Equal(t, "owner-id", resp.UserId)
+		assert.Empty(t, resp.RecoveryPhrase)
+	}
+	assert.Equal(t, 1, inner.logins, "no visitor request reaches the real sign-in")
 }
 
 func TestAuth_CredentialsFollowTheSeed(t *testing.T) {
@@ -90,9 +107,17 @@ func TestNode_RefusesBlockedRoutes(t *testing.T) {
 	paths := []stream.WarpRoute{
 		event.PRIVATE_DELETE_DEVICE,
 		event.PRIVATE_POST_UPDATE,
+		event.PRIVATE_GET_SETTINGS_RECOVERY,
 		event.PRIVATE_DELETE_TWEET,
 		event.PRIVATE_DELETE_CHAT,
 		event.PRIVATE_DELETE_MESSAGE,
+		event.PRIVATE_POST_UPLOAD_VOICE,
+		event.PRIVATE_POST_VOICE_EDIT,
+		event.PRIVATE_POST_VOICE_MOVE,
+		event.PRIVATE_POST_VOICE_COPY,
+		event.PRIVATE_POST_VOICE_ALBUM,
+		event.PRIVATE_DELETE_VOICE,
+		event.PRIVATE_DELETE_VOICE_ALBUM,
 	}
 	for _, path := range paths {
 		body, err := n.SelfStream("", "", path, event.Message{Body: json.RawMessage(`{"tweet_id":"stored","chat_id":"stored","id":"stored"}`)})

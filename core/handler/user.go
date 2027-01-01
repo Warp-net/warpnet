@@ -28,6 +28,8 @@ resulting from the use or misuse of this software.
 package handler
 
 import (
+	"context"
+	"crypto/ed25519"
 	"errors"
 	"fmt"
 	"slices"
@@ -35,6 +37,7 @@ import (
 	"time"
 
 	"github.com/Warp-net/warpnet/core/bridge"
+	"github.com/Warp-net/warpnet/core/identity"
 	"github.com/Warp-net/warpnet/core/linked-account"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
@@ -48,6 +51,9 @@ import (
 const (
 	errEmptyUserId      = warpnet.WarpError("empty user id")
 	errNodeInfoRejected = warpnet.WarpError("node rejected info request")
+	errTooManySearches  = warpnet.WarpError("search users: too many searches at once")
+
+	userSearchWait = 2 * time.Second
 
 	// bridgedUserTTL bounds how long a gateway suggestion stays in the users
 	// store, so suggestions cannot pile up there.
@@ -77,11 +83,18 @@ type UserFetcher interface {
 	Search(query string, limit *uint64, cursor *string) ([]domain.User, string, error)
 	WhoToFollow(network string, limit *uint64, cursor *string) ([]domain.User, string, error)
 	Update(userId string, newUser domain.User) (updatedUser domain.User, err error)
+	UpdateNodeId(userId, oldNodeId string, user domain.User) (domain.User, error)
 	CreateWithTTL(user domain.User, ttl time.Duration) (domain.User, error)
 }
 
 type UserAuthStorer interface {
 	GetOwner() domain.Owner
+	PrivateKey() ed25519.PrivateKey
+}
+
+type UserSearchLimiter interface {
+	Acquire(ctx context.Context) error
+	Release()
 }
 
 type UserLinkedChecker interface {
@@ -96,6 +109,7 @@ func StreamGetUserHandler(
 	streamer UserStreamer,
 ) warpnet.WarpHandlerFunc {
 	pool := warpnet.NewObjectPool[event.GetUserEvent]()
+	userIdentity := identity.NewIdentity(repo)
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
 		ev := pool.Get()
 		defer pool.Release(ev)
@@ -133,7 +147,9 @@ func StreamGetUserHandler(
 			u.FollowersCount = int64(followersCount)   //nolint:gosec
 			u.FollowingsCount = int64(followingsCount) //nolint:gosec
 
-			return u, nil
+			signer := identity.NewSigner(authRepo.PrivateKey())
+			u.SignedRecord, err = signer.SignProfile(u)
+			return u, err
 		}
 
 		otherUser, err := repo.Get(ev.UserId)
@@ -149,6 +165,10 @@ func StreamGetUserHandler(
 			if fetchErr != nil || fetchedUser.Username == "" {
 				return nil, fmt.Errorf("get user: other user %w", err)
 			}
+			// only the user's own node tells its NodeId change key
+			if fetchedUser.NodeId != nodeId {
+				fetchedUser.NodeIdChangeKey = nil
+			}
 			_, _ = repo.Create(fetchedUser)
 			return fetchedUser, nil
 		}
@@ -162,6 +182,10 @@ func StreamGetUserHandler(
 			updatedUser, err := updateOtherUser(ev, otherUser, streamer)
 			if err != nil {
 				return
+			}
+			// only the user's own node tells its NodeId change key
+			if updatedUser.NodeId == otherUser.NodeId {
+				_, _ = userIdentity.UpdateNodeId(updatedUser)
 			}
 			_, _ = repo.Update(updatedUser.Id, updatedUser)
 		}(*ev)
@@ -206,7 +230,7 @@ func updateOtherUser(ev event.GetUserEvent, user domain.User, streamer UserStrea
 	return user, nil
 }
 
-func StreamSearchUsersHandler(userRepo UserFetcher) warpnet.WarpHandlerFunc {
+func StreamSearchUsersHandler(userRepo UserFetcher, limiter UserSearchLimiter) warpnet.WarpHandlerFunc {
 	pool := warpnet.NewObjectPool[event.SearchUsersEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
 		ev := pool.Get()
@@ -217,6 +241,12 @@ func StreamSearchUsersHandler(userRepo UserFetcher) warpnet.WarpHandlerFunc {
 		if ev.Query == "" {
 			return nil, warpnet.WarpError("search users: empty query")
 		}
+		ctx, cancel := context.WithTimeout(context.Background(), userSearchWait)
+		defer cancel()
+		if err := limiter.Acquire(ctx); err != nil {
+			return nil, errTooManySearches
+		}
+		defer limiter.Release()
 		users, cur, err := userRepo.Search(ev.Query, ev.Limit, ev.Cursor)
 		if err != nil {
 			return nil, err
@@ -467,6 +497,7 @@ func requestUsers(
 func storeUsers(userRepo UserFetcher, users []domain.User, sourceNodeId string, ownNodeInfo warpnet.NodeInfo) {
 	selfNodeID := ownNodeInfo.ID.String()
 	selfOwnerID := ownNodeInfo.OwnerId
+	userIdentity := identity.NewIdentity(userRepo)
 	for _, user := range users {
 		if user.IsOffline {
 			continue
@@ -484,15 +515,28 @@ func storeUsers(userRepo UserFetcher, users []domain.User, sourceNodeId string, 
 			_, _ = userRepo.CreateWithTTL(user, bridgedUserTTL)
 			continue
 		}
+		if user.NodeId != sourceNodeId {
+			user.NodeIdChangeKey = nil
+		}
 		_, _ = userRepo.Create(user)
+		local, err := userRepo.Get(user.Id)
+		if err != nil {
+			continue
+		}
+		// Only a signed chain or the user's own node moves its NodeId: a copy
+		// gives the NodeId and the changes, nothing else.
+		if len(user.NodeIdChanges) > 0 || user.NodeId == sourceNodeId {
+			if updated, err := userIdentity.UpdateNodeId(user); err == nil {
+				local = updated
+			}
+		}
 		// Only the node's own owner is first-hand; its copies of others may be
 		// stale and would roll back a profile this node already refreshed.
 		if user.NodeId == sourceNodeId {
 			_, _ = userRepo.Update(user.Id, user)
 			continue
 		}
-		local, err := userRepo.Get(user.Id)
-		if err == nil && local.IsOffline {
+		if local.IsOffline {
 			_, _ = userRepo.Update(user.Id, domain.User{IsOffline: false, RoundTripTime: local.RoundTripTime})
 		}
 	}

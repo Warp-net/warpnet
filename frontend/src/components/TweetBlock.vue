@@ -49,6 +49,7 @@ resulting from the use or misuse of this software.
       ref="tweetRoot"
       class="w-full p-2 pt-1 pb-1 md:p-4 md:pt-2 md:pb-2 border-b hover:bg-lightest transition-colors duration-150 flex cursor-pointer"
       @click="onBodyClick"
+      @contextmenu="offerMenuItems"
   >
     <div class="flex-none mr-2 md:mr-4 pt-1">
       <button type="button" @click.stop="gotoProfile(tweet.user_id)" class="flat-btn grid" :aria-label="$t('View profile')">
@@ -227,6 +228,12 @@ resulting from the use or misuse of this software.
       <p v-else class="pb-2 bg-red-300">
         {{ $t('Moderated: {reason}.', { reason: tweet.moderation.reason }) }}
       </p>
+      <AttachedVoices
+          v-if="!tweet.price && (!tweet.moderation || tweet.moderation.is_ok)"
+          :voices="attachedVoices(tweet)"
+          :list-id="`tweet:${tweet.id}`"
+          @click.stop
+      />
       <PollWidget v-if="hasPoll" :tweet="tweet" />
       <div
         v-if="tweet.quoted_tweet_id"
@@ -262,23 +269,18 @@ resulting from the use or misuse of this software.
         >{{ $t('Show') }}</button>
       </div>
       <div v-if="galleryImages.length === 1" class="mt-2">
-        <img
-            :src="galleryImages[0]"
-            :alt="$t('Tweet image')"
-            class="rounded-lg max-w-full border border-lighter cursor-zoom-in"
-            @click.stop="openImageView(galleryImages[0])"
-        />
+        <TweetImage :src="galleryImages[0]" class="rounded-lg max-w-full border border-lighter" @open="openImageView(galleryImages[0])" @retry="loadImage(0)" />
       </div>
       <div v-else-if="galleryImages.length === 2" class="mt-2 grid grid-cols-2 gap-1 rounded-lg overflow-hidden border border-lighter">
-        <img v-for="(img, i) in galleryImages" :key="i" :src="img" :alt="$t('Tweet image')" class="w-full h-48 object-cover cursor-zoom-in" @click.stop="openImageView(img)" />
+        <TweetImage v-for="(img, i) in galleryImages" :key="i" :src="img" class="w-full h-48 object-cover" @open="openImageView(img)" @retry="loadImage(i)" />
       </div>
       <div v-else-if="galleryImages.length === 3" class="mt-2 grid grid-cols-2 gap-1 rounded-lg overflow-hidden border border-lighter" style="height:300px">
-        <img :src="galleryImages[0]" :alt="$t('Tweet image')" class="row-span-2 w-full h-full object-cover cursor-zoom-in" style="grid-row: span 2" @click.stop="openImageView(galleryImages[0])" />
-        <img :src="galleryImages[1]" :alt="$t('Tweet image')" class="w-full h-full object-cover cursor-zoom-in" @click.stop="openImageView(galleryImages[1])" />
-        <img :src="galleryImages[2]" :alt="$t('Tweet image')" class="w-full h-full object-cover cursor-zoom-in" @click.stop="openImageView(galleryImages[2])" />
+        <TweetImage :src="galleryImages[0]" class="row-span-2 w-full h-full object-cover" style="grid-row: span 2" @open="openImageView(galleryImages[0])" @retry="loadImage(0)" />
+        <TweetImage :src="galleryImages[1]" class="w-full h-full object-cover" @open="openImageView(galleryImages[1])" @retry="loadImage(1)" />
+        <TweetImage :src="galleryImages[2]" class="w-full h-full object-cover" @open="openImageView(galleryImages[2])" @retry="loadImage(2)" />
       </div>
       <div v-else-if="galleryImages.length >= 4" class="mt-2 grid grid-cols-2 gap-1 rounded-lg overflow-hidden border border-lighter">
-        <img v-for="(img, i) in galleryImages.slice(0, 4)" :key="i" :src="img" :alt="$t('Tweet image')" class="w-full h-36 object-cover cursor-zoom-in" @click.stop="openImageView(img)" />
+        <TweetImage v-for="(img, i) in galleryImages.slice(0, 4)" :key="i" :src="img" class="w-full h-36 object-cover" @open="openImageView(img)" @retry="loadImage(i)" />
       </div>
       <YoutubeEmbed v-if="youtubeId" :videoId="youtubeId" />
       <div v-if="hasVideo && !isStrangerMedia" class="mt-2">
@@ -501,16 +503,19 @@ resulting from the use or misuse of this software.
 import {defineAsyncComponent} from "vue";
 import {warpnetService} from "@/service/service";
 import {toast} from "@/lib/toast";
+import {copyText} from "@/lib/clipboard";
 import {watchOrder} from "@/lib/order-worker";
 import {hasWalletNetwork, walletOn} from "@/lib/wallet";
 import {extractYoutubeId} from "@/lib/youtube";
 import {createVideoURL, revokeVideoURL} from "@/lib/video";
 import {DEFAULT_REACTION} from "@/lib/emoji";
+import {attachedVoices} from "@/lib/voice/attached";
 import {dateLocale, t, tn} from "@/i18n";
 import {acceptsReplies, bridgedInstance, decodeHtmlEntities, isBridgedTweet, tweetNetwork, shortHandle} from "@/lib/network";
 import NetworkIcon from "@/components/NetworkIcon.vue";
 import UserStatusDot from "@/components/UserStatusDot.vue";
 import DeliveryMark from "@/components/DeliveryMark.vue";
+import TweetImage from './TweetImage.vue';
 
 // USDT on TRON and TRX in sun both count in millionths.
 const unitDecimals = 6;
@@ -543,6 +548,7 @@ export default {
     NetworkIcon,
     UserStatusDot,
     DeliveryMark,
+    TweetImage,
     ReactorsOverlay: defineAsyncComponent(() => import('./ReactorsOverlay.vue')),
     RetweetersOverlay: defineAsyncComponent(() => import('./RetweetersOverlay.vue')),
     EditTweetOverlay: defineAsyncComponent(() => import('./EditTweetOverlay.vue')),
@@ -551,6 +557,7 @@ export default {
     ConfirmDialog: defineAsyncComponent(() => import('./ConfirmDialog.vue')),
     WalletSwitchDialog: defineAsyncComponent(() => import('./WalletSwitchDialog.vue')),
     YoutubeEmbed: defineAsyncComponent(() => import('./YoutubeEmbed.vue')),
+    AttachedVoices: defineAsyncComponent(() => import('./AttachedVoices.vue')),
     PollWidget: defineAsyncComponent(() => import('./PollWidget.vue')),
     ReactionBar: defineAsyncComponent(() => import('./ReactionBar.vue')),
   },
@@ -737,9 +744,7 @@ export default {
       return this.hasVideo ? (this.tweetImages[0] || '') : '';
     },
     galleryImages() {
-      // Slots fill in one by one as each blob arrives; empty ones are
-      // placeholders for fetches still in flight.
-      return this.hasVideo ? [] : this.tweetImages.filter(Boolean);
+      return this.hasVideo ? [] : this.tweetImages;
     },
     // Chips are ordered by popularity, with the emoji itself breaking ties
     // so the row doesn't reshuffle between refreshes.
@@ -752,6 +757,7 @@ export default {
   },
   methods: {
     shortHandle,
+    attachedVoices,
     async loadAuthor() {
       try {
         this.profile = await warpnetService.getProfile(this.tweet.user_id);
@@ -891,13 +897,18 @@ export default {
       const imageKeys = this.tweet.image_keys || [];
       if (imageKeys.length === 0) return;
       this.tweetImages = imageKeys.map(() => '');
-      imageKeys.forEach((key, i) => {
-        const request = {userId: this.tweet.user_id, key};
-        const image = this.isBought ? warpnetService.getSponsoredImage(request) : warpnetService.getImage(request);
-        image
-            .then((img) => { if (img) this.tweetImages[i] = img; })
-            .catch((err) => console.warn(`failed to load tweet image [${this.tweet.id}]`, err));
-      });
+      imageKeys.forEach((_, i) => this.loadImage(i));
+    },
+    async loadImage(i) {
+      this.tweetImages[i] = '';
+      const request = {userId: this.tweet.user_id, key: this.tweet.image_keys[i]};
+      try {
+        const img = await (this.isBought ? warpnetService.getSponsoredImage(request) : warpnetService.getImage(request));
+        this.tweetImages[i] = img || null;
+      } catch (err) {
+        this.tweetImages[i] = null;
+        console.warn(`failed to load tweet image [${this.tweet.id}]`, err);
+      }
     },
     async refreshInteractionState() {
       const owner = warpnetService.getOwnerProfile();
@@ -957,6 +968,28 @@ export default {
         return;
       }
       this.openTweetPage();
+    },
+    offerMenuItems(event) {
+      // The tweet's own dialogs and image view sit inside its element.
+      const overlay = event.target.closest(".fixed");
+      if (overlay && this.$refs.tweetRoot.contains(overlay)) return;
+      const items = [];
+      if (this.canReply) items.push({ label: t("Reply"), run: () => this.replyToTweet() });
+      items.push({ label: this.retweeted ? t("Undo retweet") : t("Retweet"), run: () => this.retweet() });
+      if (this.displayText && (!this.tweet.moderation || this.tweet.moderation.is_ok)) {
+        items.push({ label: t("Copy text"), run: () => this.copyTweetText() });
+      }
+      if (this.isOwner || this.canDeleteReply) {
+        items.push({
+          label: this.canDeleteReply ? t("Delete reply") : t("Delete tweet"),
+          isDestructive: true,
+          run: () => this.deleteTweet(),
+        });
+      }
+      event.menuItems = items;
+    },
+    async copyTweetText() {
+      if (!(await copyText(this.displayText))) toast.error(t("Couldn't copy"));
     },
     toggleDropdown() {
       this.showDropdown = !this.showDropdown;
@@ -1244,6 +1277,7 @@ export default {
       if (!this.tweet.price) {
         retweetObject.imageKeys = this.tweet.image_keys;
         retweetObject.videoKey = this.tweet.video_key;
+        retweetObject.voices = this.tweet.voices;
       }
       const alreadyRetweeted = this.retweeted
       try {

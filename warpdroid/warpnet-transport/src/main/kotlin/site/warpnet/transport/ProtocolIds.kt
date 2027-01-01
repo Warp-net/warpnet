@@ -42,6 +42,10 @@ object ProtocolIds {
     const val PUBLIC_GET_POLL = "/public/get/poll/0.0.0"
     const val PUBLIC_GET_CHAT_IMAGE = "/public/get/chat/image/0.0.0"
     const val PUBLIC_GET_CHAT_VIDEO = "/public/get/chat/video/0.0.0"
+    const val PUBLIC_GET_VOICES = "/public/get/voices/0.0.0"
+    const val PUBLIC_GET_VOICE = "/public/get/voice/0.0.0"
+    const val PUBLIC_GET_VOICE_AUDIO = "/public/get/voice/audio/0.0.0"
+    const val PUBLIC_GET_VOICE_STATUS = "/public/get/voice/status/0.0.0"
 
     // public writes
     const val PUBLIC_POST_REACT = "/public/post/react/0.0.0"
@@ -105,6 +109,8 @@ object ProtocolIds {
     const val PRIVATE_GET_CHATS = "/private/get/chats/0.0.0"
     const val PRIVATE_GET_MESSAGE = "/private/get/message/0.0.0"
     const val PRIVATE_GET_MESSAGES = "/private/get/messages/0.0.0"
+    const val PRIVATE_GET_VOICE_SEARCH = "/private/get/voice/search/0.0.0"
+    const val PRIVATE_GET_VOICE_UPDATES = "/private/get/voice/updates/0.0.0"
 
     // private writes (require pairing)
     const val PRIVATE_POST_TWEET = "/private/post/tweet/0.0.0"
@@ -114,6 +120,14 @@ object ProtocolIds {
     const val PRIVATE_POST_UPLOAD_VIDEO = "/private/post/video/0.0.0"
     const val PRIVATE_POST_UPLOAD_CHAT_IMAGE = "/private/post/chat/image/0.0.0"
     const val PRIVATE_POST_UPLOAD_CHAT_VIDEO = "/private/post/chat/video/0.0.0"
+    const val PRIVATE_POST_VOICE_UPLOAD = "/private/post/voice/upload/0.0.0"
+    const val PRIVATE_POST_VOICE_EDIT = "/private/post/voice/edit/0.0.0"
+    const val PRIVATE_POST_VOICE_MOVE = "/private/post/voice/move/0.0.0"
+    const val PRIVATE_POST_VOICE_COPY = "/private/post/voice/copy/0.0.0"
+    const val PRIVATE_POST_VOICE_ALBUM = "/private/post/voice/album/0.0.0"
+    const val PRIVATE_POST_VOICE_STATUS = "/private/post/voice/status/0.0.0"
+    const val PRIVATE_DELETE_VOICE = "/private/delete/voice/0.0.0"
+    const val PRIVATE_DELETE_VOICE_ALBUM = "/private/delete/voice/album/0.0.0"
     const val PRIVATE_DELETE_CHAT = "/private/delete/chat/0.0.0"
     const val PRIVATE_DELETE_MESSAGE = "/private/delete/message/0.0.0"
 }

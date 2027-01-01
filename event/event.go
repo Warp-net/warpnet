@@ -35,9 +35,9 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/domain"
 	json "github.com/json-iterator/go"
+	"github.com/libp2p/go-libp2p/core/peer"
 )
 
 const (
@@ -51,6 +51,22 @@ const (
 	EndCursor           string = "end"
 
 	RateLimitErrorCode int = 5001
+
+	// ReportsTopic is the global gossip topic that carries Report events
+	// from members to moderators. Single source of truth: both
+	// cmd/node/member/pubsub and cmd/node/moderator/pubsub must use this
+	// constant so they cannot drift.
+	ReportsTopic         = "/warpnet/reports/0.0.0"
+	ModerationVotesTopic = "/warpnet/moderation/votes/0.0.0"
+
+	// VerdictQuorum is the fewest distinct signed votes a verdict must carry
+	// before a member applies it.
+	VerdictQuorum = 3
+
+	ModerationReasonUnavailable = "content unavailable for review"
+
+	ErrVerdictSignatureInvalid = "moderation verdict signature invalid"
+	ErrVerdictNoQuorum         = "moderation verdict lacks a quorum of signed votes"
 )
 
 // ChatCreatedResponse defines model for ChatCreatedResponse.
@@ -352,12 +368,60 @@ type ReactionsCountResponse struct {
 
 // LoginEvent defines model for LoginEvent.
 type LoginEvent struct {
-	Password string `json:"password"` //nolint:gosec
-	Username string `json:"username"`
+	Password       string `json:"password"` //nolint:gosec
+	Username       string `json:"username"`
+	NewLogin       string `json:"new_login,omitempty"`
+	NewPassword    string `json:"new_password,omitempty"` //nolint:gosec
+	RecoveryPhrase string `json:"recovery_phrase,omitempty"`
+	IsRecoverable  bool   `json:"is_recoverable,omitempty"`
+	IsRestore      bool   `json:"is_restore,omitempty"`
 }
 
 // LoginResponse defines model for LoginResponse.
 type LoginResponse = domain.AuthNodeInfo
+
+// RestoreEvent defines model for RestoreEvent: an empty UserId only searches
+// for the candidates, the picked one's UserId restores it.
+type RestoreEvent struct {
+	UserId            string `json:"user_id,omitempty"`
+	IsUnsignedAllowed bool   `json:"is_unsigned_allowed,omitempty"`
+	// IsOldAccount searches by the NodeIds older accounts had too.
+	IsOldAccount bool `json:"is_old_account,omitempty"`
+}
+
+// RestoreCandidate defines model for RestoreCandidate.
+type RestoreCandidate struct {
+	User            domain.User `json:"user"`
+	PeersCount      int         `json:"peers_count"`
+	IsSigned        bool        `json:"is_signed"` // the account's own key names the user
+	IsProfileSigned bool        `json:"is_profile_signed"`
+	IsOnline        bool        `json:"is_online"` // the old device still answers
+}
+
+// RestoreResponse defines model for RestoreResponse: no Candidates means no peer
+// knows the account yet. Followings wait for the user to confirm them.
+type RestoreResponse struct {
+	Candidates         []RestoreCandidate `json:"candidates,omitempty"`
+	User               domain.User        `json:"user"`
+	TweetsCount        int                `json:"tweets_count"`
+	SkippedTweetsCount int                `json:"skipped_tweets_count"` // unsigned ones the user did not allow
+	FollowersCount     int                `json:"followers_count"`
+	Followings         []domain.User      `json:"followings,omitempty"`
+}
+
+// RecoveryPhraseResponse defines model for RecoveryPhraseResponse.
+type RecoveryPhraseResponse struct {
+	Phrase string `json:"phrase"`
+	// IsOnlyForThisDevice: another device can't find the account by the phrase.
+	IsOnlyForThisDevice bool `json:"is_only_for_this_device,omitempty"`
+	IsSimpleNodeId      bool `json:"is_simple_node_id,omitempty"`
+}
+
+// GetRecoveryPhraseEvent defines model for GetRecoveryPhraseEvent.
+type GetRecoveryPhraseEvent struct {
+	Login    string `json:"login"`
+	Password string `json:"password"` //nolint:gosec
+}
 
 // LogoutEvent defines model for LogoutEvent.
 type LogoutEvent struct {
@@ -371,6 +435,14 @@ type UpdateEvent struct {
 
 // UpdateResponse defines model for UpdateResponse.
 type UpdateResponse = domain.UpdateInfo
+
+// MentionEvent defines model for MentionEvent. ParentId is set when the
+// mention is in a reply, which is found only under its parent.
+type MentionEvent struct {
+	UserId   domain.ID `json:"user_id"`
+	TweetId  domain.ID `json:"tweet_id"`
+	ParentId domain.ID `json:"parent_id,omitempty"`
+}
 
 // Message defines model for Message.
 type Message struct {
@@ -604,6 +676,107 @@ type GetVideoResponse struct {
 	Deferred bool   `json:"deferred,omitempty"`
 }
 
+type UploadVoiceEvent struct {
+	FileName string `json:"file_name"`
+	Data     []byte `json:"data"`
+}
+
+type UploadVoiceResponse struct {
+	Voice       domain.Voice `json:"voice"`
+	IsDuplicate bool         `json:"is_duplicate,omitempty"`
+}
+
+type EditVoiceEvent struct {
+	VoiceId domain.ID `json:"voice_id"`
+	Speaker string    `json:"speaker"`
+	Title   string    `json:"title"`
+	Album   string    `json:"album,omitempty"`
+}
+
+type RenameAlbumEvent struct {
+	Speaker string `json:"speaker"`
+	Album   string `json:"album"`
+	Title   string `json:"title"`
+}
+
+type DeleteAlbumEvent struct {
+	Speaker string `json:"speaker"`
+	Album   string `json:"album"`
+}
+
+type VoiceUpdateEvent struct {
+	UserId domain.ID      `json:"user_id"`
+	Voices []domain.Voice `json:"voices"`
+}
+
+type GetVoiceUpdatesEvent struct {
+	Limit  *uint64 `json:"limit,omitempty"`
+	Cursor *string `json:"cursor,omitempty"`
+}
+
+type SetVoiceStatusEvent struct {
+	Voice *domain.Voice `json:"voice,omitempty"`
+}
+
+type GetVoiceStatusEvent struct {
+	UserId domain.ID `json:"user_id"`
+}
+
+type VoiceStatusResponse struct {
+	UserId domain.ID     `json:"user_id"`
+	Voice  *domain.Voice `json:"voice,omitempty"`
+}
+
+type MoveVoiceEvent struct {
+	VoiceId  domain.ID `json:"voice_id"`
+	BeforeId domain.ID `json:"before_id,omitempty"`
+}
+
+type DeleteVoiceEvent struct {
+	VoiceId domain.ID `json:"voice_id"`
+}
+
+type GetVoicesEvent struct {
+	UserId domain.ID `json:"user_id"`
+	Limit  *uint64   `json:"limit,omitempty"`
+	Cursor *string   `json:"cursor,omitempty"`
+}
+
+type VoicesResponse struct {
+	UserId domain.ID      `json:"user_id"`
+	Voices []domain.Voice `json:"voices"`
+	Total  int            `json:"total"`
+	Cursor string         `json:"cursor"`
+
+	IsOffline bool `json:"is_offline,omitempty"`
+}
+
+type GetVoiceEvent struct {
+	UserId  domain.ID `json:"user_id"`
+	VoiceId domain.ID `json:"voice_id"`
+}
+
+type CopyVoiceEvent struct {
+	Voice domain.Voice `json:"voice"`
+}
+
+type CopyVoiceResponse struct {
+	Voice       domain.Voice `json:"voice"`
+	IsDuplicate bool         `json:"is_duplicate,omitempty"`
+}
+
+type GetVoiceAudioEvent struct {
+	UserId   domain.ID `json:"user_id"`
+	AudioKey string    `json:"audio_key"`
+	Offset   int64     `json:"offset"`
+}
+
+type VoiceAudioResponse struct {
+	Offset int64  `json:"offset"`
+	Size   int64  `json:"size"`
+	Data   []byte `json:"data"`
+}
+
 type ChallengeEvent struct {
 	Coordinates []ChallengeSample `json:"samples"`
 }
@@ -657,13 +830,20 @@ type ModerationEvent struct {
 	ObjectID *domain.ID                  `json:"object_id,omitempty"`
 }
 
-// ReportsTopic is the global gossip topic that carries Report events
-// from members to moderators. Single source of truth: both
-// cmd/node/member/pubsub and cmd/node/moderator/pubsub must use this
-// constant so they cannot drift.
-const ReportsTopic = "/warpnet/reports/1.0.0"
+type SearchVoicesEvent struct {
+	Query     string `json:"query"`
+	IsNetwork bool   `json:"is_network,omitempty"`
+}
 
-const ModerationVotesTopic = "/warpnet/moderation/votes/1.0.0"
+type FoundVoicesResponse struct {
+	Near      []domain.Voice `json:"near"`
+	Network   []domain.Voice `json:"network"`
+	IsLimited bool           `json:"is_limited,omitempty"`
+}
+
+type SearchVoicesResponse struct {
+	Voices []domain.Voice `json:"voices"`
+}
 
 // ReportEvent is published by a member node on the reports pubsub topic
 // when a user clicks Report in the UI. It carries enough for a moderator
@@ -710,10 +890,6 @@ func (e ReportEvent) ReportID() string {
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }
-
-const ModerationReasonUnavailable = "content unavailable for review"
-
-const ErrVerdictSignatureInvalid warpnet.WarpError = "moderation verdict signature invalid"
 
 type ModerationVerdictEvent struct {
 	Type     domain.ModerationObjectType `json:"type"`
@@ -802,23 +978,17 @@ func verifySignature(pubKey ed25519.PublicKey, msg []byte, signature string) err
 	// ed25519.Verify panics on a key of the wrong size, which a peer id of
 	// another key type yields.
 	if len(pubKey) != ed25519.PublicKeySize {
-		return ErrVerdictSignatureInvalid
+		return ResponseError{Message: ErrVerdictSignatureInvalid}
 	}
 	sig, err := base64.StdEncoding.DecodeString(signature)
 	if err != nil {
 		return err
 	}
 	if !ed25519.Verify(pubKey, msg, sig) {
-		return ErrVerdictSignatureInvalid
+		return ResponseError{Message: ErrVerdictSignatureInvalid}
 	}
 	return nil
 }
-
-// VerdictQuorum is the fewest distinct signed votes a verdict must carry
-// before a member applies it.
-const VerdictQuorum = 3
-
-const ErrVerdictNoQuorum warpnet.WarpError = "moderation verdict lacks a quorum of signed votes"
 
 // VerdictVote is one voter's signed result on the verdict's subject.
 type VerdictVote struct {
@@ -876,12 +1046,12 @@ func (e ModerationVerdictEvent) VerifyQuorum() error {
 		if _, dup := counted[b.ModeratorID]; dup {
 			continue
 		}
-		voter := warpnet.FromStringToPeerID(b.ModeratorID)
-		if voter == "" {
+		voterKey, err := readPublicKey(b.ModeratorID)
+		if err != nil {
 			continue
 		}
 		msg := e.voteSigningBytes(b.ModeratorID, b.Result)
-		if verifySignature(warpnet.FromIDToPubKey(voter), msg, b.Signature) != nil {
+		if verifySignature(voterKey, msg, b.Signature) != nil {
 			continue
 		}
 		counted[b.ModeratorID] = struct{}{}
@@ -890,9 +1060,22 @@ func (e ModerationVerdictEvent) VerifyQuorum() error {
 		}
 	}
 	if len(counted) < VerdictQuorum || MajorityResult(failCount, len(counted)) != e.Verdict {
-		return ErrVerdictNoQuorum
+		return ResponseError{Message: ErrVerdictNoQuorum}
 	}
 	return nil
+}
+
+// readPublicKey takes the key out of a node id, which carries it.
+func readPublicKey(nodeId domain.ID) (ed25519.PublicKey, error) {
+	id, err := peer.Decode(nodeId)
+	if err != nil {
+		return nil, err
+	}
+	key, err := id.ExtractPublicKey()
+	if err != nil {
+		return nil, err
+	}
+	return key.Raw()
 }
 
 type GetNotificationsEvent struct {
@@ -1040,7 +1223,6 @@ type GetBlocksResponse struct {
 
 // MuteEvent defines model for MuteEvent.
 type MuteEvent struct {
-	MuterId domain.ID `json:"muter_id"`
 	MuteeId domain.ID `json:"mutee_id"`
 }
 
@@ -1048,7 +1230,10 @@ type MuteEvent struct {
 type UnmuteEvent = MuteEvent
 
 // GetMutesEvent defines model for GetMutesEvent.
-type GetMutesEvent = GetBlocksEvent
+type GetMutesEvent struct {
+	Cursor *string `json:"cursor,omitempty"`
+	Limit  *uint64 `json:"limit,omitempty"`
+}
 
 // GetMutesResponse defines model for GetMutesResponse.
 type GetMutesResponse = GetBlocksResponse
@@ -1173,9 +1358,10 @@ type DeleteFilterKeywordEvent struct {
 }
 
 type GetNotificationsResponse struct {
-	Cursor        string                `json:"cursor"`
-	UnreadCount   uint64                `json:"unread_count"`
-	Notifications []domain.Notification `json:"notifications"`
+	Cursor         string                `json:"cursor"`
+	UnreadCount    uint64                `json:"unread_count"`
+	UnreadMessages []domain.Notification `json:"unread_messages,omitempty"`
+	Notifications  []domain.Notification `json:"notifications"`
 }
 
 // WalletEvent defines model for WalletEvent.

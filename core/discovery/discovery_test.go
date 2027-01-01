@@ -30,12 +30,15 @@ package discovery
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"errors"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/Warp-net/warpnet/core/backoff"
+	"github.com/Warp-net/warpnet/core/identity"
 	"github.com/Warp-net/warpnet/core/ratelimit"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
@@ -152,24 +155,37 @@ func newFakeNodeRepo() *fakeNodeRepo {
 	return &fakeNodeRepo{blocklisted: map[string]bool{}}
 }
 
-func (f *fakeNodeRepo) BlocklistRemove(peerId string) error { return nil }
+func (f *fakeNodeRepo) BlocklistRemove(peerId []byte) error { return nil }
 
-func (f *fakeNodeRepo) IsBlocklisted(peerId string) bool {
+func (f *fakeNodeRepo) BlocklistPermanent(peerId []byte) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.blocklisted[peerId]
+	f.blocklisted[string(peerId)] = true
+	return nil
 }
 
-func (f *fakeNodeRepo) BlocklistExponential(peerId string) error { return nil }
+func (f *fakeNodeRepo) IsBlocklisted(peerId []byte) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.blocklisted[string(peerId)]
+}
 
-func (f *fakeNodeRepo) BlocklistTerm(peerId string) (*database.BlocklistTerm, error) {
-	return &database.BlocklistTerm{}, nil
+func (f *fakeNodeRepo) BlocklistExponential(peerId []byte) error { return nil }
+
+func (f *fakeNodeRepo) BlocklistTerm(peerId []byte) (*domain.BlocklistTerm, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.blocklisted[string(peerId)] {
+		return &domain.BlocklistTerm{PeerID: string(peerId), Level: domain.PermanentBlock}, nil
+	}
+	return &domain.BlocklistTerm{}, nil
 }
 
 type fakeUserRepo struct {
 	mu sync.Mutex
 
 	existing   map[string]domain.User
+	users      map[string]domain.User
 	getErr     error
 	createErr  error
 	created    []domain.User
@@ -179,7 +195,7 @@ type fakeUserRepo struct {
 }
 
 func newFakeUserRepo() *fakeUserRepo {
-	return &fakeUserRepo{existing: map[string]domain.User{}, getErr: database.ErrUserNotFound}
+	return &fakeUserRepo{existing: map[string]domain.User{}, users: map[string]domain.User{}, getErr: database.ErrUserNotFound}
 }
 
 func (f *fakeUserRepo) Create(user domain.User) (domain.User, error) {
@@ -199,6 +215,24 @@ func (f *fakeUserRepo) Update(userId string, newUser domain.User) (domain.User, 
 	return newUser, f.updateErr
 }
 
+func (f *fakeUserRepo) Get(userId string) (domain.User, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if u, ok := f.users[userId]; ok {
+		return u, nil
+	}
+	return domain.User{Id: userId}, nil
+}
+
+func (f *fakeUserRepo) UpdateNodeId(userId, _ string, user domain.User) (domain.User, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	stored := f.users[userId]
+	stored.Id, stored.NodeId, stored.NodeIdChanges, stored.IsFrozen = userId, user.NodeId, user.NodeIdChanges, user.IsFrozen
+	f.users[userId] = stored
+	return stored, nil
+}
+
 func (f *fakeUserRepo) GetByNodeID(nodeID string) (domain.User, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -214,6 +248,16 @@ func (f *fakeUserRepo) counts() (int, int) {
 	return len(f.created), len(f.updated)
 }
 
+type fakeNotifier struct {
+	added []domain.Notification
+	err   error
+}
+
+func (f *fakeNotifier) Add(n domain.Notification) error {
+	f.added = append(f.added, n)
+	return f.err
+}
+
 func newService(t *testing.T) (*discoveryService, *fakeNode, *fakeUserRepo, *fakeNodeRepo) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -223,7 +267,7 @@ func newService(t *testing.T) (*discoveryService, *fakeNode, *fakeUserRepo, *fak
 	users := newFakeUserRepo()
 	nodes := newFakeNodeRepo()
 
-	s := NewDiscoveryService(ctx, users, nodes, ratelimit.NewIPLimiter(ratelimit.Settings{}))
+	s := NewDiscoveryService(ctx, users, nodes, &fakeNotifier{}, ratelimit.NewIPLimiter(domain.RateLimitSettings{}))
 	t.Cleanup(s.Close)
 
 	s.node = node
@@ -290,7 +334,7 @@ func TestEnqueue_RateLimiterShedsFloods(t *testing.T) {
 
 func TestEnqueue_AfterCloseNeverSendsOnAClosedQueue(t *testing.T) {
 	s, _, _, _ := newService(t)
-	s.limiter = ratelimit.NewIPLimiter(ratelimit.Settings{DiscoveryBurst: 1 << 20, DiscoveryPerTenSec: 1}) // the rate limiter must not hide the race
+	s.limiter = ratelimit.NewIPLimiter(domain.RateLimitSettings{DiscoveryBurst: 1 << 20, DiscoveryPerTenSec: 1}) // the rate limiter must not hide the race
 
 	pi := warpnet.WarpAddrInfo{ID: warpnet.FromStringToPeerID(peerID)}
 	s.Close()
@@ -323,7 +367,7 @@ func TestClose_KeepsTheQueueOpenForLateSenders(t *testing.T) {
 	node := newFakeNode()
 	node.info.Type = warpnet.RelayNode
 
-	s := NewDiscoveryService(ctx, newFakeUserRepo(), newFakeNodeRepo(), ratelimit.NewIPLimiter(ratelimit.Settings{}))
+	s := NewDiscoveryService(ctx, newFakeUserRepo(), newFakeNodeRepo(), &fakeNotifier{}, ratelimit.NewIPLimiter(domain.RateLimitSettings{}))
 	require.NoError(t, s.Run(node))
 
 	s.Close()
@@ -344,7 +388,7 @@ func TestEnqueue_NilServiceIsInert(t *testing.T) {
 
 func TestHandleAsMember_BlocklistedPeerIsNeverDialled(t *testing.T) {
 	s, node, users, nodes := newService(t)
-	nodes.blocklisted[peerID] = true
+	nodes.blocklisted[string(warpnet.FromStringToPeerID(peerID))] = true
 
 	s.handleAsMember(discovered(peerID))
 
@@ -551,13 +595,64 @@ func TestHandleAsMember_UnreadableUserPayloadIsDropped(t *testing.T) {
 	assert.Zero(t, created, "a peer that answers with garbage must not create a user")
 }
 
+func TestHandleAsMember_NotifiesOwnerOfNewUser(t *testing.T) {
+	for name, tt := range map[string]struct {
+		userResp  string
+		createErr error
+		notifyErr error
+		want      []domain.Notification
+	}{
+		"new user": {
+			userResp: `{"id":"remote-owner","username":"remote"}`,
+			want: []domain.Notification{{
+				Type: domain.NotificationNewUserType, Text: "remote joined Warpnet",
+				RecepientId: "self-owner", ActorId: "remote-owner",
+			}},
+		},
+		"no username falls back to the id": {
+			userResp:  `{"id":"remote-owner"}`,
+			notifyErr: errors.New("store is down"),
+			want: []domain.Notification{{
+				Type: domain.NotificationNewUserType, Text: "remote-owner joined Warpnet",
+				RecepientId: "self-owner", ActorId: "remote-owner",
+			}},
+		},
+		"known user": {
+			userResp:  `{"id":"remote-owner","username":"remote"}`,
+			createErr: database.ErrUserAlreadyExists,
+		},
+		"failed create": {
+			userResp:  `{"id":"remote-owner","username":"remote"}`,
+			createErr: errors.New("disk full"),
+		},
+		"bridged user": {
+			userResp: `{"id":"remote-owner","username":"remote","network":"mastodon"}`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, node, users, _ := newService(t)
+			notifier := &fakeNotifier{err: tt.notifyErr}
+			s.notifier = notifier
+			node.infoResp = infoJSON(t, warpnet.NodeInfo{OwnerId: "remote-owner"})
+			node.userResp = []byte(tt.userResp)
+			users.createErr = tt.createErr
+
+			s.handleAsMember(discovered(peerID))
+
+			created, _ := users.counts()
+			require.Equal(t, 1, created)
+			assert.Equal(t, tt.want, notifier.added)
+		})
+	}
+}
+
 func TestHandleAsMember_NilDependenciesAreInert(t *testing.T) {
 	var s *discoveryService
 	assert.NotPanics(t, func() { s.handleAsMember(discovered(peerID)) })
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	bare := NewDiscoveryService(ctx, nil, nil, ratelimit.NewIPLimiter(ratelimit.Settings{}))
+	bare := NewDiscoveryService(ctx, nil, nil, nil, ratelimit.NewIPLimiter(domain.RateLimitSettings{}))
 	defer bare.Close()
 	assert.NotPanics(t, func() { bare.handleAsMember(discovered(peerID)) })
 }
@@ -670,7 +765,7 @@ func TestRun_RoutesByNodeRoleAndStopsCleanly(t *testing.T) {
 	users := newFakeUserRepo()
 	nodes := newFakeNodeRepo()
 
-	s := NewDiscoveryService(ctx, users, nodes, ratelimit.NewIPLimiter(ratelimit.Settings{}))
+	s := NewDiscoveryService(ctx, users, nodes, &fakeNotifier{}, ratelimit.NewIPLimiter(domain.RateLimitSettings{}))
 	require.NoError(t, s.Run(node))
 
 	s.DiscoveryHandlerPubSub(warpnet.WarpAddrInfo{ID: warpnet.FromStringToPeerID(peerID)})
@@ -693,10 +788,103 @@ func TestRelayDiscoveryService_HasNoUserRepositories(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	s := NewRelayDiscoveryService(ctx, ratelimit.NewIPLimiter(ratelimit.Settings{}))
+	s := NewRelayDiscoveryService(ctx, ratelimit.NewIPLimiter(domain.RateLimitSettings{}))
 	defer s.Close()
 
 	assert.Nil(t, s.userRepo, "a relay stores no users")
 	assert.Nil(t, s.nodeRepo)
 	assert.NotNil(t, s.discoveryChan)
+}
+
+func signedNodeIdChange(t *testing.T, userId string) (from, to string, change domain.NodeIdChange) {
+	t.Helper()
+	_, oldKey, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	_, newKey, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	chain, err := identity.Chain(nil).Extend(userId, nil, oldKey, newKey)
+	require.NoError(t, err)
+	return chain[0].From, chain[0].To, chain[0]
+}
+
+func TestHandleAsMember_KeepsABlockedUserBlockedOnItsNewNode(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		isOldBlocked bool
+	}{{"blocked before the NodeId change", true}, {"never blocked", false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, node, users, nodes := newService(t)
+			from, to, change := signedNodeIdChange(t, "remote-owner")
+			if tc.isOldBlocked {
+				nodes.blocklisted[string(warpnet.FromStringToPeerID(from))] = true
+			}
+			moved := domain.User{Id: "remote-owner", NodeId: to, NodeIdChanges: []domain.NodeIdChange{change}}
+			node.infoResp = infoJSON(t, warpnet.NodeInfo{OwnerId: "remote-owner", Reachability: warpnet.ReachabilityPublic})
+			userJSON, err := json.Marshal(moved)
+			require.NoError(t, err)
+			node.userResp = userJSON
+			users.createErr = database.ErrUserAlreadyExists
+			users.users["remote-owner"] = domain.User{Id: "remote-owner", NodeId: from}
+
+			s.handleAsMember(discovered(to))
+
+			require.Equal(t, tc.isOldBlocked, nodes.IsBlocklisted([]byte(warpnet.FromStringToPeerID(to))))
+		})
+	}
+}
+
+func TestHandleAsMember_KeepsTheChainOfANewUser(t *testing.T) {
+	s, node, users, _ := newService(t)
+	_, to, change := signedNodeIdChange(t, "remote-owner")
+	moved := domain.User{Id: "remote-owner", NodeId: to, NodeIdChanges: []domain.NodeIdChange{change}}
+	node.infoResp = infoJSON(t, warpnet.NodeInfo{OwnerId: "remote-owner", Reachability: warpnet.ReachabilityPublic})
+	userJSON, err := json.Marshal(moved)
+	require.NoError(t, err)
+	node.userResp = userJSON
+
+	s.handleAsMember(discovered(to))
+
+	stored, err := users.Get("remote-owner")
+	require.NoError(t, err)
+	assert.Equal(t, to, stored.NodeId)
+	assert.Len(t, stored.NodeIdChanges, 1, "a user met after the change keeps its old NodeIds")
+}
+
+func TestHandleAsMember_NeverFollowsAnUnsignedNodeIdChange(t *testing.T) {
+	s, node, users, _ := newService(t)
+	from, to, change := signedNodeIdChange(t, "remote-owner")
+	change.ToSig = nil
+	moved := domain.User{Id: "remote-owner", NodeId: to, NodeIdChanges: []domain.NodeIdChange{change}}
+	node.infoResp = infoJSON(t, warpnet.NodeInfo{OwnerId: "remote-owner", Reachability: warpnet.ReachabilityPublic})
+	userJSON, err := json.Marshal(moved)
+	require.NoError(t, err)
+	node.userResp = userJSON
+	users.createErr = database.ErrUserAlreadyExists
+	users.users["remote-owner"] = domain.User{Id: "remote-owner", NodeId: from}
+
+	s.handleAsMember(discovered(to))
+
+	stored, err := users.Get("remote-owner")
+	require.NoError(t, err)
+	assert.Equal(t, from, stored.NodeId, "a change %s did not sign leaves the user on %s", to, from)
+	_, updated := users.counts()
+	assert.Zero(t, updated)
+}
+
+func TestHandleAsMember_AnotherNodeNeverChangesTheOwnersNodeId(t *testing.T) {
+	s, node, users, _ := newService(t)
+	node.infoResp = infoJSON(t, warpnet.NodeInfo{OwnerId: "self-owner"})
+	moved := domain.User{Id: "self-owner", NodeId: peerID, NodeIdChanges: []domain.NodeIdChange{{From: selfID, To: peerID}}}
+	userJSON, err := json.Marshal(moved)
+	require.NoError(t, err)
+	node.userResp = userJSON
+	users.createErr = database.ErrUserAlreadyExists
+
+	s.handleAsMember(discovered(peerID))
+
+	_, streamed, _ := node.snapshot()
+	assert.NotContains(t, streamed, string(event.PUBLIC_GET_USER), "the owner's record is not asked from another node")
+	created, updated := users.counts()
+	assert.Zero(t, created)
+	assert.Zero(t, updated, "only this node's own login writes its owner")
 }

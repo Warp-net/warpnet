@@ -52,6 +52,8 @@ const val SCHEMA_VERSION = 2025032401
 /** The schema version for fresh installs */
 const val NEW_INSTALL_SCHEMA_VERSION = 0
 
+val VOICE_CACHE_SIZES_MB = listOf(100L, 250L, 500L, 1000L)
+
 object PrefKeys {
     // Note: not all of these keys are actually used as SharedPreferences keys but we must give
     // each preference a key for it to work.
@@ -96,6 +98,7 @@ object PrefKeys {
     const val DEFAULT_QUOTE_POLICY = "defaultQuotePolicy"
     const val DEFAULT_MEDIA_SENSITIVITY = "defaultMediaSensitivity"
     const val MEDIA_PREVIEW_ENABLED = "mediaPreviewEnabled"
+    const val VOICE_CACHE_MB = "voiceCacheMb"
     const val ALWAYS_SHOW_SENSITIVE_MEDIA = "alwaysShowSensitiveMedia"
     const val ALWAYS_OPEN_SPOILER = "alwaysOpenSpoiler"
 

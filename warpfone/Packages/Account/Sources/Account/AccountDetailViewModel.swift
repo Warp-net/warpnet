@@ -18,14 +18,14 @@ import SwiftUI
   }
 
   enum Tab: Int {
-    case statuses, favorites, bookmarks, replies, boosts, media
+    case statuses, favorites, bookmarks, replies, boosts, media, voices
 
     static var currentAccountTabs: [Tab] {
-      [.statuses, .replies, .boosts, .favorites, .bookmarks]
+      [.statuses, .replies, .boosts, .favorites, .voices, .bookmarks]
     }
 
     static var accountTabs: [Tab] {
-      [.statuses, .replies, .boosts, .media]
+      [.statuses, .replies, .boosts, .media, .voices]
     }
 
     var iconName: String {
@@ -36,6 +36,7 @@ import SwiftUI
       case .replies: "bubble.left.and.bubble.right"
       case .boosts: "arrow.2.squarepath"
       case .media: "photo.on.rectangle.angled"
+      case .voices: "waveform"
       }
     }
 
@@ -47,6 +48,7 @@ import SwiftUI
       case .replies: "accessibility.tabs.profile.picker.posts-and-replies"
       case .boosts: "accessibility.tabs.profile.picker.boosts"
       case .media: "accessibility.tabs.profile.picker.media"
+      case .voices: "warpnet.voices.tab"
       }
     }
   }
@@ -213,6 +215,8 @@ import SwiftUI
         StatusDataControllerProvider.shared.updateDataControllers(for: newBookmarks, client: client)
         bookmarks.append(contentsOf: newBookmarks)
         statusesState = .display(statuses: bookmarks, nextPageState: .hasNextPage)
+      case .voices:
+        break
       }
     } catch {
       statusesState = .error(error: error)
@@ -231,6 +235,8 @@ import SwiftUI
     case .bookmarks:
       statusesState = .display(statuses: bookmarks,
                                nextPageState: bookmarksNextPage != nil ? .hasNextPage : .none)
+    case .voices:
+      break
     }
   }
 

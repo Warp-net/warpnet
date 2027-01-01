@@ -34,10 +34,7 @@ import (
 const (
 	MutesRepoName = "/MUTES"
 
-	// muteesSubName indexes per-muter the user ids they have muted.
-	muteesSubName = "MUTEES"
-	// mutersSubName indexes per-mutee the user ids who muted them.
-	mutersSubName = "MUTERS"
+	mutedUsersSubName = "USERS"
 )
 
 type MutesStorer interface {
@@ -51,23 +48,13 @@ type MutesRepo struct {
 
 func NewMutesRepo(db MutesStorer) *MutesRepo { return &MutesRepo{db: db} }
 
-func (repo *MutesRepo) Mute(muterId, muteeId string) error {
-	if muterId == "" {
-		return local_store.DBError("empty muter id")
+func (repo *MutesRepo) Mute(userId string) error {
+	if userId == "" {
+		return local_store.DBError("empty muted user id")
 	}
-	if muteeId == "" {
-		return local_store.DBError("empty mutee id")
-	}
-
-	muteesKey := local_store.NewPrefixBuilder(MutesRepoName).
-		AddSubPrefix(muteesSubName).
-		AddRootID(muterId).
-		AddParentId(muteeId).
-		Build()
-	mutersKey := local_store.NewPrefixBuilder(MutesRepoName).
-		AddSubPrefix(mutersSubName).
-		AddRootID(muteeId).
-		AddParentId(muterId).
+	key := local_store.NewPrefixBuilder(MutesRepoName).
+		AddSubPrefix(mutedUsersSubName).
+		AddRootID(userId).
 		Build()
 
 	txn, err := repo.db.NewTxn()
@@ -76,32 +63,19 @@ func (repo *MutesRepo) Mute(muterId, muteeId string) error {
 	}
 	defer txn.Rollback()
 
-	if err = txn.Set(muteesKey, []byte(muteeId)); err != nil {
-		return err
-	}
-	if err = txn.Set(mutersKey, []byte(muterId)); err != nil {
+	if err = txn.Set(key, []byte(userId)); err != nil {
 		return err
 	}
 	return txn.Commit()
 }
 
-func (repo *MutesRepo) Unmute(muterId, muteeId string) error {
-	if muterId == "" {
-		return local_store.DBError("empty muter id")
+func (repo *MutesRepo) Unmute(userId string) error {
+	if userId == "" {
+		return local_store.DBError("empty muted user id")
 	}
-	if muteeId == "" {
-		return local_store.DBError("empty mutee id")
-	}
-
-	muteesKey := local_store.NewPrefixBuilder(MutesRepoName).
-		AddSubPrefix(muteesSubName).
-		AddRootID(muterId).
-		AddParentId(muteeId).
-		Build()
-	mutersKey := local_store.NewPrefixBuilder(MutesRepoName).
-		AddSubPrefix(mutersSubName).
-		AddRootID(muteeId).
-		AddParentId(muterId).
+	key := local_store.NewPrefixBuilder(MutesRepoName).
+		AddSubPrefix(mutedUsersSubName).
+		AddRootID(userId).
 		Build()
 
 	txn, err := repo.db.NewTxn()
@@ -110,23 +84,19 @@ func (repo *MutesRepo) Unmute(muterId, muteeId string) error {
 	}
 	defer txn.Rollback()
 
-	if err = txn.Delete(muteesKey); err != nil && !local_store.IsNotFoundError(err) {
-		return err
-	}
-	if err = txn.Delete(mutersKey); err != nil && !local_store.IsNotFoundError(err) {
+	if err = txn.Delete(key); err != nil && !local_store.IsNotFoundError(err) {
 		return err
 	}
 	return txn.Commit()
 }
 
-func (repo *MutesRepo) IsMuted(muterId, muteeId string) (bool, error) {
-	if muterId == "" || muteeId == "" {
+func (repo *MutesRepo) IsMuted(userId string) (bool, error) {
+	if userId == "" {
 		return false, nil
 	}
-	muteesKey := local_store.NewPrefixBuilder(MutesRepoName).
-		AddSubPrefix(muteesSubName).
-		AddRootID(muterId).
-		AddParentId(muteeId).
+	key := local_store.NewPrefixBuilder(MutesRepoName).
+		AddSubPrefix(mutedUsersSubName).
+		AddRootID(userId).
 		Build()
 
 	txn, err := repo.db.NewTxn()
@@ -135,7 +105,7 @@ func (repo *MutesRepo) IsMuted(muterId, muteeId string) (bool, error) {
 	}
 	defer txn.Rollback()
 
-	_, err = txn.Get(muteesKey)
+	_, err = txn.Get(key)
 	if local_store.IsNotFoundError(err) {
 		return false, txn.Commit()
 	}
@@ -145,13 +115,9 @@ func (repo *MutesRepo) IsMuted(muterId, muteeId string) (bool, error) {
 	return true, txn.Commit()
 }
 
-func (repo *MutesRepo) List(muterId string, limit *uint64, cursor *string) ([]string, string, error) {
-	if muterId == "" {
-		return nil, "", local_store.DBError("empty muter id")
-	}
+func (repo *MutesRepo) List(limit *uint64, cursor *string) ([]string, string, error) {
 	prefix := local_store.NewPrefixBuilder(MutesRepoName).
-		AddSubPrefix(muteesSubName).
-		AddRootID(muterId).
+		AddSubPrefix(mutedUsersSubName).
 		Build()
 
 	txn, err := repo.db.NewTxn()

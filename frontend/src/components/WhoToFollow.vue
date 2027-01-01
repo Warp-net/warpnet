@@ -43,8 +43,8 @@ resulting from the use or misuse of this software.
         @click="activeTab = tab.key"
         :class="['group relative flex-1 min-w-0 flex items-center justify-center px-2 py-1.5 rounded-full text-xs transition-colors flat-btn',
                  tab.key === activeTab
-                   ? 'bg-lighter text-blue font-bold ring-1 ring-[color:var(--gd-trim)]'
-                   : 'text-dark hover:bg-lighter']"
+                   ? 'tab-active font-bold'
+                   : 'text-dark opacity-60 hover:opacity-100 hover:bg-lighter']"
       >
         <NetworkIcon :network="tab.network" size-class="w-4 h-4 shrink-0" />
         <span class="pointer-events-none absolute top-full mt-1 z-10 whitespace-nowrap rounded bg-lighter px-2 py-0.5 text-xs text-dark ring-1 ring-[color:var(--gd-trim)] opacity-0 group-hover:opacity-100 transition-opacity">{{ tab.label }}</span>
@@ -194,7 +194,7 @@ export default {
       }
     },
     showMore() {
-      this.$router.push({ name: "WhoToFollow" });
+      this.$router.push({ name: "WhoToFollow", query: { network: this.activeTab } });
     },
    },
   async created() {

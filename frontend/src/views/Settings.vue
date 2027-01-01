@@ -79,6 +79,9 @@ export default {
           : []),
         ...(this.isDemo
           ? []
+          : [{ name: 'SettingsRecovery', label: t('Recovery phrase'), hint: t('Words that let you set a new login and password'), icon: 'fas fa-key' }]),
+        ...(this.isDemo
+          ? []
           : [{ name: 'SettingsData', label: t('Where is my data?'), hint: warpnetService.isDesktopNode() ? t('Data folder, export and import') : t('Data folder'), icon: 'fas fa-folder-open' }]),
         { name: 'SettingsBlocks', label: t('Blocked users'), hint: t('Users you have blocked'), icon: 'fas fa-ban' },
         { name: 'SettingsMutes', label: t('Muted users'), hint: t('Users you have muted'), icon: 'fas fa-volume-mute' },

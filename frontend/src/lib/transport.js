@@ -87,6 +87,16 @@ export function OpenURL(url) {
   window.open(url, "_blank", "noopener");
 }
 
+// ReadClipboard returns the clipboard's text. The browser dashboard can only
+// read it in a secure context, which CanReadClipboard reports.
+export function CanReadClipboard() {
+  return Boolean(hasWailsRuntime() || navigator.clipboard?.readText);
+}
+
+export async function ReadClipboard() {
+  return hasWailsRuntime() ? WailsRuntime.ClipboardGetText() : navigator.clipboard.readText();
+}
+
 export function EventsOff(eventName, ...additional) {
   if (hasWailsRuntime()) {
     WailsRuntime.EventsOff(eventName, ...additional);
@@ -240,7 +250,7 @@ function onMessage(data) {
 }
 
 // Archive import processes thousands of tweets server-side and can run
-// well past the default budget; an order waits on the chain (approve, pay,
+// well past the default budget, and so does a restore waiting for peers; an order waits on the chain (approve, pay,
 // verify), up to the six minutes the node gives a payment under throttling,
 // and its quote on a dozen reads, both paced by TronGrid at a request a
 // second. A copy check matches the file against every image of the tweet,
@@ -252,6 +262,10 @@ function requestTimeout(path) {
   if (path.includes("/sponsored/quote/")) return 60 * 1000;
   if (path.includes("/sponsored/buyer/")) return 2 * 60 * 1000;
   if (path.includes("/video/")) return 3 * 60 * 1000;
+  // a login derives a key that is slow on purpose, several times when the login and password change
+  if (path.includes("/login/")) return 2 * 60 * 1000;
+  if (path.includes("/voice")) return 3 * 60 * 1000;
+  if (path.includes("/restore/")) return 31 * 60 * 1000;
   return REQUEST_TIMEOUT_MS;
 }
 
@@ -314,14 +328,6 @@ export async function IsFirstRun() {
   return Boolean(resp && resp.body);
 }
 
-// First-launch network choice; the app relaunches itself on it (Wails only —
-// a remote node's network is pinned by its flags).
-export async function SelectNetwork(network) {
-  if (hasWails()) {
-    return Wails.SelectNetwork(network);
-  }
-}
-
 // Export and import need the desktop's native file dialogs (Wails only); a
 // remote node only says where its data lives on its server.
 export async function DataLocation() {
@@ -350,13 +356,6 @@ export async function DeleteData() {
   if (hasWails()) {
     return Wails.DeleteData();
   }
-}
-
-export async function Network() {
-  if (hasWails()) {
-    return Wails.Network();
-  }
-  return "warpnet";
 }
 
 // ConsumePendingDeepLink only has meaning under Wails (OS deep-link handoff);

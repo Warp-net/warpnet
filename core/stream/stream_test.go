@@ -443,6 +443,7 @@ func TestMaxRequestSize(t *testing.T) {
 	cases := map[string]int64{
 		event.PRIVATE_POST_UPLOAD_IMAGE:         MaxMediaSize,
 		event.PRIVATE_POST_UPLOAD_VIDEO:         MaxMediaSize,
+		event.PRIVATE_POST_UPLOAD_VOICE:         MaxMediaSize,
 		event.PRIVATE_POST_UPLOAD_CHAT_IMAGE:    MaxMediaSize,
 		event.PRIVATE_POST_UPLOAD_CHAT_VIDEO:    MaxMediaSize,
 		event.PRIVATE_POST_IMPORT_TWITTER_TWEET: MaxMediaSize,

@@ -32,8 +32,6 @@ import (
 	"testing"
 	"time"
 
-	"go.uber.org/goleak"
-
 	ds "github.com/Warp-net/warpnet/database/datastore"
 	"github.com/Warp-net/warpnet/database/local-store"
 	"github.com/oklog/ulid/v2"
@@ -48,19 +46,8 @@ type ReactionRepoTestSuite struct {
 }
 
 func (s *ReactionRepoTestSuite) SetupSuite() {
-	var err error
-	s.db, err = local_store.New("", local_store.DefaultOptions().WithInMemory(true))
-	s.Require().NoError(err)
-
-	authRepo := NewAuthRepo(s.db, "test")
-	err = authRepo.Authenticate("test", "test")
-	s.Require().NoError(err)
-
+	s.db = newTestDB(s.T())
 	s.repo = NewReactionRepo(s.db, nil)
-}
-
-func (s *ReactionRepoTestSuite) TearDownSuite() {
-	s.db.Close()
 }
 
 func (s *ReactionRepoTestSuite) TestReactAndUnreact() {
@@ -144,8 +131,6 @@ func (s *ReactionRepoTestSuite) TestReactors_Empty() {
 }
 
 func TestReactionRepoTestSuite(t *testing.T) {
-	defer goleak.VerifyNone(t)
-
 	suite.Run(t, new(ReactionRepoTestSuite))
 }
 

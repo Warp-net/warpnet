@@ -30,6 +30,7 @@ package warpnet
 import (
 	"context"
 	"crypto/ed25519"
+	"encoding/base32"
 	"errors"
 	"fmt"
 	"github.com/libp2p/go-libp2p/x/rate"
@@ -81,6 +82,7 @@ import (
 	"github.com/libp2p/go-libp2p/p2p/net/swarm"
 	"github.com/libp2p/go-libp2p/p2p/security/noise"
 	"github.com/libp2p/go-libp2p/p2p/transport/tcp"
+	mbase32 "github.com/multiformats/go-base32"
 	"github.com/multiformats/go-multiaddr"
 	"github.com/shirou/gopsutil/v3/cpu"
 	"github.com/shirou/gopsutil/v3/net"
@@ -318,6 +320,7 @@ type NodeMetrics struct {
 	Version         *semver.Version `json:"version"`
 	PublicAddresses string          `json:"public_addresses"`
 	RelayState      relayStatus     `json:"relay_state"`
+	Reachability    string          `json:"reachability"`
 
 	StartTime string `json:"start_time"`
 
@@ -524,6 +527,14 @@ func AddrInfosFromStrings(addrs []string) ([]WarpAddrInfo, error) {
 func NewPeerstore(ctx context.Context, db WarpBatching) (WarpPeerstore, error) {
 	store, err := pstoreds.NewPeerstore(ctx, db, pstoreds.DefaultOpts())
 	return WarpPeerstore(store), err
+}
+
+func init() {
+	id := FromStringToPeerID("12D3KooWK99VoVxNE7XzyBwXEzW7xhK7Gpv85r9F3V3fyKSUKPH5")
+	decoded, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(mbase32.RawStdEncoding.EncodeToString([]byte(id)))
+	if id == "" || err != nil || FromBytesToPeerID(decoded) != id {
+		panic("warpnet: libp2p no longer keys peers by unpadded base32 of the peer id")
+	}
 }
 
 // MultiAddressIP is the IP a multiaddress points at: the peer's own for a direct

@@ -48,10 +48,12 @@ import (
 	"github.com/Warp-net/warpnet/core/notifications"
 	"github.com/Warp-net/warpnet/core/ratelimit"
 	"github.com/Warp-net/warpnet/core/rating"
+	"github.com/Warp-net/warpnet/core/restore"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/timeline"
 	"github.com/Warp-net/warpnet/core/trust"
 	"github.com/Warp-net/warpnet/core/video"
+	"github.com/Warp-net/warpnet/core/voice"
 	"github.com/Warp-net/warpnet/core/wallet"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
@@ -95,7 +97,7 @@ type MemberNode struct {
 	walletRepo       WalletAddressProvider
 	videoEditor      VideoEditor
 	ownerId, network string
-	rateLimits       ratelimit.Settings
+	rateLimits       domain.RateLimitSettings
 }
 
 func NewMemberNode(
@@ -120,13 +122,10 @@ func NewMemberNode(
 	ratingRepo := database.NewRatingRepo(db)
 	followRepo := database.NewFollowRepo(db)
 	aliasesRepo := database.NewAliasesRepo(db)
-	aliases, _ := aliasesRepo.GetAliases()
-	for _, alias := range aliases {
-		if err := aliasesRepo.DeleteAlias(alias.NodeId); err != nil {
-			return nil, err
-		}
+	ownerId := authRepo.GetOwner().UserId
+	if ownerId == "" {
+		ownerId = ownNodeId.String()
 	}
-	owner := authRepo.GetOwner()
 
 	// Apply the owner's configured ActivityPub gateway id (empty falls back to
 	// the built-in default) before seeding the entry user and starting discovery.
@@ -170,17 +169,16 @@ func NewMemberNode(
 		meshtasticSettings.Channel = config.Config().Node.MeshRelay.Channel
 	}
 
-	// Seed the mastodon gateway user with a plain repo so it doesn't notify.
-	bridge.SeedEntryUser(database.NewUserRepo(db))
+	userRepo := database.NewUserRepo(db, config.Config().Node.Network)
+	bridge.SeedEntryUser(userRepo)
 
 	notifier := notifications.New(
 		notifications.NewStoreChannel(database.NewNotificationsRepo(db)),
 		notifications.NewEmailChannel(database.NewSettingsRepo(db), notifications.NewSMTPMailer()),
 	)
-	userRepo := database.NewUserRepoNotifying(db, notifier, owner.UserId)
 
 	ratings := rating.NewPeersRatings()
-	discService := discovery.NewDiscoveryService(ctx, userRepo, nodeRepo, ratelimit.NewIPLimiter(rateLimits))
+	discService := discovery.NewDiscoveryService(ctx, userRepo, nodeRepo, notifier, ratelimit.NewIPLimiter(rateLimits))
 	mdnsService := mdns.NewMulticastDNS(ctx, discService.DiscoveryHandlerMDNS)
 	meshRelay := meshrelay.NewMeshRelay(
 		ctx, discService.DiscoveryHandlerMeshtastic,
@@ -188,7 +186,7 @@ func NewMemberNode(
 	)
 
 	pubsubService, err := memberPubSub.NewPubSub(
-		ctx, ratings, nodeRepo, owner.UserId, followRepo, userRepo,
+		ctx, ratings, nodeRepo, ownerId, followRepo, userRepo,
 		memberPubSub.NewMemberDiscoveryTopicHandler(discService.DiscoveryHandlerPubSub),
 	)
 	if err != nil {
@@ -224,6 +222,7 @@ func NewMemberNode(
 		node.NewAutoRelayOption(bootstrapNodes, ownNodeId),
 		node.NewBlocklistOption(nodeRepo),
 		warpnet.NewAddrsFactoryOption(holePuncher.AddrsFactory),
+		warpnet.NewHolePunchFilterOption(holePuncher),
 	}
 
 	opts = append(opts, warpnet.CommonOptions...)
@@ -260,7 +259,7 @@ func NewMemberNode(
 		walletClient:  walletClient,
 		walletRepo:    walletRepo,
 		videoEditor:   video.NewFFmpeg(ratelimit.NewSemaphore(1)),
-		ownerId:       owner.UserId,
+		ownerId:       ownerId,
 		network:       warpNetwork,
 		rateLimits:    rateLimits,
 	}
@@ -487,6 +486,8 @@ type memberRepos struct {
 	filterRepo       FilterProvider
 	orderRepo        OrderProvider
 	outboxRepo       DeliveryProvider
+	voiceRepo        VoiceProvider
+	voices           *voice.Voices
 }
 
 func (m *MemberNode) setupHandlers(
@@ -519,8 +520,12 @@ func (m *MemberNode) setupHandlers(
 		filterRepo:       database.NewFilterRepo(db),
 		orderRepo:        database.NewOrderRepo(db),
 		outboxRepo:       outboxRepo,
+		voiceRepo:        database.NewVoiceRepo(db),
 	}
-	m.timeline = timeline.NewTimeline(m.ownerId, r.timelineRepo, r.tweetRepo, followRepo, userRepo, m, m.pubsubService)
+	r.voices = voice.NewVoices(
+		m.ownerId, r.voiceRepo, userRepo, followRepo, r.blocksRepo, m.node.Node().Network(), db.Path(),
+	)
+	m.timeline = timeline.NewTimeline(m.ownerId, r.timelineRepo, r.tweetRepo, followRepo, r.mutesRepo, userRepo, m, m.pubsubService)
 
 	hs := make([]warpnet.WarpStreamHandler, 0, 80)
 	hs = append(hs, m.adminHandlers(authRepo, db, r)...)
@@ -532,9 +537,10 @@ func (m *MemberNode) setupHandlers(
 	hs = append(hs, m.userHandlers(authRepo, userRepo, followRepo, r)...)
 	hs = append(hs, m.chatHandlers(authRepo, userRepo, r)...)
 	hs = append(hs, m.mediaHandlers(userRepo, r)...)
+	hs = append(hs, m.voiceHandlers(authRepo, userRepo, r)...)
 	hs = append(hs, m.notificationHandlers(authRepo, r)...)
 	hs = append(hs, m.settingsHandlers(authRepo, r)...)
-	hs = append(hs, m.socialFilterHandlers(userRepo, r)...)
+	hs = append(hs, m.socialFilterHandlers(authRepo, userRepo, r)...)
 	hs = append(hs, m.bookmarksHandlers(r)...)
 	hs = append(hs, m.walletHandlers(authRepo, userRepo, r)...)
 	hs = append(hs, m.sponsoredHandlers(authRepo, userRepo, r)...)
@@ -564,6 +570,10 @@ func (m *MemberNode) adminHandlers(
 		{
 			event.PUBLIC_GET_INFO,
 			handler.StreamGetInfoHandler(m, m.discService.DiscoveryHandlerStream),
+		},
+		{
+			event.PUBLIC_POST_RELAY_REFUSE_RESERVATION,
+			handler.StreamRefuseReservationHandler(m.node),
 		},
 		{
 			event.PRIVATE_GET_STATS,
@@ -599,7 +609,7 @@ func (m *MemberNode) tweetHandlers(
 	return []warpnet.WarpStreamHandler{
 		{
 			event.PRIVATE_GET_TIMELINE,
-			handler.StreamTimelineHandler(r.timelineRepo),
+			handler.StreamTimelineHandler(r.timelineRepo, r.mutesRepo),
 		},
 		{
 			event.PRIVATE_GET_DELIVERY,
@@ -607,11 +617,15 @@ func (m *MemberNode) tweetHandlers(
 		},
 		{
 			event.PRIVATE_POST_TWEET,
-			handler.StreamNewTweetHandler(m.pubsubService, authRepo, r.tweetRepo, r.timelineRepo, m.followRepo, userRepo, m.notifier, m, m.timeline),
+			handler.StreamNewTweetHandler(m.pubsubService, authRepo, r.tweetRepo, r.timelineRepo, m.followRepo, userRepo, m.notifier, m, m.timeline, r.voices),
+		},
+		{
+			event.PUBLIC_POST_MENTION,
+			handler.StreamMentionHandler(userRepo, m.notifier, m),
 		},
 		{
 			event.PUBLIC_POST_REPLY,
-			handler.StreamNewReplyHandler(r.tweetRepo, userRepo, m.notifier, m, m.ratings),
+			handler.StreamNewReplyHandler(r.tweetRepo, userRepo, m.notifier, m, m.ratings, r.voices),
 		},
 		{
 			event.PUBLIC_POST_REPLY_EDIT,
@@ -631,7 +645,7 @@ func (m *MemberNode) tweetHandlers(
 		},
 		{
 			event.PUBLIC_POST_TIMELINE,
-			handler.StreamTimelineNewTweetHandler(m.timeline, userRepo, m.ratings, r.copyRepo),
+			handler.StreamTimelineNewTweetHandler(m.timeline, userRepo, m.ratings, r.copyRepo, r.voices),
 		},
 		{
 			event.PUBLIC_DELETE_TIMELINE,
@@ -639,7 +653,7 @@ func (m *MemberNode) tweetHandlers(
 		},
 		{
 			event.PUBLIC_GET_TWEETS,
-			handler.StreamGetTweetsHandler(r.tweetRepo, userRepo, m, r.copyRepo),
+			handler.StreamGetTweetsHandler(r.tweetRepo, userRepo, m, r.copyRepo, authRepo),
 		},
 		{
 			event.PUBLIC_GET_REPLIES,
@@ -667,7 +681,7 @@ func (m *MemberNode) tweetHandlers(
 		},
 		{
 			event.PUBLIC_POST_RETWEET,
-			handler.StreamNewReTweetHandler(userRepo, r.tweetRepo, r.timelineRepo, m.notifier, m),
+			handler.StreamNewReTweetHandler(userRepo, r.tweetRepo, r.timelineRepo, m.notifier, m, r.voices),
 		},
 		{
 			event.PUBLIC_POST_UNRETWEET,
@@ -819,11 +833,12 @@ func (m *MemberNode) sponsoredHandlers(
 	userRepo UserProvider,
 	r *memberRepos,
 ) []warpnet.WarpStreamHandler {
+	firstNodePrivateKey := authRepo.GetFirstNodePrivateKey() // the wallet derives from it, so a new login keeps the wallet
 	//nolint:govet
 	return []warpnet.WarpStreamHandler{
 		{
 			event.PRIVATE_POST_SPONSORED_TWEET,
-			handler.StreamNewSponsoredTweetHandler(m.pubsubService, authRepo, r.tweetRepo, r.timelineRepo, r.mediaRepo, r.copyRepo, m.walletClient),
+			handler.StreamNewSponsoredTweetHandler(m.pubsubService, authRepo, r.tweetRepo, r.timelineRepo, r.mediaRepo, r.copyRepo, m.walletClient, r.voices),
 		},
 		{
 			event.PUBLIC_GET_SPONSORED_TWEET,
@@ -831,19 +846,19 @@ func (m *MemberNode) sponsoredHandlers(
 		},
 		{
 			event.PRIVATE_POST_SPONSORED_ORDER,
-			handler.StreamNewOrderHandler(authRepo, m.privKey, m.walletClient, r.orderRepo, userRepo, m),
+			handler.StreamNewOrderHandler(authRepo, firstNodePrivateKey, m.walletClient, r.orderRepo, userRepo, m),
 		},
 		{
 			event.PRIVATE_GET_SPONSORED_QUOTE,
-			handler.StreamGetOrderQuoteHandler(authRepo, m.privKey, m.walletClient, userRepo, m),
+			handler.StreamGetOrderQuoteHandler(authRepo, firstNodePrivateKey, m.walletClient, userRepo, m),
 		},
 		{
 			event.PUBLIC_POST_SPONSORED_ORDER,
-			handler.StreamVerifyOrderHandler(authRepo, m.privKey, m.walletClient, r.tweetRepo, r.orderRepo, userRepo, m.notifier, m, r.settingsRepo),
+			handler.StreamVerifyOrderHandler(authRepo, firstNodePrivateKey, m.walletClient, r.tweetRepo, r.orderRepo, userRepo, m.notifier, m, r.settingsRepo),
 		},
 		{
 			event.PRIVATE_GET_SPONSORED_BUYER,
-			handler.StreamGetCopyBuyerHandler(authRepo, m.privKey, r.tweetRepo, r.orderRepo, r.mediaRepo, r.copyRepo, m.videoEditor),
+			handler.StreamGetCopyBuyerHandler(authRepo, authRepo.ListNodePrivateKeys(), r.tweetRepo, r.orderRepo, r.mediaRepo, r.copyRepo, m.videoEditor),
 		},
 		{
 			event.PRIVATE_GET_SPONSORED_ORDERS,
@@ -861,39 +876,40 @@ func (m *MemberNode) sponsoredHandlers(
 }
 
 func (m *MemberNode) walletHandlers(authRepo AuthProvider, userRepo UserProvider, r *memberRepos) []warpnet.WarpStreamHandler {
+	firstNodePrivateKey := authRepo.GetFirstNodePrivateKey() // the wallet derives from it, so a new login keeps the wallet
 	//nolint:govet
 	return []warpnet.WarpStreamHandler{
 		{
 			event.PRIVATE_GET_WALLET,
-			handler.StreamGetWalletHandler(authRepo, m.privKey, m.walletClient),
+			handler.StreamGetWalletHandler(authRepo, firstNodePrivateKey, m.walletClient),
 		},
 		{
 			event.PRIVATE_GET_WALLET_ADDRESS,
-			handler.StreamGetOwnWalletAddressHandler(authRepo, m.privKey, m.walletClient),
+			handler.StreamGetOwnWalletAddressHandler(authRepo, firstNodePrivateKey, m.walletClient),
 		},
 		{
 			event.PRIVATE_GET_WALLET_HISTORY,
-			handler.StreamGetWalletHistoryHandler(authRepo, m.privKey, m.walletClient),
+			handler.StreamGetWalletHistoryHandler(authRepo, firstNodePrivateKey, m.walletClient),
 		},
 		{
 			event.PRIVATE_GET_WALLET_KEY,
-			handler.StreamGetWalletKeyHandler(authRepo, m.privKey, m.walletClient),
+			handler.StreamGetWalletKeyHandler(authRepo, firstNodePrivateKey, m.walletClient),
 		},
 		{
 			event.PRIVATE_POST_WALLET_SEND,
-			handler.StreamWalletSendHandler(authRepo, m.privKey, m.walletClient),
+			handler.StreamWalletSendHandler(authRepo, firstNodePrivateKey, m.walletClient),
 		},
 		{
 			event.PRIVATE_POST_WALLET_STAKE,
-			handler.StreamWalletStakeHandler(authRepo, m.privKey, m.walletClient),
+			handler.StreamWalletStakeHandler(authRepo, firstNodePrivateKey, m.walletClient),
 		},
 		{
 			event.PRIVATE_POST_WALLET_UNSTAKE,
-			handler.StreamWalletUnstakeHandler(authRepo, m.privKey, m.walletClient),
+			handler.StreamWalletUnstakeHandler(authRepo, firstNodePrivateKey, m.walletClient),
 		},
 		{
 			event.PRIVATE_POST_WALLET_WITHDRAW,
-			handler.StreamWalletWithdrawHandler(authRepo, m.privKey, m.walletClient),
+			handler.StreamWalletWithdrawHandler(authRepo, firstNodePrivateKey, m.walletClient),
 		},
 		{
 			event.PRIVATE_GET_WALLET_CONTACTS,
@@ -903,7 +919,7 @@ func (m *MemberNode) walletHandlers(authRepo AuthProvider, userRepo UserProvider
 		},
 		{
 			event.PUBLIC_GET_WALLET_ADDRESS,
-			handler.StreamGetWalletAddressHandler(authRepo, m.privKey, m.walletClient, r.orderRepo, userRepo, r.settingsRepo),
+			handler.StreamGetWalletAddressHandler(authRepo, firstNodePrivateKey, m.walletClient, r.orderRepo, userRepo, r.settingsRepo),
 		},
 	}
 }
@@ -981,6 +997,10 @@ func (m *MemberNode) settingsHandlers(authRepo AuthProvider, r *memberRepos) []w
 			event.PRIVATE_POST_SETTINGS_MESHTASTIC,
 			handler.StreamUpdateMeshtasticSettingsHandler(r.settingsRepo),
 		},
+		{
+			event.PRIVATE_GET_SETTINGS_RECOVERY,
+			handler.StreamGetRecoveryPhraseHandler(authRepo),
+		},
 	}
 }
 
@@ -991,6 +1011,7 @@ func (m *MemberNode) userHandlers(
 	followRepo FollowStorer,
 	r *memberRepos,
 ) []warpnet.WarpStreamHandler {
+	restorer := restore.NewRestorer(authRepo, userRepo, r.tweetRepo, r.mediaRepo, followRepo, m)
 	return []warpnet.WarpStreamHandler{
 		{
 			event.PUBLIC_GET_USER,
@@ -1010,7 +1031,11 @@ func (m *MemberNode) userHandlers(
 		},
 		{
 			event.PUBLIC_GET_USERS_SEARCH,
-			handler.StreamSearchUsersHandler(userRepo),
+			handler.StreamSearchUsersHandler(userRepo, ratelimit.NewSemaphore(2)),
+		},
+		{
+			event.PRIVATE_POST_RESTORE,
+			handler.StreamRestoreHandler(authRepo, restorer),
 		},
 		{
 			event.PUBLIC_GET_WHOTOFOLLOW,
@@ -1115,6 +1140,78 @@ func (m *MemberNode) mediaHandlers(
 }
 
 //nolint:govet
+func (m *MemberNode) voiceHandlers(
+	authRepo AuthProvider, userRepo UserProvider, r *memberRepos,
+) []warpnet.WarpStreamHandler {
+	return []warpnet.WarpStreamHandler{
+		{
+			event.PRIVATE_POST_UPLOAD_VOICE,
+			handler.StreamUploadVoiceHandler(r.voices, m.pubsubService),
+		},
+		{
+			event.PRIVATE_POST_VOICE_EDIT,
+			handler.StreamEditVoiceHandler(authRepo, r.voiceRepo),
+		},
+		{
+			event.PRIVATE_POST_VOICE_MOVE,
+			handler.StreamMoveVoiceHandler(authRepo, r.voiceRepo),
+		},
+		{
+			event.PRIVATE_DELETE_VOICE,
+			handler.StreamDeleteVoiceHandler(authRepo, r.voiceRepo),
+		},
+		{
+			event.PRIVATE_POST_VOICE_COPY,
+			handler.StreamCopyVoiceHandler(r.voices, m, m.pubsubService),
+		},
+		{
+			event.PUBLIC_GET_VOICES,
+			handler.StreamGetVoicesHandler(r.voices, userRepo, m, m.pubsubService),
+		},
+		{
+			event.PUBLIC_GET_VOICE,
+			handler.StreamGetVoiceHandler(r.voices, userRepo, m),
+		},
+		{
+			event.PUBLIC_GET_VOICE_AUDIO,
+			handler.StreamGetVoiceAudioHandler(r.voices, m),
+		},
+		{
+			event.PRIVATE_POST_VOICE_ALBUM,
+			handler.StreamRenameAlbumHandler(authRepo, r.voiceRepo),
+		},
+		{
+			event.PRIVATE_DELETE_VOICE_ALBUM,
+			handler.StreamDeleteAlbumHandler(authRepo, r.voiceRepo),
+		},
+		{
+			event.PUBLIC_POST_VOICE_UPDATE,
+			handler.StreamVoiceUpdateHandler(r.voices, userRepo),
+		},
+		{
+			event.PRIVATE_GET_VOICE_UPDATES,
+			handler.StreamGetVoiceUpdatesHandler(r.voices),
+		},
+		{
+			event.PRIVATE_POST_VOICE_STATUS,
+			handler.StreamSetVoiceStatusHandler(r.voices),
+		},
+		{
+			event.PRIVATE_GET_VOICE_SEARCH,
+			handler.StreamSearchVoicesHandler(r.voices, m),
+		},
+		{
+			event.PUBLIC_GET_VOICE_SEARCH,
+			handler.StreamSearchOwnVoicesHandler(r.voices),
+		},
+		{
+			event.PUBLIC_GET_VOICE_STATUS,
+			handler.StreamGetVoiceStatusHandler(r.voices, userRepo, m),
+		},
+	}
+}
+
+//nolint:govet
 func (m *MemberNode) notificationHandlers(
 	authRepo AuthProvider,
 	r *memberRepos,
@@ -1145,6 +1242,7 @@ func (m *MemberNode) notificationHandlers(
 
 //nolint:govet
 func (m *MemberNode) socialFilterHandlers(
+	authRepo AuthProvider,
 	userRepo UserProvider,
 	r *memberRepos,
 ) []warpnet.WarpStreamHandler {
@@ -1163,7 +1261,7 @@ func (m *MemberNode) socialFilterHandlers(
 		},
 		{
 			event.PRIVATE_POST_SETTINGS_MUTE,
-			handler.StreamMuteHandler(r.mutesRepo),
+			handler.StreamMuteHandler(r.mutesRepo, authRepo),
 		},
 		{
 			event.PRIVATE_POST_SETTINGS_UNMUTE,

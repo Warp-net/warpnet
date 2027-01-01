@@ -12,6 +12,9 @@ import site.warpnet.warpdroid.components.systemnotifications.NotificationHelper
 import site.warpnet.warpdroid.db.entity.AccountEntity
 import site.warpnet.warpdroid.di.ApplicationScope
 import site.warpnet.warpdroid.util.ShareShortcutHelper
+import site.warpnet.warpdroid.voices.VoiceCopier
+import site.warpnet.warpdroid.voices.VoicePlayer
+import site.warpnet.warpdroid.voices.VoiceStore
 import site.warpnet.warpdroid.warpnet.WarpnetRepository
 import javax.inject.Inject
 
@@ -21,6 +24,9 @@ class LogoutUsecase @Inject constructor(
     private val pairedNodeStore: PairedNodeStore,
     private val client: WarpnetClient,
     private val repository: WarpnetRepository,
+    private val voicePlayer: VoicePlayer,
+    private val voiceCopier: VoiceCopier,
+    private val voiceStore: VoiceStore,
     @ApplicationScope private val scope: CoroutineScope,
 ) {
 
@@ -35,19 +41,28 @@ class LogoutUsecase @Inject constructor(
      * Single-account model, so there's no other account to fall back to —
      * the caller is expected to restart [MainActivity], which finds no
      * pairing and lands on the QR scanner.
+     *
+     * Returns false when the node was not told: it keeps listing this device
+     * until its owner removes it in Settings → Devices.
      */
-    suspend fun logout(account: AccountEntity) {
+    suspend fun logout(account: AccountEntity): Boolean {
         notificationHelper.clearNotificationsForAccount(account)
         notificationHelper.disableNotificationsForAccount(account)
         shareShortcutHelper.removeShortcut(account)
+        withContext(Dispatchers.Main) { voicePlayer.reset() }
+        voiceCopier.reset()
 
         val unpair = scope.async { runCatching { repository.unpairThisDevice() } }
-        withTimeoutOrNull(UNPAIR_TIMEOUT_MS) { unpair.await() }
+        val isUnpaired = withTimeoutOrNull(UNPAIR_TIMEOUT_MS) { unpair.await() }?.isSuccess == true
 
-        withContext(Dispatchers.IO) {
-            if (pairedNodeStore.load()?.network == DemoBinding.NETWORK) pairedNodeStore.keep(null) else pairedNodeStore.clear()
+        val isDemo = withContext(Dispatchers.IO) {
+            voiceStore.clear()
+            val isDemo = pairedNodeStore.load()?.network == DemoBinding.NETWORK
+            if (isDemo) pairedNodeStore.keep(null) else pairedNodeStore.clear()
+            isDemo
         }
         client.shutdown()
+        return isUnpaired || isDemo
     }
 
     private companion object {

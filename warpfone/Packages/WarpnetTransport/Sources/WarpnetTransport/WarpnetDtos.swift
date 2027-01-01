@@ -21,6 +21,7 @@ public struct WarpnetTweet: Codable, Equatable, Sendable {
   public var poll: WarpnetPoll?
   public var moderation: WarpnetModeration?
   public var price: WarpnetPrice?
+  public var voices: [WarpnetVoice]?
 
   enum CodingKeys: String, CodingKey {
     case id
@@ -42,6 +43,7 @@ public struct WarpnetTweet: Codable, Equatable, Sendable {
     case poll
     case moderation
     case price
+    case voices
   }
 
   public init(id: String,
@@ -62,7 +64,8 @@ public struct WarpnetTweet: Codable, Equatable, Sendable {
               quotedUserId: String? = nil,
               poll: WarpnetPoll? = nil,
               moderation: WarpnetModeration? = nil,
-              price: WarpnetPrice? = nil)
+              price: WarpnetPrice? = nil,
+              voices: [WarpnetVoice]? = nil)
   {
     self.id = id
     self.createdAt = createdAt
@@ -83,6 +86,7 @@ public struct WarpnetTweet: Codable, Equatable, Sendable {
     self.poll = poll
     self.moderation = moderation
     self.price = price
+    self.voices = voices
   }
 
   public init(from decoder: Decoder) throws {
@@ -106,6 +110,7 @@ public struct WarpnetTweet: Codable, Equatable, Sendable {
     poll = try c.decodeIfPresent(WarpnetPoll.self, forKey: .poll)
     moderation = try? c.decodeIfPresent(WarpnetModeration.self, forKey: .moderation)
     price = try? c.decodeIfPresent(WarpnetPrice.self, forKey: .price)
+    voices = try? c.decodeIfPresent([WarpnetVoice].self, forKey: .voices)
   }
 }
 
@@ -275,6 +280,7 @@ public struct WarpnetNotification: Codable, Equatable, Sendable {
   public var userId: String
   public var actorId: String?
   public var tweetId: String?
+  public var parentId: String?
   public var isRead: Bool
 
   enum CodingKeys: String, CodingKey {
@@ -285,6 +291,7 @@ public struct WarpnetNotification: Codable, Equatable, Sendable {
     case userId = "user_id"
     case actorId = "actor_id"
     case tweetId = "tweet_id"
+    case parentId = "parent_id"
     case isRead = "is_read"
   }
 
@@ -295,6 +302,7 @@ public struct WarpnetNotification: Codable, Equatable, Sendable {
               userId: String = "",
               actorId: String? = nil,
               tweetId: String? = nil,
+              parentId: String? = nil,
               isRead: Bool = false)
   {
     self.id = id
@@ -304,6 +312,7 @@ public struct WarpnetNotification: Codable, Equatable, Sendable {
     self.userId = userId
     self.actorId = actorId
     self.tweetId = tweetId
+    self.parentId = parentId
     self.isRead = isRead
   }
 
@@ -316,6 +325,7 @@ public struct WarpnetNotification: Codable, Equatable, Sendable {
     userId = try c.value(.userId, "")
     actorId = try c.decodeIfPresent(String.self, forKey: .actorId)
     tweetId = try c.decodeIfPresent(String.self, forKey: .tweetId)
+    parentId = try c.decodeIfPresent(String.self, forKey: .parentId)
     isRead = try c.value(.isRead, false)
   }
 }

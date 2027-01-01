@@ -23,6 +23,7 @@ import site.warpnet.transport.dto.WarpnetNotification
 import site.warpnet.transport.dto.WarpnetPoll
 import site.warpnet.transport.dto.WarpnetTweet
 import site.warpnet.transport.dto.WarpnetUser
+import site.warpnet.warpdroid.voices.attachedBy
 
 /**
  * Maps Warpnet wire DTOs onto Warpdroid's pre-existing Warpnet-shaped entities.
@@ -167,6 +168,7 @@ object WarpnetMapper {
             spoilerText = "",
             visibility = Tweet.Visibility.PUBLIC,
             attachments = if (hiddenReason == null) toAttachments() else emptyList(),
+            voices = if (hiddenReason == null) voices.attachedBy(userId) else emptyList(),
             mentions = emptyList(),
             quote = null,
             poll = if (hiddenReason == null) poll?.toPoll() else null,
@@ -175,6 +177,7 @@ object WarpnetMapper {
             hiddenReason = hiddenReason,
             sponsoredTeaser = hiddenReason == null && price != null && text.isEmpty() &&
                 imageKeys.orEmpty().all { it.isBlank() } && videoKey.isNullOrBlank(),
+            isSponsored = price != null,
         )
     }
 

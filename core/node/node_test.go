@@ -35,10 +35,12 @@ import (
 	"github.com/Warp-net/warpnet/core/rating"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/domain"
 	warpevent "github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
 	"github.com/Warp-net/warpnet/security"
 	"github.com/libp2p/go-libp2p"
+	ma "github.com/multiformats/go-multiaddr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"io"
@@ -80,9 +82,9 @@ func newTestNode(t *testing.T) *WarpNode {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 
-	n, err := NewWarpNode(ctx, nil, ratelimit.Settings{}, nil, libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	n, err := NewWarpNode(ctx, nil, domain.RateLimitSettings{}, nil, libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
 	require.NoError(t, err)
-	mw := middleware.NewWarpMiddleware(n.Node().ID(), nil, ratelimit.NewStreamLimiter(ratelimit.Settings{}, rating.NewPeersRatings()))
+	mw := middleware.NewWarpMiddleware(n.Node().ID(), nil, ratelimit.NewStreamLimiter(domain.RateLimitSettings{}, rating.NewPeersRatings()))
 	t.Cleanup(mw.Close)
 	n.SetStreamMiddlewares(mw.LoggingMiddleware, mw.AuthMiddleware, mw.IdempotencyMiddleware)
 	t.Cleanup(func() {
@@ -146,18 +148,18 @@ func TestWarpIdentity_IsDeterministicAndSingular(t *testing.T) {
 
 	ctx := t.Context()
 
-	first, err := NewWarpNode(ctx, nil, ratelimit.Settings{}, nil, warpnet.WarpIdentity(priv), libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	first, err := NewWarpNode(ctx, nil, domain.RateLimitSettings{}, nil, warpnet.WarpIdentity(priv), libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
 	require.NoError(t, err)
 	id := first.Node().ID()
 	first.StopNode()
 
-	second, err := NewWarpNode(ctx, nil, ratelimit.Settings{}, nil, warpnet.WarpIdentity(priv), libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	second, err := NewWarpNode(ctx, nil, domain.RateLimitSettings{}, nil, warpnet.WarpIdentity(priv), libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
 	require.NoError(t, err)
 	defer second.StopNode()
 
 	assert.Equal(t, id, second.Node().ID(), "the same key must yield the same peer id")
 
-	_, err = NewWarpNode(ctx, nil, ratelimit.Settings{}, nil, warpnet.WarpIdentity(priv), warpnet.WarpIdentity(priv))
+	_, err = NewWarpNode(ctx, nil, domain.RateLimitSettings{}, nil, warpnet.WarpIdentity(priv), warpnet.WarpIdentity(priv))
 	assert.ErrorIs(t, err, warpnet.ErrMultipleIdentities)
 }
 
@@ -311,14 +313,17 @@ func TestStream_ReachesAnotherNode(t *testing.T) {
 	assert.Contains(t, string(resp), `"from":"server"`)
 }
 
-func TestStream_UnknownPeerIsOffline(t *testing.T) {
+func TestStream_UnreachablePeerIsOffline(t *testing.T) {
 	n := newTestNode(t)
 
 	stranger := warpnet.FromStringToPeerID("12D3KooWSjbYrsVoXzJcEtmgJLMVCbPXMzJmNN1JkEZB9LJ2rnmU")
 	require.NotEmpty(t, string(stranger))
 
+	// nothing listens on the discard port
+	n.Node().Peerstore().AddAddr(stranger, ma.StringCast("/ip4/127.0.0.1/tcp/9"), time.Hour)
+
 	_, err := n.Stream(stranger, echoRoute, []byte(`{}`))
-	assert.Error(t, err, "a peer we have never heard of cannot be streamed to")
+	assert.ErrorIs(t, err, warpnet.ErrNodeIsOffline)
 }
 
 func TestConnect_IsIdempotentAndIgnoresEmptyPeer(t *testing.T) {
@@ -332,11 +337,24 @@ func TestConnect_IsIdempotentAndIgnoresEmptyPeer(t *testing.T) {
 }
 
 func TestStopNode_IsSafeToCallTwice(t *testing.T) {
-	n, err := NewWarpNode(t.Context(), nil, ratelimit.Settings{}, nil, libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	n, err := NewWarpNode(t.Context(), nil, domain.RateLimitSettings{}, nil, libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
 	require.NoError(t, err)
 
 	n.StopNode()
 	assert.NotPanics(t, func() { n.StopNode() }, "shutdown must be idempotent")
+}
+
+func TestNewWarpNodeKeepsTheHolePunchFilter(t *testing.T) {
+	var cfg *libp2p.Config
+	n, err := NewWarpNode(t.Context(), nil, domain.RateLimitSettings{},
+		libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"),
+		warpnet.NewHolePunchFilterOption(nil),
+		func(c *libp2p.Config) error { cfg = c; return nil },
+	)
+	require.NoError(t, err)
+	t.Cleanup(n.StopNode)
+	require.True(t, cfg.EnableHolePunching)
+	require.Len(t, cfg.HolePunchingOptions, 2, "the tracer and the caller's filter")
 }
 
 type recordingConnManager struct {
@@ -420,14 +438,14 @@ func TestReachabilityManager_SuppressesFlapping(t *testing.T) {
 }
 
 func TestEmptyOption_IsANoOp(t *testing.T) {
-	n, err := NewWarpNode(t.Context(), nil, ratelimit.Settings{}, warpnet.EmptyOption()(), libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	n, err := NewWarpNode(t.Context(), nil, domain.RateLimitSettings{}, warpnet.EmptyOption()(), libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
 	require.NoError(t, err)
 	defer n.StopNode()
 	assert.NotNil(t, n.Node())
 }
 
 func TestPrivateFieldOptionsStillMatchUpstream(t *testing.T) {
-	n, err := NewWarpNode(t.Context(), nil, ratelimit.Settings{}, libp2p.SwarmOpts(warpnet.WithDialTimeout(3*time.Second), warpnet.WithDialTimeoutLocal(2*time.Second)),
+	n, err := NewWarpNode(t.Context(), nil, domain.RateLimitSettings{}, libp2p.SwarmOpts(warpnet.WithDialTimeout(3*time.Second), warpnet.WithDialTimeoutLocal(2*time.Second)),
 		libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"),
 	)
 	require.NoError(t, err, "a renamed libp2p field must not break node startup")

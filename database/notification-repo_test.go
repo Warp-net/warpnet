@@ -5,8 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"go.uber.org/goleak"
-
 	"github.com/Warp-net/warpnet/database/local-store"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/google/uuid"
@@ -21,19 +19,8 @@ type NotificationsRepoTestSuite struct {
 }
 
 func (s *NotificationsRepoTestSuite) SetupSuite() {
-	var err error
-	s.db, err = local_store.New("", local_store.DefaultOptions().WithInMemory(true))
-	s.Require().NoError(err)
-
-	authRepo := NewAuthRepo(s.db, "test")
-	err = authRepo.Authenticate("test", "test")
-	s.Require().NoError(err)
-
+	s.db = newTestDB(s.T())
 	s.repo = NewNotificationsRepo(s.db)
-}
-
-func (s *NotificationsRepoTestSuite) TearDownSuite() {
-	s.db.Close()
 }
 
 func (s *NotificationsRepoTestSuite) TestAddAndListNotifications() {
@@ -109,13 +96,38 @@ func (s *NotificationsRepoTestSuite) TestUnreadCountWalksAllPages() {
 		}))
 	}
 
-	count, err := s.repo.UnreadCount(userId)
+	count, _, err := s.repo.UnreadCount(userId)
 	s.Require().NoError(err)
 	s.Equal(uint64(7), count)
 }
 
+func (s *NotificationsRepoTestSuite) TestUnreadCountReturnsUnreadMessages() {
+	userId := uuid.New().String()
+
+	origPageSize := unreadCountPageSize
+	unreadCountPageSize = 2
+	defer func() { unreadCountPageSize = origPageSize }()
+
+	now := time.Now()
+	add := func(id string, notType domain.NotificationType, isRead bool, age time.Duration) {
+		s.Require().NoError(s.repo.Add(domain.Notification{
+			Id: id, Type: notType, RecepientId: userId, IsRead: isRead, CreatedAt: now.Add(-age),
+		}))
+	}
+	add("follow", domain.NotificationFollowType, false, time.Second)
+	add("reply", domain.NotificationReplyType, false, 2*time.Second)
+	add("read-message", domain.NotificationMessageType, true, 3*time.Second)
+	add("message", domain.NotificationMessageType, false, 4*time.Second)
+
+	count, messages, err := s.repo.UnreadCount(userId)
+	s.Require().NoError(err)
+	s.Equal(uint64(3), count)
+	s.Require().Len(messages, 1)
+	s.Equal("message", messages[0].Id)
+}
+
 func (s *NotificationsRepoTestSuite) TestUnreadCount_MissingUserId() {
-	_, err := s.repo.UnreadCount("")
+	_, _, err := s.repo.UnreadCount("")
 	s.Require().Error(err)
 }
 
@@ -139,7 +151,7 @@ func (s *NotificationsRepoTestSuite) TestMarkRead() {
 	s.Require().NoError(err)
 	s.True(got.IsRead)
 
-	count, err := s.repo.UnreadCount(userId)
+	count, _, err := s.repo.UnreadCount(userId)
 	s.Require().NoError(err)
 	s.Equal(uint64(0), count)
 
@@ -177,7 +189,7 @@ func (s *NotificationsRepoTestSuite) TestMarkAllReadWalksAllPages() {
 
 	s.Require().NoError(s.repo.MarkAllRead(userId))
 
-	count, err := s.repo.UnreadCount(userId)
+	count, _, err := s.repo.UnreadCount(userId)
 	s.Require().NoError(err)
 	s.Equal(uint64(0), count)
 
@@ -206,17 +218,17 @@ func (s *NotificationsRepoTestSuite) TestMarkAllRead_DoesNotTouchOtherUsers() {
 
 	s.Require().NoError(s.repo.MarkAllRead(userA))
 
-	countA, err := s.repo.UnreadCount(userA)
+	countA, _, err := s.repo.UnreadCount(userA)
 	s.Require().NoError(err)
 	s.Equal(uint64(0), countA)
 
-	countB, err := s.repo.UnreadCount(userB)
+	countB, _, err := s.repo.UnreadCount(userB)
 	s.Require().NoError(err)
 	s.Equal(uint64(1), countB)
 }
 
 func (s *NotificationsRepoTestSuite) TestUnreadCount_EmptyUser() {
-	count, err := s.repo.UnreadCount(uuid.New().String())
+	count, _, err := s.repo.UnreadCount(uuid.New().String())
 	s.Require().NoError(err)
 	s.Equal(uint64(0), count)
 }
@@ -425,8 +437,6 @@ func (s *NotificationsRepoTestSuite) TestReverseList_MissingUserId() {
 }
 
 func TestNotificationsRepoTestSuite(t *testing.T) {
-	defer goleak.VerifyNone(t)
-
 	suite.Run(t, new(NotificationsRepoTestSuite))
 }
 

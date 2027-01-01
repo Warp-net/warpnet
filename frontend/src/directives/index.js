@@ -25,11 +25,13 @@ resulting from the use or misuse of this software.
 import escape from "./escape.directive";
 import scroll from "./scroll.directive";
 import linkify from "./linkify.directive";
+import autogrow from "./autogrow.directive";
 
 export default {
   install(app) {
     app.directive("escape", escape);
     app.directive("scroll", scroll);
     app.directive("linkify", linkify);
+    app.directive("autogrow", autogrow);
   },
 };

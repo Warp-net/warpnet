@@ -63,6 +63,7 @@ import site.warpnet.transport.dto.ViewEvent
 import site.warpnet.transport.dto.ViewsCountResponse
 import site.warpnet.transport.dto.WarpnetTweet
 import site.warpnet.transport.dto.WarpnetUser
+import site.warpnet.transport.dto.WarpnetVoice
 import timber.log.Timber
 
 /**
@@ -556,6 +557,7 @@ class WarpnetRepository @Inject constructor(
         imageKeys: List<String> = emptyList(),
         videoKey: String? = null,
         poll: site.warpnet.transport.dto.WarpnetPoll? = null,
+        voices: List<WarpnetVoice> = emptyList(),
     ): Tweet {
         // createdAt is left null so the backend stamps the creation time
         // (database/tweet-repo.go:152). Emitting "" instead fails the
@@ -573,6 +575,7 @@ class WarpnetRepository @Inject constructor(
             imageKeys = imageKeys.ifEmpty { null },
             videoKey = videoKey?.takeIf { it.isNotBlank() },
             poll = poll,
+            voices = voices.ifEmpty { null },
         )
         val raw = client.request(ProtocolIds.PRIVATE_POST_TWEET, newTweetAdapter.toJson(draft))
         val created = tweetAdapter.fromJson(raw)
@@ -827,6 +830,7 @@ class WarpnetRepository @Inject constructor(
         // for quotes (which carry the retweeter's own commentary instead).
         sourceText: String = "",
         sourceUsername: String = "",
+        sourceVoices: List<WarpnetVoice> = emptyList(),
         comment: String? = null,
     ): Long {
         val isQuote = !comment.isNullOrBlank() && !sourceAuthorId.isNullOrBlank()
@@ -850,6 +854,7 @@ class WarpnetRepository @Inject constructor(
                 username = sourceUsername.ifBlank { retweeterUsername },
                 parentId = sourceParentId,
                 retweetedBy = retweeterId,
+                voices = sourceVoices.ifEmpty { null },
             )
         }
         val send = suspend { client.request(ProtocolIds.PUBLIC_POST_RETWEET, newTweetAdapter.toJson(payload)) }
@@ -914,14 +919,15 @@ class WarpnetRepository @Inject constructor(
         val user: suspend (String) -> WarpnetUser? = { id ->
             userCache.getOrLoad(id) { runCatching { getUser(id) }.getOrNull() }
         }
-        // Name who acted and the tweet they acted on. Every tweet a
-        // notification names is the viewer's own.
+        // Name who acted and the tweet they acted on. A mention names the
+        // actor's tweet, every other notification the viewer's own.
         page.notifications.map { wire ->
             async {
                 val base = wire.toNotification()
                 val actor = wire.actorId?.takeIf { it.isNotBlank() }?.let { user(it) }
                 val status = wire.tweetId?.takeIf { it.isNotBlank() }?.let { id ->
-                    runCatching { fetchTweetRaw(id, userId) }.getOrNull()
+                    val authorId = wire.actorId.takeIf { wire.type == "mention" } ?: userId
+                    runCatching { fetchTweetRaw(id, authorId, parentId = wire.parentId.orEmpty()) }.getOrNull()
                         ?.let { it.toTweet(author = user(it.userId)) }
                 }
                 base.copy(account = actor?.toTimelineUser() ?: base.account, status = status)
@@ -1251,20 +1257,20 @@ class WarpnetRepository @Inject constructor(
         return page.ids to page.cursor
     }
 
-    suspend fun muteUser(muterId: String, muteeId: String) {
+    suspend fun muteUser(muteeId: String) {
         client.request(
             ProtocolIds.PRIVATE_POST_SETTINGS_MUTE,
             muteEventAdapter.toJson(
-                site.warpnet.transport.dto.MuteEvent(muterId = muterId, muteeId = muteeId),
+                site.warpnet.transport.dto.MuteEvent(muteeId = muteeId),
             ),
         )
     }
 
-    suspend fun unmuteUser(muterId: String, muteeId: String) {
+    suspend fun unmuteUser(muteeId: String) {
         client.request(
             ProtocolIds.PRIVATE_POST_SETTINGS_UNMUTE,
             muteEventAdapter.toJson(
-                site.warpnet.transport.dto.MuteEvent(muterId = muterId, muteeId = muteeId),
+                site.warpnet.transport.dto.MuteEvent(muteeId = muteeId),
             ),
         )
     }

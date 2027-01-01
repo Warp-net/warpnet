@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/Warp-net/warpnet/core/stream"
+	"github.com/Warp-net/warpnet/core/voice"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
@@ -24,7 +25,7 @@ func TestStreamTimelineNewTweetHandlerBranches(t *testing.T) {
 	newTweet := event.NewTweetEvent{Id: "tweet-1", UserId: author, Text: "hello", Username: "author"}
 
 	handler := func(repo stubTweetRepo, timeline stubTimelineRepo, follows stubFollowChecker) warpnet.WarpHandlerFunc {
-		return StreamTimelineNewTweetHandler(newTimeline(repo, timeline, follows), authorRepo, stubPeersRatings{}, &stubImageHashes{})
+		return StreamTimelineNewTweetHandler(newTimeline(repo, timeline, follows), authorRepo, stubPeersRatings{}, &stubImageHashes{}, &voice.Voices{})
 	}
 
 	t.Run("invalid payload", func(t *testing.T) {
@@ -36,7 +37,7 @@ func TestStreamTimelineNewTweetHandlerBranches(t *testing.T) {
 		foreign := stubTweetUserRepo{getFn: func(id string) (domain.User, error) {
 			return domain.User{Id: id, NodeId: "another-node"}, nil
 		}}
-		_, err := StreamTimelineNewTweetHandler(newTimeline(stubTweetRepo{}, stubTimelineRepo{}, stubFollowChecker{}), foreign, stubPeersRatings{}, &stubImageHashes{})(
+		_, err := StreamTimelineNewTweetHandler(newTimeline(stubTweetRepo{}, stubTimelineRepo{}, stubFollowChecker{}), foreign, stubPeersRatings{}, &stubImageHashes{}, &voice.Voices{})(
 			marshal(t, newTweet), s)
 		require.ErrorIs(t, err, warpnet.ErrForeignAuthor)
 	})

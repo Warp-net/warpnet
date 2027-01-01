@@ -13,6 +13,7 @@ import (
 	btdht "github.com/anacrolix/dht/v2"
 	"github.com/anacrolix/dht/v2/bep44"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/time/rate"
 )
 
 type countingServer struct {
@@ -27,14 +28,19 @@ func (s *countingServer) Get(ctx context.Context, addr btdht.Addr, target bep44.
 }
 
 func TestMainlineRecordBoardAndKnock(t *testing.T) {
+	limiter := btdht.DefaultSendLimiter
+	btdht.DefaultSendLimiter = rate.NewLimiter(rate.Inf, 0)
+	t.Cleanup(func() { btdht.DefaultSendLimiter = limiter })
 	bootstrap := newLocalDHT(t, minTableNodes)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 
 	privA, pubA := newPeerKey(t)
 	privB, pubB := newPeerKey(t)
+	// a node without an address holds its knock back for addrsWait
+	addrsA := func() []string { return []string{"/ip4/11.0.0.11/tcp/4001"} }
 	addrsB := func() []string { return []string{"/ip4/11.0.0.12/tcp/4001"} }
-	a := NewMainline(ctx, privA, Network("natlab"), Bootstrap(bootstrap...))
+	a := NewMainline(ctx, privA, Network("natlab"), Bootstrap(bootstrap...), Addrs(addrsA))
 	b := NewMainline(ctx, privB, Network("natlab"), Bootstrap(bootstrap...), Addrs(addrsB))
 	require.NoError(t, a.Start())
 	require.NoError(t, b.Start())
@@ -45,7 +51,7 @@ func TestMainlineRecordBoardAndKnock(t *testing.T) {
 	require.Eventually(t, func() bool {
 		onBoard = a.FindPeers(ctx)
 		return len(onBoard) > 0
-	}, 30*time.Second, 500*time.Millisecond, "A finds B on the board")
+	}, 30*time.Second, 100*time.Millisecond, "A finds B on the board")
 	require.Equal(t, pubB, onBoard[0].Key)
 
 	found, err := a.FindPeer(ctx, pubB)
@@ -57,7 +63,7 @@ func TestMainlineRecordBoardAndKnock(t *testing.T) {
 
 	knocks := b.Knocks(ctx)
 	require.Len(t, knocks, 1)
-	require.Equal(t, pubA, knocks[0].Key)
+	require.Equal(t, Peer{Key: pubA, Addrs: addrsA()}, knocks[0])
 	require.Empty(t, b.Knocks(ctx), "a knock already read is not returned again")
 
 	require.NotEmpty(t, a.Nodes())

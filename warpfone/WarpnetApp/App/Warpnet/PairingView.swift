@@ -5,7 +5,7 @@ import WarpnetTransport
 
 @MainActor
 struct PairingView: View {
-  private static let terms = URL(string: "https://warpnet.site/legal-doc")!
+  private static let terms = URL(string: "https://warpnet.site/legal")!
 
   @Environment(PairingModel.self) private var pairing
   @Environment(Theme.self) private var theme

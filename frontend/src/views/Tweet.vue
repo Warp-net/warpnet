@@ -34,10 +34,17 @@
           <textarea
             ref="replyBox"
             v-model="replyText"
+            v-autogrow
             rows="2"
             :placeholder="$t('Tweet your reply')"
-            class="w-full rounded border border-lighter bg-white p-2 focus:outline-none focus:ring-2 focus:ring-blue text-sm"
+            class="w-full max-h-[60vh] rounded border border-lighter bg-white p-2 focus:outline-none focus:ring-2 focus:ring-blue text-sm"
           ></textarea>
+          <AttachedVoices
+            :voices="voices"
+            list-id="new-reply"
+            removable
+            @remove="voice => voices = voices.filter(v => v.id !== voice.id)"
+          />
           <div class="flex items-center justify-between">
             <div class="relative" data-emoji-anchor>
               <button
@@ -56,9 +63,14 @@
                 @close="showEmojiPicker = false"
               />
             </div>
+            <VoiceAttachButton
+              v-model="voices"
+              class="mr-auto"
+              :blocked-reason="tweet.price ? $t('Replies to sponsored tweets have text only') : ''"
+            />
             <button
               @click="postReply"
-              :disabled="posting || !replyText.trim()"
+              :disabled="posting || !hasContent"
               class="text-white bg-blue rounded-full font-semibold px-4 py-1 hover:bg-darkblue disabled:opacity-50"
             >{{ posting ? $t('Posting…') : $t('Reply') }}</button>
           </div>
@@ -88,6 +100,9 @@ import {defineAsyncComponent} from "vue";
 import {warpnetService} from "@/service/service";
 import {byteLength, clampBytes, focusCaret, insertEmoji} from "@/lib/emoji";
 import {acceptsReplies, tweetNetwork} from "@/lib/network";
+import {toast} from "@/lib/toast";
+import {t} from "@/i18n";
+import VoiceAttachButton from "@/components/VoiceAttachButton.vue";
 
 const tweetByteLimit = 2048;
 
@@ -99,6 +114,8 @@ export default {
     Loader: defineAsyncComponent(() => import('@/components/Loader.vue')),
     TweetBlock: defineAsyncComponent(() => import('@/components/TweetBlock.vue')),
     EmojiPicker: defineAsyncComponent(() => import('@/components/EmojiPicker.vue')),
+    AttachedVoices: defineAsyncComponent(() => import('@/components/AttachedVoices.vue')),
+    VoiceAttachButton,
   },
   data() {
     return {
@@ -110,6 +127,7 @@ export default {
       ownRootId: '',
       ownerProfile: {},
       replyText: '',
+      voices: [],
       posting: false,
       showEmojiPicker: false,
       unfamiliarRepliers: {},
@@ -130,6 +148,9 @@ export default {
     },
     unfamiliarReplies() {
       return this.replies.filter((r) => this.isUnfamiliarReply(r));
+    },
+    hasContent() {
+      return !!this.replyText.trim() || this.voices.length > 0;
     },
     canReply() {
       return acceptsReplies(this.tweet);
@@ -262,7 +283,7 @@ export default {
     },
     async postReply() {
       const text = this.replyText.trim();
-      if (!text || this.posting) return;
+      if (!this.hasContent || this.posting) return;
       this.posting = true;
       try {
         const root = this.tweet.root_id || this.tweet.id;
@@ -271,17 +292,20 @@ export default {
           parentId: this.tweet.id,
           parentUserId: this.tweet.user_id,
           text,
+          voices: this.voices,
         });
         if (created && created.id) {
           this.replies = [created, ...this.replies];
         }
         this.replyText = '';
+        this.voices = [];
         // Refresh the root tweet's counters so the reply count updates
         // without a full page reload.
         this.$refs.rootTweet?.loadTweetStats(this.tweet.id, this.tweet.user_id, true)
           ?.catch(err => console.error('Failed to refresh tweet stats:', err));
       } catch (err) {
         console.error('Failed to post reply:', err);
+        if (this.voices.length > 0) toast.error(err?.message || t("Couldn't send the voice messages"));
       } finally {
         this.posting = false;
       }

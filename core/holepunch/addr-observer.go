@@ -38,25 +38,21 @@ import (
 const (
 	observeTimeout   = 2 * time.Second
 	maxAddrObservers = 64
-	// seriesIdle ends a probe series: the next probe takes a new socket
-	seriesIdle = 10 * time.Second
 )
 
 // addrObserver asks Mainline nodes which address a request comes from (BEP 42).
 // The probes of a series go out of one socket, as the RFC 5780 mapping test and
 // a STUN symmetric NAT test do: a NAT that maps by endpoint shows one address
-// to every node, a symmetric one a new address to every node. A series after
-// a pause of seriesIdle takes a new socket, so a node probed again does not
-// answer with a mapping the last series left. The nodes a reply names become
-// targets too.
+// to every node, a symmetric one a new address to every node. Every series
+// takes a new socket, so a node probed again does not answer with a mapping the
+// last series left. The nodes a reply names become targets too.
 type addrObserver struct {
 	mx      sync.Mutex
 	nodes   []string
 	observe ObserveFunc
 
-	sockMx    sync.Mutex // one probe at a time on the socket
-	sock      *net.UDPConn
-	lastProbe time.Time
+	sockMx sync.Mutex // one probe at a time on the socket
+	sock   *net.UDPConn
 }
 
 // ObserveFunc asks the node target, over conn, which address the query comes
@@ -68,8 +64,9 @@ func newAddrObserver(observe ObserveFunc, bootstrap ...string) *addrObserver {
 	return &addrObserver{nodes: slices.Clone(bootstrap), observe: observe}
 }
 
-// ObserveTargets is up to n known nodes in random order.
+// ObserveTargets is up to n known nodes in random order. It starts a new series.
 func (r *addrObserver) ObserveTargets(n int) []string {
+	r.Close()
 	r.mx.Lock()
 	targets := slices.Clone(r.nodes)
 	r.mx.Unlock()
@@ -110,10 +107,6 @@ func (r *addrObserver) ObserveAddr(ctx context.Context, target string) (local, o
 // socket is the socket the probes of this series send from, opened on the
 // first probe of a series. The caller holds sockMx.
 func (r *addrObserver) socket() (*net.UDPConn, error) {
-	if r.sock != nil && time.Since(r.lastProbe) > seriesIdle {
-		r.closeSocket()
-	}
-	r.lastProbe = time.Now()
 	if r.sock != nil {
 		return r.sock, nil
 	}

@@ -74,6 +74,14 @@ func NewEnableHolePunchingOption(tracer holepunch.EventTracer) WarpOption {
 	return libp2p.EnableHolePunching(holepunch.WithTracer(tracer))
 }
 
+// NewHolePunchFilterOption goes after NewEnableHolePunchingOption, which resets it.
+func NewHolePunchFilterOption(filter holepunch.AddrFilter) WarpOption {
+	return func(cfg *libp2pConfig.Config) error {
+		cfg.HolePunchingOptions = append(cfg.HolePunchingOptions, holepunch.WithAddrFilter(filter))
+		return nil
+	}
+}
+
 func NewWarpPeerstoreOption(ps WarpPeerstore) WarpOption {
 	return libp2p.Peerstore(ps)
 }
@@ -103,6 +111,10 @@ func NewSwarmInvokeOption(invoke func(WarpLifecycle, *Swarm)) WarpOption {
 }
 
 func NewEventBusInvokeOption(invoke func(WarpEventBus)) WarpOption {
+	return libp2p.WithFxOption(fx.Invoke(invoke))
+}
+
+func NewNodeInvokeOption(invoke func(P2PNode)) WarpOption {
 	return libp2p.WithFxOption(fx.Invoke(invoke))
 }
 
@@ -137,10 +149,6 @@ func WithDefaultResourcesOption() relayv2.Option {
 
 func WithRelayACLOption(acl relayv2.ACLFilter) relayv2.Option {
 	return relayv2.WithACL(acl)
-}
-
-func NewEnableRelayServiceOption(opts ...relayv2.Option) WarpOption {
-	return libp2p.EnableRelayService(opts...)
 }
 
 func NewRelayService(node P2PNode, opts ...relayv2.Option) (WarpRelayCloser, error) {

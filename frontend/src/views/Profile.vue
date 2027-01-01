@@ -45,6 +45,14 @@ resulting from the use or misuse of this software.
           </div>
         </div>
 
+        <div
+          v-if="!noUser && profile && profile.is_frozen"
+          class="px-5 py-3 bg-yellow-100 border-b border-yellow-400 text-yellow-800 text-sm flex items-start"
+          role="status"
+        >
+          <i class="fas fa-exclamation-triangle mt-1 mr-2" aria-hidden="true"></i>
+          <span>{{ $t('Two nodes claimed this account after its login and password changed. Your node keeps the one it knew and will not follow either until it is sorted out.') }}</span>
+        </div>
         <!-- foreign-network (bridged) safety warning -->
         <div
           v-if="showNetworkWarning && !noUser && profile && profile.network && !['warpnet', 'testnet', 'mainnet'].includes(profile.network)"
@@ -149,7 +157,7 @@ resulting from the use or misuse of this software.
                 @cancel="showReportDialog = false"
               />
               <button
-                v-if="isFollower() && !isBridgedProfile"
+                v-if="!isBridgedProfile"
                 @click="sendMessage()"
                 class="text-xs md:text-base md:ml-auto mr-1 md:mr-3 text-blue font-bold px-3 py-1 md:px-3 md:py-2 rounded-full border border-blue mb-2 hover:bg-lightblue"
                 :aria-label="$t('Send message')"
@@ -204,6 +212,7 @@ resulting from the use or misuse of this software.
                 class="text-sm font-medium bg-gray-100 py-1 px-1 mx-2 rounded text-gray-500 align-middle"
               >{{ $t('Follows you') }}</span>
             </p>
+            <VoiceStatus v-if="profile.id && !isBridgedProfile && !isBlocked" :key="profile.id" :user-id="profile.id" />
             <p v-if="profileRefreshing && !bio" class="my-2"><i class="fas fa-circle-notch fa-spin text-dark" role="status" :aria-label="$t('Loading')"></i></p>
             <p v-else :key="bio" class="my-2" v-linkify>{{ bio }}</p>
             <div class="flex flex-col md:flex-row mt-1 mb-2">
@@ -301,6 +310,15 @@ resulting from the use or misuse of this software.
             >
               {{ $t('Reactions') }}
             </button>
+            <button
+              v-if="!isBridgedProfile"
+              type="button"
+              @click="selectTab('voices')"
+              class="flex-grow text-dark font-bold border-b-2 p-1 md:px-2 md:py-4 hover:bg-lightblue"
+              :class="activeTab === 'voices' ? 'border-blue' : ''"
+            >
+              {{ $t('Voices') }}
+            </button>
           </div>
         </div>
 
@@ -386,9 +404,18 @@ resulting from the use or misuse of this software.
           </div>
           <Tweets :tweets="reactedTweets" />
         </template>
+
+        <VoicesTab
+          v-else-if="activeTab === 'voices' && !noUser && !isBlocked"
+          ref="voices"
+          :key="profile.id"
+          :user-id="profile.id"
+          :is-self="isSelf"
+        />
       </div>
       <DefaultRightBar
           :profile="profile"
+          :is-for-voices="activeTab === 'voices'"
       />
 
       <SetUpProfileOverlay
@@ -438,6 +465,8 @@ export default {
     Tweets: defineAsyncComponent(() => import('@/components/Tweets.vue')),
     ConfirmDialog: defineAsyncComponent(() => import('@/components/ConfirmDialog.vue')),
     ReportDialog: defineAsyncComponent(() => import('@/components/ReportDialog.vue')),
+    VoiceStatus: defineAsyncComponent(() => import('@/components/VoiceStatus.vue')),
+    VoicesTab: defineAsyncComponent(() => import('@/components/VoicesTab.vue')),
     UserStatusDot,
   },
   data() {
@@ -579,6 +608,7 @@ export default {
           console.error(`sendMessage: could not open chat with ${this.profile.id}`);
           return;
         }
+        warpnetService.acceptChat(this.profile.id);
         this.$router.push({
           name: "Messages",
           params: {
@@ -754,6 +784,7 @@ export default {
       }
     },
     async loadMore() {
+      if (this.activeTab === 'voices') return this.$refs.voices?.loadMore?.();
       if (this.activeTab === 'reactions') {
         if (this.reactionsLoading) return;
         const resp = await warpnetService.getReactions(false);

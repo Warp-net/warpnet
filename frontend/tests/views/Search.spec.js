@@ -251,3 +251,28 @@ describe('Search.vue fediverse lookup', () => {
     expect(listed()).toEqual(['Caroline']);
   });
 });
+
+describe('Search.vue voices', () => {
+  beforeEach(() => {
+    warpnetService.searchVoices = vi.fn().mockResolvedValue({ near: [], network: [], isLimited: false });
+    warpnetService.getOwnerProfile = vi.fn(() => ({ user_id: 'me' }));
+  });
+
+  it('opens on voices from the voices tab and never searches people then', async () => {
+    renderSearch({ query: { q: 'маяк', m: 'Voices' } });
+    await waitFor(() => expect(warpnetService.searchVoices).toHaveBeenCalledWith({ query: 'маяк', isNetwork: true }));
+    expect(screen.getByPlaceholderText('Search voices')).toBeTruthy();
+    expect(warpnetService.searchUsers).not.toHaveBeenCalled();
+  });
+
+  it('keeps the query when the tab changes and searches only the open one', async () => {
+    renderSearch({ query: { q: 'маяк' } });
+    await waitFor(() => expect(warpnetService.searchUsers).toHaveBeenCalledTimes(1));
+    expect(warpnetService.searchVoices).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByText('Voices'));
+    await waitFor(() => expect(warpnetService.searchVoices).toHaveBeenCalledWith({ query: 'маяк', isNetwork: false }));
+    expect(screen.getByPlaceholderText('Search voices').value).toBe('маяк');
+    await fireEvent.click(screen.getByText('People'));
+    await waitFor(() => expect(warpnetService.searchUsers).toHaveBeenCalledTimes(2));
+  });
+});

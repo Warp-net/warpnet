@@ -404,14 +404,15 @@ var unreadCountPageSize uint64 = 200
 // scan itself; this method centralises that walk so handlers don't
 // derive the unread count from one page (which gave a flickering
 // "20 unread" badge that mirrored whatever happened to be on page 1).
+// The unread messages come along: they badge the chats, not the bell.
 //
 // O(N) over the user's stored notifications. The repo's 24 h TTL on
 // every Add() bounds N, so a scan per call is acceptable for now; if
 // volume grows we'll move to a maintained counter mirrored on Add /
 // MarkRead.
-func (repo *NotificationsRepo) UnreadCount(userId string) (uint64, error) {
+func (repo *NotificationsRepo) UnreadCount(userId string) (count uint64, messages []domain.Notification, err error) {
 	if userId == "" {
-		return 0, local_store.DBError("missing user id")
+		return 0, nil, local_store.DBError("missing user id")
 	}
 	prefix := local_store.NewPrefixBuilder(NotificationsRepoName).
 		AddRootID(userId).
@@ -423,27 +424,29 @@ func (repo *NotificationsRepo) UnreadCount(userId string) (uint64, error) {
 	// badger.NewTransaction(false), which skips that tracking.
 	txn, err := repo.db.NewReadTxn()
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	defer txn.Rollback()
 
 	var (
-		count  uint64
 		cursor string
 		page   = unreadCountPageSize
 	)
 	for {
 		items, next, lerr := txn.List(prefix, &page, &cursor)
 		if lerr != nil {
-			return 0, lerr
+			return 0, nil, lerr
 		}
 		for _, item := range items {
 			var not domain.Notification
 			if uerr := json.Unmarshal(item.Value, &not); uerr != nil {
-				return 0, uerr
+				return 0, nil, uerr
 			}
 			if !not.IsRead {
 				count++
+				if not.Type == domain.NotificationMessageType {
+					messages = append(messages, not)
+				}
 			}
 		}
 		if next == "" || next == local_store.EndCursor || next == cursor || len(items) == 0 {
@@ -454,5 +457,5 @@ func (repo *NotificationsRepo) UnreadCount(userId string) (uint64, error) {
 
 	// No Commit: this is a read-only txn, the deferred Rollback
 	// (Discard under the hood) is the correct close.
-	return count, nil
+	return count, messages, nil
 }

@@ -53,6 +53,7 @@ import (
 	"github.com/Warp-net/warpnet/security"
 	"github.com/google/uuid"
 	"github.com/libp2p/go-libp2p"
+	ma "github.com/multiformats/go-multiaddr"
 	"github.com/stretchr/testify/require"
 )
 
@@ -60,7 +61,9 @@ func testDB(t *testing.T) *local_store.DB {
 	t.Helper()
 	db, err := local_store.New("", local_store.DefaultOptions().WithInMemory(true))
 	require.NoError(t, err)
-	require.NoError(t, db.Run("test", "test"))
+	key, err := security.DeriveSimpleDatabaseKey("test", "test")
+	require.NoError(t, err)
+	require.NoError(t, db.Run(key))
 	t.Cleanup(db.Close)
 	return db
 }
@@ -109,6 +112,18 @@ type noopMDNS struct{}
 
 func (noopMDNS) Start(mdns.NodeConnector) {}
 func (noopMDNS) Close()                   {}
+
+func TestNewMemberNodeRunsWithNoOwnerWhileARestoreLooksForIt(t *testing.T) {
+	db := testDB(t)
+	authRepo := database.NewAuthRepo(db, "testnet")
+	require.NoError(t, authRepo.Authenticate("test", "test"))
+
+	privKey, ownNodeId := testKeyAndID(t)
+	m, err := NewMemberNode(context.Background(), privKey, nil, ownNodeId, authRepo, db, nil)
+	require.NoError(t, err)
+	t.Cleanup(m.Stop)
+	require.Equal(t, ownNodeId.String(), m.ownerId, "peers ask the node for a user that is not there, and store nothing")
+}
 
 func TestNewMemberNodeRequiresPrivateKey(t *testing.T) {
 	db := testDB(t)
@@ -178,11 +193,11 @@ func TestHandlerListsAreComplete(t *testing.T) {
 		subsRepo:         database.NewSubscriptionsRepo(db),
 		filterRepo:       database.NewFilterRepo(db),
 	}
-	m.timeline = timeline.NewTimeline(m.ownerId, r.timelineRepo, r.tweetRepo, m.followRepo, m.userRepo, m, m.pubsubService)
+	m.timeline = timeline.NewTimeline(m.ownerId, r.timelineRepo, r.tweetRepo, m.followRepo, r.mutesRepo, m.userRepo, m, m.pubsubService)
 	_ = statsDB
 
 	followRepo := database.NewFollowRepo(db)
-	userRepo := database.NewUserRepo(db)
+	userRepo := database.NewUserRepo(db, "testnet")
 
 	lists := map[string][]warpnet.WarpStreamHandler{
 		"admin":         m.adminHandlers(authRepo, db, r),
@@ -196,7 +211,7 @@ func TestHandlerListsAreComplete(t *testing.T) {
 		"media":         m.mediaHandlers(userRepo, r),
 		"notification":  m.notificationHandlers(authRepo, r),
 		"settings":      m.settingsHandlers(authRepo, r),
-		"socialFilter":  m.socialFilterHandlers(userRepo, r),
+		"socialFilter":  m.socialFilterHandlers(authRepo, userRepo, r),
 		"bookmarks":     m.bookmarksHandlers(r),
 	}
 
@@ -244,7 +259,7 @@ func TestAccessorsAreNilSafeBeforeStart(t *testing.T) {
 func TestSetUserOffline(t *testing.T) {
 	m, db, _ := newTestMemberNode(t)
 
-	userRepo := database.NewUserRepo(db)
+	userRepo := database.NewUserRepo(db, "testnet")
 	_, err := userRepo.Create(domain.User{Id: "user-1", NodeId: "12D3KooWOfflineNode"})
 	require.NoError(t, err)
 
@@ -263,7 +278,7 @@ func TestSetUserOffline(t *testing.T) {
 func TestSetUserOfflineWritesOnlyTheStatus(t *testing.T) {
 	m, db, _ := newTestMemberNode(t)
 
-	userRepo := database.NewUserRepo(db)
+	userRepo := database.NewUserRepo(db, "testnet")
 	_, err := userRepo.Create(domain.User{
 		Id: "user-2", NodeId: "12D3KooWStruckNode", Username: "old", RoundTripTime: 70,
 		Moderation: &domain.UserModeration{IsModerated: true, Strikes: 1},
@@ -331,7 +346,7 @@ func TestNodeInfoAdvertisesOnlyPairedDevices(t *testing.T) {
 	require.Empty(t, m.NodeInfo().Aliases, "an unpaired device stops being advertised")
 }
 
-func TestNewMemberNodeUnpairsEveryDevice(t *testing.T) {
+func TestNewMemberNodeKeepsPairedDevices(t *testing.T) {
 	db := testDB(t)
 	authRepo := database.NewAuthRepo(db, "testnet")
 	require.NoError(t, authRepo.Authenticate("test", "test"))
@@ -346,16 +361,10 @@ func TestNewMemberNodeUnpairsEveryDevice(t *testing.T) {
 
 	m := newMemberNodeOn(t, db, authRepo)
 
-	paired, err := aliases.GetAliases()
+	ids, err := aliases.GetNodeIDs()
 	require.NoError(t, err)
-	require.Empty(t, paired)
-	require.Empty(t, m.NodeInfo().Aliases)
-
-	require.ErrorIs(t,
-		aliases.SetAlias(domain.Alias{NodeId: phone.String(), Token: "old-token"}),
-		database.ErrAliasRevoked,
-	)
-	require.NoError(t, aliases.SetAlias(domain.Alias{NodeId: phone.String(), Token: authRepo.SessionToken()}))
+	require.ElementsMatch(t, []string{phone.String(), tablet.String()}, ids)
+	require.Len(t, m.NodeInfo().Aliases, 2)
 }
 
 // TestStartBringsUpTheNode exercises the full startup path: libp2p host,
@@ -385,10 +394,17 @@ func TestStartBringsUpTheNode(t *testing.T) {
 		m.SetMinNodePriority(otherID)
 		m.SetNodePriority(otherID, warpnet.WarpReachability(0))
 	})
+}
 
-	// a stream to an unknown peer fails rather than hanging
+func TestGenericStreamToAnUnreachablePeerIsOffline(t *testing.T) {
+	m, _ := newOwnedMemberNode(t, "owner-1")
+	serveStreams(t, m)
+
+	_, otherID := testKeyAndID(t)
+	// nothing listens on the discard port
+	m.Peerstore().AddAddr(otherID, ma.StringCast("/ip4/127.0.0.1/tcp/9"), time.Hour)
 	_, err := m.GenericStream(otherID.String(), "/public/get/info", nil)
-	require.Error(t, err)
+	require.ErrorIs(t, err, warpnet.ErrNodeIsOffline)
 }
 
 // TestASecondNodeCanBeRaisedAfterAStop walks the desktop logout/login cycle:
@@ -405,8 +421,7 @@ func TestASecondNodeCanBeRaisedAfterAStop(t *testing.T) {
 	first.Stop() // logout
 	db.Close()
 
-	require.NoError(t, db.Run("test", "test")) // login again
-	require.NoError(t, authRepo.Authenticate("test", "test"))
+	require.NoError(t, authRepo.Authenticate("test", "test")) // login again
 
 	second := newMemberNodeOn(t, db, authRepo)
 	require.NoError(t, second.Start(), "signing in again must raise a node in the same process")
@@ -539,7 +554,7 @@ func TestADeletedTweetLeavesTheFollowersTimeline(t *testing.T) {
 	}
 	serveStreams(t, author)
 
-	_, err := database.NewUserRepo(followerDb).Create(domain.User{
+	_, err := database.NewUserRepo(followerDb, "testnet").Create(domain.User{
 		Id: "author-1", NodeId: author.node.Node().ID().String(),
 	})
 	require.NoError(t, err)

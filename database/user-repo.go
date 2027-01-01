@@ -29,11 +29,10 @@ package database
 
 import (
 	"fmt"
-	"github.com/Warp-net/warpnet/core/bridge"
-	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/oklog/ulid/v2"
 	"maps"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -45,10 +44,10 @@ import (
 )
 
 var networkNamespaces = map[string]string{
-	warpnet.WarpnetName:    warpnetNamespace,
-	bridge.MastodonNetwork: mastodonNamespace,
-	bridge.ThreadsNetwork:  threadsNamespace,
-	bridge.NostrNetwork:    nostrNamespace,
+	DefaultWarpnetUserNetwork: warpnetNamespace,
+	mastodonNetwork:           mastodonNamespace,
+	threadsNetwork:            threadsNamespace,
+	nostrNetwork:              nostrNamespace,
 }
 
 var (
@@ -64,14 +63,25 @@ const (
 	nodeSubNamespace = "NODE"
 
 	noneNamespace     = "None"
-	warpnetNamespace  = warpnet.WarpnetName + "/"
-	mastodonNamespace = bridge.MastodonNetwork + "/"
-	threadsNamespace  = bridge.ThreadsNetwork + "/"
-	nostrNamespace    = bridge.NostrNetwork + "/"
+	warpnetNamespace  = DefaultWarpnetUserNetwork + "/"
+	mastodonNamespace = mastodonNetwork + "/"
+	threadsNamespace  = threadsNetwork + "/"
+	nostrNamespace    = nostrNetwork + "/"
 
 	defaultAverageRTT int64 = 125000
 
+	// an ed25519 NodeId in base58, as the lower-cased search query has it
+	nodeIdPrefix = "12d3koow"
+	nodeIdLength = 52
+
+	maxSignedProfileSize = 64 << 10
+
 	DefaultWarpnetUserNetwork = "warpnet"
+	mastodonNetwork           = "mastodon"
+	threadsNetwork            = "threads"
+	nostrNetwork              = "nostr"
+	mainnetNetwork            = "mainnet"
+	testnetNetwork            = "testnet"
 )
 
 type UserStorer interface {
@@ -81,28 +91,13 @@ type UserStorer interface {
 	Delete(key local_store.DatabaseKey) error
 }
 
-// NewUserNotifier records a "new user discovered" notification for the local
-// owner when a previously-unknown user is first stored.
-type NewUserNotifier interface {
-	Add(not domain.Notification) error
-}
-
 type UserRepo struct {
-	db UserStorer
-
-	notifier    NewUserNotifier
-	ownerUserId string
+	db      UserStorer
+	network string
 }
 
-func NewUserRepo(db UserStorer) *UserRepo {
-	return &UserRepo{db: db}
-}
-
-// NewUserRepoNotifying returns a UserRepo that, on first storing a genuinely
-// new (non-owner) user, records a "new user discovered" notification for the
-// owner via notifier.
-func NewUserRepoNotifying(db UserStorer, notifier NewUserNotifier, ownerUserId string) *UserRepo {
-	return &UserRepo{db: db, notifier: notifier, ownerUserId: ownerUserId}
+func NewUserRepo(db UserStorer, network string) *UserRepo {
+	return &UserRepo{db: db, network: network}
 }
 
 // Create adds a new user to the database
@@ -114,6 +109,11 @@ func (repo *UserRepo) CreateWithTTL(user domain.User, ttl time.Duration) (domain
 	if user.Id == "" {
 		return user, local_store.DBError("user id is empty")
 	}
+	user.NodeIdChanges = nil // only a node that knows the user follows its NodeId changes
+	user.IsFrozen = false    // only this node's own check freezes a user
+	if user.SignedRecord.Size() > maxSignedProfileSize {
+		user.SignedRecord = nil
+	}
 	if user.CreatedAt.IsZero() {
 		user.CreatedAt = time.Now()
 	}
@@ -122,7 +122,7 @@ func (repo *UserRepo) CreateWithTTL(user domain.User, ttl time.Duration) (domain
 		return user, err
 	}
 
-	network := resolveNetwork(user)
+	network := resolveNetwork(user, repo.network)
 	root, ok := networkNamespaces[network]
 	if !ok || user.Network == "" {
 		root = noneNamespace
@@ -180,35 +180,7 @@ func (repo *UserRepo) CreateWithTTL(user domain.User, ttl time.Duration) (domain
 	if err = txn.SetWithTTL(sortableKey, data, ttl); err != nil {
 		return user, err
 	}
-	if err = txn.Commit(); err != nil {
-		return user, err
-	}
-	repo.notifyNewUser(user)
-	return user, nil
-}
-
-// notifyNewUser records a "new user discovered" notification for the owner.
-// No-op on a plain repo (nil notifier) or for the owner's own record.
-// Best-effort: a store error is logged, not returned.
-func (repo *UserRepo) notifyNewUser(user domain.User) {
-	if repo.notifier == nil || user.Id == repo.ownerUserId {
-		return
-	}
-	if bridge.IsBridged(user.Network) {
-		return
-	}
-	name := user.Username
-	if name == "" {
-		name = user.Id
-	}
-	if err := repo.notifier.Add(domain.Notification{
-		Type:        domain.NotificationNewUserType,
-		Text:        name + " joined Warpnet",
-		RecepientId: repo.ownerUserId,
-		ActorId:     user.Id,
-	}); err != nil {
-		log.Warnf("user repo: notify new user: %v", err)
-	}
+	return user, txn.Commit()
 }
 
 func (repo *UserRepo) Update(userId string, newUser domain.User) (domain.User, error) {
@@ -244,7 +216,7 @@ func (repo *UserRepo) Update(userId string, newUser domain.User) (domain.User, e
 	if err != nil {
 		return existingUser, err
 	}
-	oldNetwork := resolveNetwork(existingUser)
+	oldNetwork := resolveNetwork(existingUser, repo.network)
 	oldRoot, ok := networkNamespaces[oldNetwork]
 	if !ok || existingUser.Network == "" {
 		oldRoot = noneNamespace
@@ -280,6 +252,9 @@ func (repo *UserRepo) Update(userId string, newUser domain.User) (domain.User, e
 	}
 	if newUser.NodeId != "" {
 		existingUser.NodeId = newUser.NodeId
+	}
+	if newUser.SignedRecord != nil && newUser.SignedRecord.Size() <= maxSignedProfileSize {
+		existingUser.SignedRecord = newUser.SignedRecord
 	}
 	if newUser.Network != "" {
 		existingUser.Network = newUser.Network
@@ -329,7 +304,7 @@ func (repo *UserRepo) Update(userId string, newUser domain.User) (domain.User, e
 	if err != nil {
 		return existingUser, err
 	}
-	network := resolveNetwork(existingUser)
+	network := resolveNetwork(existingUser, repo.network)
 	root, ok := networkNamespaces[network]
 	if !ok || existingUser.Network == "" {
 		root = noneNamespace
@@ -364,6 +339,77 @@ func (repo *UserRepo) Update(userId string, newUser domain.User) (domain.User, e
 			AddRootID(existingUser.NodeId).
 			Build()
 		if err = txn.Set(nodeUserKey, sortableKeyBytes); err != nil {
+			return existingUser, err
+		}
+	}
+	return existingUser, txn.Commit()
+}
+
+// UpdateNodeId moves the user from oldNodeId to the NodeId, NodeId changes and
+// freeze of user. ErrConflict means the user is no longer on oldNodeId.
+func (repo *UserRepo) UpdateNodeId(userId, oldNodeId string, user domain.User) (domain.User, error) {
+	var existingUser domain.User
+
+	fixedKey := local_store.NewPrefixBuilder(UsersRepoName).
+		AddSubPrefix(userSubNamespace).
+		AddRootID(noneNamespace).
+		AddRange(local_store.FixedRangeKey).
+		AddParentId(userId).
+		Build()
+
+	txn, err := repo.db.NewTxn()
+	if err != nil {
+		return existingUser, err
+	}
+	defer txn.Rollback()
+
+	sortableKeyBytes, err := txn.Get(fixedKey)
+	if local_store.IsNotFoundError(err) {
+		return existingUser, ErrUserNotFound
+	}
+	if err != nil {
+		return existingUser, err
+	}
+	data, err := txn.Get(local_store.DatabaseKey(sortableKeyBytes))
+	if local_store.IsNotFoundError(err) {
+		return existingUser, ErrUserNotFound
+	}
+	if err != nil {
+		return existingUser, err
+	}
+	if err = json.Unmarshal(data, &existingUser); err != nil {
+		return existingUser, err
+	}
+	if existingUser.NodeId != oldNodeId {
+		return existingUser, ErrConflict
+	}
+	existingUser.NodeId = user.NodeId
+	existingUser.NodeIdChanges = user.NodeIdChanges
+	existingUser.NodeIdChangeKey = user.NodeIdChangeKey
+	existingUser.IsFrozen = user.IsFrozen
+
+	bt, err := json.Marshal(existingUser)
+	if err != nil {
+		return existingUser, err
+	}
+	if err = txn.Set(local_store.DatabaseKey(sortableKeyBytes), bt); err != nil {
+		return existingUser, err
+	}
+	if oldNodeId != "" && oldNodeId != existingUser.NodeId {
+		oldNodeKey := local_store.NewPrefixBuilder(UsersRepoName).
+			AddSubPrefix(nodeSubNamespace).
+			AddRootID(oldNodeId).
+			Build()
+		if err = txn.Delete(oldNodeKey); err != nil {
+			return existingUser, err
+		}
+	}
+	if existingUser.NodeId != "" {
+		nodeKey := local_store.NewPrefixBuilder(UsersRepoName).
+			AddSubPrefix(nodeSubNamespace).
+			AddRootID(existingUser.NodeId).
+			Build()
+		if err = txn.Set(nodeKey, sortableKeyBytes); err != nil {
 			return existingUser, err
 		}
 	}
@@ -525,10 +571,10 @@ func (repo *UserRepo) List(limit *uint64, cursor *string) ([]domain.User, string
 }
 
 // Search returns users whose Username, Bio, or NodeId contains the
-// (lower-cased) query. This is a server-side scan-and-filter — it
-// preserves the cursor for incremental pages but still touches every
-// matching record in the prefix range. A true substring index belongs
-// here later; the API shape is forward-compatible.
+// (lower-cased) query, and a whole NodeId only the users who have it. This is a
+// server-side scan-and-filter — it preserves the cursor for incremental pages but
+// still touches every matching record in the prefix range. A true substring index
+// belongs here later; the API shape is forward-compatible.
 func (repo *UserRepo) Search(query string, limit *uint64, cursor *string) ([]domain.User, string, error) {
 	q := strings.ToLower(strings.TrimSpace(query))
 	if q == "" {
@@ -591,6 +637,12 @@ func (repo *UserRepo) Search(query string, limit *uint64, cursor *string) ([]dom
 }
 
 func matchesUserQuery(u domain.User, q string) bool {
+	isNodeId := len(q) == nodeIdLength && strings.HasPrefix(q, nodeIdPrefix)
+	if isNodeId {
+		return slices.ContainsFunc(u.ListNodeIds(), func(nodeId string) bool {
+			return strings.EqualFold(nodeId, q)
+		})
+	}
 	if strings.Contains(strings.ToLower(u.Id), q) {
 		return true
 	}
@@ -600,10 +652,9 @@ func matchesUserQuery(u domain.User, q string) bool {
 	if strings.Contains(strings.ToLower(u.Bio), q) {
 		return true
 	}
-	if strings.Contains(strings.ToLower(u.NodeId), q) {
-		return true
-	}
-	return false
+	return slices.ContainsFunc(u.ListNodeIds(), func(nodeId string) bool {
+		return strings.Contains(strings.ToLower(nodeId), q)
+	})
 }
 
 // Bounds one recommendation scan, so a large bridged import cannot turn it into
@@ -615,12 +666,14 @@ const (
 
 // resolveNetwork works out which network a user is on. Rows written before the
 // network tag existed carry none; a ULID id is what marks those as Warpnet.
-func resolveNetwork(u domain.User) string {
-	if u.Network != "" && bridge.IsBridged(u.Network) {
+// resolveNetwork tells a bridged user, whose record names another network,
+// from a native one, tagged with this node's network or a name it once had.
+func resolveNetwork(u domain.User, nodeNetwork string) string {
+	if !slices.Contains([]string{"", DefaultWarpnetUserNetwork, mainnetNetwork, testnetNetwork, nodeNetwork}, u.Network) {
 		return u.Network
 	}
 	if u.Network != "" || isULID(u.Id) {
-		return warpnet.WarpnetName
+		return DefaultWarpnetUserNetwork
 	}
 	return ""
 }
@@ -678,7 +731,7 @@ func (repo *UserRepo) WhoToFollow(network string, limit *uint64, cursor *string)
 				if err := json.Unmarshal(item.Value, &u); err != nil {
 					return nil, "", err
 				}
-				if !u.IsOffline && resolveNetwork(u) == network {
+				if !u.IsOffline && resolveNetwork(u, repo.network) == network {
 					found = append(found, u)
 				}
 			}

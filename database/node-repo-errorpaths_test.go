@@ -34,6 +34,7 @@ import (
 	"time"
 
 	local_store "github.com/Warp-net/warpnet/database/local-store"
+	"github.com/Warp-net/warpnet/domain"
 	datastore "github.com/ipfs/go-datastore"
 	dsq "github.com/ipfs/go-datastore/query"
 	"github.com/stretchr/testify/require"
@@ -69,12 +70,12 @@ func TestNodeRepoNilGuards(t *testing.T) {
 	}
 
 	var nilRepo *NodeRepo
-	require.ErrorIs(t, nilRepo.BlocklistExponential("peer"), ErrNilNodeRepo)
-	require.ErrorIs(t, nilRepo.BlocklistPermanent("peer"), ErrNilNodeRepo)
-	require.False(t, nilRepo.IsBlocklisted("peer"))
-	_, err := nilRepo.BlocklistTerm("peer")
+	require.ErrorIs(t, nilRepo.BlocklistExponential([]byte("peer")), ErrNilNodeRepo)
+	require.ErrorIs(t, nilRepo.BlocklistPermanent([]byte("peer")), ErrNilNodeRepo)
+	require.False(t, nilRepo.IsBlocklisted([]byte("peer")))
+	_, err := nilRepo.BlocklistTerm([]byte("peer"))
 	require.ErrorIs(t, err, ErrNilNodeRepo)
-	require.NoError(t, nilRepo.BlocklistRemove("peer"))
+	require.NoError(t, nilRepo.BlocklistRemove([]byte("peer")))
 }
 
 func TestNodeRepoCancelledContext(t *testing.T) {
@@ -311,24 +312,24 @@ func TestNodeRepoBlocklistErrorPaths(t *testing.T) {
 
 	t.Run("EmptyPeerId", func(t *testing.T) {
 		repo := NewNodeRepo(newFaultStore(t))
-		require.Error(t, repo.BlocklistExponential(""))
-		require.Error(t, repo.BlocklistPermanent(""))
-		require.False(t, repo.IsBlocklisted(""))
-		_, err := repo.BlocklistTerm("")
+		require.Error(t, repo.BlocklistExponential([]byte("")))
+		require.Error(t, repo.BlocklistPermanent([]byte("")))
+		require.False(t, repo.IsBlocklisted([]byte("")))
+		_, err := repo.BlocklistTerm([]byte(""))
 		require.Error(t, err)
-		require.NoError(t, repo.BlocklistRemove(""))
+		require.NoError(t, repo.BlocklistRemove([]byte("")))
 	})
 
 	t.Run("ExponentialFaults", func(t *testing.T) {
 		for _, o := range []faultOp{op("Get"), op("SetWithTTL"), op("Set"), op("Commit")} {
 			t.Run(o.String(), func(t *testing.T) {
 				s := newFaultStore(t).arm(o.method, o.nth)
-				require.ErrorIs(t, NewNodeRepo(s).BlocklistExponential(peer), errFault)
+				require.ErrorIs(t, NewNodeRepo(s).BlocklistExponential([]byte(peer)), errFault)
 			})
 		}
 		t.Run("NewTxn", func(t *testing.T) {
 			s := newFaultStore(t).failNewTxn(errFault)
-			require.ErrorIs(t, NewNodeRepo(s).BlocklistExponential(peer), errFault)
+			require.ErrorIs(t, NewNodeRepo(s).BlocklistExponential([]byte(peer)), errFault)
 		})
 	})
 
@@ -336,12 +337,12 @@ func TestNodeRepoBlocklistErrorPaths(t *testing.T) {
 		for _, o := range []faultOp{op("SetWithTTL"), op("Set"), op("Commit")} {
 			t.Run(o.String(), func(t *testing.T) {
 				s := newFaultStore(t).arm(o.method, o.nth)
-				require.ErrorIs(t, NewNodeRepo(s).BlocklistPermanent(peer), errFault)
+				require.ErrorIs(t, NewNodeRepo(s).BlocklistPermanent([]byte(peer)), errFault)
 			})
 		}
 		t.Run("NewTxn", func(t *testing.T) {
 			s := newFaultStore(t).failNewTxn(errFault)
-			require.ErrorIs(t, NewNodeRepo(s).BlocklistPermanent(peer), errFault)
+			require.ErrorIs(t, NewNodeRepo(s).BlocklistPermanent([]byte(peer)), errFault)
 		})
 	})
 
@@ -349,46 +350,46 @@ func TestNodeRepoBlocklistErrorPaths(t *testing.T) {
 		for _, o := range []faultOp{op("Set"), op("Commit")} {
 			t.Run(o.String(), func(t *testing.T) {
 				s := newFaultStore(t)
-				require.NoError(t, NewNodeRepo(s).BlocklistPermanent(peer))
+				require.NoError(t, NewNodeRepo(s).BlocklistPermanent([]byte(peer)))
 				s.arm(o.method, o.nth)
-				require.ErrorIs(t, NewNodeRepo(s).BlocklistRemove(peer), errFault)
+				require.ErrorIs(t, NewNodeRepo(s).BlocklistRemove([]byte(peer)), errFault)
 			})
 		}
 		t.Run("NewTxn", func(t *testing.T) {
 			s := newFaultStore(t).failNewTxn(errFault)
-			require.ErrorIs(t, NewNodeRepo(s).BlocklistRemove(peer), errFault)
+			require.ErrorIs(t, NewNodeRepo(s).BlocklistRemove([]byte(peer)), errFault)
 		})
 	})
 
 	t.Run("TermStoreFails", func(t *testing.T) {
 		s := newFaultStore(t)
-		require.NoError(t, NewNodeRepo(s).BlocklistPermanent(peer))
+		require.NoError(t, NewNodeRepo(s).BlocklistPermanent([]byte(peer)))
 
 		s.arm("db.Get", 1)
-		_, err := NewNodeRepo(s).BlocklistTerm(peer)
+		_, err := NewNodeRepo(s).BlocklistTerm([]byte(peer))
 		require.ErrorIs(t, err, errFault)
 	})
 
 	t.Run("CorruptTermPayload", func(t *testing.T) {
 		s := newFaultStore(t)
 		repo := NewNodeRepo(s)
-		require.NoError(t, repo.BlocklistPermanent(peer))
+		require.NoError(t, repo.BlocklistPermanent([]byte(peer)))
 
 		termKey := local_store.NewPrefixBuilder(repo.prefix).
 			AddSubPrefix(BlocklistSubNamespace).
 			AddSubPrefix(BlocklistTermSubNamespace).
-			AddRootID(peer).
+			AddRootID(peerIdEncoding.EncodeToString([]byte(peer))).
 			Build()
 		require.NoError(t, s.db.Set(termKey, []byte("{not-json")))
 
-		_, err := repo.BlocklistTerm(peer)
+		_, err := repo.BlocklistTerm([]byte(peer))
 		require.Error(t, err)
-		require.Error(t, repo.BlocklistExponential(peer))
+		require.Error(t, repo.BlocklistExponential([]byte(peer)))
 	})
 
 	t.Run("TermOfUnknownPeerIsZero", func(t *testing.T) {
-		term, err := NewNodeRepo(newFaultStore(t)).BlocklistTerm("never-blocked")
+		term, err := NewNodeRepo(newFaultStore(t)).BlocklistTerm([]byte("never-blocked"))
 		require.NoError(t, err)
-		require.Equal(t, BlockLevel(0), term.Level)
+		require.Equal(t, domain.BlockLevel(0), term.Level)
 	})
 }

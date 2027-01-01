@@ -47,7 +47,8 @@ import (
 const testNodeID = "12D3KooWMKZFrp1BDKg9amtkv5zWnLhuUXN32nhqMvbtMdV2hz7j"
 
 type fakeAuthRepo struct {
-	mu sync.Mutex
+	isFirstLogin bool
+	mu           sync.Mutex
 
 	authErr   error
 	authCalls []string
@@ -56,9 +57,10 @@ type fakeAuthRepo struct {
 	setErr   error
 	setOwner []domain.Owner
 
-	token      string
-	privKey    ed25519.PrivateKey
-	logoutSeen int
+	token       string
+	privKey     ed25519.PrivateKey
+	logoutSeen  int
+	phraseCalls int
 }
 
 func newFakeAuthRepo() *fakeAuthRepo {
@@ -70,6 +72,43 @@ func (f *fakeAuthRepo) Authenticate(username, password string) error {
 	defer f.mu.Unlock()
 	f.authCalls = append(f.authCalls, username+":"+password)
 	return f.authErr
+}
+
+func (f *fakeAuthRepo) RestoreAccess(phrase, username, password string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.authCalls = append(f.authCalls, "phrase->"+username+":"+password)
+	return f.authErr
+}
+
+func (f *fakeAuthRepo) ChangePassword(username, password, newUsername, newPassword string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.authCalls = append(f.authCalls, username+":"+password+"->"+newUsername+":"+newPassword)
+	return f.authErr
+}
+
+func (f *fakeAuthRepo) GetNodeIdChanges() ([]domain.NodeIdChange, error)         { return nil, nil }
+func (f *fakeAuthRepo) SetNodeIdChanges([]domain.NodeIdChange) error             { return nil }
+func (f *fakeAuthRepo) ListSimpleNodePrivateKeys() ([]ed25519.PrivateKey, error) { return nil, nil }
+func (f *fakeAuthRepo) IsSimpleNodeId(string, string) (bool, error)              { return false, nil }
+func (f *fakeAuthRepo) IsFirstLogin() bool                                       { return f.isFirstLogin }
+
+func (f *fakeAuthRepo) GetNodeIdChangeKey() (ed25519.PrivateKey, error) {
+	return ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize)), nil
+}
+func (f *fakeAuthRepo) GetFirstNodePrivateKey() ed25519.PrivateKey        { return f.privKey }
+func (f *fakeAuthRepo) DeriveNodePrivateKey() (ed25519.PrivateKey, error) { return f.privKey, nil }
+func (f *fakeAuthRepo) SetNodePrivateKey(ed25519.PrivateKey) error        { return nil }
+func (f *fakeAuthRepo) ListNodePrivateKeys() []ed25519.PrivateKey {
+	return []ed25519.PrivateKey{f.privKey}
+}
+
+func (f *fakeAuthRepo) GetRecoveryPhrase(username, password string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.phraseCalls++
+	return "recovery phrase for " + username + ":" + password, nil
 }
 
 func (f *fakeAuthRepo) SessionToken() string { return f.token }
@@ -123,6 +162,12 @@ func (f *fakeUserRepo) Update(userId string, newUser domain.User) (domain.User, 
 	defer f.mu.Unlock()
 	f.updated = append(f.updated, newUser)
 	return newUser, f.updateErr
+}
+
+func (f *fakeUserRepo) Get(userId string) (domain.User, error) { return domain.User{Id: userId}, nil }
+
+func (f *fakeUserRepo) UpdateNodeId(_, _ string, user domain.User) (domain.User, error) {
+	return user, nil
 }
 
 func (f *fakeUserRepo) snapshot() ([]domain.User, []domain.User) {
@@ -245,6 +290,102 @@ func TestAuthLogin_FirstLoginCreatesOwnerAndUser(t *testing.T) {
 	assert.Equal(t, created[0].Id, updated[0].Id, "the same identity must be carried through")
 }
 
+func TestAuthLogin_FirstLoginHandsOutARecoveryPhrase(t *testing.T) {
+	repo := newFakeAuthRepo()
+	users := &fakeUserRepo{}
+	as := newService(t, repo, users, &domain.AuthNodeInfo{ID: testNodeID})
+
+	resp, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Claude1234$", IsRecoverable: true}, security.PSK{})
+	require.NoError(t, err)
+	assert.Equal(t, "recovery phrase for alice:Claude1234$", resp.RecoveryPhrase)
+}
+
+func TestAuthLogin_LaterLoginHasNoPhrase(t *testing.T) {
+	repo := newFakeAuthRepo()
+	repo.owner = domain.Owner{UserId: "existing-id", Login: "alice", CreatedAt: time.Now().Add(-time.Hour)}
+	as := newService(t, repo, &fakeUserRepo{}, &domain.AuthNodeInfo{ID: testNodeID})
+
+	resp, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Claude1234$", IsRecoverable: true}, security.PSK{})
+	require.NoError(t, err)
+	assert.Empty(t, resp.RecoveryPhrase, "only a sign-up hands out the phrase")
+	assert.Zero(t, repo.phraseCalls)
+}
+
+func TestAuthLogin_FirstLoginWithoutRecoveryHasNoPhrase(t *testing.T) {
+	repo := newFakeAuthRepo()
+	as := newService(t, repo, &fakeUserRepo{}, &domain.AuthNodeInfo{ID: testNodeID})
+
+	resp, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Claude1234$"}, security.PSK{})
+	require.NoError(t, err)
+	assert.Empty(t, resp.RecoveryPhrase)
+	assert.Zero(t, repo.phraseCalls, "a password-only account never gets a phrase")
+}
+
+func TestAuthLogin_RecoveryPhraseSetsANewLoginAndPassword(t *testing.T) {
+	repo := newFakeAuthRepo()
+	repo.owner = domain.Owner{UserId: "existing-id", Login: "alice", CreatedAt: time.Now().Add(-time.Hour)}
+	users := &fakeUserRepo{}
+	as := newService(t, repo, users, &domain.AuthNodeInfo{ID: testNodeID})
+
+	resp, err := as.AuthLogin(event.LoginEvent{RecoveryPhrase: "twenty four words", Username: "carol", Password: "Copper-Island-24-Vivid"}, security.PSK{})
+	require.NoError(t, err)
+	assert.Equal(t, "recovery phrase for carol:Copper-Island-24-Vivid", resp.RecoveryPhrase, "the old phrase is dead, so a new one is shown")
+	assert.Equal(t, []string{"phrase->carol:Copper-Island-24-Vivid"}, repo.authCalls)
+	assert.Equal(t, "alice", repo.GetOwner().Login, "the first login keeps salting the wallet")
+	assert.True(t, as.IsAuthenticated())
+
+	_, err = as.AuthLogin(event.LoginEvent{RecoveryPhrase: "twenty four words", Username: "carol", Password: "weak"}, security.PSK{})
+	assert.ErrorIs(t, err, errMinPasswordLength, "the new password follows the same rules")
+}
+
+func TestAuthLogin_NewPasswordChangesThePassword(t *testing.T) {
+	repo := newFakeAuthRepo()
+	repo.owner = domain.Owner{UserId: "existing-id", Login: "alice", CreatedAt: time.Now().Add(-time.Hour)}
+	as := newService(t, repo, &fakeUserRepo{}, &domain.AuthNodeInfo{ID: testNodeID})
+
+	_, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Claude1234$", NewPassword: "weak"}, security.PSK{})
+	assert.ErrorIs(t, err, errMinPasswordLength, "the new password follows the same rules")
+	assert.Empty(t, repo.authCalls)
+
+	resp, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Claude1234$", NewLogin: "carol", NewPassword: " Copper-Island-24-Vivid "}, security.PSK{})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"alice:Claude1234$->carol:Copper-Island-24-Vivid"}, repo.authCalls)
+	assert.Empty(t, resp.RecoveryPhrase, "changing the password turns the phrase off")
+	assert.Zero(t, repo.phraseCalls)
+	assert.Equal(t, "alice", repo.GetOwner().Login, "the first login keeps salting the wallet")
+	assert.True(t, as.IsAuthenticated())
+}
+
+func TestAuthLogin_RefusesANewPasswordThatIsEasyToGuess(t *testing.T) {
+	for name, message := range map[string]event.LoginEvent{
+		"a sign-up": {Username: "alice", Password: "Summer2026!"},
+		"a change":  {Username: "alice", Password: "Claude1234$", NewLogin: "carol", NewPassword: "Summer2026!"},
+		"a phrase":  {Username: "carol", Password: "Summer2026!", RecoveryPhrase: "twenty four words"},
+	} {
+		repo := newFakeAuthRepo()
+		repo.isFirstLogin = true
+		_, err := newService(t, repo, &fakeUserRepo{}, &domain.AuthNodeInfo{ID: testNodeID}).AuthLogin(message, security.PSK{})
+		assert.ErrorIs(t, err, errPasswordEasyToGuess, name)
+		assert.Empty(t, repo.authCalls, name)
+	}
+
+	repo := newFakeAuthRepo()
+	repo.owner = domain.Owner{UserId: "existing-id", Login: "alice"}
+	_, err := newService(t, repo, &fakeUserRepo{}, &domain.AuthNodeInfo{ID: testNodeID}).
+		AuthLogin(event.LoginEvent{Username: "alice", Password: "Claude1234$"}, security.PSK{})
+	assert.NoError(t, err, "an account that exists still logs in")
+}
+
+func TestAuthLogin_NewLoginNeedsANewPassword(t *testing.T) {
+	repo := newFakeAuthRepo()
+	repo.owner = domain.Owner{UserId: "existing-id", Login: "alice", CreatedAt: time.Now().Add(-time.Hour)}
+	as := newService(t, repo, &fakeUserRepo{}, &domain.AuthNodeInfo{ID: testNodeID})
+
+	_, err := as.AuthLogin(event.LoginEvent{Username: "alice", Password: "Claude1234$", NewLogin: "carol"}, security.PSK{})
+	assert.ErrorIs(t, err, errEmptyPassword, "a new login alone is not a plain login")
+	assert.Empty(t, repo.authCalls)
+}
+
 func TestAuthLogin_OwnerKeepsTheLogin(t *testing.T) {
 	t.Run("a first login stores the login on the owner, not on the profile", func(t *testing.T) {
 		repo := newFakeAuthRepo()
@@ -278,7 +419,7 @@ func TestAuthLogin_OwnerKeepsTheLogin(t *testing.T) {
 		assert.Empty(t, created)
 	})
 
-	t.Run("the login is not compared with the stored one: the opened store proves it", func(t *testing.T) {
+	t.Run("a changed login opens the store but keeps the stored one: it salts the wallet", func(t *testing.T) {
 		repo := newFakeAuthRepo()
 		repo.owner = domain.Owner{UserId: "existing-id", Login: "alice", CreatedAt: time.Now().Add(-time.Hour)}
 		users := &fakeUserRepo{}
@@ -287,7 +428,7 @@ func TestAuthLogin_OwnerKeepsTheLogin(t *testing.T) {
 		_, err := as.AuthLogin(event.LoginEvent{Username: "bob", Password: "Claude1234$"}, security.PSK{})
 		require.NoError(t, err)
 		assert.True(t, as.IsAuthenticated())
-		assert.Equal(t, "bob", repo.GetOwner().Login)
+		assert.Equal(t, "alice", repo.GetOwner().Login)
 		assert.Equal(t, "existing-id", repo.GetOwner().UserId)
 	})
 }

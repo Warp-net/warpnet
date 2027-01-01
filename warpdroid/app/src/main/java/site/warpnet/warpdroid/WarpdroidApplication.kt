@@ -24,6 +24,7 @@ import android.os.StrictMode
 import androidx.core.content.edit
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.work.Configuration
@@ -50,12 +51,17 @@ import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.conscrypt.Conscrypt
 import site.warpnet.transport.ConnectionState
 import site.warpnet.transport.WarpnetClient
 import site.warpnet.warpdroid.components.logviewer.LogBuffer
 import site.warpnet.warpdroid.components.logviewer.LogBufferTree
+import site.warpnet.warpdroid.voices.VoicePlayer
 import site.warpnet.warpdroid.worker.PairRefreshWorker
 import timber.log.Timber
 
@@ -93,6 +99,9 @@ class WarpdroidApplication :
 
     @Inject
     lateinit var warpnetRepository: WarpnetRepository
+
+    @Inject
+    lateinit var voicePlayer: VoicePlayer
 
     private val transportScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -203,6 +212,7 @@ class WarpdroidApplication :
             warpnetClient.unpaired.collect {
                 if (warpnetClient.state.value == ConnectionState.Uninitialised) return@collect
                 Timber.tag(TAG).w("desktop node no longer knows this device; resetting pairing")
+                withContext(Dispatchers.Main) { voicePlayer.reset() }
                 pairedNodeStore.clear()
                 warpnetClient.shutdown()
                 startActivity(
@@ -239,15 +249,31 @@ class WarpdroidApplication :
                         Timber.tag(TAG).i("app backgrounded — push service active, keeping libp2p host alive")
                         return
                     }
-                    Timber.tag(TAG).i("app backgrounded — pausing libp2p host")
                     notificationHelper.stopOpportunisticRefresh()
-                    transportScope.launch {
-                        connectionMonitor.stop()
-                        warpnetClient.pause()
-                    }
+                    if (voicePlayer.state.value.isPlaying) return
+                    Timber.tag(TAG).i("app backgrounded — pausing libp2p host")
+                    transportScope.launch { pauseHost() }
                 }
             },
         )
+
+        transportScope.launch {
+            voicePlayer.state.map { it.isPlaying }.distinctUntilChanged().drop(1).collect { isPlaying ->
+                val isShown = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                if (isShown || WarpnetNotificationService.isRunning) return@collect
+                if (isPlaying) resumeHost() else pauseHost()
+            }
+        }
+    }
+
+    private suspend fun resumeHost() {
+        warpnetClient.resume()
+        connectionMonitor.start()
+    }
+
+    private suspend fun pauseHost() {
+        connectionMonitor.stop()
+        warpnetClient.pause()
     }
 
     override val workManagerConfiguration: Configuration

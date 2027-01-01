@@ -26,7 +26,7 @@ func TestProbesOfASeriesShareOneSocket(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, local, local2, "every probe of a series goes out of one socket")
 
-	o.lastProbe = o.lastProbe.Add(-seriesIdle - 1)
+	o.ObserveTargets(1)
 	local3, _, err := o.ObserveAddr(context.Background(), "11.0.0.1:6881")
 	require.NoError(t, err)
 	require.NotEqual(t, local, local3, "a new series takes a new socket")

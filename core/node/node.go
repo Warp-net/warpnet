@@ -46,6 +46,7 @@ import (
 	"github.com/Warp-net/warpnet/core/relay"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/domain"
 	warpevent "github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
 	"github.com/libp2p/go-libp2p"
@@ -120,10 +121,10 @@ type WarpNode struct {
 func NewWarpNode(
 	ctx context.Context,
 	ratings PeersRatings,
-	limits ratelimit.Settings,
+	limits domain.RateLimitSettings,
 	opts ...warpnet.WarpOption,
 ) (*WarpNode, error) {
-	limits = limits.WithDefaults()
+	limits = ratelimit.ApplyDefaults(limits)
 	limiter := ratelimit.NewConfigurableLimiter(nil)
 
 	manager, err := warpnet.NewConnManager(limiter, limits.NetworkLowWater, limits.NetworkHighWater)
@@ -147,10 +148,9 @@ func NewWarpNode(
 		libp2p.ConnectionManager(manager),
 		libp2p.DisableMetrics(),
 		libp2p.Muxer(yamux.ID, &ya),
-		warpnet.NewEnableHolePunchingOption(holepunch.NewHolepunchTracer()),
-		relay.NewRelayServiceOption(refusals),
 	}
 
+	opts = append([]warpnet.WarpOption{warpnet.NewEnableHolePunchingOption(holepunch.NewHolepunchTracer())}, opts...)
 	opts = append(opts, managersOpts...)
 
 	node, err := warpnet.NewP2PNode(opts...)
@@ -553,6 +553,10 @@ func (n *WarpNode) Prioritizer() Prioritizer {
 // far longer than the default one-minute self-stream budget.
 const importStreamDeadline = 10 * time.Minute
 
+// restoreStreamDeadline lets the restore route wait for peers that know the
+// account and take its tweets and images from them.
+const restoreStreamDeadline = 30 * time.Minute
+
 func (n *WarpNode) SelfStream(
 	from, to warpnet.WarpPeerID, path stream.WarpRoute, data any,
 ) (_ []byte, err error) {
@@ -581,8 +585,11 @@ func (n *WarpNode) SelfStream(
 	}()
 
 	deadline := time.Minute
-	if string(path) == warpevent.PRIVATE_POST_IMPORT_TWITTER_TWEET {
+	switch string(path) {
+	case warpevent.PRIVATE_POST_IMPORT_TWITTER_TWEET:
 		deadline = importStreamDeadline
+	case warpevent.PRIVATE_POST_RESTORE:
+		deadline = restoreStreamDeadline
 	}
 
 	_ = streamServer.SetDeadline(time.Now().Add(deadline))

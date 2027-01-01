@@ -6,9 +6,6 @@ vi.mock('@/service/service', () => ({
     signInUser: vi.fn(),
     isFirstRun: vi.fn(),
     consumePendingDeepLink: vi.fn(),
-    isDesktopNode: vi.fn(),
-    selectNetwork: vi.fn(),
-    network: vi.fn(),
     resumeSession: vi.fn(),
     isDemo: vi.fn(), // demo mode
   },
@@ -60,9 +57,6 @@ beforeEach(() => {
   warpnetService.signInUser.mockResolvedValue(undefined);
   warpnetService.isFirstRun.mockResolvedValue(true);
   warpnetService.consumePendingDeepLink.mockResolvedValue("");
-  warpnetService.isDesktopNode.mockReturnValue(true);
-  warpnetService.selectNetwork.mockResolvedValue(undefined);
-  warpnetService.network.mockResolvedValue('warpnet');
   sessionStorage.clear();
 });
 
@@ -74,6 +68,14 @@ describe('Root.vue', () => {
       await screen.findByText(/Follow your interests/i)
     ).toBeInTheDocument();
     expect(screen.getByText(/Join the conversation/i)).toBeInTheDocument();
+  });
+
+  it('offers to restore an account on first run, in place of the sign-up', async () => {
+    renderRoot({ firstRun: true });
+
+    await fireEvent.click(await screen.findByRole('button', { name: 'Restore account' }));
+    expect(screen.getByTestId('login-stub')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Sign up$/ })).not.toBeInTheDocument();
   });
 
   it('shows the Sign up button on first run', async () => {
@@ -92,6 +94,24 @@ describe('Root.vue', () => {
     expect(
       screen.queryByRole('button', { name: /^Sign up$/ })
     ).not.toBeInTheDocument();
+  });
+
+  it('offers the sign-up and the restore again after a first start cut short', async () => {
+    warpnetService.isFirstRun.mockResolvedValueOnce(false).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    render(Root, {
+      global: {
+        mocks: { $router: { push: routerPush, replace: routerReplace } },
+        directives: { escape: () => {} },
+        stubs: { LogInComponent: { template: '<button @click="$emit(\'failed\')">fail</button>' }, ProgressBar: true },
+      },
+    });
+    await fireEvent.click(await screen.findByRole('button', { name: 'fail' }));
+    expect(await screen.findByRole('button', { name: 'fail' })).toBeInTheDocument(); // a wrong password changes nothing
+
+    await fireEvent.click(screen.getByRole('button', { name: 'fail' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('The first start on this device was cut short');
+    expect(screen.getByRole('button', { name: 'Sign up' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Restore account' })).toBeInTheDocument();
   });
 
   it('shows the loader while the first-run probe is pending', async () => {
@@ -162,6 +182,8 @@ describe('Root.vue', () => {
     // Step 4: final Sign up (two "Sign up" buttons exist now — the landing one
     // and the modal one; the latter appears after the flow reaches step 4).
     await screen.findByText(/Step 4 of 4/i);
+    expect(screen.getByLabelText(/With a recovery phrase/)).toBeChecked();
+    await fireEvent.click(screen.getByLabelText(/Login and password only/));
     const signUpButtons = screen.getAllByRole('button', { name: /^Sign up$/ });
     await fireEvent.click(signUpButtons[signUpButtons.length - 1]);
 
@@ -169,33 +191,10 @@ describe('Root.vue', () => {
       expect(warpnetService.signInUser).toHaveBeenCalledWith({
         username: 'alice',
         password: STRONG_PASSWORD,
+        isRecoverable: false,
       });
       expect(routerPush).toHaveBeenCalledWith({ name: 'Home' });
     });
-  });
-
-  it('relaunches on the network picked on the landing page', async () => {
-    renderRoot({ firstRun: true });
-
-    await fireEvent.update(await screen.findByLabelText(/Network/i), 'testnet');
-
-    await waitFor(() => {
-      expect(warpnetService.selectNetwork).toHaveBeenCalledWith('testnet');
-    });
-
-    // Re-picking the active network is a no-op, not a relaunch.
-    warpnetService.selectNetwork.mockClear();
-    await fireEvent.update(screen.getByLabelText(/Network/i), 'warpnet');
-    expect(warpnetService.selectNetwork).not.toHaveBeenCalled();
-  });
-
-  it('hides the network selector and the loader on the browser dashboard (remote node)', async () => {
-    warpnetService.isDesktopNode.mockReturnValue(false);
-    renderRoot({ firstRun: true });
-
-    await screen.findByRole('button', { name: /^Sign up$/ });
-    expect(screen.queryByLabelText(/Network/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Loading/)).not.toBeInTheDocument();
   });
 
   it('shows a sign-up error when signInUser rejects (error state)', async () => {
@@ -421,5 +420,41 @@ describe('Root.vue session resume', () => {
       await screen.findByRole('button', { name: /^Sign up$/ })
     ).toBeInTheDocument();
     expect(routerReplace).not.toHaveBeenCalled();
+  });
+
+  it('holds Home back until the new recovery phrase is written down', async () => {
+    const words = 'abandon ability able about above absent absorb abstract absurd abuse access accident'.split(' ');
+    warpnetService.signInUser.mockResolvedValue({ recoveryPhrase: words.join(' ') });
+    renderRoot({ firstRun: true });
+
+    await fireEvent.click(await screen.findByRole('button', { name: /^Sign up$/ }));
+    await fireEvent.update(await screen.findByLabelText(/Login/i), 'alice');
+    await fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    for (const cb of await screen.findAllByRole('checkbox')) {
+      await fireEvent.click(cb);
+    }
+    await fireEvent.click(await screen.findByRole('button', { name: 'Next' }));
+    await fireEvent.update(await screen.findByLabelText('Password'), STRONG_PASSWORD);
+    await fireEvent.update(await screen.findByLabelText('Confirm password'), STRONG_PASSWORD);
+    await fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    await screen.findByText(/Step 4 of 4/i);
+    const signUpButtons = screen.getAllByRole('button', { name: /^Sign up$/ });
+    await fireEvent.click(signUpButtons[signUpButtons.length - 1]);
+
+    await screen.findByText('Your recovery phrase');
+    expect(warpnetService.signInUser).toHaveBeenCalledWith(expect.objectContaining({ isRecoverable: true }));
+    const confirm = await screen.findByRole('button', { name: 'I wrote them down' });
+    expect(confirm).toBeDisabled();
+    expect(routerPush).not.toHaveBeenCalled();
+
+    for (const input of screen.getAllByLabelText(/Word #\d+/)) {
+      const n = Number(input.closest('label').textContent.match(/Word #(\d+)/)[1]);
+      await fireEvent.update(input, words[n - 1]);
+    }
+    await fireEvent.click(confirm);
+
+    await waitFor(() => {
+      expect(routerPush).toHaveBeenCalledWith({ name: 'Home' });
+    });
   });
 });

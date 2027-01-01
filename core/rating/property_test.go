@@ -41,7 +41,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const propertyRuns = 200
+// propertyRuns is how many random histories a property is checked against. The
+// generators are seeded, so a short run checks the first ones of the full run.
+func propertyRuns() int {
+	if testing.Short() {
+		return 60
+	}
+	return 200
+}
 
 var allDimensions = []Dimension{Network, Application, Moderation}
 
@@ -148,7 +155,7 @@ func ownPenaltyOracle(records []domain.RatingRecord, self string, dim Dimension,
 
 func TestPropertyEveryScoreStaysInRange(t *testing.T) {
 	rng := rand.New(rand.NewPCG(1, 2))
-	for run := range propertyRuns {
+	for run := range propertyRuns() {
 		clock := newClock()
 		w := newWorld(t, rng, clock.Now(), worldSpec{
 			observers: rng.IntN(6), withSelf: rng.IntN(2) == 0,
@@ -178,7 +185,7 @@ func TestPropertyEveryScoreStaysInRange(t *testing.T) {
 func TestPropertyRemoteEvidenceIsBounded(t *testing.T) {
 	rng := rand.New(rand.NewPCG(3, 4))
 	lowest := MaxScore
-	for run := range propertyRuns {
+	for run := range propertyRuns() {
 		clock := newClock()
 		observers := 1 + rng.IntN(8)
 		w := newWorld(t, rng, clock.Now(), worldSpec{observers: observers, maxAge: withinRetention})
@@ -201,7 +208,7 @@ func TestPropertyRemoteEvidenceIsBounded(t *testing.T) {
 func TestPropertyFirstHandScoreMatchesTheRules(t *testing.T) {
 	rng := rand.New(rand.NewPCG(5, 6))
 	seen := map[Tier]bool{}
-	for run := range propertyRuns {
+	for run := range propertyRuns() {
 		clock := newClock()
 		w := newWorld(t, rng, clock.Now(), worldSpec{
 			withSelf: true,
@@ -222,7 +229,7 @@ func TestPropertyFirstHandScoreMatchesTheRules(t *testing.T) {
 
 func TestPropertyMoreFirstHandEvidenceNeverRaisesTheScore(t *testing.T) {
 	rng := rand.New(rand.NewPCG(7, 8))
-	for run := range propertyRuns / 4 {
+	for run := range propertyRuns() / 4 {
 		clock := newClock()
 		w := newWorld(t, rng, clock.Now(), worldSpec{
 			observers: rng.IntN(4), withSelf: rng.IntN(2) == 0, maxAge: withinRetention,
@@ -245,7 +252,7 @@ func TestPropertyMoreFirstHandEvidenceNeverRaisesTheScore(t *testing.T) {
 // accusers themselves, time alone never lowers a score.
 func TestPropertyTimeAloneNeverLowersAScore(t *testing.T) {
 	rng := rand.New(rand.NewPCG(9, 10))
-	for run := range propertyRuns / 2 {
+	for run := range propertyRuns() / 2 {
 		clock := newClock()
 		w := newWorld(t, rng, clock.Now(), worldSpec{
 			observers: rng.IntN(5), withSelf: true, maxAge: withinRetention,
@@ -268,7 +275,7 @@ func TestPropertyTimeAloneNeverLowersAScore(t *testing.T) {
 // back from disk after a restart, changes nothing.
 func TestPropertyArrivalOrderAndRestartDoNotMatter(t *testing.T) {
 	rng := rand.New(rand.NewPCG(11, 12))
-	for run := range propertyRuns / 2 {
+	for run := range propertyRuns() / 2 {
 		clock := newClock()
 		w := newWorld(t, rng, clock.Now(), worldSpec{
 			observers: rng.IntN(6), withSelf: rng.IntN(2) == 0, maxAge: withinRetention,
@@ -311,7 +318,7 @@ func TestPropertyArrivalOrderAndRestartDoNotMatter(t *testing.T) {
 // concluded, recomputed here without the engine.
 func TestPropertyViewIsTheMedianOfObservers(t *testing.T) {
 	rng := rand.New(rand.NewPCG(13, 14))
-	for run := range propertyRuns {
+	for run := range propertyRuns() {
 		clock := newClock()
 		w := newWorld(t, rng, clock.Now(), worldSpec{
 			observers: 1 + rng.IntN(7), withSelf: rng.IntN(2) == 0,
@@ -355,7 +362,7 @@ func TestPropertyViewIsTheMedianOfObservers(t *testing.T) {
 
 func TestPropertySignaturesSurviveTheWireAndNothingElse(t *testing.T) {
 	rng := rand.New(rand.NewPCG(15, 16))
-	for run := range propertyRuns {
+	for run := range propertyRuns() {
 		clock := newClock()
 		w := newWorld(t, rng, clock.Now(), worldSpec{observers: 1, maxAge: withinRetention})
 		rec := w.records[rng.IntN(len(w.records))]

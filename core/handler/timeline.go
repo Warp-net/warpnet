@@ -51,6 +51,10 @@ type TimelineFetcher interface {
 	GetTimeline(string, *uint64, *string) ([]domain.Tweet, string, error)
 }
 
+type TimelineMutesReader interface {
+	IsMuted(userId string) (bool, error)
+}
+
 type TimelineUserFetcher interface {
 	Get(userId string) (user domain.User, err error)
 	GetByNodeID(nodeID string) (user domain.User, err error)
@@ -71,11 +75,11 @@ type TimelineImageHashStorer interface {
 	SetImageHashes(h domain.TweetImageHashes) error
 }
 
-type TimelineRecommender interface {
-	ShareTweet(reason domain.RecommendationReason, authorId, tweetId string) error
+type TimelineVoicesValidator interface {
+	ValidateAttached(tweet domain.Tweet) error
 }
 
-func StreamTimelineHandler(repo TimelineFetcher) warpnet.WarpHandlerFunc {
+func StreamTimelineHandler(repo TimelineFetcher, mutes TimelineMutesReader) warpnet.WarpHandlerFunc {
 	pool := warpnet.NewObjectPool[event.GetTimelineEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
 		ev := pool.Get()
@@ -88,13 +92,30 @@ func StreamTimelineHandler(repo TimelineFetcher) warpnet.WarpHandlerFunc {
 			return nil, warpnet.WarpError("empty user id")
 		}
 
-		timeline, cursor, err := repo.GetTimeline(ev.UserId, ev.Limit, ev.Cursor)
-		if err != nil {
-			return nil, err
-		}
-
-		if timeline == nil {
+		var (
 			timeline = []domain.Tweet{}
+			cursor   string
+			next     = ev.Cursor
+		)
+		for len(timeline) == 0 {
+			var page []domain.Tweet
+			page, cursor, err = repo.GetTimeline(ev.UserId, ev.Limit, next)
+			if err != nil {
+				return nil, err
+			}
+			for _, tweet := range page {
+				isMuted, err := isTimelineTweetMuted(mutes, tweet)
+				if err != nil {
+					return nil, err
+				}
+				if !isMuted {
+					timeline = append(timeline, tweet)
+				}
+			}
+			if len(page) == 0 || cursor == "" || cursor == event.EndCursor {
+				break
+			}
+			next = &cursor
 		}
 		return event.TweetsResponse{
 			Cursor: cursor,
@@ -109,6 +130,7 @@ func StreamTimelineNewTweetHandler(
 	userRepo TimelineUserFetcher,
 	ratings TimelinePeersRatings,
 	copyRepo TimelineImageHashStorer,
+	voices TimelineVoicesValidator,
 ) warpnet.WarpHandlerFunc {
 	pool := warpnet.NewObjectPool[event.NewTweetEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
@@ -131,6 +153,9 @@ func StreamTimelineNewTweetHandler(
 			return nil, timeline.BlockTweet(ev.Id)
 		}
 		if err := validateTimelineTweet(*ev); err != nil {
+			return nil, err
+		}
+		if err := voices.ValidateAttached(*ev); err != nil {
 			return nil, err
 		}
 
@@ -193,11 +218,19 @@ func ingestTweet(
 	return event.Accepted, nil
 }
 
+func isTimelineTweetMuted(mutes TimelineMutesReader, tweet domain.Tweet) (bool, error) {
+	isMuted, err := mutes.IsMuted(tweet.UserId)
+	if err != nil || isMuted || tweet.RetweetedBy == nil {
+		return isMuted, err
+	}
+	return mutes.IsMuted(*tweet.RetweetedBy)
+}
+
 func validateTimelineTweet(ev event.NewTweetEvent) error {
 	if ev.UserId == "" {
 		return warpnet.WarpError("empty user id")
 	}
-	if ev.Text == "" && !ev.IsSponsored() {
+	if ev.Text == "" && !ev.IsSponsored() && len(ev.Voices) == 0 {
 		return warpnet.WarpError("empty tweet text")
 	}
 	if len(ev.Text) > timelineTweetByteLimit {

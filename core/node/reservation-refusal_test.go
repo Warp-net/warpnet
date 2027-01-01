@@ -39,6 +39,7 @@ import (
 	"github.com/Warp-net/warpnet/core/ratelimit"
 	"github.com/Warp-net/warpnet/core/rating"
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/libp2p/go-libp2p"
 	"github.com/libp2p/go-libp2p/core/host"
@@ -52,12 +53,14 @@ import (
 
 type staticBlocklist map[string]bool
 
-func (b staticBlocklist) IsBlocklisted(peerId string) bool { return b[peerId] }
+func (b staticBlocklist) IsBlocklisted(peerId []byte) bool {
+	return b[warpnet.WarpPeerID(peerId).String()]
+}
 
 func newRelayTestNode(t *testing.T, opts ...warpnet.WarpOption) *node.WarpNode {
 	t.Helper()
 	opts = append(opts, libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
-	n, err := node.NewWarpNode(t.Context(), nil, ratelimit.Settings{}, opts...)
+	n, err := node.NewWarpNode(t.Context(), nil, domain.RateLimitSettings{}, opts...)
 	require.NoError(t, err)
 	t.Cleanup(n.StopNode)
 	return n
@@ -81,7 +84,7 @@ func dialThroughRelay(h host.Host, relayAddr ma.Multiaddr, dest peer.ID) error {
 func TestRelayRefusesReservationToAPeerTheDestinationBlocked(t *testing.T) {
 	relayNode := newRelayTestNode(t)
 	mw := middleware.NewWarpMiddleware(
-		relayNode.Node().ID(), nil, ratelimit.NewStreamLimiter(ratelimit.Settings{}, rating.NewPeersRatings()),
+		relayNode.Node().ID(), nil, ratelimit.NewStreamLimiter(domain.RateLimitSettings{}, rating.NewPeersRatings()),
 	)
 	t.Cleanup(mw.Close)
 	relayNode.SetStreamMiddlewares(mw.AuthMiddleware)

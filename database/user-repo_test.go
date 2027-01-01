@@ -34,14 +34,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Warp-net/warpnet/core/warpnet"
 	local_store "github.com/Warp-net/warpnet/database/local-store"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/google/uuid"
 	"github.com/oklog/ulid/v2"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
-	"go.uber.org/goleak"
 )
 
 type UserRepoTestSuite struct {
@@ -52,19 +50,8 @@ type UserRepoTestSuite struct {
 }
 
 func (s *UserRepoTestSuite) SetupSuite() {
-	var err error
-	s.db, err = local_store.New("", local_store.DefaultOptions().WithInMemory(true))
-	s.Require().NoError(err)
-
-	authRepo := NewAuthRepo(s.db, "test")
-	err = authRepo.Authenticate("test", "test")
-	s.Require().NoError(err)
-
-	s.repo = NewUserRepo(s.db)
-}
-
-func (s *UserRepoTestSuite) TearDownSuite() {
-	s.db.Close()
+	s.db = newTestDB(s.T())
+	s.repo = NewUserRepo(s.db, "testnet")
 }
 
 func (s *UserRepoTestSuite) TestCreateAndGetUser() {
@@ -81,49 +68,6 @@ func (s *UserRepoTestSuite) TestCreateAndGetUser() {
 	s.Require().NoError(err)
 	s.Equal(user.Id, fetched.Id)
 	s.Equal(user.Username, fetched.Username)
-}
-
-type stubNewUserNotifier struct {
-	added []domain.Notification
-}
-
-func (s *stubNewUserNotifier) Add(n domain.Notification) error {
-	s.added = append(s.added, n)
-	return nil
-}
-
-func (s *UserRepoTestSuite) TestNotifiesOnNewUser() {
-	notifier := &stubNewUserNotifier{}
-	repo := NewUserRepoNotifying(s.db, notifier, "owner-notify")
-
-	_, err := repo.Create(domain.User{Id: "newbie-1", Username: "newbie"})
-	s.Require().NoError(err)
-	s.Require().Len(notifier.added, 1)
-	s.Equal(domain.NotificationNewUserType, notifier.added[0].Type)
-	s.Equal("owner-notify", notifier.added[0].RecepientId)
-	s.Equal("newbie joined Warpnet", notifier.added[0].Text)
-
-	// A duplicate must not notify.
-	_, err = repo.Create(domain.User{Id: "newbie-1", Username: "newbie"})
-	s.Require().ErrorIs(err, ErrUserAlreadyExists)
-	s.Len(notifier.added, 1)
-
-	// The owner's own record must not notify.
-	_, err = repo.Create(domain.User{Id: "owner-notify", Username: "me"})
-	s.Require().NoError(err)
-	s.Len(notifier.added, 1)
-
-	// Username-less user falls back to id in the text.
-	_, err = repo.Create(domain.User{Id: "newbie-2"})
-	s.Require().NoError(err)
-	s.Require().Len(notifier.added, 2)
-	s.Equal("newbie-2 joined Warpnet", notifier.added[1].Text)
-}
-
-func (s *UserRepoTestSuite) TestPlainRepoDoesNotNotify() {
-	// A plain repo has a nil notifier: Create must not panic.
-	_, err := NewUserRepo(s.db).Create(domain.User{Id: "plain-user", Username: "plain"})
-	s.Require().NoError(err)
 }
 
 func (s *UserRepoTestSuite) TestUpdateUser() {
@@ -218,6 +162,61 @@ func (s *UserRepoTestSuite) TestSearch() {
 	s.True(ids["u-alice"], "should match by username")
 	s.True(ids["u-carol"], "should match by bio substring")
 	s.False(ids["u-bob"], "should not match unrelated user")
+}
+
+func (s *UserRepoTestSuite) TestSearch_AWholeNodeIdFindsOnlyItsUser() {
+	const nodeId = "12D3KooWK99VoVxNE7XzyBwXEzW7xhK7Gpv85r9F3V3fyKSUKPH5"
+	for i := range 25 {
+		_, err := s.repo.Create(domain.User{Id: fmt.Sprintf("a-decoy-%d", i), Username: nodeId, Bio: "see " + nodeId})
+		s.Require().NoError(err)
+	}
+	_, err := s.repo.Create(domain.User{Id: "z-victim", Username: "victim", NodeId: nodeId})
+	s.Require().NoError(err)
+
+	hits, _, err := s.repo.Search(nodeId, nil, nil)
+	s.Require().NoError(err)
+	s.Require().Len(hits, 1)
+	s.Equal("z-victim", hits[0].Id)
+}
+
+func (s *UserRepoTestSuite) TestAnUpdateNeverChangesTheNodeIdChangeKey() {
+	key := []byte("NodeId change key")
+	_, err := s.repo.Create(domain.User{Id: "u-change", NodeId: "node-change"})
+	s.Require().NoError(err)
+	_, err = s.repo.Update("u-change", domain.User{NodeIdChangeKey: key})
+	s.Require().NoError(err)
+	stored, err := s.repo.Get("u-change")
+	s.Require().NoError(err)
+	s.Empty(stored.NodeIdChangeKey)
+
+	_, err = s.repo.UpdateNodeId("u-change", "node-change", domain.User{NodeId: "node-change", NodeIdChangeKey: key})
+	s.Require().NoError(err)
+	stored, err = s.repo.Get("u-change")
+	s.Require().NoError(err)
+	s.Equal(key, stored.NodeIdChangeKey)
+
+	_, err = s.repo.Create(domain.User{Id: "u-met", NodeId: "node-met", NodeIdChangeKey: key})
+	s.Require().NoError(err)
+	stored, err = s.repo.Get("u-met")
+	s.Require().NoError(err)
+	s.Equal(key, stored.NodeIdChangeKey, "the first record brings it")
+}
+
+func (s *UserRepoTestSuite) TestASignedProfileOfAnySizeIsNotKept() {
+	small, huge := &domain.SignedRecord{Body: "small"}, &domain.SignedRecord{Body: strings.Repeat("x", maxSignedProfileSize+1)}
+	_, err := s.repo.Create(domain.User{Id: "u-signed", SignedRecord: huge})
+	s.Require().NoError(err)
+	stored, err := s.repo.Get("u-signed")
+	s.Require().NoError(err)
+	s.Nil(stored.SignedRecord)
+
+	_, err = s.repo.Update("u-signed", domain.User{SignedRecord: small})
+	s.Require().NoError(err)
+	_, err = s.repo.Update("u-signed", domain.User{SignedRecord: huge})
+	s.Require().NoError(err)
+	stored, err = s.repo.Get("u-signed")
+	s.Require().NoError(err)
+	s.Equal(small, stored.SignedRecord, "the last good one stays")
 }
 
 func (s *UserRepoTestSuite) TestSearch_CaseInsensitive() {
@@ -332,7 +331,7 @@ func (s *UserRepoTestSuite) TestWhoToFollow_SurfacesBuriedNativePeer() {
 	s.Require().NoError(err)
 
 	limit := uint64(20)
-	recs, _, err := s.repo.WhoToFollow(warpnet.WarpnetName, &limit, nil)
+	recs, _, err := s.repo.WhoToFollow(DefaultWarpnetUserNetwork, &limit, nil)
 	s.Require().NoError(err)
 
 	got := map[string]bool{}
@@ -386,11 +385,7 @@ func (s *UserRepoTestSuite) TestUpdateRefreshesCounts() {
 // every other test, which would decide which ones get picked.
 func newWhoToFollowRepo(t *testing.T) *UserRepo {
 	t.Helper()
-	db, err := local_store.New("", local_store.DefaultOptions().WithInMemory(true))
-	require.NoError(t, err)
-	t.Cleanup(db.Close)
-	require.NoError(t, NewAuthRepo(db, "test").Authenticate("test", "test"))
-	return NewUserRepo(db)
+	return NewUserRepo(newTestDB(t), "testnet")
 }
 
 // idPrefix decides where the accounts land in the keyspace, which is scan order.
@@ -412,7 +407,7 @@ func seedNetwork(t *testing.T, repo *UserRepo, network, idPrefix, host string, n
 func networkCounts(users []domain.User) map[string]int {
 	out := map[string]int{}
 	for _, u := range users {
-		out[resolveNetwork(u)]++
+		out[resolveNetwork(u, "testnet")]++
 	}
 	return out
 }
@@ -512,14 +507,12 @@ func TestWhoToFollowFoldsNativeTagsIntoWarpnet(t *testing.T) {
 	seedNetwork(t, repo, "threads", "zzz", "threads.net", 1)
 
 	limit := uint64(10)
-	users, _, err := repo.WhoToFollow(warpnet.WarpnetName, &limit, nil)
+	users, _, err := repo.WhoToFollow(DefaultWarpnetUserNetwork, &limit, nil)
 	require.NoError(t, err)
 	require.Len(t, users, 4)
 }
 
 func TestUserRepoTestSuite(t *testing.T) {
-
-	defer goleak.VerifyNone(t)
 
 	suite.Run(t, new(UserRepoTestSuite))
 }

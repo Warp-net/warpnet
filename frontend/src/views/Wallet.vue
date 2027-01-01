@@ -256,6 +256,7 @@
 </template>
 
 <script>
+import {copyText} from "@/lib/clipboard";
 import {defineAsyncComponent} from "vue";
 import {warpnetService} from "@/service/service";
 import {buildQRCode} from "@/lib/qr";
@@ -637,37 +638,12 @@ export default {
     async copy(text, what) {
       if (!text) return;
       this.copyFailed = "";
-      if (await this.writeClipboard(text)) {
+      if (await copyText(text)) {
         this.copied = what;
         setTimeout(() => { this.copied = ""; }, 1500);
         return;
       }
       this.copyFailed = what;
-    },
-    // The Clipboard API only exists in a secure context, and a node served over
-    // plain HTTP is not one, so fall back to the legacy selection copy.
-    async writeClipboard(text) {
-      try {
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          await navigator.clipboard.writeText(text);
-          return true;
-        }
-      } catch { /* the legacy path below still has a chance */ }
-      try {
-        const area = document.createElement("textarea");
-        area.value = text;
-        area.setAttribute("readonly", "");
-        area.style.position = "fixed";
-        area.style.top = "0";
-        area.style.opacity = "0";
-        document.body.appendChild(area);
-        area.select();
-        const copied = document.execCommand && document.execCommand("copy");
-        document.body.removeChild(area);
-        return Boolean(copied);
-      } catch {
-        return false;
-      }
     },
   },
   created() {

@@ -31,6 +31,7 @@ import (
 	"time"
 
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/domain"
 )
 
 const (
@@ -45,8 +46,8 @@ type IPLimiter struct {
 	limit   Limit
 }
 
-func NewIPLimiter(s Settings) *IPLimiter {
-	s = s.WithDefaults()
+func NewIPLimiter(s domain.RateLimitSettings) *IPLimiter {
+	s = ApplyDefaults(s)
 	return &IPLimiter{
 		buckets: NewBuckets(ipBucketsSize, ipBucketsTTL),
 		limit:   PerTenSeconds(int64(s.DiscoveryBurst), int64(s.DiscoveryPerTenSec)),

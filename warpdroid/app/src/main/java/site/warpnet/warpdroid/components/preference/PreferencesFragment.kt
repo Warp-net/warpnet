@@ -18,6 +18,7 @@ package site.warpnet.warpdroid.components.preference
 import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Bundle
+import android.text.format.Formatter.formatShortFileSize
 import androidx.annotation.DrawableRes
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.Preference
@@ -27,6 +28,7 @@ import site.warpnet.warpdroid.components.systemnotifications.NotificationChannel
 import site.warpnet.warpdroid.db.AccountManager
 import site.warpnet.warpdroid.settings.AppTheme
 import site.warpnet.warpdroid.settings.PrefKeys
+import site.warpnet.warpdroid.settings.VOICE_CACHE_SIZES_MB
 import site.warpnet.warpdroid.settings.emojiPreference
 import site.warpnet.warpdroid.settings.listPreference
 import site.warpnet.warpdroid.settings.makePreferenceScreen
@@ -36,10 +38,13 @@ import site.warpnet.warpdroid.settings.sliderPreference
 import site.warpnet.warpdroid.settings.switchPreference
 import site.warpnet.warpdroid.util.LocaleManager
 import site.warpnet.warpdroid.util.icon
+import site.warpnet.warpdroid.voices.VoiceStore
 import dagger.hilt.android.AndroidEntryPoint
 import de.c1710.filemojicompat_ui.views.picker.preference.EmojiPickerPreference
 import javax.inject.Inject
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @AndroidEntryPoint
 class PreferencesFragment : BasePreferencesFragment() {
@@ -49,6 +54,9 @@ class PreferencesFragment : BasePreferencesFragment() {
 
     @Inject
     lateinit var localeManager: LocaleManager
+
+    @Inject
+    lateinit var voiceStore: VoiceStore
 
     @Inject
     lateinit var sharedPrefs: SharedPreferences
@@ -273,6 +281,34 @@ class PreferencesFragment : BasePreferencesFragment() {
                 }
             }
 
+            preferenceCategory(R.string.title_voices) {
+                val clearButton = Preference(requireContext())
+                listPreference {
+                    setDefaultValue(VOICE_CACHE_SIZES_MB.max().toString())
+                    key = PrefKeys.VOICE_CACHE_MB
+                    entryValues = VOICE_CACHE_SIZES_MB.map { it.toString() }.toTypedArray()
+                    entries = VOICE_CACHE_SIZES_MB.map { formatShortFileSize(requireContext(), it * 1_000_000) }.toTypedArray()
+                    setSummaryProvider { entry }
+                    setTitle(R.string.pref_title_voice_cache)
+                    icon = icon(R.drawable.ic_voice_wave_24dp)
+                    setOnPreferenceChangeListener { _, _ ->
+                        view?.post { changeVoiceStore(clearButton) { shrink() } }
+                        true
+                    }
+                }
+
+                addPref(
+                    clearButton.apply {
+                        setTitle(R.string.pref_title_voice_cache_clear)
+                        setOnPreferenceClickListener {
+                            changeVoiceStore(clearButton) { clear() }
+                            true
+                        }
+                    }
+                )
+                changeVoiceStore(clearButton) {}
+            }
+
             preferenceCategory(R.string.pref_title_developer_tools) {
                 preference {
                     setTitle(R.string.pref_title_logs)
@@ -283,6 +319,17 @@ class PreferencesFragment : BasePreferencesFragment() {
                     }
                 }
             }
+        }
+    }
+
+    private fun changeVoiceStore(preference: Preference, change: VoiceStore.() -> Unit) {
+        lifecycleScope.launch {
+            val used = withContext(Dispatchers.IO) {
+                voiceStore.change()
+                voiceStore.usedBytes()
+            }
+            val shown = context ?: return@launch
+            preference.summary = shown.getString(R.string.pref_summary_voice_cache_used, formatShortFileSize(shown, used))
         }
     }
 

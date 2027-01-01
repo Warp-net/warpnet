@@ -4,7 +4,6 @@ package database
 import (
 	"testing"
 
-	"github.com/Warp-net/warpnet/core/ratelimit"
 	"github.com/Warp-net/warpnet/database/local-store"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/google/uuid"
@@ -19,16 +18,8 @@ type SettingsRepoTestSuite struct {
 }
 
 func (s *SettingsRepoTestSuite) SetupTest() {
-	var err error
-	s.db, err = local_store.New("", local_store.DefaultOptions().WithInMemory(true))
-	s.Require().NoError(err)
-	authRepo := NewAuthRepo(s.db, "test")
-	s.Require().NoError(authRepo.Authenticate("test", "test"))
+	s.db = newTestDB(s.T())
 	s.repo = NewSettingsRepo(s.db)
-}
-
-func (s *SettingsRepoTestSuite) TearDownTest() {
-	s.db.Close()
 }
 
 func (s *SettingsRepoTestSuite) TestGetDefaultsWhenUnset() {
@@ -95,12 +86,11 @@ func (s *SettingsRepoTestSuite) TestGatewaySetGet() {
 func (s *SettingsRepoTestSuite) TestRateLimitDefaultsWhenUnset() {
 	got, err := s.repo.GetRateLimitSettings()
 	s.Require().NoError(err)
-	s.Equal(ratelimit.Settings{}, got)
+	s.Equal(domain.RateLimitSettings{}, got)
 }
 
 func (s *SettingsRepoTestSuite) TestRateLimitSetGet() {
-	want := ratelimit.Defaults
-	want.NetworkHighWater = 500
+	want := domain.RateLimitSettings{NetworkLowWater: 10, NetworkHighWater: 500, DiscoveryBurst: 20, StreamReadBurst: 30, StreamWritePerMinute: 40}
 	s.Require().NoError(s.repo.SetRateLimitSettings(want))
 
 	got, err := s.repo.GetRateLimitSettings()

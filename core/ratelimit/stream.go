@@ -35,6 +35,7 @@ import (
 	"github.com/Warp-net/warpnet/core/bridge"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	rcmgr "github.com/libp2p/go-libp2p/p2p/host/resource-manager"
 	log "github.com/sirupsen/logrus"
@@ -45,12 +46,16 @@ const (
 	streamBucketsTTL  = 10 * time.Minute
 )
 
-const videoStreamsPerPeer = 2
+const (
+	videoStreamsPerPeer = 2
+	audioStreamsPerPeer = 4
+)
 
 var peerInboundStreams = map[warpnet.WarpProtocolID]int{
 	event.PUBLIC_GET_VIDEO:           videoStreamsPerPeer,
 	event.PUBLIC_GET_CHAT_VIDEO:      videoStreamsPerPeer,
 	event.PUBLIC_GET_SPONSORED_VIDEO: videoStreamsPerPeer,
+	event.PUBLIC_GET_VOICE_AUDIO:     audioStreamsPerPeer,
 }
 
 func NewConfigurableLimiter(input io.Reader) rcmgr.Limiter {
@@ -79,6 +84,7 @@ var (
 	upload    = PerMinute(10, 30)
 	report    = PerMinute(10, 30)
 	pairing   = PerMinute(5, 15)
+	search    = PerMinute(10, 30)
 	gateway   = PerMinute(600, 6000)
 )
 
@@ -98,8 +104,8 @@ type StreamLimiter struct {
 	ratings     PeersRatings
 }
 
-func NewStreamLimiter(s Settings, ratings PeersRatings) *StreamLimiter {
-	s = s.WithDefaults()
+func NewStreamLimiter(s domain.RateLimitSettings, ratings PeersRatings) *StreamLimiter {
+	s = ApplyDefaults(s)
 	read := PerMinute(int64(s.StreamReadBurst), int64(s.StreamReadPerMinute))
 	write := PerMinute(int64(s.StreamWriteBurst), int64(s.StreamWritePerMinute))
 
@@ -113,11 +119,13 @@ func NewStreamLimiter(s Settings, ratings PeersRatings) *StreamLimiter {
 			event.PUBLIC_GET_CHAT_VIDEO:      media,
 			event.PUBLIC_GET_SPONSORED_IMAGE: media,
 			event.PUBLIC_GET_SPONSORED_VIDEO: media,
+			event.PUBLIC_GET_VOICE_AUDIO:     media,
 
 			event.PRIVATE_POST_UPLOAD_IMAGE:      upload,
 			event.PRIVATE_POST_UPLOAD_VIDEO:      upload,
 			event.PRIVATE_POST_UPLOAD_CHAT_IMAGE: upload,
 			event.PRIVATE_POST_UPLOAD_CHAT_VIDEO: upload,
+			event.PRIVATE_POST_UPLOAD_VOICE:      upload,
 
 			event.PUBLIC_POST_TIMELINE:          delivery,
 			event.PUBLIC_POST_MODERATION_RESULT: delivery,
@@ -131,6 +139,9 @@ func NewStreamLimiter(s Settings, ratings PeersRatings) *StreamLimiter {
 			event.PRIVATE_POST_NOTIFICATION_READ: read,
 
 			event.PUBLIC_POST_REPORT: report,
+
+			event.PUBLIC_GET_USERS_SEARCH: search,
+			event.PUBLIC_GET_VOICE_SEARCH: search,
 
 			event.PRIVATE_POST_PAIR:          pairing,
 			event.PUBLIC_POST_NODE_CHALLENGE: pairing,

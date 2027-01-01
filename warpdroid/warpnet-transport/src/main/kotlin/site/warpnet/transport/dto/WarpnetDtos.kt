@@ -52,6 +52,7 @@ data class WarpnetTweet(
     val moderation: WarpnetModeration? = null,
     // Set on a sponsored tweet; other viewers get its teaser, without content.
     val price: WarpnetPrice? = null,
+    val voices: List<WarpnetVoice>? = null,
 )
 
 // domain.TweetModeration / domain.UserModeration: is_ok false means hidden.
@@ -107,6 +108,7 @@ data class WarpnetNotification(
     @Json(name = "user_id") val userId: String = "",
     @Json(name = "actor_id") val actorId: String? = null,
     @Json(name = "tweet_id") val tweetId: String? = null,
+    @Json(name = "parent_id") val parentId: String? = null,
     @Json(name = "is_read") val isRead: Boolean = false,
 )
 
@@ -323,7 +325,6 @@ data class BlockEvent(
 
 @JsonClass(generateAdapter = true)
 data class MuteEvent(
-    @Json(name = "muter_id") val muterId: String,
     @Json(name = "mutee_id") val muteeId: String,
 )
 

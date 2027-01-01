@@ -68,10 +68,3 @@ func NewRelay(node warpnet.P2PNode, refusals *ReservationRefusals) (warpnet.Warp
 		warpnet.WithRelayACLOption(refusals),
 	)
 }
-
-func NewRelayServiceOption(refusals *ReservationRefusals) warpnet.WarpOption {
-	return warpnet.NewEnableRelayServiceOption(
-		warpnet.WithDefaultResourcesOption(),
-		warpnet.WithRelayACLOption(refusals),
-	)
-}

@@ -51,6 +51,8 @@ export default {
   "Media from an unfamiliar author": "Медиа от незнакомого автора",
   "Show": "Показать",
   "Tweet image": "Изображение в твите",
+  "Loading image…": "Загрузка изображения…",
+  "Couldn't load the image.": "Не удалось загрузить изображение.",
   "Try again": "Повторить",
   "Loading video": "Загрузка видео",
   "Play video": "Воспроизвести видео",

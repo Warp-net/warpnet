@@ -42,6 +42,7 @@ import (
 	"github.com/Warp-net/warpnet/core/middleware"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
 	"github.com/stretchr/testify/assert"
@@ -201,7 +202,7 @@ func injectBody(messageID string) StreamMiddleware {
 
 func idempotentChain(t *testing.T, messageID string, handler warpnet.WarpHandlerFunc) warpnet.StreamHandler {
 	t.Helper()
-	mw := middleware.NewWarpMiddleware("peer1", nil, ratelimit.NewStreamLimiter(ratelimit.Settings{}, rating.NewPeersRatings()))
+	mw := middleware.NewWarpMiddleware("peer1", nil, ratelimit.NewStreamLimiter(domain.RateLimitSettings{}, rating.NewPeersRatings()))
 	t.Cleanup(mw.Close)
 	return unwrapHandler(injectBody(messageID)(mw.IdempotencyMiddleware(handler)))
 }

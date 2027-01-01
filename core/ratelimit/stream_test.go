@@ -37,6 +37,7 @@ import (
 	"github.com/Warp-net/warpnet/core/bridge"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/libp2p/go-libp2p"
 	"github.com/libp2p/go-libp2p/core/network"
@@ -47,7 +48,7 @@ import (
 )
 
 func TestStreamLimiterRoutes(t *testing.T) {
-	limiter := NewStreamLimiter(Settings{}, nil)
+	limiter := NewStreamLimiter(domain.RateLimitSettings{}, nil)
 	t.Cleanup(limiter.Close)
 	peer := warpnet.WarpPeerID("member-peer")
 
@@ -61,12 +62,14 @@ func TestStreamLimiterRoutes(t *testing.T) {
 	}
 	assert.Equal(t, media, limiter.route(stream.WarpRoute(event.PUBLIC_GET_IMAGE), peer))
 	assert.Equal(t, pairing, limiter.route(stream.WarpRoute(event.PRIVATE_POST_PAIR), peer))
+	assert.Equal(t, search, limiter.route(stream.WarpRoute(event.PUBLIC_GET_USERS_SEARCH), peer),
+		"a search reads the whole user table, so it gets less than other reads")
 	assert.Equal(t, limiter.read, limiter.route(stream.WarpRoute(event.PUBLIC_POST_VIEW), peer),
 		"a route that is a read in all but name follows the read budget")
 }
 
 func TestStreamLimiterCarriesTheOwnersBudgets(t *testing.T) {
-	limiter := NewStreamLimiter(Settings{
+	limiter := NewStreamLimiter(domain.RateLimitSettings{
 		StreamReadBurst: 7, StreamReadPerMinute: 70,
 		StreamWriteBurst: 3, StreamWritePerMinute: 30,
 	}, nil)
@@ -85,7 +88,7 @@ func TestStreamLimiterCarriesTheOwnersBudgets(t *testing.T) {
 }
 
 func TestStreamLimiterFallsBackToTheDefaults(t *testing.T) {
-	limiter := NewStreamLimiter(Settings{}, nil)
+	limiter := NewStreamLimiter(domain.RateLimitSettings{}, nil)
 	t.Cleanup(limiter.Close)
 
 	assert.Equal(t, PerMinute(int64(Defaults.StreamReadBurst), int64(Defaults.StreamReadPerMinute)), limiter.read)
@@ -93,7 +96,7 @@ func TestStreamLimiterFallsBackToTheDefaults(t *testing.T) {
 }
 
 func TestStreamLimiterGivesTheGatewayItsOwnBudget(t *testing.T) {
-	limiter := NewStreamLimiter(Settings{}, nil)
+	limiter := NewStreamLimiter(domain.RateLimitSettings{}, nil)
 	t.Cleanup(limiter.Close)
 
 	gatewayPeer := warpnet.FromStringToPeerID(bridge.GatewayNodeID())
@@ -109,7 +112,7 @@ func TestStreamLimiterGivesTheGatewayItsOwnBudget(t *testing.T) {
 }
 
 func TestStreamLimiterSpendsAndRefuses(t *testing.T) {
-	limiter := NewStreamLimiter(Settings{StreamWriteBurst: 2, StreamWritePerMinute: 2}, nil)
+	limiter := NewStreamLimiter(domain.RateLimitSettings{StreamWriteBurst: 2, StreamWritePerMinute: 2}, nil)
 	t.Cleanup(limiter.Close)
 	peer := warpnet.WarpPeerID("member-peer")
 	other := warpnet.WarpPeerID("another-peer")
@@ -125,7 +128,7 @@ func TestStreamLimiterSpendsAndRefuses(t *testing.T) {
 
 func TestStreamLimiterFollowsTheRating(t *testing.T) {
 	ratings := rating{}
-	limiter := NewStreamLimiter(Settings{StreamWriteBurst: 4, StreamWritePerMinute: 4}, ratings)
+	limiter := NewStreamLimiter(domain.RateLimitSettings{StreamWriteBurst: 4, StreamWritePerMinute: 4}, ratings)
 	t.Cleanup(limiter.Close)
 	peer := warpnet.WarpPeerID("member-peer")
 	route := stream.WarpRoute(event.PUBLIC_POST_REACT)
@@ -178,8 +181,8 @@ func TestNewConfigurableLimiter_HoldsVideoAnswersUntilWritten(t *testing.T) {
 	const video, image = warpnet.WarpProtocolID(event.PUBLIC_GET_VIDEO), warpnet.WarpProtocolID(event.PUBLIC_GET_IMAGE)
 
 	limiter := NewConfigurableLimiter(nil)
-	for proto := range peerInboundStreams {
-		require.Equal(t, videoStreamsPerPeer, limiter.GetProtocolPeerLimits(proto).GetStreamLimit(network.DirInbound))
+	for proto, streams := range peerInboundStreams {
+		require.Equal(t, streams, limiter.GetProtocolPeerLimits(proto).GetStreamLimit(network.DirInbound))
 	}
 	require.Greater(t, limiter.GetProtocolPeerLimits(image).GetStreamLimit(network.DirInbound), videoStreamsPerPeer)
 	require.Nil(t, rcmgr.DefaultLimits.ProtocolPeerLimits, "the libp2p defaults stay untouched")
@@ -221,4 +224,17 @@ func TestNewConfigurableLimiter_HoldsVideoAnswersUntilWritten(t *testing.T) {
 	for range videoStreamsPerPeer + 1 {
 		require.NoError(t, request(image))
 	}
+}
+
+func TestStreamLimiter_VoiceSearchFloodIsCutOff(t *testing.T) {
+	l := NewStreamLimiter(domain.RateLimitSettings{}, nil)
+	t.Cleanup(l.Close)
+	allowed := 0
+	for range 100 {
+		if l.Allow(event.PUBLIC_GET_VOICE_SEARCH, "peer") {
+			allowed++
+		}
+	}
+	require.Equal(t, 10, allowed)
+	require.True(t, l.Allow(event.PUBLIC_GET_VOICE_SEARCH, "another peer"))
 }

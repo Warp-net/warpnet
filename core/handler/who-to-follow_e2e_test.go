@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Warp-net/warpnet/core/bridge"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
-	"github.com/Warp-net/warpnet/database/local-store"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -17,11 +17,7 @@ import (
 )
 
 func TestWhoToFollow_RecommendsAUserAnotherNodeSeesOnline(t *testing.T) {
-	db, err := local_store.New("", local_store.DefaultOptions().WithInMemory(true))
-	require.NoError(t, err)
-	t.Cleanup(func() { db.Close() })
-	require.NoError(t, database.NewAuthRepo(db, "test").Authenticate("test", "test"))
-	users := database.NewUserRepo(db)
+	users := database.NewUserRepo(newTestDB(t), "testnet")
 
 	for _, u := range []domain.User{
 		{Id: "me", NodeId: "node-1", Username: "me"},
@@ -33,7 +29,7 @@ func TestWhoToFollow_RecommendsAUserAnotherNodeSeesOnline(t *testing.T) {
 		_, err := users.Create(u)
 		require.NoError(t, err)
 	}
-	_, err = users.Update("carol", domain.User{IsOffline: true})
+	_, err := users.Update("carol", domain.User{IsOffline: true})
 	require.NoError(t, err)
 
 	recommended := func() []string {
@@ -66,11 +62,7 @@ func TestWhoToFollow_RecommendsAUserAnotherNodeSeesOnline(t *testing.T) {
 }
 
 func TestWhoToFollow_EveryNetworkFromItsRootOnARealStore(t *testing.T) {
-	db, err := local_store.New("", local_store.DefaultOptions().WithInMemory(true))
-	require.NoError(t, err)
-	t.Cleanup(func() { db.Close() })
-	require.NoError(t, database.NewAuthRepo(db, "test").Authenticate("test", "test"))
-	users := database.NewUserRepo(db)
+	users := database.NewUserRepo(newTestDB(t), "testnet")
 
 	native := "01ARZ3NDEKTSV4RRFFQ69G5FAV"
 	for _, u := range []domain.User{
@@ -86,7 +78,7 @@ func TestWhoToFollow_EveryNetworkFromItsRootOnARealStore(t *testing.T) {
 		_, err := users.Create(u)
 		require.NoError(t, err)
 	}
-	_, err = users.Update("moved@x.example", domain.User{Network: "nostr"})
+	_, err := users.Update("moved@x.example", domain.User{Network: "nostr"})
 	require.NoError(t, err)
 
 	h := StreamGetWhoToFollowHandler(stubAuth{owner: domain.Owner{UserId: "me", NodeId: "node-me"}}, users, stubUserFollowsCounter{}, stubUserStreamer{})
@@ -114,4 +106,40 @@ func TestWhoToFollow_EveryNetworkFromItsRootOnARealStore(t *testing.T) {
 		flat = append(flat, u.Id)
 	}
 	require.Equal(t, []string{native}, flat, "older clients still get the Warpnet page")
+}
+
+func TestWhoToFollow_StoresWhatTheGatewaySuggests(t *testing.T) {
+	users := database.NewUserRepo(newTestDB(t), "testnet")
+	_, err := users.Create(domain.User{Id: "carol", NodeId: "node-3", Username: "carol", CreatedAt: time.Now()})
+	require.NoError(t, err)
+	_, err = users.Update("carol", domain.User{IsOffline: true})
+	require.NoError(t, err)
+
+	var askedNode string
+	streamer := stubUserStreamer{
+		nodeInfo: warpnet.NodeInfo{OwnerId: "me"},
+		genericStreamFn: func(nodeId string, path stream.WarpRoute, _ any) ([]byte, error) {
+			askedNode = nodeId
+			require.Equal(t, stream.WarpRoute(event.PUBLIC_GET_WHOTOFOLLOW), path)
+			return json.Marshal(event.UsersResponse{Users: []domain.User{
+				{Id: "me", NodeId: "node-1", Username: "stale me"},
+				{Id: "a@mastodon.social", NodeId: bridge.GatewayNodeID(), Network: bridge.MastodonNetwork, Username: "a"},
+				{Id: "gone@mastodon.social", NodeId: bridge.GatewayNodeID(), Network: bridge.MastodonNetwork, IsOffline: true},
+				{Id: "carol", NodeId: "node-3", Username: "stale carol"},
+			}})
+		},
+	}
+	refreshSuggestions(users, event.GetAllUsersEvent{UserId: "me"}, streamer)
+
+	require.Equal(t, bridge.GatewayNodeID(), askedNode)
+	_, err = users.Get("a@mastodon.social")
+	require.NoError(t, err)
+	for _, id := range []string{"me", "gone@mastodon.social"} {
+		_, err = users.Get(id)
+		require.ErrorIs(t, err, database.ErrUserNotFound, id)
+	}
+	carol, err := users.Get("carol")
+	require.NoError(t, err)
+	require.False(t, carol.IsOffline)
+	require.Equal(t, "carol", carol.Username, "the gateway does not rename a known user")
 }

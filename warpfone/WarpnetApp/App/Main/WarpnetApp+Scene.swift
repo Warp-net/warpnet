@@ -29,6 +29,12 @@ extension WarpnetApp {
             .presentationCornerRadius(16)
             .withEnvironments()
         }
+        .alert(Text(voicePlayer.message ?? ""),
+               isPresented: Binding(get: { voicePlayer.message != nil },
+                                    set: { if !$0 { voicePlayer.message = nil } }))
+        {
+          Button("alert.button.ok") {}
+        }
     }
     #if targetEnvironment(macCatalyst)
     .defaultSize(width: userPreferences.showiPadSecondaryColumn ? 1100 : 800, height: 1400)

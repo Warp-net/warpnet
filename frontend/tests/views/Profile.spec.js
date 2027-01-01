@@ -20,6 +20,8 @@ vi.mock('@/service/service', () => ({
     isUserMuted: vi.fn(),
     isTrusted: vi.fn(),
     checkLinkedAccount: vi.fn(),
+    createChat: vi.fn(),
+    acceptChat: vi.fn(),
   },
 }));
 
@@ -35,11 +37,11 @@ const tweetsStub = {
   template: '<div><article v-for="t in tweets" :key="t.id">{{ t.text }}</article></div>',
 };
 
-const renderProfile = (id = 'alice', directive = linkifyDirective) =>
+const renderProfile = (id = 'alice', directive = linkifyDirective, push = vi.fn()) =>
   render(Profile, {
     global: {
       mocks: {
-        $router: { push: vi.fn() },
+        $router: { push },
         $route: { params: { id } },
       },
       directives: { scroll: scrollDirective, linkify: directive },
@@ -402,5 +404,57 @@ describe('Profile.vue linked accounts', () => {
     await waitFor(() => expect(warpnetService.checkLinkedAccount).toHaveBeenCalledTimes(3));
     await Promise.resolve();
     expect(screen.queryByTitle(/Confirmed account/)).toBeNull();
+  });
+});
+
+describe('Profile.vue disputed account', () => {
+  it('warns when two nodes claimed the account after a login change', async () => {
+    warpnetService.getProfile.mockResolvedValue({
+      id: 'bob', user_id: 'bob', username: 'Bob', created_at: '2025-12-01T10:00:00Z', is_frozen: true,
+    });
+    renderProfile('bob');
+    expect(await screen.findByText(/Two nodes claimed this account/, undefined, { timeout: 3000 })).toBeInTheDocument();
+  });
+
+  it('says nothing for an ordinary account', async () => {
+    renderProfile();
+    await screen.findByText('plain tweet', undefined, { timeout: 3000 });
+    expect(screen.queryByText(/Two nodes claimed this account/)).not.toBeInTheDocument();
+  });
+});
+
+describe('Profile.vue send message button', () => {
+  const other = { id: 'bob', username: 'Bob', network: 'warpnet', created_at: '2025-12-01T10:00:00Z' };
+
+  it('opens a chat with someone who does not follow the owner', async () => {
+    warpnetService.getProfile.mockResolvedValue(other);
+    warpnetService.createChat.mockResolvedValue({ id: 'alice:bob' });
+    const push = vi.fn();
+
+    renderProfile('bob', linkifyDirective, push);
+    await fireEvent.click(await screen.findByRole('button', { name: 'Send message' }));
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith({
+      name: 'Messages',
+      params: { id: 'alice', chatId: 'alice:bob' },
+    }));
+    expect(warpnetService.createChat).toHaveBeenCalledWith('bob');
+    expect(warpnetService.acceptChat).toHaveBeenCalledWith('bob');
+  });
+
+  it('is absent on the own profile', async () => {
+    renderProfile();
+
+    await screen.findByText('plain tweet');
+    expect(screen.queryByRole('button', { name: 'Send message' })).toBeNull();
+  });
+
+  it('is absent on a bridged profile', async () => {
+    warpnetService.getProfile.mockResolvedValue({ ...other, id: 'bob@mastodon.social', network: 'mastodon' });
+
+    renderProfile('bob@mastodon.social');
+
+    await screen.findByRole('button', { name: 'Follow' });
+    expect(screen.queryByRole('button', { name: 'Send message' })).toBeNull();
   });
 });

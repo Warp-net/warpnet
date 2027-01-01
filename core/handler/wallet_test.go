@@ -492,8 +492,8 @@ func TestGetWalletAddressHandlerRefusesWhileTheWalletIsOff(t *testing.T) {
 	backend := walletContactsBackend()
 	backend.off = true
 	_, err := StreamGetWalletAddressHandler(ownerAuth(), walletKey(), backend, stubOrders{}, stubSponsoredUsers{}, stubSponsoredSettings{})([]byte(`{}`), nil)
-	if !errors.Is(err, ErrPeerWalletOff) {
-		t.Fatalf("err = %v, want %v", err, ErrPeerWalletOff)
+	if !errors.Is(err, wallet.ErrPeerTurnedOff) {
+		t.Fatalf("err = %v, want %v", err, wallet.ErrPeerTurnedOff)
 	}
 }
 

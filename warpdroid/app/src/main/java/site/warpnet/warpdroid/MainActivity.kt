@@ -919,9 +919,20 @@ class MainActivity : BottomSheetActivity(), ActionButtonActivity, MenuProvider {
                 // Logout has no destination in Warpdroid — the app simply restarts
                 // into the same stub account.
                 lifecycleScope.launch {
-                    logoutUsecase.logout(activeAccount)
-                    startActivity(Intent(this@MainActivity, MainActivity::class.java))
-                    finish()
+                    val isUnpaired = logoutUsecase.logout(activeAccount)
+                    val restart = {
+                        startActivity(Intent(this@MainActivity, MainActivity::class.java))
+                        finish()
+                    }
+                    if (isUnpaired) {
+                        restart()
+                    } else {
+                        MaterialAlertDialogBuilder(this@MainActivity)
+                            .setMessage(R.string.warpnet_logout_node_unreachable)
+                            .setPositiveButton(android.R.string.ok, null)
+                            .setOnDismissListener { restart() }
+                            .show()
+                    }
                 }
             }
             .setNegativeButton(android.R.string.cancel) { _, _ ->

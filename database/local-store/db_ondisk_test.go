@@ -52,7 +52,7 @@ func TestNewOnDiskLifecycle(t *testing.T) {
 	require.True(t, db.IsFirstRun())
 	require.NotEmpty(t, db.Path())
 
-	require.NoError(t, db.Run("user", "pass"))
+	require.NoError(t, db.Run(testKey("user", "pass")))
 	require.False(t, db.IsClosed())
 	require.False(t, db.IsFirstRun(), "the lock file marks the store as already initialised")
 
@@ -79,7 +79,7 @@ func TestNewOnDiskLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, reopened.IsFirstRun())
 
-	require.NoError(t, reopened.Run("user", "pass"))
+	require.NoError(t, reopened.Run(testKey("user", "pass")))
 	defer reopened.Close()
 
 	got, err = reopened.Get(key)
@@ -92,12 +92,12 @@ func TestRunRejectsWrongPassword(t *testing.T) {
 
 	db, err := New(dir, DefaultOptions())
 	require.NoError(t, err)
-	require.NoError(t, db.Run("user", "pass"))
+	require.NoError(t, db.Run(testKey("user", "pass")))
 	db.Close()
 
 	wrong, err := New(dir, DefaultOptions())
 	require.NoError(t, err)
-	require.ErrorIs(t, wrong.Run("user", "not-the-password"), ErrWrongPassword)
+	require.ErrorIs(t, wrong.Run(testKey("user", "not-the-password")), ErrWrongPassword)
 }
 
 func TestNewFillsInZeroGCOptions(t *testing.T) {
@@ -137,7 +137,7 @@ func TestPageLimitClamps(t *testing.T) {
 func TestTxnBatchSet(t *testing.T) {
 	db, err := New("", DefaultOptions().WithInMemory(true))
 	require.NoError(t, err)
-	require.NoError(t, db.Run("user", "pass"))
+	require.NoError(t, db.Run(testKey("user", "pass")))
 	defer db.Close()
 
 	txn, err := db.NewTxn()
@@ -171,7 +171,7 @@ func TestTxnBatchSet(t *testing.T) {
 func TestTxnMissingKeyErrors(t *testing.T) {
 	db, err := New("", DefaultOptions().WithInMemory(true))
 	require.NoError(t, err)
-	require.NoError(t, db.Run("user", "pass"))
+	require.NoError(t, db.Run(testKey("user", "pass")))
 	defer db.Close()
 
 	txn, err := db.NewTxn()
@@ -206,7 +206,7 @@ func TestNewPrefixBuilderRejectsBadNamespace(t *testing.T) {
 func TestExportImportRoundTrip(t *testing.T) {
 	src, err := New(t.TempDir(), DefaultOptions())
 	require.NoError(t, err)
-	require.NoError(t, src.Run("user", "pass"))
+	require.NoError(t, src.Run(testKey("user", "pass")))
 	key := NewPrefixBuilder("/DISK").AddRootID("k").Build()
 	require.NoError(t, src.Set(key, []byte("v")))
 
@@ -220,7 +220,7 @@ func TestExportImportRoundTrip(t *testing.T) {
 	dstDir := t.TempDir()
 	dst, err := New(dstDir, DefaultOptions())
 	require.NoError(t, err)
-	require.NoError(t, dst.Run("other", "secret"))
+	require.NoError(t, dst.Run(testKey("other", "secret")))
 	require.ErrorIs(t, dst.Import(archive), ErrIsRunning)
 	dst.Close()
 	require.NoError(t, dst.Import(archive))
@@ -232,8 +232,8 @@ func TestExportImportRoundTrip(t *testing.T) {
 	imported, err := New(dstDir, DefaultOptions())
 	require.NoError(t, err)
 	require.False(t, imported.IsFirstRun())
-	require.ErrorIs(t, imported.Run("other", "secret"), ErrWrongPassword)
-	require.NoError(t, imported.Run("user", "pass"))
+	require.ErrorIs(t, imported.Run(testKey("other", "secret")), ErrWrongPassword)
+	require.NoError(t, imported.Run(testKey("user", "pass")))
 	defer imported.Close()
 	got, err := imported.Get(key)
 	require.NoError(t, err)
@@ -262,7 +262,7 @@ func TestEraseRemovesDataAndBackups(t *testing.T) {
 	dir := t.TempDir()
 	db, err := New(dir, DefaultOptions())
 	require.NoError(t, err)
-	require.NoError(t, db.Run("user", "pass"))
+	require.NoError(t, db.Run(testKey("user", "pass")))
 	require.ErrorIs(t, db.Erase(), ErrIsRunning)
 	db.Close()
 

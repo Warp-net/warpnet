@@ -15,11 +15,12 @@ import { warpnetService } from '@/service/service';
 
 const routerPush = vi.fn();
 
-const renderView = () =>
+const renderView = (query = {}) =>
   render(WhoToFollow, {
     global: {
       mocks: {
         $router: { push: routerPush },
+        $route: { query },
       },
       stubs: {
         SideNav: true,
@@ -94,6 +95,19 @@ describe('WhoToFollow.vue', () => {
     expect(screen.queryByText('alice')).not.toBeInTheDocument();
     expect(warpnetService.getWhoToFollow).toHaveBeenCalledTimes(1);
     expect(warpnetService.getWhoToFollow).toHaveBeenCalledWith({}, PAGE);
+  });
+
+  it('opens on the network the sidebar had selected', async () => {
+    warpnetService.getWhoToFollow.mockResolvedValueOnce({
+      warpnet: page([{ id: WARPNET_ID, username: 'alice' }]),
+      mastodon: page([{ id: MASTODON_ID, username: 'bob' }]),
+    });
+
+    renderView({ network: 'mastodon' });
+
+    expect(await screen.findByText('bob')).toBeInTheDocument();
+    expect(screen.queryByText('alice')).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Mastodon' })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('offers every known network as a tab, empty or not', async () => {

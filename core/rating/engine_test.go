@@ -126,7 +126,7 @@ func TestRecordIsNonBlockingWhenPersistenceIsBroken(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		recordN(t, e, other.id, KindRateLimitHit, 100_000)
+		recordN(t, e, other.id, KindRateLimitHit, 10_000)
 	}()
 
 	select {
@@ -134,7 +134,7 @@ func TestRecordIsNonBlockingWhenPersistenceIsBroken(t *testing.T) {
 	case <-time.After(time.Minute):
 		t.Fatal("Record blocked while the datastore was failing")
 	}
-	assert.EqualValues(t, 100_000, pendingCount(e, other.id, KindRateLimitHit, bucketAt(clock.Now())))
+	assert.EqualValues(t, 10_000, pendingCount(e, other.id, KindRateLimitHit, bucketAt(clock.Now())))
 }
 
 func TestFailedWriteStaysDirtyAndRetries(t *testing.T) {

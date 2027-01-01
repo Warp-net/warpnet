@@ -65,7 +65,10 @@ import site.warpnet.warpdroid.R
 import site.warpnet.warpdroid.TweetListActivity
 import site.warpnet.warpdroid.ViewMediaActivity
 import site.warpnet.warpdroid.components.accountlist.AccountListActivity
+import site.warpnet.warpdroid.components.chats.ChatMessagesActivity
 import site.warpnet.warpdroid.components.compose.ComposeActivity
+import site.warpnet.warpdroid.components.voices.VoicePanel
+import site.warpnet.warpdroid.components.voices.VoiceStatusLine
 import site.warpnet.warpdroid.databinding.ActivityAccountBinding
 import site.warpnet.warpdroid.db.DraftsAlert
 import site.warpnet.warpdroid.db.entity.AccountEntity
@@ -76,6 +79,7 @@ import site.warpnet.warpdroid.interfaces.ActionButtonActivity
 import site.warpnet.warpdroid.interfaces.LinkListener
 import site.warpnet.warpdroid.interfaces.ReselectableFragment
 import site.warpnet.warpdroid.settings.PrefKeys
+import site.warpnet.warpdroid.ui.WarpdroidTheme
 import site.warpnet.warpdroid.util.Error
 import site.warpnet.warpdroid.util.Loading
 import site.warpnet.warpdroid.util.Success
@@ -166,6 +170,12 @@ class AccountActivity : BottomSheetActivity(), ActionButtonActivity, MenuProvide
         handleWindowInsets()
         setupToolbar()
         setupTabs()
+        binding.accountVoiceStatus.setContent {
+            WarpdroidTheme { VoiceStatusLine(viewModel.accountId) }
+        }
+        binding.accountVoicePanel.setContent {
+            WarpdroidTheme { VoicePanel() }
+        }
         setupAccountViews()
         setupRefreshLayout()
         subscribeObservables()
@@ -194,6 +204,7 @@ class AccountActivity : BottomSheetActivity(), ActionButtonActivity, MenuProvide
         binding.accountFloatingActionButton.hide()
         binding.accountFollowButton.hide()
         binding.accountMuteButton.hide()
+        binding.accountMessageButton.hide()
         binding.accountFollowsYouTextView.hide()
 
         // setup the RecyclerView for the account fields
@@ -251,7 +262,8 @@ class AccountActivity : BottomSheetActivity(), ActionButtonActivity, MenuProvide
                 getString(R.string.title_posts),
                 getString(R.string.title_posts_with_replies),
                 getString(R.string.title_posts_pinned),
-                getString(R.string.title_media)
+                getString(R.string.title_media),
+                getString(R.string.title_voices)
             )
 
         TabLayoutMediator(
@@ -490,6 +502,27 @@ class AccountActivity : BottomSheetActivity(), ActionButtonActivity, MenuProvide
             viewModel.unmuteAccount()
             updateMuteButton()
         }
+        updateMessageButton()
+        binding.accountMessageButton.setOnClickListener { openChat(account) }
+    }
+
+    // Bridged networks have no direct messages.
+    private fun updateMessageButton() {
+        val isReachable = loadedAccount?.isBridged == false && !viewModel.isSelf && !blocking
+        binding.accountMessageButton.visible(isReachable)
+    }
+
+    private fun openChat(account: User) {
+        lifecycleScope.launch {
+            val chatId = viewModel.openChat()
+            if (chatId == null) {
+                Snackbar.make(binding.accountCoordinatorLayout, R.string.failed_open_chat, Snackbar.LENGTH_SHORT).show()
+                return@launch
+            }
+            startActivityWithSlideInAnimation(
+                ChatMessagesActivity.newIntent(this@AccountActivity, chatId, account.id, account.name)
+            )
+        }
     }
 
     private fun updateBadges() {
@@ -724,6 +757,7 @@ class AccountActivity : BottomSheetActivity(), ActionButtonActivity, MenuProvide
         binding.accountFollowButton.show()
         updateFollowButton()
         updateSubscribeButton()
+        updateMessageButton()
 
         if (blocking) {
             binding.accountFloatingActionButton.hide()

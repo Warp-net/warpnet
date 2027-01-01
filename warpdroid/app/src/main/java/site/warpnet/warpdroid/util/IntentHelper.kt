@@ -51,7 +51,8 @@ fun Context.reply(viewData: TweetViewData.Concrete, activeAccount: AccountEntity
             replyingStatusAuthor = actionableStatus.account.localUsername,
             replyingTweetContent = actionableStatus.content.parseAsWarpnetHtml().toString(),
             language = actionableStatus.language,
-            kind = ComposeActivity.ComposeKind.NEW
+            kind = ComposeActivity.ComposeKind.NEW,
+            isReplyToSponsored = actionableStatus.isSponsored
         )
     )
     startActivityWithSlideInAnimation(intent)

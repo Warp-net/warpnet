@@ -2,6 +2,7 @@
 package handler
 
 import (
+	"crypto/ed25519"
 	"errors"
 	"slices"
 	"strings"
@@ -128,7 +129,8 @@ func (s stubStreamer) NodeInfo() warpnet.NodeInfo { return s.nodeInfo }
 
 type stubAuth struct{ owner domain.Owner }
 
-func (s stubAuth) GetOwner() domain.Owner { return s.owner }
+func (s stubAuth) GetOwner() domain.Owner         { return s.owner }
+func (s stubAuth) PrivateKey() ed25519.PrivateKey { return testSignerKey }
 
 func marshal(t *testing.T, v any) []byte {
 	t.Helper()

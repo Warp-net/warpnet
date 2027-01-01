@@ -51,13 +51,15 @@ class ConnectionMonitor(
     val linkState: StateFlow<LinkState> = _linkState.asStateFlow()
 
     // Pairs of (start, stop) are serialised — restart on top of a live
-    // monitor is a no-op rather than a double-loop, and shutdown waits
+    // monitor never makes a double-loop, and shutdown waits
     // for the poller to actually exit before returning.
     private val controlMutex = Mutex()
     private var pollJob: Job? = null
     private var reconnectJob: Job? = null
 
+    /** On a live monitor only cuts the reconnect backoff short: the next poll redials. */
     suspend fun start() = controlMutex.withLock {
+        reconnectJob?.cancel()
         if (pollJob?.isActive == true) return@withLock
         pollJob = scope.launch(Dispatchers.IO) { pollLoop() }
     }
@@ -95,13 +97,11 @@ class ConnectionMonitor(
             if (!skip) {
                 publish(next)
             }
-            // Kick off the reconnect loop only on the edge into
-            // NotConnected from a previously-up state; subsequent polls
-            // see Reconnecting and don't re-launch.
-            if (next is LinkState.NotConnected &&
-                current !is LinkState.Reconnecting &&
-                reconnectJob?.isActive != true
-            ) {
+            if (next.isUp) {
+                // The link may come up without the reconnect loop.
+                reconnectJob?.cancel()
+                client.recoverFromFailure()
+            } else if (next is LinkState.NotConnected && reconnectJob?.isActive != true) {
                 reconnectJob = scope.launch(Dispatchers.IO) { reconnectLoop() }
             }
             delay(pollIntervalMs)

@@ -31,6 +31,7 @@ package security
 import (
 	"bytes"
 	"crypto/ed25519"
+	"encoding/hex"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -115,4 +116,49 @@ func TestDerivation_RefusesEmptyPassword(t *testing.T) {
 
 	_, err = DeriveDatabaseKey(testUser, "")
 	assert.ErrorIs(t, err, ErrEmptyPassword)
+}
+
+func TestDeriveNodePrivateKey_FollowsTheStoreKeyAndTheNetwork(t *testing.T) {
+	storeKey, err := DeriveDatabaseKey(testUser, testPassword)
+	require.NoError(t, err)
+	first, err := DeriveNodePrivateKey(storeKey, testNetwork)
+	require.NoError(t, err)
+	again, err := DeriveNodePrivateKey(bytes.Clone(storeKey), testNetwork)
+	require.NoError(t, err)
+	assert.Equal(t, first, again, "the phrase must rebuild the same node")
+	assert.Len(t, first, ed25519.PrivateKeySize)
+
+	otherNetwork, err := DeriveNodePrivateKey(storeKey, "warpnet")
+	require.NoError(t, err)
+	assert.NotEqual(t, first, otherNetwork)
+
+	otherKey, err := DeriveDatabaseKey(testUser, "Another1!pass")
+	require.NoError(t, err)
+	moved, err := DeriveNodePrivateKey(otherKey, testNetwork)
+	require.NoError(t, err)
+	assert.NotEqual(t, first, moved, "a new pair gives a new node private key")
+
+	v1, err := DeriveIdentityKey(testUser, testPassword, testNetwork)
+	require.NoError(t, err)
+	assert.NotEqual(t, first, v1, "v2 keys never collide with v1 ones")
+
+	_, err = DeriveNodePrivateKey(nil, testNetwork)
+	assert.ErrorIs(t, err, ErrEmptyPassword)
+}
+
+func TestTheStoreKeyIsDearToGuessOutsideTests(t *testing.T) {
+	require.GreaterOrEqual(t, databaseKeyPasses*databaseKeyMemory, 64*argonTime*argonMemory,
+		"a guess at the login and password costs at least 64 times the old one")
+	require.LessOrEqual(t, databaseKeyMemory, 128*1024, "small servers have no more memory to spare")
+}
+
+func TestOldAccountsKeepTheirStoreKey(t *testing.T) {
+	old, err := DeriveSimpleDatabaseKey(testUser, testPassword)
+	require.NoError(t, err)
+	require.Equal(t, "f611c3053a1e92830634458eeeaf8981afaaad7857654769c655457c3ac0112e", hex.EncodeToString(old), "this key opens stores that exist: it must never change")
+	key, err := DeriveDatabaseKey(testUser, testPassword)
+	require.NoError(t, err)
+	require.NotEqual(t, old, key)
+	_, err = DeriveSimpleDatabaseKey(testUser, "")
+	require.ErrorIs(t, err, ErrEmptyPassword)
 }

@@ -80,8 +80,22 @@ final class PairingModel {
     case .rejected, .peerIdMismatch:
       notice = String(localized: "warpnet.pairing.auto-failed")
       phase = .scanning
-    case let .transportError(message):
-      phase = .failed(String(localized: "warpnet.pairing.error.transport-\(message)"), canRetry: true)
+    case .transportError:
+      phase = .failed(String(localized: "warpnet.pairing.waiting-for-node"), canRetry: true)
+    }
+  }
+
+  func retryWhileUnreachable() async {
+    while !Task.isCancelled {
+      try? await Task.sleep(for: .seconds(5))
+      switch phase {
+      case .failed(_, canRetry: true):
+        await restore()
+      case .restoring:
+        continue
+      default:
+        return
+      }
     }
   }
 
@@ -128,7 +142,9 @@ final class PairingModel {
 
   func unpair() async {
     monitor?.stop()
-    await session?.unpair()
+    if await session?.unpair() == false {
+      notice = String(localized: "warpnet.pairing.unpair.node-unreachable")
+    }
     accounts.setUnpaired()
     phase = .scanning
   }

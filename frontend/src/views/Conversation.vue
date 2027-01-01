@@ -57,7 +57,7 @@ resulting from the use or misuse of this software.
             <div class="max-w-[75%] break-words rounded-lg px-4 py-2"
                  :class="message.sender_id === currentUserId ?
                         'bg-blue text-white' : 'bg-lighter'">
-              <p v-linkify>{{ message.text }}</p>
+              <p class="whitespace-pre-line" v-linkify>{{ message.text }}</p>
               <p class="text-xs mt-1 text-gray-500">
                 {{ $filters.timeago(message.created_at) }}
               </p>
@@ -68,7 +68,7 @@ resulting from the use or misuse of this software.
 
       <!-- Message Input -->
       <div class="border-t border-lighter px-4 py-3">
-        <form @submit.prevent="sendMessage" class="flex items-center">
+        <form @submit.prevent="sendMessage" class="flex items-end">
           <div class="relative mr-2" data-emoji-anchor>
             <button
                 type="button"
@@ -87,11 +87,13 @@ resulting from the use or misuse of this software.
                 @close="showEmojiPicker = false"
             />
           </div>
-          <input ref="messageInput"
+          <textarea ref="messageInput"
                  v-model="newMessage"
-                 type="text"
+                 v-autogrow
+                 rows="1"
                  :placeholder="$t('Type a message...')"
-                 class="flex-1 rounded-full border border-lighter px-4 py-2 mr-2" />
+                 class="flex-1 max-h-[40vh] rounded-3xl border border-lighter px-4 py-2 mr-2"
+                 @keydown.enter.exact.prevent="sendMessage"></textarea>
           <button type="submit" 
                   class="bg-blue text-white rounded-full px-6 py-2">
             {{ $t('Send') }}

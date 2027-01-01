@@ -33,9 +33,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Warp-net/warpnet/core/ratelimit"
 	"github.com/Warp-net/warpnet/core/rating"
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/domain"
 	"github.com/libp2p/go-libp2p"
 	"github.com/stretchr/testify/require"
 )
@@ -60,7 +60,7 @@ func ratedNode(t *testing.T) (*WarpNode, *rating.PeersRatings) {
 	t.Cleanup(cancel)
 
 	ratings := rating.NewPeersRatings()
-	n, err := NewWarpNode(ctx, ratings, ratelimit.Settings{}, libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	n, err := NewWarpNode(ctx, ratings, domain.RateLimitSettings{}, libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
 	require.NoError(t, err)
 	t.Cleanup(n.StopNode)
 	return n, ratings
