@@ -58,7 +58,6 @@ const (
 
 type VoiceStorer interface {
 	EditVoice(edited domain.Voice) (domain.Voice, error)
-	FindVoiceByAudio(userId, audioKey string) (domain.Voice, error)
 	GetVoice(userId, voiceId string) (domain.Voice, error)
 	ListReadyVoices(userId string, limit *uint64, cursor *string) (voices []domain.Voice, total int, next string, err error)
 	MoveVoice(userId, voiceId, beforeId string) error
@@ -74,8 +73,8 @@ type VoiceLibrary interface {
 	ReadForeignStatus(userId string, answer []byte) (event.VoiceStatusResponse, error)
 	GetStoredAudio(audioKey string, offset int64) (event.VoiceAudioResponse, error)
 	Copy(source domain.Voice) (voice domain.Voice, isDuplicate bool, err error)
-	StartCopying(voiceId string) (isStarted bool)
-	StopCopying(copied domain.Voice, reason error)
+	ChooseCopySource(voiceId string) (nodeId string, request event.GetVoiceAudioEvent, isNeeded bool)
+	GetReadyVoice(voiceId string) (domain.Voice, error)
 	AddUpdate(authorId string, voices []domain.Voice) error
 	ListUpdates(limit *uint64, cursor *string) (event.VoicesResponse, error)
 	SetStatus(voice *domain.Voice) error
@@ -83,7 +82,7 @@ type VoiceLibrary interface {
 	ReadAudio(audioKey string, offset int64) (chunk event.VoiceAudioResponse, isReady bool, err error)
 	ChooseSource(userId, audioKey string) (nodeId string, request event.GetVoiceAudioEvent, err error)
 	SkipSource(nodeId, audioKey string, reason error)
-	AddChunk(nodeId string, request event.GetVoiceAudioEvent, answer []byte) error
+	AddChunk(nodeId string, request event.GetVoiceAudioEvent, answer []byte) (isCopied bool, err error)
 	SearchLocal(query string) (event.FoundVoicesResponse, error)
 	SearchOwn(query string) (event.SearchVoicesResponse, error)
 	ChooseUsers(query string) (users []domain.User, isLimited bool)
@@ -199,25 +198,25 @@ func StreamCopyVoiceHandler(
 		if err != nil {
 			return nil, err
 		}
-		response := event.CopyVoiceResponse{Voice: copied, IsDuplicate: isDuplicate}
-		if !copied.IsCopying || !library.StartCopying(copied.Id) {
-			return response, nil
-		}
 		go func() {
-			current, err := repo.GetVoice(copied.UserId, copied.Id)
-			for err == nil && current.IsCopying {
-				err = requestVoiceAudio(library, streamer, copied.SourceUserId, copied.AudioKey)
-				if err == nil || errors.Is(err, voice.ErrReplaced) {
-					time.Sleep(voiceChunksPause)
-					current, err = repo.GetVoice(copied.UserId, copied.Id)
+			for {
+				nodeId, request, isNeeded := library.ChooseCopySource(copied.Id)
+				if !isNeeded {
+					return
 				}
-			}
-			library.StopCopying(copied, err)
-			if err == nil {
-				announceVoice(repo, broadcaster, copied)
+				isCopied, err := requestVoiceAudio(library, streamer, nodeId, request)
+				if err != nil {
+					log.Warnf("voices: copying %s: %v", copied.Id, err)
+					return
+				}
+				if isCopied {
+					announceVoice(repo, broadcaster, copied)
+					return
+				}
+				time.Sleep(voiceChunksPause)
 			}
 		}()
-		return response, nil
+		return event.CopyVoiceResponse{Voice: copied, IsDuplicate: isDuplicate}, nil
 	}
 }
 
@@ -281,18 +280,14 @@ func StreamGetVoiceHandler(
 		}
 		ownNodeInfo := streamer.NodeInfo()
 		isOwner := warpnet.VerifyAuthorship(s, ownNodeInfo.ID.String()) == nil
-		if ev.UserId == ownNodeInfo.OwnerId {
-			own, err := repo.GetVoice(ev.UserId, ev.VoiceId)
-			if err != nil {
-				return nil, err
-			}
-			if own.IsCopying && !isOwner {
-				return nil, database.ErrVoiceNotFound
-			}
-			return own, nil
+		if !isOwner && ev.UserId != ownNodeInfo.OwnerId {
+			return nil, database.ErrVoiceNotFound
 		}
 		if !isOwner {
-			return nil, database.ErrVoiceNotFound
+			return library.GetReadyVoice(ev.VoiceId)
+		}
+		if ev.UserId == ownNodeInfo.OwnerId {
+			return repo.GetVoice(ev.UserId, ev.VoiceId)
 		}
 
 		user, err := userRepo.Get(ev.UserId)
@@ -311,9 +306,7 @@ func StreamGetVoiceHandler(
 }
 
 // StreamGetVoiceAudioHandler gives a chunk of an own voice, or passes on one from the nodes that have the audio.
-func StreamGetVoiceAudioHandler(
-	library VoiceLibrary, repo VoiceStorer, streamer VoiceStreamer,
-) warpnet.WarpHandlerFunc {
+func StreamGetVoiceAudioHandler(library VoiceLibrary, streamer VoiceStreamer) warpnet.WarpHandlerFunc {
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
 		var ev event.GetVoiceAudioEvent
 		if err := json.Unmarshal(buf, &ev); err != nil {
@@ -323,18 +316,10 @@ func StreamGetVoiceAudioHandler(
 			return nil, ErrEmptyVoiceAudio
 		}
 		ownNodeInfo := streamer.NodeInfo()
-		isOwner := warpnet.VerifyAuthorship(s, ownNodeInfo.ID.String()) == nil
+		if warpnet.VerifyAuthorship(s, ownNodeInfo.ID.String()) != nil {
+			return library.GetStoredAudio(ev.AudioKey, ev.Offset)
+		}
 		for {
-			own, err := repo.FindVoiceByAudio(ownNodeInfo.OwnerId, ev.AudioKey)
-			if err != nil && !errors.Is(err, database.ErrVoiceNotFound) {
-				return nil, err
-			}
-			if err == nil && !own.IsCopying {
-				return library.GetStoredAudio(ev.AudioKey, ev.Offset)
-			}
-			if !isOwner {
-				return nil, database.ErrVoiceNotFound
-			}
 			chunk, isReady, err := library.ReadAudio(ev.AudioKey, ev.Offset)
 			if err != nil {
 				return nil, err
@@ -342,11 +327,11 @@ func StreamGetVoiceAudioHandler(
 			if isReady {
 				return chunk, nil
 			}
-			userId := ev.UserId
-			if userId == ownNodeInfo.OwnerId {
-				userId = own.SourceUserId
+			nodeId, request, err := library.ChooseSource(ev.UserId, ev.AudioKey)
+			if err != nil {
+				return nil, err
 			}
-			if err := requestVoiceAudio(library, streamer, userId, ev.AudioKey); err != nil {
+			if _, err := requestVoiceAudio(library, streamer, nodeId, request); err != nil {
 				return nil, err
 			}
 		}
@@ -519,16 +504,14 @@ func StreamGetVoiceStatusHandler(
 	}
 }
 
-// requestVoiceAudio asks one of the nodes that have the audio for its next chunk.
-func requestVoiceAudio(library VoiceLibrary, streamer VoiceStreamer, userId, audioKey string) error {
-	nodeId, request, err := library.ChooseSource(userId, audioKey)
-	if err != nil {
-		return err
-	}
+// requestVoiceAudio asks the chosen node for a chunk of an audio.
+func requestVoiceAudio(
+	library VoiceLibrary, streamer VoiceStreamer, nodeId string, request event.GetVoiceAudioEvent,
+) (isCopied bool, err error) {
 	answer, err := streamer.GenericStream(nodeId, event.PUBLIC_GET_VOICE_AUDIO, request)
 	if err != nil {
-		library.SkipSource(nodeId, audioKey, err)
-		return nil
+		library.SkipSource(nodeId, request.AudioKey, err)
+		return false, nil
 	}
 	return library.AddChunk(nodeId, request, answer)
 }

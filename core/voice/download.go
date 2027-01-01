@@ -60,6 +60,7 @@ type download struct {
 	banned        []string
 	lastErr       error
 	isFromOneNode bool
+	isForCopy     bool
 }
 
 func (d *download) reset() {
@@ -99,8 +100,8 @@ func newDownloads(ownerId string, repo Storer, users UsersReader) *downloads {
 	}
 }
 
-// ReadAudio gives the chunk at the offset. It is not ready while more has to be downloaded.
-func (ds *downloads) ReadAudio(audioKey string, offset int64) (chunk event.VoiceAudioResponse, isReady bool, err error) {
+// readAudio gives the chunk at the offset. It is not ready while more has to be downloaded.
+func (ds *downloads) readAudio(audioKey string, offset int64) (chunk event.VoiceAudioResponse, isReady bool, err error) {
 	ds.mx.Lock()
 	defer ds.mx.Unlock()
 
@@ -177,6 +178,7 @@ func (ds *downloads) addChunk(nodeId string, request event.GetVoiceAudioEvent, a
 	defer ds.mx.Unlock()
 
 	d := ds.get(request.AudioKey)
+	d.isForCopy = false
 	if err == nil && request.Offset != int64(len(d.data)) {
 		return false, nil, nil // another request has changed the download meanwhile
 	}
@@ -210,6 +212,22 @@ func (ds *downloads) addChunk(nodeId string, request event.GetVoiceAudioEvent, a
 	return false, nil, ErrReplaced
 }
 
+// startForCopy is false while the next chunk is already on its way for the copy.
+func (ds *downloads) startForCopy(audioKey string) (isStarted bool) {
+	ds.mx.Lock()
+	defer ds.mx.Unlock()
+	d := ds.get(audioKey)
+	isStarted = !d.isForCopy
+	d.isForCopy = true
+	return isStarted
+}
+
+func (ds *downloads) stopForCopy(audioKey string) {
+	ds.mx.Lock()
+	defer ds.mx.Unlock()
+	ds.get(audioKey).isForCopy = false
+}
+
 func (ds *downloads) remove(audioKey string) {
 	ds.mx.Lock()
 	defer ds.mx.Unlock()
@@ -223,7 +241,11 @@ func (ds *downloads) listHolders(userId, audioKey string) (nodeIds []string, err
 	}
 	for _, id := range append([]string{userId}, userIds...) {
 		if id == ds.ownerId {
-			continue
+			own, ownErr := ds.repo.FindVoiceByAudio(ds.ownerId, audioKey)
+			if ownErr != nil || own.SourceUserId == "" {
+				continue
+			}
+			id = own.SourceUserId
 		}
 		user, userErr := ds.users.Get(id)
 		if userErr != nil {
@@ -245,6 +267,7 @@ func (ds *downloads) skip(nodeId, audioKey string, reason error) {
 		d.lastErr = reason // that a node is busy tells more than that another one is away
 	}
 	d.failed = append(d.failed, nodeId)
+	d.isForCopy = false
 }
 
 func (ds *downloads) get(audioKey string) *download {

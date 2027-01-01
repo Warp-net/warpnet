@@ -66,6 +66,7 @@ const (
 
 type Storer interface {
 	AddVoice(voice domain.Voice, audio []byte) (domain.Voice, error)
+	GetVoice(userId, voiceId string) (domain.Voice, error)
 	FindVoiceByAudio(userId, audioKey string) (domain.Voice, error)
 	SetWaiting(userId, voiceId string, isWaiting bool) error
 	FinishCopying(userId, voiceId string, audio []byte) (domain.Voice, error)
@@ -112,7 +113,6 @@ type Library struct {
 	readMx sync.Mutex
 
 	mx             sync.Mutex
-	isBeingCopied  map[string]bool
 	ownStatus      *domain.Voice
 	ownStatusUntil time.Time
 }
@@ -127,15 +127,14 @@ func NewLibrary(
 	dbPath string,
 ) *Library {
 	return &Library{
-		downloads:     newDownloads(ownerId, repo, users),
-		searcher:      newSearcher(ownerId, repo, follows, blocks, users, peers),
-		ownerId:       ownerId,
-		repo:          repo,
-		follows:       follows,
-		dbPath:        dbPath,
-		minFree:       minFreeDisk,
-		openAudio:     expirable.NewLRU[string, []byte](maxOpenAudio, nil, openAudioTTL),
-		isBeingCopied: map[string]bool{},
+		downloads: newDownloads(ownerId, repo, users),
+		searcher:  newSearcher(ownerId, repo, follows, blocks, users, peers),
+		ownerId:   ownerId,
+		repo:      repo,
+		follows:   follows,
+		dbPath:    dbPath,
+		minFree:   minFreeDisk,
+		openAudio: expirable.NewLRU[string, []byte](maxOpenAudio, nil, openAudioTTL),
 	}
 }
 
@@ -243,12 +242,38 @@ func (l *Library) Upload(fileName string, data []byte) (_ domain.Voice, isDuplic
 	return voice, false, nil
 }
 
+// GetReadyVoice gives an own voice others may see: one with the audio in place.
+func (l *Library) GetReadyVoice(voiceId string) (domain.Voice, error) {
+	own, err := l.repo.GetVoice(l.ownerId, voiceId)
+	if err == nil && own.IsCopying {
+		return domain.Voice{}, database.ErrVoiceNotFound
+	}
+	return own, err
+}
+
+// GetStoredAudio gives a chunk of an own voice.
 func (l *Library) GetStoredAudio(audioKey string, offset int64) (event.VoiceAudioResponse, error) {
+	own, err := l.repo.FindVoiceByAudio(l.ownerId, audioKey)
+	if err != nil {
+		return event.VoiceAudioResponse{}, err
+	}
+	if own.IsCopying {
+		return event.VoiceAudioResponse{}, database.ErrVoiceNotFound
+	}
 	data, err := l.openStoredAudio(audioKey)
 	if err != nil {
 		return event.VoiceAudioResponse{}, err
 	}
 	return readAudioChunk(data, offset)
+}
+
+// ReadAudio gives a chunk of an own voice or of a downloaded one. It is not ready while more has to be downloaded.
+func (l *Library) ReadAudio(audioKey string, offset int64) (chunk event.VoiceAudioResponse, isReady bool, err error) {
+	chunk, err = l.GetStoredAudio(audioKey, offset)
+	if errors.Is(err, database.ErrVoiceNotFound) {
+		return l.readAudio(audioKey, offset)
+	}
+	return chunk, err == nil, err
 }
 
 // Copy adds a voice of another user to the own ones. Its audio is still to be downloaded.
@@ -285,59 +310,56 @@ func (l *Library) Copy(source domain.Voice) (_ domain.Voice, isDuplicate bool, e
 	return voice, false, nil
 }
 
-// StartCopying tells whether to download the audio: not while it is being downloaded or the disk is full.
-func (l *Library) StartCopying(voiceId string) (isStarted bool) {
+// ChooseCopySource tells which node to ask for the next chunk of a voice that the owner copies. Nothing is
+// needed once the copy is ready or deleted, while another call asks for the same, or when nobody can give
+// the audio now: then the copy waits.
+func (l *Library) ChooseCopySource(voiceId string) (nodeId string, request event.GetVoiceAudioEvent, isNeeded bool) {
+	copied, err := l.repo.GetVoice(l.ownerId, voiceId)
+	if err != nil || !copied.IsCopying {
+		return "", request, false
+	}
 	if err := l.checkFreeSpace(); err != nil {
 		log.Warnf("voices: %s is not copied: %v", voiceId, err)
-		return false
+		return "", request, false
 	}
-	l.mx.Lock()
-	defer l.mx.Unlock()
-	if l.isBeingCopied[voiceId] {
-		return false
+	if !l.startForCopy(copied.AudioKey) {
+		return "", request, false
 	}
-	l.isBeingCopied[voiceId] = true
-	return true
+	nodeId, request, err = l.ChooseSource(copied.SourceUserId, copied.AudioKey)
+	if err == nil {
+		return nodeId, request, true
+	}
+	l.stopForCopy(copied.AudioKey)
+	log.Warnf("voices: copying %s from %s: %v", voiceId, copied.SourceUserId, err)
+	if err := l.repo.SetWaiting(l.ownerId, voiceId, true); err != nil {
+		log.Errorf("voices: marking %s as waiting: %v", voiceId, err)
+	}
+	return "", request, false
 }
 
 // AddChunk takes the chunk the node has answered the request with. If the owner copies this voice, the
 // copy is ready with the last chunk.
-func (l *Library) AddChunk(nodeId string, request event.GetVoiceAudioEvent, answer []byte) error {
+func (l *Library) AddChunk(nodeId string, request event.GetVoiceAudioEvent, answer []byte) (isCopied bool, err error) {
 	isAdded, whole, err := l.addChunk(nodeId, request, answer)
 	if err != nil || !isAdded {
-		return err
+		return false, err
 	}
 	own, err := l.repo.FindVoiceByAudio(l.ownerId, request.AudioKey)
 	if errors.Is(err, database.ErrVoiceNotFound) {
-		return nil
+		return false, nil
 	}
 	if err != nil {
-		return err
+		return false, err
 	}
 	if own.IsCopying && whole != nil {
 		l.remove(request.AudioKey)
 		_, err = l.repo.FinishCopying(l.ownerId, own.Id, whole)
-		return err
+		return err == nil, err
 	}
 	if own.IsWaiting {
-		return l.repo.SetWaiting(l.ownerId, own.Id, false)
+		return false, l.repo.SetWaiting(l.ownerId, own.Id, false)
 	}
-	return nil
-}
-
-// StopCopying lets the copy be started again. After a failure it waits for somebody who has the audio.
-func (l *Library) StopCopying(copied domain.Voice, reason error) {
-	l.mx.Lock()
-	delete(l.isBeingCopied, copied.Id)
-	l.mx.Unlock()
-
-	if reason == nil || errors.Is(reason, database.ErrVoiceNotFound) {
-		return
-	}
-	log.Warnf("voices: copying %s from %s: %v", copied.Id, copied.SourceUserId, reason)
-	if err := l.repo.SetWaiting(copied.UserId, copied.Id, true); err != nil {
-		log.Errorf("voices: marking %s as waiting: %v", copied.Id, err)
-	}
+	return false, nil
 }
 
 func (l *Library) AddUpdate(authorId string, voices []domain.Voice) error {

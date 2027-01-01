@@ -192,7 +192,7 @@ func TestVoice_UploadListPlayEditDelete(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, list.(event.VoicesResponse).Voices)
 
-	getSound := StreamGetVoiceAudioHandler(library, repo, network)
+	getSound := StreamGetVoiceAudioHandler(library, network)
 	var (
 		played []byte
 		parts  []int
@@ -268,7 +268,7 @@ func TestVoice_EmptyIdsAreRefused(t *testing.T) {
 			StreamEditVoiceHandler(owner, repo), StreamMoveVoiceHandler(owner, repo), StreamDeleteVoiceHandler(owner, repo),
 		},
 		ErrEmptyVoiceOwner: {StreamGetVoicesHandler(library, repo, network, network)},
-		ErrEmptyVoiceAudio: {StreamGetVoiceAudioHandler(library, repo, network)},
+		ErrEmptyVoiceAudio: {StreamGetVoiceAudioHandler(library, network)},
 	} {
 		for _, handle := range h {
 			_, err := handle([]byte(`{}`), nil)
@@ -307,7 +307,7 @@ func TestVoice_StrangersSeeOnlyReadyOwnVoices(t *testing.T) {
 		_, err := getVoice(marshal(t, ev), newStrangerStream())
 		require.ErrorIs(t, err, database.ErrVoiceNotFound)
 	}
-	getSound := StreamGetVoiceAudioHandler(library, repo, network)
+	getSound := StreamGetVoiceAudioHandler(library, network)
 	for _, key := range []string{"half", "listened"} {
 		_, err := getSound(marshal(t, event.GetVoiceAudioEvent{UserId: "me", AudioKey: key}), newStrangerStream())
 		require.ErrorIs(t, err, database.ErrVoiceNotFound)
@@ -473,7 +473,7 @@ func TestVoice_AudioComesFromAnyHolderAndIsNotKept(t *testing.T) {
 	require.NoError(t, repo.SetForeignVoices("friend", 0, []domain.Voice{theirs}))
 	network.nodes["source"] = answerWithAudio(data)
 	library := newVoiceLibrary(repo, network)
-	getAudio := StreamGetVoiceAudioHandler(library, repo, network)
+	getAudio := StreamGetVoiceAudioHandler(library, network)
 
 	var heard []byte
 	for len(heard) < len(data) {
@@ -518,7 +518,7 @@ func TestVoice_ListeningFinishesTheCopy(t *testing.T) {
 	copied, err := repo.AddVoice(domain.Voice{UserId: "me", AudioKey: theirs.AudioKey, Title: "x", SourceUserId: "friend"}, nil)
 	require.NoError(t, err)
 	network.nodes["friend"] = answerWithAudio(data)
-	getAudio := StreamGetVoiceAudioHandler(newVoiceLibrary(repo, network), repo, network)
+	getAudio := StreamGetVoiceAudioHandler(newVoiceLibrary(repo, network), network)
 	var heard []byte
 	for len(heard) < len(data) {
 		ev := event.GetVoiceAudioEvent{UserId: "me", AudioKey: theirs.AudioKey, Offset: int64(len(heard))}
@@ -538,15 +538,12 @@ func TestVoice_ReplacedAudioIsNotCopied(t *testing.T) {
 	data := bytes.Repeat([]byte("sound"), 500)
 	theirs := newForeignVoice("friend", data)
 	network.nodes["friend"] = answerWithAudio(bytes.Repeat([]byte("noise"), 500))
-	library := newVoiceLibrary(repo, network)
-	h := StreamCopyVoiceHandler(library, repo, network, network)
-	copied, err := h(marshal(t, event.CopyVoiceEvent{Voice: theirs}), nil)
-	require.NoError(t, err)
+	h := StreamCopyVoiceHandler(newVoiceLibrary(repo, network), repo, network, network)
 	require.Eventually(t, func() bool {
-		stored, err := repo.GetVoice("me", copied.(event.CopyVoiceResponse).Voice.Id)
-		return err == nil && stored.IsWaiting
+		copied, err := h(marshal(t, event.CopyVoiceEvent{Voice: theirs}), nil)
+		return err == nil && copied.(event.CopyVoiceResponse).Voice.IsWaiting
 	}, 5*time.Second, 10*time.Millisecond)
-	_, err = repo.GetAudio(theirs.AudioKey)
+	_, err := repo.GetAudio(theirs.AudioKey)
 	require.ErrorIs(t, err, database.ErrAudioNotFound)
 }
 

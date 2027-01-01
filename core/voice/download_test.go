@@ -51,6 +51,10 @@ type holders struct {
 
 func (h holders) ListVoiceOwners(string) ([]string, error) { return h.names, nil }
 
+func (h holders) FindVoiceByAudio(_, _ string) (domain.Voice, error) {
+	return domain.Voice{}, database.ErrVoiceNotFound
+}
+
 func (h holders) Get(userId string) (domain.User, error) {
 	if userId == "unknown" {
 		return domain.User{}, database.ErrUserNotFound
@@ -104,7 +108,7 @@ func requestAll(t *testing.T, ds *downloads, key string, nodes map[string][]byte
 func TestDownloads_PutsTogetherAndForgets(t *testing.T) {
 	ds, data := newTestDownloads(me, "away", "b"), newTestAudio(5*units.MiB)
 	key := audio.HashData(data)
-	_, isReady, err := ds.ReadAudio(key, 0)
+	_, isReady, err := ds.readAudio(key, 0)
 	require.NoError(t, err)
 	require.False(t, isReady)
 
@@ -114,7 +118,7 @@ func TestDownloads_PutsTogetherAndForgets(t *testing.T) {
 	require.Equal(t, []string{"away", "b", "b", "b", "b"}, asked)
 	var heard []byte
 	for len(heard) < len(data) {
-		chunk, isReady, err := ds.ReadAudio(key, int64(len(heard)))
+		chunk, isReady, err := ds.readAudio(key, int64(len(heard)))
 		require.NoError(t, err)
 		require.True(t, isReady)
 		heard = append(heard, chunk.Data...)
@@ -162,7 +166,7 @@ func TestDownloads_MalformedChunksAreSkipped(t *testing.T) {
 		_, _, err = ds.ChooseSource(me, "key")
 		require.ErrorIs(t, err, errBadAudioChunk, name)
 	}
-	_, _, err := newTestDownloads().ReadAudio("key", -1)
+	_, _, err := newTestDownloads().readAudio("key", -1)
 	require.ErrorIs(t, err, ErrBadOffset)
 }
 

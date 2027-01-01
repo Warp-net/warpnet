@@ -36,6 +36,7 @@ import (
 	"time"
 
 	"github.com/Warp-net/warpnet/core/audio"
+	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/database/local-store"
 	"github.com/Warp-net/warpnet/domain"
@@ -74,16 +75,29 @@ func marshal(t *testing.T, answer any) []byte {
 }
 
 // downloadWith takes what is left of the audio from the node of the friend.
-func downloadWith(t *testing.T, l *Library, audioKey string, data []byte) {
+func downloadWith(t *testing.T, l *Library, audioKey string, data []byte) (isCopied bool) {
 	t.Helper()
 	for offset := int64(0); offset < int64(len(data)); {
 		nodeId, request, err := l.ChooseSource(friend, audioKey)
 		require.NoError(t, err)
 		chunk, err := readAudioChunk(data, request.Offset)
 		require.NoError(t, err)
-		require.NoError(t, l.AddChunk(nodeId, request, marshal(t, chunk)))
+		isCopied, err = l.AddChunk(nodeId, request, marshal(t, chunk))
+		require.NoError(t, err)
 		offset = request.Offset + int64(len(chunk.Data))
 	}
+	return isCopied
+}
+
+// failToGive makes the only node go away, so the copy has to wait.
+func failToGive(t *testing.T, l *Library, repo *database.VoiceRepo, copied domain.Voice, nodeId string) {
+	t.Helper()
+	l.SkipSource(nodeId, copied.AudioKey, warpnet.ErrNodeIsOffline)
+	_, _, isNeeded := l.ChooseCopySource(copied.Id)
+	require.False(t, isNeeded)
+	waiting, err := repo.GetVoice(me, copied.Id)
+	require.NoError(t, err)
+	require.True(t, waiting.IsWaiting)
 }
 
 func newLibrary(t *testing.T) (*Library, *database.VoiceRepo) {
@@ -138,20 +152,33 @@ func TestLibrary_Copy(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, checked.IsCopying)
 
-	require.True(t, l.StartCopying(copied.Id))
-	require.False(t, l.StartCopying(copied.Id))
-	l.StopCopying(copied, ErrOwnerOffline)
-	waiting, err := repo.GetVoice(me, copied.Id)
+	_, err = l.GetReadyVoice(copied.Id)
+	require.ErrorIs(t, err, database.ErrVoiceNotFound)
+	_, err = l.GetStoredAudio(copied.AudioKey, 0)
+	require.ErrorIs(t, err, database.ErrVoiceNotFound)
+	_, isReady, err := l.ReadAudio(copied.AudioKey, 0)
 	require.NoError(t, err)
-	require.True(t, waiting.IsWaiting)
+	require.False(t, isReady)
+
+	nodeId, _, isNeeded := l.ChooseCopySource(copied.Id)
+	require.True(t, isNeeded)
+	require.Equal(t, friend, nodeId)
+	_, _, isNeeded = l.ChooseCopySource(copied.Id)
+	require.False(t, isNeeded) // it is on its way already
+	failToGive(t, l, repo, copied, nodeId)
 	l.minFree = math.MaxUint64
-	require.False(t, l.StartCopying(copied.Id))
+	_, _, isNeeded = l.ChooseCopySource(copied.Id)
+	require.False(t, isNeeded)
 	_, _, err = l.Copy(newTestVoice(newTestAudio(20)))
 	require.ErrorIs(t, err, ErrLowDiskSpace)
 
-	l.downloads = newTestDownloads(friend)
-	downloadWith(t, l, source.AudioKey, data)
+	require.True(t, downloadWith(t, l, source.AudioKey, data))
 	require.Zero(t, l.active.Len())
+	_, _, isNeeded = l.ChooseCopySource(copied.Id)
+	require.False(t, isNeeded)
+	ready, err := l.GetReadyVoice(copied.Id)
+	require.NoError(t, err)
+	require.Equal(t, copied.Id, ready.Id)
 	again, isDuplicate, err := l.Copy(source)
 	require.NoError(t, err)
 	require.True(t, isDuplicate)
@@ -226,25 +253,29 @@ func TestLibrary_CopyIsNotWaitingWhileTheNodesAnswer(t *testing.T) {
 	data := newTestAudio(units.MiB)
 	copied, _, err := l.Copy(newTestVoice(data))
 	require.NoError(t, err)
-	l.StopCopying(copied, ErrOwnerOffline)
+	failToGive(t, l, repo, copied, friend)
 	first, err := readAudioChunk(data, 0)
 	require.NoError(t, err)
 	request := event.GetVoiceAudioEvent{AudioKey: copied.AudioKey}
 	busy := event.ResponseError{Code: event.RateLimitErrorCode, Message: "slow down"}
-	require.NoError(t, l.AddChunk(friend, request, marshal(t, busy)))
+	_, err = l.AddChunk(friend, request, marshal(t, busy))
+	require.NoError(t, err)
 	waiting, err := repo.GetVoice(me, copied.Id)
 	require.NoError(t, err)
 	require.True(t, waiting.IsWaiting)
-	require.NoError(t, l.AddChunk(friend, request, marshal(t, first)))
+	isCopied, err := l.AddChunk(friend, request, marshal(t, first))
+	require.NoError(t, err)
+	require.False(t, isCopied)
 	current, err := repo.GetVoice(me, copied.Id)
 	require.NoError(t, err)
 	require.False(t, current.IsWaiting)
 
 	require.NoError(t, repo.DeleteVoice(me, copied.Id))
-	downloadWith(t, l, copied.AudioKey, data)
+	require.False(t, downloadWith(t, l, copied.AudioKey, data))
+	_, _, isNeeded := l.ChooseCopySource(copied.Id)
+	require.False(t, isNeeded)
 	_, err = repo.GetAudio(copied.AudioKey)
 	require.ErrorIs(t, err, database.ErrAudioNotFound)
-	l.StopCopying(copied, database.ErrVoiceNotFound)
 }
 
 func TestLibrary_ForeignAnswersAreChecked(t *testing.T) {

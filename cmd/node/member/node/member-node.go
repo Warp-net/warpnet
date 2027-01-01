@@ -1173,7 +1173,7 @@ func (m *MemberNode) voiceHandlers(
 		},
 		{
 			event.PUBLIC_GET_VOICE_AUDIO,
-			handler.StreamGetVoiceAudioHandler(library, r.voiceRepo, m),
+			handler.StreamGetVoiceAudioHandler(library, m),
 		},
 		{
 			event.PRIVATE_POST_VOICE_ALBUM,
