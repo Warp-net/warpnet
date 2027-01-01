@@ -18,6 +18,8 @@ export function IsFirstRun():Promise<boolean>;
 
 export function NotifyDeepLink(arg1:string):Promise<void>;
 
+export function SaveFile(arg1:string,arg2:Array<number>):Promise<boolean>;
+
 export function SetPendingDeepLink(arg1:string):Promise<void>;
 
 export function ShowNotification(arg1:string,arg2:string,arg3:string,arg4:string):Promise<void>;

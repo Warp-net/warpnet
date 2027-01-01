@@ -346,6 +346,26 @@ export async function ExportData() {
   return "";
 }
 
+// SaveFile reports whether the file was saved here: a browser saves it on its
+// own and shows its progress itself.
+export async function SaveFile(name, blob) {
+  if (hasWails()) {
+    const dataURL = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(blob);
+    });
+    return Wails.SaveFile(name, dataURL.slice(dataURL.indexOf(",") + 1));
+  }
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  return false;
+}
+
 export async function ImportData() {
   if (hasWails()) {
     return Wails.ImportData();

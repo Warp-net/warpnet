@@ -165,6 +165,22 @@ func (a *App) ExportData() (string, error) {
 	return path, f.Close()
 }
 
+// SaveFile asks where to put a picture or a video from the dashboard: the
+// webview has no downloads of its own. It reports false when the user cancels.
+func (a *App) SaveFile(name string, content []byte) (bool, error) {
+	if a == nil || a.ctx == nil {
+		return false, errAppNotReady
+	}
+	path, err := wailsruntime.SaveFileDialog(a.ctx, wailsruntime.SaveDialogOptions{DefaultFilename: name})
+	if err != nil || path == "" {
+		return false, err
+	}
+	if err := os.WriteFile(path, content, 0o600); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 func (a *App) ImportData() error {
 	if a == nil || a.mx == nil || a.ctx == nil || a.db == nil {
 		return errAppNotReady
