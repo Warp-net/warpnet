@@ -822,24 +822,6 @@ func StreamGetTweetsHandler(
 	}
 }
 
-// pickSignedCopy returns the stored tweet when it is signed and the fresh one is
-// neither signed nor a later edit: a node gives its tweets unsigned while it
-// restores its account, and the next restore needs the signature.
-func pickSignedCopy(repo TweetsStorer, userId string, fresh domain.Tweet) domain.Tweet {
-	if fresh.SignedRecord != nil {
-		return fresh
-	}
-	stored, err := repo.Get(userId, fresh.Id)
-	if err != nil || stored.SignedRecord == nil {
-		return fresh
-	}
-	isEdited := fresh.UpdatedAt != nil && (stored.UpdatedAt == nil || fresh.UpdatedAt.After(*stored.UpdatedAt))
-	if isEdited {
-		return fresh
-	}
-	return stored
-}
-
 func refreshTweetsBackground(
 	repo TweetsStorer,
 	userRepo TweetUserFetcher,
@@ -893,7 +875,13 @@ func refreshTweetsBackground(
 		if repo.IsBlocklisted(tweet.Id) {
 			continue
 		}
-		tweet = pickSignedCopy(repo, ev.UserId, tweet)
+		// A node gives its tweets unsigned while it restores its account: keep the
+		// signed copy for the next restore, unless this is a later edit.
+		stored, err := repo.Get(ev.UserId, tweet.Id)
+		isEdited := tweet.UpdatedAt != nil && (stored.UpdatedAt == nil || tweet.UpdatedAt.After(*stored.UpdatedAt))
+		if err == nil && stored.SignedRecord != nil && tweet.SignedRecord == nil && !isEdited {
+			tweet = stored
+		}
 		// Cache under the list's owner: a retweet in it carries the source
 		// author's UserId and does not belong to that author's own tweets.
 		_, _ = repo.CreateWithTTL(ev.UserId, tweet, time.Hour*24*30) //nolint:mnd
