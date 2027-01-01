@@ -389,7 +389,9 @@ public struct VoiceStatusLine: View {
     }
     .task(id: userId) {
       while !Task.isCancelled {
-        if let node = client.voices, let shown = try? await node.status(of: userId) { voice = shown }
+        if let node = client.voices {
+          do { voice = try await node.status(of: userId) } catch {} // the node is away: keep the last known status
+        }
         try? await Task.sleep(for: .seconds(30))
       }
     }
