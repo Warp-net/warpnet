@@ -91,6 +91,8 @@ var (
 	ErrReverted    = errors.New("wallet: the payment reverted")
 	ErrAlreadyPaid = errors.New("wallet: the order is already paid")
 	ErrTurnedOff   = errors.New("wallet: turned off in Settings")
+	// ErrPeerTurnedOff is what a node says when another one asks for its address.
+	ErrPeerTurnedOff = errors.New("wallet: this user has no wallet turned on and takes no payments")
 )
 
 // engineErrors are the engine's error codes a caller acts on rather than shows.

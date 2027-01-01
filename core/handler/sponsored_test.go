@@ -823,7 +823,7 @@ func TestStreamGetOrderQuoteHandler(t *testing.T) {
 
 	t.Run("an author with the wallet off is refused as an order", func(t *testing.T) {
 		w := &stubSponsoredWallet{splitter: "TSplitter"}
-		author := &answeringAuthor{t: t, reply: event.ResponseError{Code: 500, Message: ErrPeerWalletOff.Error()}}
+		author := &answeringAuthor{t: t, reply: event.ResponseError{Code: 500, Message: wallet.ErrPeerTurnedOff.Error()}}
 		_, err := newHandler(w, author)(marshal(t, event.GetOrderQuoteEvent{TweetId: "tweet-1", UserId: "author-1"}), nil)
 		assert.ErrorIs(t, err, ErrAuthorWalletOff)
 		assert.Empty(t, w.quotes)

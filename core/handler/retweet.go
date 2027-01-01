@@ -32,6 +32,7 @@ import (
 	"strings"
 
 	"github.com/Warp-net/warpnet/core/authorship"
+	"github.com/Warp-net/warpnet/core/mention"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/domain"
@@ -168,7 +169,11 @@ func StreamNewReTweetHandler(
 		if isQuote {
 			sourceTweetId = *retweetEvent.QuotedTweetId
 			if isOwnerRetweeter {
-				go notifyMentioned(userRepo, streamer, retweet, sourceAuthorId)
+				go func() {
+					for _, user := range mention.ListRecipients(userRepo, retweet, ownNodeInfo, sourceAuthorId) {
+						forwardToTweetOwner(streamer, user.NodeId, event.PUBLIC_POST_MENTION, mention.NewEvent(retweet))
+					}
+				}()
 			}
 		}
 

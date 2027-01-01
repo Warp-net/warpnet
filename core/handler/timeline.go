@@ -75,10 +75,6 @@ type TimelineImageHashStorer interface {
 	SetImageHashes(h domain.TweetImageHashes) error
 }
 
-type TimelineRecommender interface {
-	ShareTweet(reason domain.RecommendationReason, authorId, tweetId string) error
-}
-
 func StreamTimelineHandler(repo TimelineFetcher, mutes TimelineMutesReader) warpnet.WarpHandlerFunc {
 	pool := warpnet.NewObjectPool[event.GetTimelineEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {

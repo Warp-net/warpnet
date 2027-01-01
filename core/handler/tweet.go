@@ -40,6 +40,7 @@ import (
 	"github.com/Warp-net/warpnet/core/authorship"
 	"github.com/Warp-net/warpnet/core/identity"
 	"github.com/Warp-net/warpnet/core/media-meta"
+	"github.com/Warp-net/warpnet/core/mention"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/wallet"
 	"github.com/Warp-net/warpnet/core/warpnet"
@@ -59,6 +60,10 @@ type TweetUserFetcher interface {
 	Get(userId string) (user domain.User, err error)
 	Create(user domain.User) (domain.User, error)
 	Search(query string, limit *uint64, cursor *string) ([]domain.User, string, error)
+}
+
+type TweetRecommender interface {
+	ShareTweet(reason domain.RecommendationReason, authorId, tweetId string) error
 }
 
 type TweetStreamer interface {
@@ -145,7 +150,7 @@ func StreamNewTweetHandler(
 	userRepo TweetUserFetcher,
 	notifyRepo TweetNotifier,
 	streamer TweetStreamer,
-	recommender TimelineRecommender,
+	recommender TweetRecommender,
 ) warpnet.WarpHandlerFunc {
 	pool := warpnet.NewObjectPool[event.NewTweetEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
@@ -201,7 +206,7 @@ func StreamNewTweetHandler(
 }
 
 // recommendReplied recommends only a thread root: a deeper parent is a reply.
-func recommendReplied(recommender TimelineRecommender, ownerId string, reply domain.Tweet) {
+func recommendReplied(recommender TweetRecommender, ownerId string, reply domain.Tweet) {
 	if recommender == nil || reply.UserId != ownerId || reply.ParentUserId == nil {
 		return
 	}
@@ -526,7 +531,7 @@ func handleNewReply(
 
 	// Forward the normalized/stored reply (prefix-stripped ids) so peers
 	// build identical thread keys.
-	go forwardToParentAuthor(parentUserId, event.PUBLIC_POST_REPLY, domain.Tweet{
+	go forwardToUser(parentUserId, event.PUBLIC_POST_REPLY, domain.Tweet{
 		CreatedAt:    reply.CreatedAt,
 		Id:           reply.Id,
 		ParentId:     reply.ParentId,
@@ -1082,7 +1087,7 @@ func deleteReply(
 		return nil, err
 	}
 	if isOwnReply && reply.ParentUserId != nil {
-		go forwardToParentAuthor(*reply.ParentUserId, event.PUBLIC_DELETE_REPLY, event.DeleteTweetEvent{
+		go forwardToUser(*reply.ParentUserId, event.PUBLIC_DELETE_REPLY, event.DeleteTweetEvent{
 			TweetId:  id,
 			UserId:   reply.UserId,
 			ParentId: parentId,
@@ -1093,31 +1098,39 @@ func deleteReply(
 	return event.Accepted, nil
 }
 
-// forwardToParentAuthor hands a change of an own reply to the parent tweet
+// forwardToUser hands a change of an own reply to the parent tweet
 // author's node, which serves the thread. It runs after the local change,
 // which stands whatever that node answers; the outbox redelivers to an
 // offline node, so the owner never waits for the dial.
-func forwardToParentAuthor(
-	parentUserId string, route stream.WarpRoute, body any, userRepo TweetUserFetcher, streamer TweetStreamer,
+func forwardToUser(
+	userId string, route stream.WarpRoute, body any, userRepo TweetUserFetcher, streamer TweetStreamer,
 ) {
-	if userRepo == nil || streamer == nil || parentUserId == "" || parentUserId == streamer.NodeInfo().OwnerId {
+	if userRepo == nil || streamer == nil || userId == "" || userId == streamer.NodeInfo().OwnerId {
 		return
 	}
-	parentUser, err := userRepo.Get(parentUserId)
-	if err != nil || parentUser.NodeId == "" || parentUser.NodeId == streamer.NodeInfo().ID.String() {
+	user, err := userRepo.Get(userId)
+	if err != nil || user.NodeId == "" || user.NodeId == streamer.NodeInfo().ID.String() {
 		return
 	}
-	resp, err := streamer.GenericStream(parentUser.NodeId, route, body)
+	resp, err := streamer.GenericStream(user.NodeId, route, body)
 	if errors.Is(err, warpnet.ErrNodeIsOffline) {
 		return
 	}
 	if err != nil {
-		log.Errorf("reply: forward %s to %s: %v", route, parentUser.NodeId, err)
+		log.Errorf("tweet: forward %s to %s: %v", route, user.NodeId, err)
 		return
 	}
 	var possibleError event.ResponseError
 	if _ = json.Unmarshal(resp, &possibleError); possibleError.Code != 0 {
-		log.Errorf("reply: forward %s: %s", route, possibleError.Message)
+		log.Errorf("tweet: forward %s: %s", route, possibleError.Message)
+	}
+}
+
+// notifyMentioned tells the nodes of the users the owner's tweet mentions. The outbox redelivers to an
+// offline node.
+func notifyMentioned(userRepo TweetUserFetcher, streamer TweetStreamer, tweet domain.Tweet, notifiedId string) {
+	for _, user := range mention.ListRecipients(userRepo, tweet, streamer.NodeInfo(), notifiedId) {
+		forwardToUser(user.Id, event.PUBLIC_POST_MENTION, mention.NewEvent(tweet), userRepo, streamer)
 	}
 }
 
@@ -1452,7 +1465,7 @@ func StreamEditTweetHandler(
 			return nil, err
 		}
 		if isReply && existing.ParentUserId != nil {
-			go forwardToParentAuthor(*existing.ParentUserId, event.PUBLIC_POST_REPLY_EDIT, event.EditTweetEvent{
+			go forwardToUser(*existing.ParentUserId, event.PUBLIC_POST_REPLY_EDIT, event.EditTweetEvent{
 				TweetId:  existing.Id,
 				UserId:   existing.UserId,
 				ParentId: parent,

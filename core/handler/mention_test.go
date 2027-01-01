@@ -49,40 +49,6 @@ func (m mentionUsers) Search(_ string, _ *uint64, cursor *string) ([]domain.User
 	return m.users[i : i+1], *cursor + "x", nil
 }
 
-func TestMentionedUsers(t *testing.T) {
-	repo := newMentionUsers(
-		domain.User{Id: mentionBob, Username: "Bob"},
-		domain.User{Id: "alice-1", Username: "alice"},
-		domain.User{Id: "alice-2", Username: "Alice"},
-		domain.User{Id: "alice-3", Username: "alice_cooper"},
-		domain.User{Id: "ivan", Username: "Иван"},
-	)
-	for name, tc := range map[string]struct {
-		text string
-		want []string
-	}{
-		"no mention":                    {"hello world", nil},
-		"a user id":                     {"hi @" + mentionBob, []string{mentionBob}},
-		"a username in any case":        {"@bob, hi", []string{mentionBob}},
-		"a sentence end":                {"ask @bob.", []string{mentionBob}},
-		"the same user twice":           {"@bob @BOB @" + mentionBob, []string{mentionBob}},
-		"everyone sharing the username": {"@alice", []string{"alice-1", "alice-2"}},
-		"several mentions":              {"@bob @ivan (@Иван)", []string{mentionBob, "ivan"}},
-		"an email":                      {"bob@bob", nil},
-		"a bridged handle":              {"@bob@mastodon.social", nil},
-		"a link":                        {"https://medium.com/@bob", nil},
-		"nobody known":                  {"@nobody", nil},
-	} {
-		t.Run(name, func(t *testing.T) {
-			var got []string
-			for _, u := range mentionedUsers(repo, tc.text) {
-				got = append(got, u.Id)
-			}
-			require.Equal(t, tc.want, got)
-		})
-	}
-}
-
 func TestOwnTweetReachesTheMentioned(t *testing.T) {
 	const text = "hi @" + mentionBob + " @carol @" + mentionOwner + " @masto"
 	users := newMentionUsers(
