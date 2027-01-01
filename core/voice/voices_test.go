@@ -93,7 +93,7 @@ func respondWith(t *testing.T, request AudioRequest, data []byte) []byte {
 	return marshal(t, chunk)
 }
 
-func TestForeignVoices_AreCheckedAndRemembered(t *testing.T) {
+func TestOthersVoices_AreCheckedAndRemembered(t *testing.T) {
 	voices, _ := newTestVoices(t)
 	good := newTestVoice(newTestAudio(10))
 	good.IsCopying, good.UserId = true, "liar"
@@ -106,7 +106,7 @@ func TestForeignVoices_AreCheckedAndRemembered(t *testing.T) {
 	require.Equal(t, "2", page.Cursor)
 	require.Equal(t, 5, page.Total)
 
-	stored, err := voices.ListForeignVoices(friend, nil, nil)
+	stored, err := voices.ListOthersVoices(friend, nil, nil)
 	require.NoError(t, err)
 	require.Len(t, stored.Voices, 1)
 
@@ -242,10 +242,10 @@ func TestUpdates_ComeOnlyFromFollowed(t *testing.T) {
 	voices, _ := newTestVoices(t)
 	voice := newTestVoice(newTestAudio(10))
 	voice.CreatedAt = time.Now().Add(1000 * time.Hour)
-	require.NoError(t, voices.AddUpdates("stranger", []domain.Voice{voice}))
-	require.NoError(t, voices.AddUpdates(friend, []domain.Voice{voice, {Id: "../x"}}))
+	require.NoError(t, voices.AddVoiceUpdates("stranger", []domain.Voice{voice}))
+	require.NoError(t, voices.AddVoiceUpdates(friend, []domain.Voice{voice, {Id: "../x"}}))
 
-	updates, err := voices.ListUpdates(nil, nil)
+	updates, err := voices.ListVoiceUpdates(nil, nil)
 	require.NoError(t, err)
 	require.Len(t, updates.Voices, 1)
 	require.Equal(t, friend, updates.Voices[0].UserId)
@@ -268,7 +268,7 @@ func TestStatus(t *testing.T) {
 	require.Nil(t, own.GetStatus())
 }
 
-func TestForeignVoices_ResponsesAreChecked(t *testing.T) {
+func TestOthersVoices_ResponsesAreChecked(t *testing.T) {
 	voices, _ := newTestVoices(t)
 	theirs := newTestVoice(newTestAudio(10))
 	_, err := voices.ReadVoice(friend, "other", marshal(t, theirs))

@@ -41,7 +41,7 @@ let timer = null;
 
 const stateOf = (own) => (own.is_waiting ? WAITING : own.is_copying ? COPYING : ADDED);
 
-export const isForeign = (voice) => voice.user_id !== warpnetService.getOwnerProfile()?.user_id;
+export const isOthers = (voice) => voice.user_id !== warpnetService.getOwnerProfile()?.user_id;
 
 export function copyState(voice) {
   const known = states.get(voice.audio_key);
@@ -51,7 +51,7 @@ export function copyState(voice) {
 }
 
 export function watchCopy(voice) {
-  if (!isForeign(voice) || !voice.is_copying || states.has(voice.audio_key)) return;
+  if (!isOthers(voice) || !voice.is_copying || states.has(voice.audio_key)) return;
   states.set(voice.audio_key, stateOf(voice));
   watch(voice);
 }

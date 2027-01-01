@@ -812,7 +812,7 @@
     <string name="voice_owner_offline">Пользователь не в сети. Голосовые, которые вы уже слушали, можно включить.</string>
     <string name="voice_empty">Голосовых пока нет</string>
     <string name="voice_empty_own">Здесь появятся голосовые, которые вы загрузите.</string>
-    <string name="voice_empty_foreign">Здесь появятся голосовые, которые загрузит пользователь.</string>
+    <string name="voice_empty_others">Здесь появятся голосовые, которые загрузит пользователь.</string>
     <string name="voice_empty_updates">Здесь появятся голосовые, которые добавят люди из ваших подписок.</string>
     <string name="voice_empty_offline">Пользователь не в сети, голосовые появятся, когда он вернётся.</string>
     <string name="voice_error_add">Не удалось добавить голосовое</string>

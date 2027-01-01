@@ -187,7 +187,7 @@ func TestVoiceRepo_Copying(t *testing.T) {
 	require.ErrorIs(t, err, ErrVoiceNotFound)
 }
 
-func TestVoiceRepo_ForeignVoicesAndOwners(t *testing.T) {
+func TestVoiceRepo_OthersVoicesByAudio(t *testing.T) {
 	repo := newVoiceRepo(t)
 	page := func(ids ...string) (voices []domain.Voice) {
 		for _, id := range ids {
@@ -203,15 +203,15 @@ func TestVoiceRepo_ForeignVoicesAndOwners(t *testing.T) {
 		}
 		return ids
 	}
-	require.NoError(t, repo.SetForeignVoices("friend", 0, page("a", "b")))
-	require.NoError(t, repo.SetForeignVoices("friend", 2, page("c")))
+	require.NoError(t, repo.SetOthersVoicesWithTTL("friend", 0, page("a", "b")))
+	require.NoError(t, repo.SetOthersVoicesWithTTL("friend", 2, page("c")))
 	require.Equal(t, []string{"a", "b", "c"}, stored())
-	require.NoError(t, repo.SetForeignVoices("friend", 0, page("d", "a")))
+	require.NoError(t, repo.SetOthersVoicesWithTTL("friend", 0, page("d", "a")))
 	require.Equal(t, []string{"d", "a"}, stored())
 	require.Empty(t, listVoiceIds(t, repo))
-	owners, err := repo.ListVoiceOwners("a")
+	others, err := repo.ListOthersByAudio("a")
 	require.NoError(t, err)
-	require.Equal(t, []string{"friend", "source"}, owners)
+	require.Equal(t, []string{"friend", "source"}, others)
 	_, err = repo.FindVoiceByAudio(voiceOwner, "a")
 	require.ErrorIs(t, err, ErrVoiceNotFound)
 }
@@ -219,17 +219,17 @@ func TestVoiceRepo_ForeignVoicesAndOwners(t *testing.T) {
 func TestVoiceRepo_Updates(t *testing.T) {
 	repo := newVoiceRepo(t)
 	now := time.Now()
-	require.Error(t, repo.AddUpdates("", nil))
-	require.NoError(t, repo.AddUpdates("anna", []domain.Voice{{Id: "a1", UserId: "anna", Title: "old", CreatedAt: now}}))
-	require.NoError(t, repo.AddUpdates("anna", []domain.Voice{{Id: "a1", UserId: "anna", Title: "new", CreatedAt: now.Add(time.Minute)}}))
-	require.NoError(t, repo.AddUpdates("boris", []domain.Voice{{Id: "b1", UserId: "boris", CreatedAt: now.Add(time.Hour)}}))
+	require.Error(t, repo.AddVoiceUpdates("", nil))
+	require.NoError(t, repo.AddVoiceUpdates("anna", []domain.Voice{{Id: "a1", UserId: "anna", Title: "old", CreatedAt: now}}))
+	require.NoError(t, repo.AddVoiceUpdates("anna", []domain.Voice{{Id: "a1", UserId: "anna", Title: "new", CreatedAt: now.Add(time.Minute)}}))
+	require.NoError(t, repo.AddVoiceUpdates("boris", []domain.Voice{{Id: "b1", UserId: "boris", CreatedAt: now.Add(time.Hour)}}))
 
-	page, err := repo.ListUpdates(func(string) bool { return true }, nil, nil)
+	page, err := repo.ListVoiceUpdates(func(string) bool { return true }, nil, nil)
 	require.NoError(t, err)
 	require.Equal(t, 2, page.Total)
 	require.Equal(t, "b1", page.Voices[0].Id)
 	require.Equal(t, "new", page.Voices[1].Title)
-	page, err = repo.ListUpdates(func(authorId string) bool { return authorId == "anna" }, nil, nil)
+	page, err = repo.ListVoiceUpdates(func(authorId string) bool { return authorId == "anna" }, nil, nil)
 	require.NoError(t, err)
 	require.Len(t, page.Voices, 1)
 }
@@ -238,8 +238,8 @@ func TestVoiceRepo_KnownVoices(t *testing.T) {
 	repo := newVoiceRepo(t)
 	_, err := repo.AddVoice(domain.Voice{Id: "m1", UserId: "me", Title: "Mine", AudioKey: "1"}, []byte("x"))
 	require.NoError(t, err)
-	require.NoError(t, repo.SetForeignVoices("friend", 0, []domain.Voice{{Id: "f1", UserId: "friend", Title: "Hers", AudioKey: "2"}}))
-	require.NoError(t, repo.AddUpdates("friend", []domain.Voice{{Id: "f1", UserId: "friend", Title: "Hers", AudioKey: "2"}}))
+	require.NoError(t, repo.SetOthersVoicesWithTTL("friend", 0, []domain.Voice{{Id: "f1", UserId: "friend", Title: "Hers", AudioKey: "2"}}))
+	require.NoError(t, repo.AddVoiceUpdates("friend", []domain.Voice{{Id: "f1", UserId: "friend", Title: "Hers", AudioKey: "2"}}))
 
 	voices, err := repo.ListKnownVoices()
 	require.NoError(t, err)

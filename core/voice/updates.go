@@ -37,8 +37,8 @@ import (
 const maxUpdateVoices = 20
 
 type UpdatesStorer interface {
-	AddUpdates(authorId string, voices []domain.Voice) error
-	ListUpdates(isFollowed func(authorId string) bool, limit *uint64, cursor *string) (domain.VoicesPage, error)
+	AddVoiceUpdates(authorId string, voices []domain.Voice) error
+	ListVoiceUpdates(isFollowed func(authorId string) bool, limit *uint64, cursor *string) (domain.VoicesPage, error)
 }
 
 // updates are the new voices of the followed users.
@@ -53,7 +53,7 @@ func newUpdates(ownerId string, repo UpdatesStorer, circle *circle, marks *ownMa
 	return &updates{ownerId: ownerId, repo: repo, circle: circle, marks: marks}
 }
 
-func (u *updates) AddUpdates(authorId string, voices []domain.Voice) error {
+func (u *updates) AddVoiceUpdates(authorId string, voices []domain.Voice) error {
 	if !u.circle.isFollowed(authorId) {
 		return nil
 	}
@@ -65,11 +65,11 @@ func (u *updates) AddUpdates(authorId string, voices []domain.Voice) error {
 	for i := range voices {
 		voices[i].CreatedAt = now
 	}
-	return u.repo.AddUpdates(authorId, voices)
+	return u.repo.AddVoiceUpdates(authorId, voices)
 }
 
-func (u *updates) ListUpdates(limit *uint64, cursor *string) (event.VoicesResponse, error) {
-	page, err := u.repo.ListUpdates(u.circle.isFollowed, limit, cursor)
+func (u *updates) ListVoiceUpdates(limit *uint64, cursor *string) (event.VoicesResponse, error) {
+	page, err := u.repo.ListVoiceUpdates(u.circle.isFollowed, limit, cursor)
 	if err != nil {
 		return event.VoicesResponse{}, err
 	}

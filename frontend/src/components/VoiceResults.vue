@@ -7,7 +7,7 @@
         <li v-for="voice in group.voices" :key="voice.audio_key" class="voice-row border-b border-lighter">
           <VoiceRow :voice="voice" :list="list">
             <template #actions>
-              <AddVoiceButton v-if="isForeign(voice)" :voice="voice" />
+              <AddVoiceButton v-if="isOthers(voice)" :voice="voice" />
             </template>
           </VoiceRow>
         </li>
@@ -22,7 +22,7 @@
 <script>
 import {warpnetService} from "@/service/service";
 import {relistVoices} from "@/lib/player";
-import {isForeign} from "@/lib/voice-copies";
+import {isOthers} from "@/lib/voice-copies";
 import {toast} from "@/lib/toast";
 import {t} from "@/i18n";
 import AddVoiceButton from "@/components/AddVoiceButton.vue";
@@ -71,7 +71,7 @@ export default {
     this.isGone = true;
   },
   methods: {
-    isForeign,
+    isOthers,
     start() {
       clearTimeout(this.timer);
       this.isAsking = this.isLongEnough;

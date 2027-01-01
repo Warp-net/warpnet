@@ -51,7 +51,7 @@ const (
 	ErrTooManyVoices   warpnet.WarpError = "voices: too many attached: 10 is the maximum"
 	ErrSponsoredVoices warpnet.WarpError = "voices: not allowed in a sponsored tweet"
 	ErrQuoteVoices     warpnet.WarpError = "voices: not allowed in a quote"
-	ErrForeignVoice    warpnet.WarpError = "voices: attached voice belongs to another user"
+	ErrOthersVoice     warpnet.WarpError = "voices: attached voice belongs to another user"
 	ErrUnfinishedVoice warpnet.WarpError = "voices: attached voice is still being copied"
 	ErrOwnerOffline    warpnet.WarpError = "voices: owner is offline"
 	ErrNodeBusy        warpnet.WarpError = "voices: node is busy"
@@ -86,7 +86,7 @@ func ValidateAttached(tweet domain.Tweet) error {
 	}
 	for _, attached := range tweet.Voices {
 		if attached.UserId != tweet.UserId {
-			return ErrForeignVoice
+			return ErrOthersVoice
 		}
 		if attached.IsCopying {
 			return ErrUnfinishedVoice

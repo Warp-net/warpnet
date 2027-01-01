@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 vi.mock('@/service/service', () => ({ warpnetService: { getVoiceSound: vi.fn() } }));
 
-vi.mock('@/lib/voice-copies', () => ({ isForeign: (v) => v.user_id !== 'me' }));
+vi.mock('@/lib/voice-copies', () => ({ isOthers: (v) => v.user_id !== 'me' }));
 vi.mock('@/lib/voice-cache', () => ({ voiceCache: { read: vi.fn(), write: vi.fn() } }));
 
 import { warpnetService } from '@/service/service';

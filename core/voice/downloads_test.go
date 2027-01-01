@@ -47,7 +47,7 @@ type haveAudio struct {
 	userIds []string
 }
 
-func (h haveAudio) ListVoiceOwners(string) ([]string, error) { return h.userIds, nil }
+func (h haveAudio) ListOthersByAudio(string) ([]string, error) { return h.userIds, nil }
 
 func (h haveAudio) FindVoiceByAudio(_, _ string) (domain.Voice, error) {
 	return domain.Voice{}, database.ErrVoiceNotFound

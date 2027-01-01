@@ -32,7 +32,7 @@ import (
 )
 
 type HoldersStorer interface {
-	ListVoiceOwners(audioKey string) (userIds []string, err error)
+	ListOthersByAudio(audioKey string) (userIds []string, err error)
 	FindVoiceByAudio(userId, audioKey string) (domain.Voice, error)
 }
 
@@ -53,7 +53,7 @@ func newHolders(ownerId string, repo HoldersStorer, users UserFetcher) *holders 
 
 // listNodes puts the node of the user first.
 func (h *holders) listNodes(userId, audioKey string) ([]string, error) {
-	userIds, err := h.repo.ListVoiceOwners(audioKey)
+	userIds, err := h.repo.ListOthersByAudio(audioKey)
 	if err != nil {
 		return nil, err
 	}

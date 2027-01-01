@@ -33,7 +33,7 @@ type Voices struct {
 	*copies
 	*downloads
 	*audioReader
-	*foreignVoices
+	*othersVoices
 	*searcher
 	*searchPeers
 	*updates
@@ -45,7 +45,7 @@ type Storer interface {
 	CopyStorer
 	HoldersStorer
 	AudioStorer
-	ForeignStorer
+	OthersVoicesStorer
 	SearchStorer
 	UpdatesStorer
 }
@@ -70,14 +70,14 @@ func NewVoices(
 	circle := newCircle(ownerId, follows, blocks)
 	downloads := newDownloads(newHolders(ownerId, repo, users), copied)
 	return &Voices{
-		library:       newLibrary(ownerId, repo, space, marks),
-		copies:        newCopies(ownerId, repo, space, downloads, copied),
-		downloads:     downloads,
-		audioReader:   newAudioReader(ownerId, repo, downloads),
-		foreignVoices: newForeignVoices(repo, marks),
-		searcher:      newSearcher(ownerId, repo, circle, marks),
-		searchPeers:   newSearchPeers(peers, users, circle),
-		updates:       newUpdates(ownerId, repo, circle, marks),
-		status:        &status{},
+		library:      newLibrary(ownerId, repo, space, marks),
+		copies:       newCopies(ownerId, repo, space, downloads, copied),
+		downloads:    downloads,
+		audioReader:  newAudioReader(ownerId, repo, downloads),
+		othersVoices: newOthersVoices(repo, marks),
+		searcher:     newSearcher(ownerId, repo, circle, marks),
+		searchPeers:  newSearchPeers(peers, users, circle),
+		updates:      newUpdates(ownerId, repo, circle, marks),
+		status:       &status{},
 	}
 }

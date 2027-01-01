@@ -24,7 +24,7 @@ resulting from the use or misuse of this software.
 
 
 import {warpnetService} from "@/service/service";
-import {isForeign} from "@/lib/voice-copies";
+import {isOthers} from "@/lib/voice-copies";
 import {voiceCache} from "@/lib/voice-cache";
 
 const RETRY_MS = 2000;
@@ -46,7 +46,7 @@ export class VoiceSound {
   }
 
   async load() {
-    const isKept = isForeign(this.voice);
+    const isKept = isOthers(this.voice);
     const cached = isKept ? await voiceCache.read(this.voice.audio_key) : null;
     if (this.isClosed) return;
     if (cached) {

@@ -51,11 +51,11 @@ const (
 	voiceOrderSubNamespace   = "ORDER"
 	voiceByAudioSubNamespace = "BY_AUDIO"
 	voiceAudioSubNamespace   = "AUDIO"
-	voiceOwnersSubNamespace  = "OWNERS"
+	voiceOthersSubNamespace  = "OTHERS"
 	voiceUpdatesSubNamespace = "UPDATES"
 
-	foreignVoicesTTL = 7 * 24 * time.Hour
-	voiceUpdatesTTL  = 30 * 24 * time.Hour
+	othersVoicesTTL = 7 * 24 * time.Hour
+	voiceUpdatesTTL = 30 * 24 * time.Hour
 
 	defaultVoicesPage = 50
 	maxVoicesPage     = 100
@@ -389,7 +389,7 @@ func (repo *VoiceRepo) ListKnownVoices() (voices []domain.Voice, err error) {
 		cursor = next
 	}
 
-	updates, err := repo.listUpdates(txn)
+	updates, err := repo.listVoiceUpdates(txn)
 	if err != nil {
 		return nil, err
 	}
@@ -401,8 +401,8 @@ func (repo *VoiceRepo) ListKnownVoices() (voices []domain.Voice, err error) {
 	return voices, nil
 }
 
-// SetForeignVoices remembers a page of another user's list, dropping what was known from the offset on.
-func (repo *VoiceRepo) SetForeignVoices(userId string, offset int, voices []domain.Voice) error {
+// SetOthersVoicesWithTTL remembers a page of another user's list, dropping what was known from the offset on.
+func (repo *VoiceRepo) SetOthersVoicesWithTTL(userId string, offset int, voices []domain.Voice) error {
 	repo.mx.Lock()
 	defer repo.mx.Unlock()
 
@@ -420,56 +420,57 @@ func (repo *VoiceRepo) SetForeignVoices(userId string, offset int, voices []doma
 	for _, voice := range voices {
 		voiceIds = append(voiceIds, voice.Id)
 		voice.UserId = userId
-		if err := repo.setVoice(txn, voice, foreignVoicesTTL); err != nil {
+		if err := repo.setVoice(txn, voice, othersVoicesTTL); err != nil {
 			return err
 		}
-		owners, err := json.Marshal([]string{userId, voice.SourceUserId})
+		others, err := json.Marshal([]string{userId, voice.SourceUserId})
 		if err != nil {
 			return err
 		}
-		ownersKey := local_store.NewPrefixBuilder(VoiceRepoName).
-			AddRootID(voiceOwnersSubNamespace).
+		othersKey := local_store.NewPrefixBuilder(VoiceRepoName).
+			AddRootID(voiceOthersSubNamespace).
 			AddParentId(voice.AudioKey).
 			AddId(userId).
 			Build()
-		if err := txn.SetWithTTL(ownersKey, owners, foreignVoicesTTL); err != nil {
+		if err := txn.SetWithTTL(othersKey, others, othersVoicesTTL); err != nil {
 			return err
 		}
 	}
-	if err := repo.setOrder(txn, userId, voiceIds, foreignVoicesTTL); err != nil {
+	if err := repo.setOrder(txn, userId, voiceIds, othersVoicesTTL); err != nil {
 		return err
 	}
 	return txn.Commit()
 }
 
-// ListVoiceOwners returns the other users who may have the audio.
-func (repo *VoiceRepo) ListVoiceOwners(audioKey string) (userIds []string, err error) {
+// ListOthersByAudio returns the other users who may have the audio.
+func (repo *VoiceRepo) ListOthersByAudio(audioKey string) (userIds []string, err error) {
 	txn, err := repo.db.NewReadTxn()
 	if err != nil {
 		return nil, err
 	}
 	defer txn.Rollback()
 
-	ownersPrefix := local_store.NewPrefixBuilder(VoiceRepoName).
-		AddRootID(voiceOwnersSubNamespace).
+	othersPrefix := local_store.NewPrefixBuilder(VoiceRepoName).
+		AddRootID(voiceOthersSubNamespace).
 		AddParentId(audioKey).
 		Build()
 	limit := local_store.MaxPageLimit
-	items, _, err := txn.List(ownersPrefix, &limit, nil)
+	items, _, err := txn.List(othersPrefix, &limit, nil)
 	if err != nil {
 		return nil, err
 	}
 	for _, item := range items {
-		var owners []string
-		if err := json.Unmarshal(item.Value, &owners); err != nil {
+		var others []string
+		if err := json.Unmarshal(item.Value, &others); err != nil {
 			return nil, err
 		}
-		userIds = append(userIds, owners...)
+		userIds = append(userIds, others...)
 	}
 	return slices.DeleteFunc(userIds, func(userId string) bool { return userId == "" }), nil
 }
 
-func (repo *VoiceRepo) AddUpdates(authorId string, voices []domain.Voice) error {
+// AddVoiceUpdates puts the new voices of the author before the earlier ones.
+func (repo *VoiceRepo) AddVoiceUpdates(authorId string, voices []domain.Voice) error {
 	if authorId == "" {
 		return local_store.DBError("empty user id")
 	}
@@ -513,14 +514,14 @@ func (repo *VoiceRepo) AddUpdates(authorId string, voices []domain.Voice) error 
 	return txn.Commit()
 }
 
-func (repo *VoiceRepo) ListUpdates(isFollowed func(authorId string) bool, limit *uint64, cursor *string) (domain.VoicesPage, error) {
+func (repo *VoiceRepo) ListVoiceUpdates(isFollowed func(authorId string) bool, limit *uint64, cursor *string) (domain.VoicesPage, error) {
 	txn, err := repo.db.NewReadTxn()
 	if err != nil {
 		return domain.VoicesPage{}, err
 	}
 	defer txn.Rollback()
 
-	voices, err := repo.listUpdates(txn)
+	voices, err := repo.listVoiceUpdates(txn)
 	if err != nil {
 		return domain.VoicesPage{}, err
 	}
@@ -647,7 +648,7 @@ func (repo *VoiceRepo) listBySpeaker(userId string) ([]domain.Voice, error) {
 	return voices, nil
 }
 
-func (repo *VoiceRepo) listUpdates(txn local_store.WarpTransactioner) (voices []domain.Voice, err error) {
+func (repo *VoiceRepo) listVoiceUpdates(txn local_store.WarpTransactioner) (voices []domain.Voice, err error) {
 	prefix := local_store.NewPrefixBuilder(VoiceRepoName).
 		AddRootID(voiceUpdatesSubNamespace).
 		Build()

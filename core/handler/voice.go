@@ -96,7 +96,7 @@ type VoicesLister interface {
 	ListOwnVoices(limit *uint64, cursor *string) (event.VoicesResponse, error)
 	ListReadyVoices(limit *uint64, cursor *string) (event.VoicesResponse, error)
 	ListUnfinished(voices []domain.Voice) []domain.Voice
-	ListForeignVoices(userId string, limit *uint64, cursor *string) (event.VoicesResponse, error)
+	ListOthersVoices(userId string, limit *uint64, cursor *string) (event.VoicesResponse, error)
 	ReadVoicesPage(userId string, cursor *string, resp []byte) (event.VoicesResponse, error)
 }
 
@@ -124,8 +124,8 @@ type OwnVoiceSearcher interface {
 }
 
 type VoiceUpdatesKeeper interface {
-	AddUpdates(authorId string, voices []domain.Voice) error
-	ListUpdates(limit *uint64, cursor *string) (event.VoicesResponse, error)
+	AddVoiceUpdates(authorId string, voices []domain.Voice) error
+	ListVoiceUpdates(limit *uint64, cursor *string) (event.VoicesResponse, error)
 }
 
 type VoiceStatusKeeper interface {
@@ -280,7 +280,7 @@ func StreamGetVoicesHandler(
 		}
 		resp, err := streamer.GenericStream(user.NodeId, event.PUBLIC_GET_VOICES, ev)
 		if errors.Is(err, warpnet.ErrNodeIsOffline) {
-			stored, err := voices.ListForeignVoices(ev.UserId, ev.Limit, ev.Cursor)
+			stored, err := voices.ListOthersVoices(ev.UserId, ev.Limit, ev.Cursor)
 			stored.IsOffline = true
 			return stored, err
 		}
@@ -461,7 +461,7 @@ func StreamVoiceUpdateHandler(voices VoiceUpdatesKeeper, userRepo VoiceUserFetch
 		if err := warpnet.VerifyAuthorship(s, author.NodeId); err != nil {
 			return nil, err
 		}
-		if err := voices.AddUpdates(ev.UserId, ev.Voices); err != nil {
+		if err := voices.AddVoiceUpdates(ev.UserId, ev.Voices); err != nil {
 			return nil, err
 		}
 		return event.Accepted, nil
@@ -474,7 +474,7 @@ func StreamGetVoiceUpdatesHandler(voices VoiceUpdatesKeeper) warpnet.WarpHandler
 		if err := json.Unmarshal(buf, &ev); err != nil {
 			return nil, err
 		}
-		return voices.ListUpdates(ev.Limit, ev.Cursor)
+		return voices.ListVoiceUpdates(ev.Limit, ev.Cursor)
 	}
 }
 

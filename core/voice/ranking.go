@@ -61,16 +61,16 @@ func mergeAndRank(
 	query []audioTag, voices []indexedVoice, isFriend func(userId string) bool,
 ) []domain.Voice {
 	var (
-		found         []foundVoice
-		indexByAudio  = map[string]int{}
-		ownersByAudio = map[string]map[string]bool{}
+		found        []foundVoice
+		indexByAudio = map[string]int{}
+		usersByAudio = map[string]map[string]bool{}
 	)
 	for _, candidate := range voices {
 		voice, audioKey := candidate.voice, candidate.voice.AudioKey
-		if ownersByAudio[audioKey] == nil {
-			ownersByAudio[audioKey] = map[string]bool{}
+		if usersByAudio[audioKey] == nil {
+			usersByAudio[audioKey] = map[string]bool{}
 		}
-		ownersByAudio[audioKey][voice.UserId] = true
+		usersByAudio[audioKey][voice.UserId] = true
 		f := foundVoice{voice: voice, isExact: isExactName(query, candidate), isFriend: isFriend(voice.UserId)}
 		index, isRepeated := indexByAudio[audioKey]
 		if !isRepeated {
@@ -87,7 +87,7 @@ func mergeAndRank(
 	found = found[:min(len(found), maxFoundVoices)]
 	for i := range found {
 		audioKey := found[i].voice.AudioKey
-		found[i].holders = len(ownersByAudio[audioKey])
+		found[i].holders = len(usersByAudio[audioKey])
 	}
 	slices.SortStableFunc(found, func(a, b foundVoice) int {
 		return cmp.Or(

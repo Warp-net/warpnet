@@ -357,11 +357,11 @@ type VoiceProvider interface {
 	ListVoices(userId string, limit *uint64, cursor *string) (domain.VoicesPage, error)
 	ListReadyVoices(userId string, limit *uint64, cursor *string) (domain.VoicesPage, error)
 	ListKnownVoices() ([]domain.Voice, error)
-	SetForeignVoices(userId string, offset int, voices []domain.Voice) error
-	ListVoiceOwners(audioKey string) (userIds []string, err error)
+	SetOthersVoicesWithTTL(userId string, offset int, voices []domain.Voice) error
+	ListOthersByAudio(audioKey string) (userIds []string, err error)
 	GetAudio(audioKey string) ([]byte, error)
-	AddUpdates(authorId string, voices []domain.Voice) error
-	ListUpdates(isFollowed func(authorId string) bool, limit *uint64, cursor *string) (domain.VoicesPage, error)
+	AddVoiceUpdates(authorId string, voices []domain.Voice) error
+	ListVoiceUpdates(isFollowed func(authorId string) bool, limit *uint64, cursor *string) (domain.VoicesPage, error)
 }
 
 type MutesProvider interface {

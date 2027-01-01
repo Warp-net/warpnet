@@ -15,7 +15,7 @@
           >
             <i class="fas fa-times" aria-hidden="true"></i>
           </button>
-          <AddVoiceButton v-else-if="isForeign(voice)" :voice="voice" />
+          <AddVoiceButton v-else-if="isOthers(voice)" :voice="voice" />
         </template>
       </VoiceRow>
     </li>
@@ -25,7 +25,7 @@
 <script>
 import {warpnetService} from "@/service/service";
 import {nameOf} from "@/lib/player";
-import {isForeign} from "@/lib/voice-copies";
+import {isOthers} from "@/lib/voice-copies";
 import AddVoiceButton from "@/components/AddVoiceButton.vue";
 import VoiceRow from "@/components/VoiceRow.vue";
 
@@ -53,7 +53,7 @@ export default {
     ids: { immediate: true, handler: "findDeleted" },
   },
   methods: {
-    isForeign,
+    isOthers,
     nameOf,
     isDeleted(voice) {
       return this.deleted[voice.id] === true;

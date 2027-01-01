@@ -49,7 +49,7 @@ func TestValidateAttached(t *testing.T) {
 		ErrTooManyVoices:   {UserId: friend, Voices: many},
 		ErrQuoteVoices:     {UserId: friend, Voices: many[:1], QuotedTweetId: &quoted},
 		ErrSponsoredVoices: {UserId: friend, Voices: many[:1], Price: &domain.Price{}},
-		ErrForeignVoice:    {UserId: "liar", Voices: many[:1]},
+		ErrOthersVoice:     {UserId: "liar", Voices: many[:1]},
 		ErrUnfinishedVoice: {UserId: friend, Voices: []domain.Voice{good, copied}},
 		ErrMalformedVoice:  {UserId: friend, Voices: []domain.Voice{good, broken}},
 	} {

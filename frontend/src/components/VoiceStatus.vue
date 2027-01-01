@@ -9,14 +9,14 @@
       :title="$t('Is listening to this now')"
       @click="playVoice(voice, { id: `status:${userId}`, voices: [voice], loadMore: null })"
     >{{ nameOf(voice) }}</button>
-    <AddVoiceButton v-if="isForeign(voice)" :voice="voice" />
+    <AddVoiceButton v-if="isOthers(voice)" :voice="voice" />
   </p>
 </template>
 
 <script>
 import {warpnetService} from "@/service/service";
 import {nameOf, player, playVoice} from "@/lib/player";
-import {isForeign} from "@/lib/voice-copies";
+import {isOthers} from "@/lib/voice-copies";
 import AddVoiceButton from "@/components/AddVoiceButton.vue";
 
 const REFRESH_MS = 30_000;
@@ -43,7 +43,7 @@ export default {
     clearInterval(this.timer);
   },
   methods: {
-    isForeign,
+    isOthers,
     nameOf,
     playVoice,
     async refresh() {

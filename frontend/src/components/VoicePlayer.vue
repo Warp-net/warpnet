@@ -46,7 +46,7 @@
     </div>
 
     <div class="flex items-center gap-1 flex-shrink-0">
-      <AddVoiceButton v-if="isForeign(player.voice)" :voice="player.voice" />
+      <AddVoiceButton v-if="isOthers(player.voice)" :voice="player.voice" />
       <button
         type="button"
         class="player-btn"
@@ -104,7 +104,7 @@
 import {
   formatDuration, nameOf, playNext, playPrevious, player, seek, setVolume, stopPlayer, togglePlay, toggleRepeat, toggleShuffle,
 } from "@/lib/player";
-import {isForeign} from "@/lib/voice-copies";
+import {isOthers} from "@/lib/voice-copies";
 import {t} from "@/i18n";
 import {warpnetService} from "@/service/service";
 import AddVoiceButton from "@/components/AddVoiceButton.vue";
@@ -145,7 +145,7 @@ export default {
     },
   },
   methods: {
-    formatDuration, isForeign, nameOf, playNext, playPrevious, setVolume, stopPlayer, togglePlay, toggleRepeat, toggleShuffle,
+    formatDuration, isOthers, nameOf, playNext, playPrevious, setVolume, stopPlayer, togglePlay, toggleRepeat, toggleShuffle,
     async sendStatus() {
       clearTimeout(this.statusTimer);
       if (this.statusVoice) this.statusTimer = setTimeout(this.sendStatus, STATUS_REFRESH_MS);

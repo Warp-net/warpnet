@@ -5155,7 +5155,7 @@
         }
       }
     },
-    "warpnet.voices.empty.foreign" : {
+    "warpnet.voices.empty.others" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {

@@ -1120,7 +1120,7 @@
     <string name="voice_owner_offline">This user is offline. Voice messages you have already listened to can still be played.</string>
     <string name="voice_empty">No voices yet</string>
     <string name="voice_empty_own">Voice messages you upload will show up here.</string>
-    <string name="voice_empty_foreign">Voice messages this user uploads will show up here.</string>
+    <string name="voice_empty_others">Voice messages this user uploads will show up here.</string>
     <string name="voice_empty_updates">When people you follow add voice messages, they show up here.</string>
     <string name="voice_empty_offline">This user is offline, the voice messages will show up when they are back.</string>
     <string name="voice_error_add">Couldn’t add the voice message</string>

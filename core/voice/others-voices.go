@@ -38,30 +38,30 @@ import (
 )
 
 const (
-	maxForeignVoices = 10000
-	maxVoicesPage    = 100
+	maxOthersVoices = 10000
+	maxVoicesPage   = 100
 
 	ErrWrongVoice warpnet.WarpError = "voices: another voice in the response"
 )
 
-type ForeignStorer interface {
+type OthersVoicesStorer interface {
 	ListVoices(userId string, limit *uint64, cursor *string) (domain.VoicesPage, error)
-	SetForeignVoices(userId string, offset int, voices []domain.Voice) error
+	SetOthersVoicesWithTTL(userId string, offset int, voices []domain.Voice) error
 }
 
-// foreignVoices reads what the nodes of other users tell about their voices, and remembers it for the time
+// othersVoices reads what the nodes of other users tell about their voices, and remembers it for the time
 // they are away.
-type foreignVoices struct {
-	repo  ForeignStorer
+type othersVoices struct {
+	repo  OthersVoicesStorer
 	marks *ownMarks
 }
 
-func newForeignVoices(repo ForeignStorer, marks *ownMarks) *foreignVoices {
-	return &foreignVoices{repo: repo, marks: marks}
+func newOthersVoices(repo OthersVoicesStorer, marks *ownMarks) *othersVoices {
+	return &othersVoices{repo: repo, marks: marks}
 }
 
-// ListForeignVoices returns the voices of the user that have been seen lately.
-func (f *foreignVoices) ListForeignVoices(userId string, limit *uint64, cursor *string) (event.VoicesResponse, error) {
+// ListOthersVoices returns the voices of the user that have been seen lately.
+func (f *othersVoices) ListOthersVoices(userId string, limit *uint64, cursor *string) (event.VoicesResponse, error) {
 	page, err := f.repo.ListVoices(userId, limit, cursor)
 	if err != nil {
 		return event.VoicesResponse{}, err
@@ -71,7 +71,7 @@ func (f *foreignVoices) ListForeignVoices(userId string, limit *uint64, cursor *
 }
 
 // ReadVoicesPage checks a page of the user's list and remembers it.
-func (f *foreignVoices) ReadVoicesPage(userId string, cursor *string, resp []byte) (event.VoicesResponse, error) {
+func (f *othersVoices) ReadVoicesPage(userId string, cursor *string, resp []byte) (event.VoicesResponse, error) {
 	var page event.VoicesResponse
 	if err := readResponse(resp, &page); err != nil {
 		return event.VoicesResponse{}, err
@@ -81,10 +81,10 @@ func (f *foreignVoices) ReadVoicesPage(userId string, cursor *string, resp []byt
 		return event.VoicesResponse{}, err
 	}
 	voices := cleanVoices(userId, page.Voices, maxVoicesPage)
-	if err := f.repo.SetForeignVoices(userId, offset, voices); err != nil {
+	if err := f.repo.SetOthersVoicesWithTTL(userId, offset, voices); err != nil {
 		log.Warnf("voices: remembering voices of %s: %v", userId, err)
 	}
-	total := min(max(page.Total, offset+len(voices)), maxForeignVoices)
+	total := min(max(page.Total, offset+len(voices)), maxOthersVoices)
 	next := event.EndCursor
 	if len(page.Voices) > 0 && offset+len(page.Voices) < total && page.Cursor != event.EndCursor {
 		next = strconv.Itoa(offset + len(page.Voices))
@@ -92,7 +92,7 @@ func (f *foreignVoices) ReadVoicesPage(userId string, cursor *string, resp []byt
 	return event.VoicesResponse{UserId: userId, Voices: f.marks.markAll(voices), Total: total, Cursor: next}, nil
 }
 
-func (f *foreignVoices) ReadVoice(userId, voiceId string, resp []byte) (domain.Voice, error) {
+func (f *othersVoices) ReadVoice(userId, voiceId string, resp []byte) (domain.Voice, error) {
 	var voice domain.Voice
 	if err := readResponse(resp, &voice); err != nil {
 		return domain.Voice{}, err
@@ -108,7 +108,7 @@ func (f *foreignVoices) ReadVoice(userId, voiceId string, resp []byte) (domain.V
 }
 
 // ReadStatus checks what the user listens to: it may be a voice of somebody else.
-func (f *foreignVoices) ReadStatus(userId string, resp []byte) (event.VoiceStatusResponse, error) {
+func (f *othersVoices) ReadStatus(userId string, resp []byte) (event.VoiceStatusResponse, error) {
 	var status event.VoiceStatusResponse
 	if err := readResponse(resp, &status); err != nil {
 		return event.VoiceStatusResponse{}, err
