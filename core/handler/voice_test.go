@@ -680,7 +680,7 @@ func TestVoicesInTweets(t *testing.T) {
 	require.Empty(t, sent.Text)
 
 	_, err = h(marshal(t, event.NewTweetEvent{UserId: "me", Voices: []domain.Voice{{Id: "x"}}}), nil)
-	require.ErrorIs(t, err, voice.ErrOthersVoice)
+	require.ErrorIs(t, err, domain.ErrOthersVoice)
 	paid := event.NewTweetEvent{UserId: "me", Text: "x", Price: sponsoredPrice(), Voices: tweet.Voices}
 	require.EqualError(t, validateTweetEvent(paid), "voices: not allowed in a sponsored tweet")
 	require.EqualError(t, validateTimelineTweet(paid), "voices: not allowed in a sponsored tweet")
@@ -692,7 +692,7 @@ func TestVoicesInTweets(t *testing.T) {
 	)
 	tweet.UserId = "author-1"
 	_, err = h(marshal(t, tweet), author)
-	require.ErrorIs(t, err, voice.ErrOthersVoice)
+	require.ErrorIs(t, err, domain.ErrOthersVoice)
 	tweet.Voices[0].UserId = "author-1"
 	out, err = h(marshal(t, tweet), author)
 	require.NoError(t, err)

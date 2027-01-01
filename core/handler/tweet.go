@@ -41,7 +41,6 @@ import (
 	"github.com/Warp-net/warpnet/core/identity"
 	"github.com/Warp-net/warpnet/core/media-meta"
 	"github.com/Warp-net/warpnet/core/stream"
-	"github.com/Warp-net/warpnet/core/voice"
 	"github.com/Warp-net/warpnet/core/wallet"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
@@ -343,7 +342,7 @@ func validateTweetEvent(ev event.NewTweetEvent) error {
 			return warpnet.WarpError("sponsored tweet: poll is not allowed")
 		}
 	}
-	if err := voice.ValidateAttached(ev); err != nil {
+	if err := ev.ValidateVoices(); err != nil {
 		return err
 	}
 	return validatePoll(ev.Poll)

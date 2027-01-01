@@ -29,8 +29,6 @@ package voice
 
 import (
 	"fmt"
-	"strings"
-	"time"
 
 	"github.com/Warp-net/warpnet/core/audio"
 	"github.com/Warp-net/warpnet/core/warpnet"
@@ -42,19 +40,8 @@ import (
 )
 
 const (
-	maxDuration = 24 * time.Hour
-	audioKeyLen = 64
-
-	maxTweetVoices = 10
-
-	ErrMalformedVoice  warpnet.WarpError = "voices: malformed voice"
-	ErrTooManyVoices   warpnet.WarpError = "voices: too many attached: 10 is the maximum"
-	ErrSponsoredVoices warpnet.WarpError = "voices: not allowed in a sponsored tweet"
-	ErrQuoteVoices     warpnet.WarpError = "voices: not allowed in a quote"
-	ErrOthersVoice     warpnet.WarpError = "voices: attached voice belongs to another user"
-	ErrUnfinishedVoice warpnet.WarpError = "voices: attached voice is still being copied"
-	ErrOwnerOffline    warpnet.WarpError = "voices: owner is offline"
-	ErrNodeBusy        warpnet.WarpError = "voices: node is busy"
+	ErrOwnerOffline warpnet.WarpError = "voices: owner is offline"
+	ErrNodeBusy     warpnet.WarpError = "voices: node is busy"
 )
 
 // readResponse unpacks the response of another node, unless it is an error.
@@ -70,54 +57,14 @@ func readResponse(resp []byte, target any) error {
 	return json.Unmarshal(resp, target)
 }
 
-// ValidateAttached tells whether the tweet may carry its voices.
-func ValidateAttached(tweet domain.Tweet) error {
-	if len(tweet.Voices) == 0 {
-		return nil
-	}
-	if tweet.IsSponsored() {
-		return ErrSponsoredVoices
-	}
-	if tweet.QuotedTweetId != nil && *tweet.QuotedTweetId != "" {
-		return ErrQuoteVoices
-	}
-	if len(tweet.Voices) > maxTweetVoices {
-		return ErrTooManyVoices
-	}
-	for _, attached := range tweet.Voices {
-		if attached.UserId != tweet.UserId {
-			return ErrOthersVoice
-		}
-		if attached.IsCopying {
-			return ErrUnfinishedVoice
-		}
-		if err := validateVoice(attached); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// validateVoice tells whether a voice has all that is needed to show and to play it.
+// validateVoice tells whether a voice has all that is needed to play it, and names that were tidied up.
 func validateVoice(voice domain.Voice) error {
-	if _, err := ulid.ParseStrict(voice.Id); err != nil {
-		return fmt.Errorf("%w: id: %w", ErrMalformedVoice, err)
-	}
-	if voice.Title == "" || voice.UserId == "" || !isAudioKey(voice.AudioKey) {
-		return fmt.Errorf("%w: no title, owner or audio", ErrMalformedVoice)
-	}
 	for _, name := range []string{voice.Title, voice.Speaker, voice.Album} {
 		if name != audio.CleanName(name) {
-			return fmt.Errorf("%w: name", ErrMalformedVoice)
+			return fmt.Errorf("%w: name", domain.ErrMalformedVoice)
 		}
 	}
-	if voice.Size <= 0 || voice.Size > audio.MaxSize {
-		return fmt.Errorf("%w: size", ErrMalformedVoice)
-	}
-	if voice.DurationMs <= 0 || voice.DurationMs > maxDuration.Milliseconds() {
-		return fmt.Errorf("%w: duration", ErrMalformedVoice)
-	}
-	return nil
+	return voice.Validate()
 }
 
 // cleanVoice checks a voice another node described and keeps only what its owner may tell.
@@ -141,10 +88,6 @@ func cleanVoice(ownerId string, voice domain.Voice) (domain.Voice, error) {
 		return domain.Voice{}, err
 	}
 	return clean, nil
-}
-
-func isAudioKey(key string) bool {
-	return len(key) == audioKeyLen && strings.Trim(key, "0123456789abcdef") == ""
 }
 
 // cleanVoices skips malformed voices and keeps at most limit of the others.

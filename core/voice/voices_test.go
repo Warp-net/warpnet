@@ -234,7 +234,7 @@ func TestLibrary_CopyRefuses(t *testing.T) {
 		voice := newTestVoice(newTestAudio(10))
 		change(&voice)
 		_, err := voices.Copy(voice)
-		require.ErrorIs(t, err, ErrMalformedVoice, name)
+		require.ErrorIs(t, err, domain.ErrMalformedVoice, name)
 	}
 }
 
@@ -282,5 +282,5 @@ func TestOthersVoices_ResponsesAreChecked(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, event.VoiceStatusResponse{UserId: friend}, status)
 	_, err = voices.ReadStatus(friend, marshal(t, event.VoiceStatusResponse{Voice: &domain.Voice{Id: "x"}}))
-	require.ErrorIs(t, err, ErrMalformedVoice)
+	require.ErrorIs(t, err, domain.ErrMalformedVoice)
 }

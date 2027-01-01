@@ -33,7 +33,6 @@ import (
 
 	"github.com/Warp-net/warpnet/core/authorship"
 	"github.com/Warp-net/warpnet/core/stream"
-	"github.com/Warp-net/warpnet/core/voice"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
@@ -153,7 +152,7 @@ func StreamNewReTweetHandler(
 				retweetEvent.Voices = source.Voices
 			}
 		}
-		if err := voice.ValidateAttached(*retweetEvent); err != nil {
+		if err := retweetEvent.ValidateVoices(); err != nil {
 			return nil, err
 		}
 		*retweetEvent = retweetEvent.Teaser()
