@@ -71,7 +71,7 @@ func listVoiceIds(t *testing.T, repo *VoiceRepo) (ids []string) {
 	return ids
 }
 
-func TestVoiceRepo_GroupsBySpeakerThenAlbumThenManualOrder(t *testing.T) {
+func TestVoiceRepo_GroupsBySpeakerThenAlbumThenAsSortedByHand(t *testing.T) {
 	repo := newVoiceRepo(t)
 	for _, v := range []domain.Voice{
 		{Id: "nobody"},

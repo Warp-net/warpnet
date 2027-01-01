@@ -308,7 +308,7 @@ export default {
       };
       const onUp = () => {
         this.stopDrag();
-        this.commitOrder(voice.id, before);
+        this.saveMove(voice.id, before);
       };
       this.stopDrag = () => {
         this.draggedId = "";
@@ -324,9 +324,9 @@ export default {
     async shift(voice, step) {
       const before = this.voices;
       this.placeAt(voice.id, this.indexOf(voice.id) + step);
-      await this.commitOrder(voice.id, before);
+      await this.saveMove(voice.id, before);
     },
-    async commitOrder(voiceId, before) {
+    async saveMove(voiceId, before) {
       const index = this.indexOf(voiceId);
       if (index < 0 || before[index]?.id === voiceId) return;
       try {

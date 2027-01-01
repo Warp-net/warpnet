@@ -47,12 +47,12 @@ import (
 const (
 	VoiceRepoName = "/VOICES"
 
-	voiceSubNamespace        = "VOICE"
-	voiceOrderSubNamespace   = "ORDER"
-	voiceByAudioSubNamespace = "BY_AUDIO"
-	voiceAudioSubNamespace   = "AUDIO"
-	voiceOthersSubNamespace  = "OTHERS"
-	voiceUpdatesSubNamespace = "UPDATES"
+	voiceSubNamespace          = "VOICE"
+	voiceSortedIdsSubNamespace = "SORTED_IDS"
+	voiceByAudioSubNamespace   = "BY_AUDIO"
+	voiceAudioSubNamespace     = "AUDIO"
+	voiceOthersSubNamespace    = "OTHERS"
+	voiceUpdatesSubNamespace   = "UPDATES"
 
 	othersVoicesTTL = 7 * 24 * time.Hour
 	voiceUpdatesTTL = 30 * 24 * time.Hour
@@ -121,12 +121,12 @@ func (repo *VoiceRepo) AddVoice(voice domain.Voice, audio []byte) (domain.Voice,
 	}
 	defer txn.Rollback()
 
-	voiceIds, err := repo.getOrder(txn, voice.UserId)
+	voiceIds, err := repo.getSortedIds(txn, voice.UserId)
 	if err != nil {
 		return voice, err
 	}
 	voiceIds = append(voiceIds, voice.Id)
-	if err := repo.setOrder(txn, voice.UserId, voiceIds, local_store.PermanentTTL); err != nil {
+	if err := repo.setSortedIds(txn, voice.UserId, voiceIds, local_store.PermanentTTL); err != nil {
 		return voice, err
 	}
 	byAudioKey := local_store.NewPrefixBuilder(VoiceRepoName).
@@ -243,7 +243,7 @@ func (repo *VoiceRepo) MoveVoice(userId, voiceId, beforeId string) error {
 	}
 	defer txn.Rollback()
 
-	voiceIds, err := repo.getOrder(txn, userId)
+	voiceIds, err := repo.getSortedIds(txn, userId)
 	if err != nil {
 		return err
 	}
@@ -260,7 +260,7 @@ func (repo *VoiceRepo) MoveVoice(userId, voiceId, beforeId string) error {
 		return ErrVoiceNotFound
 	}
 	voiceIds = slices.Insert(voiceIds, to, voiceId)
-	if err := repo.setOrder(txn, userId, voiceIds, local_store.PermanentTTL); err != nil {
+	if err := repo.setSortedIds(txn, userId, voiceIds, local_store.PermanentTTL); err != nil {
 		return err
 	}
 	return txn.Commit()
@@ -276,7 +276,7 @@ func (repo *VoiceRepo) RenameAlbum(userId, speaker, album, title string) error {
 	}
 	defer txn.Rollback()
 
-	voices, err := repo.listInOrder(txn, userId)
+	voices, err := repo.listSorted(txn, userId)
 	if err != nil {
 		return err
 	}
@@ -311,12 +311,12 @@ func (repo *VoiceRepo) DeleteVoice(userId, voiceId string) error {
 	if err != nil {
 		return err
 	}
-	voiceIds, err := repo.getOrder(txn, userId)
+	voiceIds, err := repo.getSortedIds(txn, userId)
 	if err != nil {
 		return err
 	}
 	voiceIds = slices.DeleteFunc(voiceIds, func(id string) bool { return id == voiceId })
-	if err := repo.setOrder(txn, userId, voiceIds, local_store.PermanentTTL); err != nil {
+	if err := repo.setSortedIds(txn, userId, voiceIds, local_store.PermanentTTL); err != nil {
 		return err
 	}
 
@@ -412,7 +412,7 @@ func (repo *VoiceRepo) SetOthersVoicesWithTTL(userId string, offset int, voices 
 	}
 	defer txn.Rollback()
 
-	voiceIds, err := repo.getOrder(txn, userId)
+	voiceIds, err := repo.getSortedIds(txn, userId)
 	if err != nil {
 		return err
 	}
@@ -436,7 +436,7 @@ func (repo *VoiceRepo) SetOthersVoicesWithTTL(userId string, offset int, voices 
 			return err
 		}
 	}
-	if err := repo.setOrder(txn, userId, voiceIds, othersVoicesTTL); err != nil {
+	if err := repo.setSortedIds(txn, userId, voiceIds, othersVoicesTTL); err != nil {
 		return err
 	}
 	return txn.Commit()
@@ -579,13 +579,13 @@ func (repo *VoiceRepo) setVoice(txn local_store.WarpTransactioner, voice domain.
 	return txn.SetWithTTL(key, bt, ttl)
 }
 
-// getOrder returns the voices of the user in the order set by hand.
-func (repo *VoiceRepo) getOrder(txn local_store.WarpTransactioner, userId string) (voiceIds []string, err error) {
+// getSortedIds returns the ids of the voices as the user has sorted them.
+func (repo *VoiceRepo) getSortedIds(txn local_store.WarpTransactioner, userId string) (voiceIds []string, err error) {
 	if userId == "" {
 		return nil, local_store.DBError("empty user id")
 	}
 	key := local_store.NewPrefixBuilder(VoiceRepoName).
-		AddRootID(voiceOrderSubNamespace).
+		AddRootID(voiceSortedIdsSubNamespace).
 		AddParentId(userId).
 		Build()
 	bt, err := txn.Get(key)
@@ -599,20 +599,20 @@ func (repo *VoiceRepo) getOrder(txn local_store.WarpTransactioner, userId string
 	return voiceIds, err
 }
 
-func (repo *VoiceRepo) setOrder(txn local_store.WarpTransactioner, userId string, voiceIds []string, ttl time.Duration) error {
+func (repo *VoiceRepo) setSortedIds(txn local_store.WarpTransactioner, userId string, voiceIds []string, ttl time.Duration) error {
 	bt, err := json.Marshal(voiceIds)
 	if err != nil {
 		return err
 	}
 	key := local_store.NewPrefixBuilder(VoiceRepoName).
-		AddRootID(voiceOrderSubNamespace).
+		AddRootID(voiceSortedIdsSubNamespace).
 		AddParentId(userId).
 		Build()
 	return txn.SetWithTTL(key, bt, ttl)
 }
 
-func (repo *VoiceRepo) listInOrder(txn local_store.WarpTransactioner, userId string) ([]domain.Voice, error) {
-	voiceIds, err := repo.getOrder(txn, userId)
+func (repo *VoiceRepo) listSorted(txn local_store.WarpTransactioner, userId string) ([]domain.Voice, error) {
+	voiceIds, err := repo.getSortedIds(txn, userId)
 	if err != nil {
 		return nil, err
 	}
@@ -630,7 +630,7 @@ func (repo *VoiceRepo) listInOrder(txn local_store.WarpTransactioner, userId str
 	return voices, nil
 }
 
-// listBySpeaker groups the voices by speaker and album, and keeps the order set by hand inside a group.
+// listBySpeaker groups the voices by speaker and album, and keeps them as the user has sorted them inside a group.
 func (repo *VoiceRepo) listBySpeaker(userId string) ([]domain.Voice, error) {
 	txn, err := repo.db.NewReadTxn()
 	if err != nil {
@@ -638,7 +638,7 @@ func (repo *VoiceRepo) listBySpeaker(userId string) ([]domain.Voice, error) {
 	}
 	defer txn.Rollback()
 
-	voices, err := repo.listInOrder(txn, userId)
+	voices, err := repo.listSorted(txn, userId)
 	if err != nil {
 		return nil, err
 	}

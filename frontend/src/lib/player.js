@@ -38,7 +38,7 @@ const PAGE_RETRY_MS = 5000;
 export const REPEAT_OFF = "off";
 export const REPEAT_ALL = "all";
 export const REPEAT_ONE = "one";
-const REPEAT_ORDER = [REPEAT_OFF, REPEAT_ALL, REPEAT_ONE];
+const REPEAT_MODES = [REPEAT_OFF, REPEAT_ALL, REPEAT_ONE];
 
 function savedVolume() {
   try {
@@ -305,7 +305,7 @@ export function setVolume(volume) {
 }
 
 export function toggleRepeat() {
-  player.repeat = REPEAT_ORDER[(REPEAT_ORDER.indexOf(player.repeat) + 1) % REPEAT_ORDER.length];
+  player.repeat = REPEAT_MODES[(REPEAT_MODES.indexOf(player.repeat) + 1) % REPEAT_MODES.length];
   nextRound = null;
 }
 
