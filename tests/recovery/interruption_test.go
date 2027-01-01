@@ -1,0 +1,406 @@
+/*
+
+ Warpnet - Decentralized Social Network
+ Copyright (C) 2025 Vadim Filin, https://github.com/Warp-net,
+ <github.com.mecdy@passmail.net>
+
+ This program is free software: you can redistribute it and/or modify
+ it under the terms of the GNU Affero General Public License as published by
+ the Free Software Foundation, either version 3 of the License, or
+ (at your option) any later version.
+
+ This program is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ GNU Affero General Public License for more details.
+
+ You should have received a copy of the GNU Affero General Public License
+ along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+WarpNet is provided “as is” without warranty of any kind, either expressed or implied.
+Use at your own risk. The maintainers shall not be liable for any damages or data loss
+resulting from the use or misuse of this software.
+*/
+
+// Copyright 2025 Vadim Filin
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//nolint:all
+package recovery
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	local_store "github.com/Warp-net/warpnet/database/local-store"
+	"github.com/Warp-net/warpnet/event"
+	"github.com/Warp-net/warpnet/security"
+	"github.com/stretchr/testify/require"
+)
+
+const (
+	crashScenarioEnv = "WARPNET_TEST_CRASH_SCENARIO"
+	crashDirEnv      = "WARPNET_TEST_CRASH_DIR"
+	crashWriteEnv    = "WARPNET_TEST_CRASH_WRITE"
+	crashMessage     = "the process dies after write"
+
+	deviceDir = "device"
+	friendDir = "friend"
+)
+
+// A peer that looks at the profile during a restore takes the tweets unsigned, so the
+// next restore needs the user's word for them.
+var userAllowsUnsigned = event.RestoreEvent{IsUnsignedAllowed: true}
+
+var errFault = errors.New("the disk failed")
+
+// interruption is an operation that a crash or a failing disk may stop anywhere.
+type interruption struct {
+	name      string
+	isOnEmpty bool // it runs on a device that has no account yet
+	// prepare runs on the device before the interrupted part
+	prepare func(t *testing.T, d, friend *device)
+	run     func(d, friend *device) error
+	// restoreBy starts the same operation again on an empty device
+	restoreBy event.LoginEvent
+	pairs     []pair // one of them must open the account afterwards
+}
+
+func listInterruptions(t *testing.T) []interruption {
+	t.Helper()
+	phrase := buildPhrase(t, firstPair)
+	restoreWith := func(ev event.LoginEvent) func(d, friend *device) error {
+		return func(d, friend *device) error { return tryRestore(d, friend, ev) }
+	}
+	login := func(ev event.LoginEvent) func(d, friend *device) error {
+		return func(d, _ *device) error {
+			_, err := d.login(ev)
+			return err
+		}
+	}
+	return []interruption{
+		{
+			name:  "password change",
+			run:   login(firstPair.toChange(secondPair)),
+			pairs: []pair{secondPair, firstPair},
+		},
+		{
+			name:  "password recovery",
+			run:   login(secondPair.toPhraseRestore(phrase)),
+			pairs: []pair{secondPair, firstPair},
+		},
+		{
+			name:      "account recovery by pair",
+			isOnEmpty: true,
+			run:       restoreWith(firstPair.toPairRestore()),
+			restoreBy: firstPair.toPairRestore(),
+			pairs:     []pair{firstPair},
+		},
+		{
+			name:      "account recovery by phrase",
+			isOnEmpty: true,
+			run:       restoreWith(secondPair.toPhraseRestore(phrase)),
+			restoreBy: secondPair.toPhraseRestore(phrase),
+			pairs:     []pair{secondPair},
+		},
+		{
+			name:      "first login after an account recovery",
+			isOnEmpty: true,
+			prepare: func(t *testing.T, d, friend *device) {
+				require.NoError(t, tryRestore(d, friend, secondPair.toPhraseRestore(phrase)))
+			},
+			run:       login(secondPair.toLogin()),
+			restoreBy: secondPair.toPhraseRestore(phrase),
+			pairs:     []pair{secondPair},
+		},
+	}
+}
+
+func buildPhrase(t *testing.T, p pair) string {
+	t.Helper()
+	storeKey, err := security.DeriveDatabaseKey(p.login, p.password)
+	require.NoError(t, err)
+	phrase, err := security.EncodeMnemonic(storeKey)
+	require.NoError(t, err)
+	return phrase
+}
+
+// tryRestore is recoverOnNewDevice up to the second login, for a run that may fail.
+func tryRestore(d, friend *device, restoreBy event.LoginEvent) error {
+	if _, err := d.login(restoreBy); err != nil {
+		return err
+	}
+	return tryRestoreFromPeers(d, friend)
+}
+
+func tryRestoreFromPeers(d, friend *device) error {
+	if err := d.discover(friend); err != nil {
+		return err
+	}
+	var found, restored event.RestoreResponse
+	if err := d.call(event.PRIVATE_POST_RESTORE, event.RestoreEvent{}, &found); err != nil {
+		return err
+	}
+	if len(found.Candidates) == 0 {
+		return errors.New("no peer knows the account")
+	}
+	pick := userAllowsUnsigned
+	pick.UserId = found.Candidates[0].User.Id
+	return d.call(event.PRIVATE_POST_RESTORE, pick, &restored)
+}
+
+// world is the disks of the owner and of a friend right before the operation.
+type world struct {
+	dir string
+	acc account
+}
+
+// The days a world lives through. Virtual time starts over in every test bubble.
+const (
+	dayOfSignUp = iota
+	dayOfInterruption
+	dayOfRecovery
+)
+
+func runOnDay(t *testing.T, day int, test func(t *testing.T, n *network)) {
+	t.Helper()
+	runOnNetwork(t, func(t *testing.T, n *network) {
+		time.Sleep(time.Duration(day) * 24 * time.Hour)
+		test(t, n)
+	})
+}
+
+func buildWorld(t *testing.T, i interruption) world {
+	t.Helper()
+	w := world{dir: t.TempDir()}
+	runOnDay(t, dayOfSignUp, func(t *testing.T, n *network) {
+		friend := startDevice(t, n, filepath.Join(w.dir, friendDir))
+		createAccount(t, friend, friendPair)
+		d := startDevice(t, n, filepath.Join(w.dir, deviceDir))
+		w.acc, _ = createAccount(t, d, firstPair)
+		befriend(t, d, &w.acc, friend)
+		d.shutdown()
+		if !i.isOnEmpty {
+			return
+		}
+		require.NoError(t, os.RemoveAll(filepath.Join(w.dir, deviceDir)))
+		if i.prepare != nil {
+			d = startDevice(t, n, filepath.Join(w.dir, deviceDir))
+			i.prepare(t, d, friend)
+		}
+	})
+	return w
+}
+
+func (w world) copy(t *testing.T) world {
+	t.Helper()
+	dir := t.TempDir()
+	require.NoError(t, os.CopyFS(dir, os.DirFS(w.dir)))
+	return world{dir: dir, acc: w.acc}
+}
+
+func (w world) startFriend(t *testing.T, n *network) *device {
+	t.Helper()
+	friend := startDevice(t, n, filepath.Join(w.dir, friendDir))
+	_, err := friend.login(friendPair.toLogin())
+	require.NoError(t, err)
+	return friend
+}
+
+// play runs the operation with hooks on the owner's store. The app recovers from a
+// panic in a request, so here it is only a failure.
+func (w world) play(t *testing.T, i interruption, before func(string) error, after func(string)) (err error) {
+	t.Helper()
+	runOnDay(t, dayOfInterruption, func(t *testing.T, n *network) {
+		friend := w.startFriend(t, n)
+		d := startDeviceOn(t, n, filepath.Join(w.dir, deviceDir), func(disk *local_store.DB) store {
+			return &tappedStore{DB: disk, before: before, after: after}
+		})
+		defer func() {
+			if r := recover(); r != nil {
+				err = fmt.Errorf("panic: %v", r)
+			}
+		}()
+		err = i.run(d, friend)
+	})
+	return err
+}
+
+// requireNotLost checks that whatever the interrupted operation left, its user gets
+// the account back: on this device, and on an empty one if this device dies next.
+func (w world) requireNotLost(t *testing.T, i interruption) {
+	t.Helper()
+	runOnDay(t, dayOfRecovery, func(t *testing.T, n *network) {
+		friend := w.startFriend(t, n)
+		dir := filepath.Join(w.dir, deviceDir)
+
+		var (
+			d       *device
+			current pair
+		)
+		for _, candidate := range i.pairs {
+			d = startDevice(t, n, dir)
+			if d.disk.IsFirstRun() {
+				break // the app offers a sign-up or a restore
+			}
+			if _, err := d.login(candidate.toLogin()); err == nil {
+				current = candidate
+				break
+			}
+			d.shutdown()
+		}
+		if current == (pair{}) {
+			require.True(t, i.isOnEmpty, "THE ACCOUNT IS LOST: no login and password open it")
+			d.shutdown()
+			d = startDevice(t, n, dir)
+			_, err := d.login(i.restoreBy)
+			require.NoError(t, err, "THE ACCOUNT IS LOST: the restore does not start again")
+			current = i.pairs[0]
+		}
+		if d.repo.GetOwner().UserId == "" {
+			require.True(t, i.isOnEmpty)
+			require.NoError(t, tryRestoreFromPeers(d, friend), "THE ACCOUNT IS LOST: the restore does not go on")
+			d.shutdown()
+			d = startDevice(t, n, dir)
+			_, err := d.login(current.toLogin())
+			require.NoError(t, err)
+		}
+		requireAccount(t, d, w.acc)
+		if !i.isOnEmpty {
+			requireWallet(t, d, w.acc)
+		}
+		requireFollowedTo(t, friend, d, w.acc)
+
+		var recovery event.RecoveryPhraseResponse
+		ask := event.GetRecoveryPhraseEvent{Login: current.login, Password: current.password}
+		require.NoError(t, d.call(event.PRIVATE_GET_SETTINGS_RECOVERY, ask, &recovery))
+		d.shutdown()
+		if i.isOnEmpty {
+			return
+		}
+
+		// now the device is lost for good
+		require.False(t, recovery.IsOnlyForThisDevice, "THE ACCOUNT IS LOST: another device does not find it by the phrase")
+		d = recoverOnNewDevice(t, n, friend, w.acc, current.toPairRestore(), userAllowsUnsigned)
+		d.shutdown()
+	})
+}
+
+// Each interruption stops at every operation in turn, which takes hundreds of logins.
+// With -short or -race only a device with an account is interrupted, and with both
+// only by crashes. Run without them to make every stop.
+func TestACrashNeverLosesTheAccount(t *testing.T) {
+	if os.Getenv(crashScenarioEnv) != "" {
+		t.Skip("this is the process that dies")
+	}
+	for _, i := range listInterruptions(t) {
+		if (testing.Short() || isSlow) && i.isOnEmpty {
+			continue
+		}
+		t.Run(i.name, func(t *testing.T) {
+			t.Parallel()
+			w := buildWorld(t, i)
+			var operations []string
+			require.NoError(t, w.copy(t).play(t, i, nil, func(operation string) {
+				if writes[operation] {
+					operations = append(operations, operation)
+				}
+			}))
+			require.NotEmpty(t, operations)
+
+			for index, operation := range operations {
+				t.Run(fmt.Sprintf("after write %d %s", index+1, operation), func(t *testing.T) {
+					crashed := w.copy(t)
+					crashed.die(t, i, index+1)
+					crashed.requireNotLost(t, i)
+				})
+			}
+		})
+	}
+}
+
+// die runs the operation in another process, which kills itself after the write.
+func (w world) die(t *testing.T, i interruption, write int) {
+	t.Helper()
+	cmd := exec.Command(os.Args[0], "-test.run=^TestDyingProcess$")
+	cmd.Env = append(os.Environ(), crashScenarioEnv+"="+i.name, crashDirEnv+"="+w.dir, crashWriteEnv+"="+strconv.Itoa(write))
+	output, err := cmd.CombinedOutput()
+	var exitErr *exec.ExitError
+	require.ErrorAs(t, err, &exitErr, "%s", output)
+	require.Contains(t, string(output), crashMessage)
+}
+
+func TestDyingProcess(t *testing.T) {
+	name := os.Getenv(crashScenarioEnv)
+	if name == "" {
+		t.Skip("only TestACrashNeverLosesTheAccount runs it")
+	}
+	deadlyWrite, err := strconv.Atoi(os.Getenv(crashWriteEnv))
+	require.NoError(t, err)
+	w := world{dir: os.Getenv(crashDirEnv)}
+	for _, i := range listInterruptions(t) {
+		if i.name != name {
+			continue
+		}
+		var count atomic.Int64
+		_ = w.play(t, i, nil, func(operation string) {
+			if !writes[operation] || count.Add(1) != int64(deadlyWrite) {
+				return
+			}
+			fmt.Println(crashMessage, deadlyWrite, operation)
+			self, err := os.FindProcess(os.Getpid())
+			if err == nil {
+				_ = self.Kill()
+			}
+			for {
+				runtime.Gosched()
+			}
+		})
+	}
+	t.Fatal("the process outlived the crash")
+}
+
+func TestAFailingDiskNeverLosesTheAccount(t *testing.T) {
+	if testing.Short() {
+		t.Skip("a crash leaves the same on the disk")
+	}
+	for _, i := range listInterruptions(t) {
+		if isSlow && i.isOnEmpty {
+			continue
+		}
+		t.Run(i.name, func(t *testing.T) {
+			t.Parallel()
+			w := buildWorld(t, i)
+			var operations []string
+			require.NoError(t, w.copy(t).play(t, i, func(operation string) error {
+				operations = append(operations, operation)
+				return nil
+			}, nil))
+
+			for index, operation := range operations {
+				if isSlow && !writes[operation] {
+					continue
+				}
+				t.Run(fmt.Sprintf("operation %d %s", index+1, operation), func(t *testing.T) {
+					failed := w.copy(t)
+					var count atomic.Int64
+					_ = failed.play(t, i, func(string) error {
+						if count.Add(1) == int64(index)+1 {
+							return errFault
+						}
+						return nil
+					}, nil)
+					failed.requireNotLost(t, i)
+				})
+			}
+		})
+	}
+}
