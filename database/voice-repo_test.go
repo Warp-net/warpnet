@@ -236,6 +236,22 @@ func TestVoiceRepo_Updates(t *testing.T) {
 	require.Len(t, page.Voices, 1)
 }
 
+func TestVoiceRepo_UpdatesWithinTheWindowAreOne(t *testing.T) {
+	repo := newVoiceRepo(t)
+	now := time.Now()
+	for i, id := range []string{"a1", "a2", "a3"} {
+		at := now.Add(time.Duration(i) * 6 * time.Minute)
+		require.NoError(t, repo.AddVoiceUpdates("anna", []domain.Voice{{Id: id, UserId: "anna", CreatedAt: at}}))
+	}
+
+	page, err := repo.ListVoiceUpdates(func(string) bool { return true }, nil, nil)
+	require.NoError(t, err)
+	require.Len(t, page.Voices, 3)
+	require.Equal(t, []string{"a3", "a2", "a1"}, []string{page.Voices[0].Id, page.Voices[1].Id, page.Voices[2].Id})
+	require.True(t, page.Voices[1].CreatedAt.Equal(page.Voices[2].CreatedAt))
+	require.False(t, page.Voices[0].CreatedAt.Equal(page.Voices[1].CreatedAt), "a group does not grow forever")
+}
+
 func TestVoiceRepo_KnownVoices(t *testing.T) {
 	repo := newVoiceRepo(t)
 	_, err := repo.AddVoice(domain.Voice{Id: "m1", UserId: "me", Title: "Mine", AudioKey: "1"}, []byte("x"))

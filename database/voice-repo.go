@@ -56,6 +56,8 @@ const (
 
 	othersVoicesTTL = 7 * 24 * time.Hour
 	voiceUpdatesTTL = 30 * 24 * time.Hour
+	// new voices of an author that come within it are one update
+	voiceUpdatesWindow = 10 * time.Minute
 
 	defaultVoicesPage = 50
 	maxVoicesPage     = 100
@@ -474,7 +476,8 @@ func (repo *VoiceRepo) ListOthersByAudio(audioKey string) (userIds []string, err
 	return slices.DeleteFunc(userIds, func(userId string) bool { return userId == "" }), nil
 }
 
-// AddVoiceUpdates puts the new voices of the author before the earlier ones.
+// AddVoiceUpdates puts the new voices of the author before the earlier ones. Voices come one by one, and the
+// clients show those of the same time as one update.
 func (repo *VoiceRepo) AddVoiceUpdates(authorId string, voices []domain.Voice) error {
 	if authorId == "" {
 		return local_store.DBError("empty user id")
@@ -504,6 +507,11 @@ func (repo *VoiceRepo) AddVoiceUpdates(authorId string, voices []domain.Voice) e
 	}
 
 	updates := slices.Clone(voices)
+	for i := range updates {
+		if len(earlier) > 0 && updates[i].CreatedAt.Sub(earlier[0].CreatedAt) < voiceUpdatesWindow {
+			updates[i].CreatedAt = earlier[0].CreatedAt
+		}
+	}
 	for _, voice := range earlier {
 		if !slices.ContainsFunc(voices, func(added domain.Voice) bool { return added.Id == voice.Id }) {
 			updates = append(updates, voice)
