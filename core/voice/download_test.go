@@ -44,9 +44,12 @@ import (
 )
 
 // holders are the users who have the audio, each with a node of the same name.
-type holders []string
+type holders struct {
+	Storer
+	names []string
+}
 
-func (h holders) ListVoiceOwners(string) ([]string, error) { return h, nil }
+func (h holders) ListVoiceOwners(string) ([]string, error) { return h.names, nil }
 
 func (h holders) Get(userId string) (domain.User, error) {
 	if userId == "unknown" {
@@ -55,8 +58,11 @@ func (h holders) Get(userId string) (domain.User, error) {
 	return domain.User{Id: userId, NodeId: userId}, nil
 }
 
-func newTestDownloads(userIds ...string) *Downloads {
-	return NewDownloads(me, holders(userIds), holders(userIds))
+func (h holders) GetByNodeID(nodeId string) (domain.User, error) { return h.Get(nodeId) }
+
+func newTestDownloads(userIds ...string) *downloads {
+	users := holders{names: userIds}
+	return newDownloads(me, users, users)
 }
 
 func answerWithChunk(t *testing.T, chunk event.VoiceAudioResponse) []byte {
@@ -67,7 +73,7 @@ func answerWithChunk(t *testing.T, chunk event.VoiceAudioResponse) []byte {
 }
 
 // requestAll asks the nodes for the audio they have until it is whole or an error comes.
-func requestAll(t *testing.T, ds *Downloads, key string, nodes map[string][]byte) (asked []string, err error) {
+func requestAll(t *testing.T, ds *downloads, key string, nodes map[string][]byte) (asked []string, err error) {
 	t.Helper()
 	for {
 		if _, isWhole, _ := ds.getWhole(key); isWhole {
@@ -83,7 +89,7 @@ func requestAll(t *testing.T, ds *Downloads, key string, nodes map[string][]byte
 			ds.SkipSource(nodeId, key, warpnet.ErrNodeIsOffline)
 			continue
 		}
-		if err := ds.AddAnswer(nodeId, request, answerWithChunk(t, chunk)); err != nil {
+		if err := ds.AddChunk(nodeId, request, answerWithChunk(t, chunk)); err != nil {
 			return asked, err
 		}
 	}
@@ -92,7 +98,7 @@ func requestAll(t *testing.T, ds *Downloads, key string, nodes map[string][]byte
 func TestDownloads_PutsTogetherAndForgets(t *testing.T) {
 	ds, data := newTestDownloads(me, "away", "b"), newTestAudio(5*units.MiB)
 	key := audio.HashData(data)
-	_, isReady, err := ds.Read(key, 0)
+	_, isReady, err := ds.ReadAudio(key, 0)
 	require.NoError(t, err)
 	require.False(t, isReady)
 
@@ -101,7 +107,7 @@ func TestDownloads_PutsTogetherAndForgets(t *testing.T) {
 	require.Equal(t, []string{"away", "b", "b", "b", "b"}, asked)
 	var heard []byte
 	for len(heard) < len(data) {
-		chunk, isReady, err := ds.Read(key, int64(len(heard)))
+		chunk, isReady, err := ds.ReadAudio(key, int64(len(heard)))
 		require.NoError(t, err)
 		require.True(t, isReady)
 		heard = append(heard, chunk.Data...)
@@ -123,7 +129,7 @@ func TestDownloads_WhyNobodyGaveTheAudio(t *testing.T) {
 		nodeId, request, err := ds.ChooseSource("unknown", "key")
 		require.NoError(t, err)
 		require.Equal(t, "busy", nodeId)
-		require.NoError(t, ds.AddAnswer(nodeId, request, busy))
+		require.NoError(t, ds.AddChunk(nodeId, request, busy))
 		nodeId, _, err = ds.ChooseSource("unknown", "key")
 		require.NoError(t, err)
 		require.Equal(t, "away", nodeId)
@@ -145,11 +151,11 @@ func TestDownloads_MalformedChunksAreSkipped(t *testing.T) {
 		ds := newTestDownloads("a")
 		nodeId, request, err := ds.ChooseSource(me, "key")
 		require.NoError(t, err)
-		require.NoError(t, ds.AddAnswer(nodeId, request, answerWithChunk(t, chunk)))
+		require.NoError(t, ds.AddChunk(nodeId, request, answerWithChunk(t, chunk)))
 		_, _, err = ds.ChooseSource(me, "key")
 		require.ErrorIs(t, err, errBadAudioChunk, name)
 	}
-	_, _, err := newTestDownloads().Read("key", -1)
+	_, _, err := newTestDownloads().ReadAudio("key", -1)
 	require.ErrorIs(t, err, ErrBadOffset)
 }
 
@@ -160,7 +166,7 @@ func TestDownloads_NodeRepeatingAnOldChunkIsSkipped(t *testing.T) {
 	for range 2 {
 		nodeId, request, err := ds.ChooseSource(me, "key")
 		require.NoError(t, err)
-		require.NoError(t, ds.AddAnswer(nodeId, request, answerWithChunk(t, first)))
+		require.NoError(t, ds.AddChunk(nodeId, request, answerWithChunk(t, first)))
 	}
 	_, _, err = ds.ChooseSource(me, "key")
 	require.ErrorIs(t, err, errBadAudioChunk)
@@ -192,7 +198,7 @@ func TestDownloads_AfterAMixedReplacementOneNodeIsAsked(t *testing.T) {
 	require.NoError(t, err)
 	_, request, err := ds.ChooseSource(me, key)
 	require.NoError(t, err)
-	require.NoError(t, ds.AddAnswer("liar", request, answerWithChunk(t, first)))
+	require.NoError(t, ds.AddChunk("liar", request, answerWithChunk(t, first)))
 	_, err = requestAll(t, ds, key, nodes)
 	require.ErrorIs(t, err, ErrReplaced)
 
@@ -217,7 +223,7 @@ func TestDownloads_TwoBrokenNodesDoNotKeepItGoing(t *testing.T) {
 			return
 		}
 		if request.Offset == 0 {
-			require.NoError(t, ds.AddAnswer(nodeId, request, answerWithChunk(t, first)))
+			require.NoError(t, ds.AddChunk(nodeId, request, answerWithChunk(t, first)))
 			continue
 		}
 		ds.SkipSource(nodeId, "key", warpnet.ErrNodeIsOffline)

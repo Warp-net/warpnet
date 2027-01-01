@@ -33,12 +33,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Warp-net/warpnet/core/ratelimit"
-	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/hashicorp/golang-lru/v2/expirable"
 	log "github.com/sirupsen/logrus"
+	"golang.org/x/time/rate"
 )
 
 const (
@@ -48,27 +47,10 @@ const (
 	maxKeptVoices   = 2000
 	keptVoicesTTL   = 10 * time.Minute
 	indexTTL        = 15 * time.Second
-	ownSearchesKey  = "search"
+
+	ownSearchesBurst = 10
+	ownSearchPause   = 6 * time.Second
 )
-
-var ownSearches = ratelimit.PerMinute(10, 10)
-
-type SearchStorer interface {
-	ListKnownVoices() ([]domain.Voice, error)
-	FindVoiceByAudio(userId, audioKey string) (domain.Voice, error)
-}
-
-type BlocksReader interface {
-	IsBlocked(blockerId, blockeeId string) (bool, error)
-}
-
-type NodeUsersReader interface {
-	GetByNodeID(nodeId string) (domain.User, error)
-}
-
-type PeersLister interface {
-	Peers() []warpnet.WarpPeerID
-}
 
 type indexedVoice struct {
 	voice     domain.Voice
@@ -76,13 +58,13 @@ type indexedVoice struct {
 	nameTags  []audioTag
 }
 
-// Searcher looks for voices among those of the owner and those seen or found on other nodes.
-type Searcher struct {
+// searcher looks for voices among those of the owner and those seen or found on other nodes.
+type searcher struct {
 	ownerId string
-	repo    SearchStorer
+	repo    Storer
 	follows FollowsReader
 	blocks  BlocksReader
-	users   NodeUsersReader
+	users   UsersReader
 	peers   PeersLister
 
 	mx        sync.Mutex
@@ -90,18 +72,18 @@ type Searcher struct {
 	indexedAt time.Time
 
 	found           *expirable.LRU[string, domain.Voice]
-	ownSearchLimits *ratelimit.Buckets
+	ownSearchLimits *rate.Limiter
 }
 
-func NewSearcher(
+func newSearcher(
 	ownerId string,
-	repo SearchStorer,
+	repo Storer,
 	follows FollowsReader,
 	blocks BlocksReader,
-	users NodeUsersReader,
+	users UsersReader,
 	peers PeersLister,
-) *Searcher {
-	return &Searcher{
+) *searcher {
+	return &searcher{
 		ownerId:         ownerId,
 		repo:            repo,
 		follows:         follows,
@@ -109,30 +91,23 @@ func NewSearcher(
 		users:           users,
 		peers:           peers,
 		found:           expirable.NewLRU[string, domain.Voice](maxKeptVoices, nil, keptVoicesTTL),
-		ownSearchLimits: ratelimit.NewBuckets(1, time.Hour),
+		ownSearchLimits: rate.NewLimiter(rate.Every(ownSearchPause), ownSearchesBurst),
 	}
-}
-
-func (s *Searcher) Close() {
-	if s == nil {
-		return
-	}
-	s.ownSearchLimits.Close()
 }
 
 // SearchLocal looks among the voices this node has seen or found.
-func (s *Searcher) SearchLocal(query string) (event.FoundVoicesResponse, error) {
+func (s *searcher) SearchLocal(query string) (event.FoundVoicesResponse, error) {
 	tags := newQueryTags(query)
 	return s.mergeWithIndexed(tags, s.found.Values())
 }
 
 // ChooseUsers tells whose connected nodes to ask, the followed users first. It is limited after too many
 // searches in a row: the other nodes would refuse them anyway.
-func (s *Searcher) ChooseUsers(query string) (users []domain.User, isLimited bool) {
+func (s *searcher) ChooseUsers(query string) (users []domain.User, isLimited bool) {
 	if !isLongEnough(query) || len(newQueryTags(query)) == 0 {
 		return nil, false
 	}
-	if !s.ownSearchLimits.Allow(ownSearchesKey, ownSearches) {
+	if !s.ownSearchLimits.Allow() {
 		return nil, true
 	}
 	var followed, others []domain.User
@@ -153,8 +128,8 @@ func (s *Searcher) ChooseUsers(query string) (users []domain.User, isLimited boo
 	return users[:min(len(users), maxAskedUsers)], false
 }
 
-// AddAnswer remembers what the user's node has answered with, for this search and those that follow.
-func (s *Searcher) AddAnswer(userId string, answer []byte) {
+// AddFound remembers what the user's node has answered with, for this search and those that follow.
+func (s *searcher) AddFound(userId string, answer []byte) {
 	var found event.SearchVoicesResponse
 	if err := readAnswer(answer, &found); err != nil {
 		log.Debugf("voices: searching at the node of %s: %v", userId, err)
@@ -166,7 +141,7 @@ func (s *Searcher) AddAnswer(userId string, answer []byte) {
 }
 
 // SearchOwn answers another node: only the voices of the owner are searched.
-func (s *Searcher) SearchOwn(query string) (event.SearchVoicesResponse, error) {
+func (s *searcher) SearchOwn(query string) (event.SearchVoicesResponse, error) {
 	indexed, err := s.loadIndex()
 	if err != nil {
 		return event.SearchVoicesResponse{}, err
@@ -184,7 +159,7 @@ func (s *Searcher) SearchOwn(query string) (event.SearchVoicesResponse, error) {
 	return event.SearchVoicesResponse{Voices: voices}, nil
 }
 
-func (s *Searcher) loadIndex() ([]indexedVoice, error) {
+func (s *searcher) loadIndex() ([]indexedVoice, error) {
 	s.mx.Lock()
 	defer s.mx.Unlock()
 	if time.Since(s.indexedAt) < indexTTL {
@@ -200,7 +175,7 @@ func (s *Searcher) loadIndex() ([]indexedVoice, error) {
 
 // mergeWithIndexed adds the found voices to the known ones, and tells the voices of the owner
 // and the friends from those of strangers.
-func (s *Searcher) mergeWithIndexed(query []audioTag, fromNetwork []domain.Voice) (event.FoundVoicesResponse, error) {
+func (s *searcher) mergeWithIndexed(query []audioTag, fromNetwork []domain.Voice) (event.FoundVoicesResponse, error) {
 	indexed, err := s.loadIndex()
 	if err != nil {
 		return event.FoundVoicesResponse{}, err
@@ -237,11 +212,11 @@ func (s *Searcher) mergeWithIndexed(query []audioTag, fromNetwork []domain.Voice
 	return event.FoundVoicesResponse{Near: near, Network: network}, nil
 }
 
-func (s *Searcher) isFriend(userId string) bool {
+func (s *searcher) isFriend(userId string) bool {
 	return userId == s.ownerId || s.follows.IsFollowing(s.ownerId, userId)
 }
 
-func (s *Searcher) isBlocked(userId string) bool {
+func (s *searcher) isBlocked(userId string) bool {
 	if userId == s.ownerId {
 		return false
 	}
@@ -252,7 +227,7 @@ func (s *Searcher) isBlocked(userId string) bool {
 	return isBlocked
 }
 
-func (s *Searcher) markAdded(voices []domain.Voice) []domain.Voice {
+func (s *searcher) markAdded(voices []domain.Voice) []domain.Voice {
 	for i := range voices {
 		if voices[i].UserId == s.ownerId {
 			continue

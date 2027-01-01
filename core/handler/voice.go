@@ -81,20 +81,14 @@ type VoiceLibrary interface {
 	ListUpdates(limit *uint64, cursor *string) (event.VoicesResponse, error)
 	SetStatus(voice *domain.Voice) error
 	GetOwnStatus() *domain.Voice
-}
-
-type VoiceDownloads interface {
-	Read(audioKey string, offset int64) (chunk event.VoiceAudioResponse, isReady bool, err error)
+	ReadAudio(audioKey string, offset int64) (chunk event.VoiceAudioResponse, isReady bool, err error)
 	ChooseSource(userId, audioKey string) (nodeId string, request event.GetVoiceAudioEvent, err error)
 	SkipSource(nodeId, audioKey string, reason error)
-	AddAnswer(nodeId string, request event.GetVoiceAudioEvent, answer []byte) error
-}
-
-type VoiceSearcher interface {
+	AddChunk(nodeId string, request event.GetVoiceAudioEvent, answer []byte) error
 	SearchLocal(query string) (event.FoundVoicesResponse, error)
 	SearchOwn(query string) (event.SearchVoicesResponse, error)
 	ChooseUsers(query string) (users []domain.User, isLimited bool)
-	AddAnswer(userId string, answer []byte)
+	AddFound(userId string, answer []byte)
 }
 
 type VoiceOwnerFetcher interface {
@@ -194,7 +188,6 @@ func StreamDeleteVoiceHandler(ownerFetcher VoiceOwnerFetcher, repo VoiceStorer) 
 func StreamCopyVoiceHandler(
 	library VoiceLibrary,
 	repo VoiceStorer,
-	downloads VoiceDownloads,
 	streamer VoiceStreamer,
 	broadcaster VoiceBroadcaster,
 ) warpnet.WarpHandlerFunc {
@@ -214,7 +207,7 @@ func StreamCopyVoiceHandler(
 		go func() {
 			isFinished, err := library.FinishCopying(copied)
 			for err == nil && !isFinished {
-				err = requestVoiceAudio(downloads, streamer, copied.SourceUserId, copied.AudioKey)
+				err = requestVoiceAudio(library, streamer, copied.SourceUserId, copied.AudioKey)
 				if err == nil || errors.Is(err, voice.ErrReplaced) {
 					time.Sleep(voiceChunksPause)
 					isFinished, err = library.FinishCopying(copied)
@@ -320,7 +313,7 @@ func StreamGetVoiceHandler(
 
 // StreamGetVoiceAudioHandler gives a chunk of an own voice, or passes on one from the nodes that have the audio.
 func StreamGetVoiceAudioHandler(
-	library VoiceLibrary, repo VoiceStorer, downloads VoiceDownloads, streamer VoiceStreamer,
+	library VoiceLibrary, repo VoiceStorer, streamer VoiceStreamer,
 ) warpnet.WarpHandlerFunc {
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
 		var ev event.GetVoiceAudioEvent
@@ -346,14 +339,14 @@ func StreamGetVoiceAudioHandler(
 			userId = own.SourceUserId
 		}
 		for {
-			chunk, isReady, err := downloads.Read(ev.AudioKey, ev.Offset)
+			chunk, isReady, err := library.ReadAudio(ev.AudioKey, ev.Offset)
 			if err != nil {
 				return nil, err
 			}
 			if isReady {
 				return chunk, nil
 			}
-			if err := requestVoiceAudio(downloads, streamer, userId, ev.AudioKey); err != nil {
+			if err := requestVoiceAudio(library, streamer, userId, ev.AudioKey); err != nil {
 				return nil, err
 			}
 		}
@@ -361,7 +354,7 @@ func StreamGetVoiceAudioHandler(
 }
 
 // StreamSearchVoicesHandler answers at once with what is known here, or asks the connected nodes first.
-func StreamSearchVoicesHandler(searcher VoiceSearcher, streamer VoiceStreamer) warpnet.WarpHandlerFunc {
+func StreamSearchVoicesHandler(library VoiceLibrary, streamer VoiceStreamer) warpnet.WarpHandlerFunc {
 	return func(buf []byte, _ warpnet.WarpStream) (any, error) {
 		var ev event.SearchVoicesEvent
 		if err := json.Unmarshal(buf, &ev); err != nil {
@@ -371,10 +364,10 @@ func StreamSearchVoicesHandler(searcher VoiceSearcher, streamer VoiceStreamer) w
 			return nil, ErrLongSearchQuery
 		}
 		if !ev.IsNetwork {
-			return searcher.SearchLocal(ev.Query)
+			return library.SearchLocal(ev.Query)
 		}
 
-		users, isLimited := searcher.ChooseUsers(ev.Query)
+		users, isLimited := library.ChooseUsers(ev.Query)
 		answered := make(chan struct{}, len(users))
 		for _, user := range users {
 			go func() {
@@ -385,7 +378,7 @@ func StreamSearchVoicesHandler(searcher VoiceSearcher, streamer VoiceStreamer) w
 					log.Debugf("voices: searching at %s: %v", user.NodeId, err)
 					return
 				}
-				searcher.AddAnswer(user.Id, answer)
+				library.AddFound(user.Id, answer)
 			}()
 		}
 		timeout := time.After(voiceSearchTimeout)
@@ -397,13 +390,13 @@ func StreamSearchVoicesHandler(searcher VoiceSearcher, streamer VoiceStreamer) w
 			}
 			break
 		}
-		found, err := searcher.SearchLocal(ev.Query)
+		found, err := library.SearchLocal(ev.Query)
 		found.IsLimited = isLimited
 		return found, err
 	}
 }
 
-func StreamSearchOwnVoicesHandler(searcher VoiceSearcher) warpnet.WarpHandlerFunc {
+func StreamSearchOwnVoicesHandler(library VoiceLibrary) warpnet.WarpHandlerFunc {
 	return func(buf []byte, _ warpnet.WarpStream) (any, error) {
 		var ev event.SearchVoicesEvent
 		if err := json.Unmarshal(buf, &ev); err != nil {
@@ -412,7 +405,7 @@ func StreamSearchOwnVoicesHandler(searcher VoiceSearcher) warpnet.WarpHandlerFun
 		if len([]rune(ev.Query)) > maxQueryLetters {
 			return nil, ErrLongSearchQuery
 		}
-		return searcher.SearchOwn(ev.Query)
+		return library.SearchOwn(ev.Query)
 	}
 }
 
@@ -527,17 +520,17 @@ func StreamGetVoiceStatusHandler(
 }
 
 // requestVoiceAudio asks one of the nodes that have the audio for its next chunk.
-func requestVoiceAudio(downloads VoiceDownloads, streamer VoiceStreamer, userId, audioKey string) error {
-	nodeId, request, err := downloads.ChooseSource(userId, audioKey)
+func requestVoiceAudio(library VoiceLibrary, streamer VoiceStreamer, userId, audioKey string) error {
+	nodeId, request, err := library.ChooseSource(userId, audioKey)
 	if err != nil {
 		return err
 	}
 	answer, err := streamer.GenericStream(nodeId, event.PUBLIC_GET_VOICE_AUDIO, request)
 	if err != nil {
-		downloads.SkipSource(nodeId, audioKey, err)
+		library.SkipSource(nodeId, audioKey, err)
 		return nil
 	}
-	return downloads.AddAnswer(nodeId, request, answer)
+	return library.AddChunk(nodeId, request, answer)
 }
 
 // announceVoice gives the owner time to correct the names or to change their mind before the followers learn.

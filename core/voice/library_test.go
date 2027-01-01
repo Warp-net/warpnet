@@ -80,7 +80,7 @@ func newLibrary(t *testing.T) (*Library, *database.VoiceRepo) {
 	t.Cleanup(db.Close)
 	require.NoError(t, database.NewAuthRepo(db, "test").Authenticate("test", "test"))
 	repo := database.NewVoiceRepo(db)
-	l := NewLibrary(me, repo, onlyFriend{}, NewDownloads(me, repo, holders{}), db.Path())
+	l := NewLibrary(me, repo, holders{}, onlyFriend{}, nil, nil, db.Path())
 	l.minFree = 0
 	return l, repo
 }
@@ -145,7 +145,7 @@ func TestLibrary_Copy(t *testing.T) {
 	isFinished, err = l.FinishCopying(copied)
 	require.NoError(t, err)
 	require.True(t, isFinished)
-	require.Zero(t, l.downloads.active.Len())
+	require.Zero(t, l.active.Len())
 	again, isDuplicate, err := l.Copy(source)
 	require.NoError(t, err)
 	require.True(t, isDuplicate)
@@ -223,7 +223,7 @@ func TestLibrary_CopyIsNotWaitingWhileTheNodesAnswer(t *testing.T) {
 	l.StopCopying(copied, ErrOwnerOffline)
 	first, err := readAudioChunk(data, 0)
 	require.NoError(t, err)
-	require.NoError(t, l.downloads.AddAnswer(friend, event.GetVoiceAudioEvent{AudioKey: copied.AudioKey}, marshal(t, first)))
+	require.NoError(t, l.AddChunk(friend, event.GetVoiceAudioEvent{AudioKey: copied.AudioKey}, marshal(t, first)))
 	_, err = l.FinishCopying(copied)
 	require.NoError(t, err)
 	current, err := repo.GetVoice(me, copied.Id)

@@ -35,7 +35,6 @@ import (
 
 	"github.com/Warp-net/warpnet/core/audio"
 	"github.com/Warp-net/warpnet/core/warpnet"
-	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/hashicorp/golang-lru/v2/expirable"
 	log "github.com/sirupsen/logrus"
@@ -51,14 +50,6 @@ const (
 	ErrNoHolders     warpnet.WarpError = "voices: no node has this audio"
 	errBadAudioChunk warpnet.WarpError = "voices: malformed audio chunk"
 )
-
-type HoldersReader interface {
-	ListVoiceOwners(audioKey string) (userIds []string, err error)
-}
-
-type UsersReader interface {
-	Get(userId string) (domain.User, error)
-}
 
 type download struct {
 	data          []byte
@@ -86,11 +77,11 @@ func (d *download) isFitting(chunk event.VoiceAudioResponse) bool {
 	return d.size == 0 || d.size == chunk.Size
 }
 
-// Downloads puts together the audio that comes in chunks, maybe from several nodes, and
+// downloads puts together the audio that comes in chunks, maybe from several nodes, and
 // checks that nobody has replaced it.
-type Downloads struct {
+type downloads struct {
 	ownerId string
-	holders HoldersReader
+	repo    Storer
 	users   UsersReader
 
 	mx         sync.Mutex
@@ -98,18 +89,18 @@ type Downloads struct {
 	distrusted *expirable.LRU[string, struct{}]
 }
 
-func NewDownloads(ownerId string, holders HoldersReader, users UsersReader) *Downloads {
-	return &Downloads{
+func newDownloads(ownerId string, repo Storer, users UsersReader) *downloads {
+	return &downloads{
 		ownerId:    ownerId,
-		holders:    holders,
+		repo:       repo,
 		users:      users,
 		active:     expirable.NewLRU[string, *download](maxDownloads, nil, downloadTTL),
 		distrusted: expirable.NewLRU[string, struct{}](maxDistrusted, nil, distrustTTL),
 	}
 }
 
-// Read gives the chunk at the offset. It is not ready while more has to be downloaded.
-func (ds *Downloads) Read(audioKey string, offset int64) (chunk event.VoiceAudioResponse, isReady bool, err error) {
+// ReadAudio gives the chunk at the offset. It is not ready while more has to be downloaded.
+func (ds *downloads) ReadAudio(audioKey string, offset int64) (chunk event.VoiceAudioResponse, isReady bool, err error) {
 	ds.mx.Lock()
 	defer ds.mx.Unlock()
 
@@ -134,7 +125,7 @@ func (ds *Downloads) Read(audioKey string, offset int64) (chunk event.VoiceAudio
 
 // ChooseSource tells which node to ask for the next chunk. Once every node that has the audio has failed
 // it returns the error of the last one, and the next call starts over.
-func (ds *Downloads) ChooseSource(userId, audioKey string) (nodeId string, request event.GetVoiceAudioEvent, err error) {
+func (ds *downloads) ChooseSource(userId, audioKey string) (nodeId string, request event.GetVoiceAudioEvent, err error) {
 	nodeIds, err := ds.listHolders(userId, audioKey)
 
 	ds.mx.Lock()
@@ -170,15 +161,15 @@ func (ds *Downloads) ChooseSource(userId, audioKey string) (nodeId string, reque
 }
 
 // SkipSource leaves the node out until the others have been asked.
-func (ds *Downloads) SkipSource(nodeId, audioKey string, reason error) {
+func (ds *downloads) SkipSource(nodeId, audioKey string, reason error) {
 	ds.mx.Lock()
 	defer ds.mx.Unlock()
 	ds.skip(nodeId, audioKey, reason)
 }
 
-// AddAnswer takes the chunk the node has answered the request with. Only a replaced audio is an error:
+// AddChunk takes the chunk the node has answered the request with. Only a replaced audio is an error:
 // a node with a wrong answer is skipped.
-func (ds *Downloads) AddAnswer(nodeId string, request event.GetVoiceAudioEvent, answer []byte) error {
+func (ds *downloads) AddChunk(nodeId string, request event.GetVoiceAudioEvent, answer []byte) error {
 	var chunk event.VoiceAudioResponse
 	err := readAnswer(answer, &chunk)
 
@@ -217,7 +208,7 @@ func (ds *Downloads) AddAnswer(nodeId string, request event.GetVoiceAudioEvent, 
 }
 
 // getWhole gives the audio once all of it is here. It is going on while the nodes answer.
-func (ds *Downloads) getWhole(audioKey string) (data []byte, isWhole, isGoingOn bool) {
+func (ds *downloads) getWhole(audioKey string) (data []byte, isWhole, isGoingOn bool) {
 	ds.mx.Lock()
 	defer ds.mx.Unlock()
 
@@ -230,14 +221,14 @@ func (ds *Downloads) getWhole(audioKey string) (data []byte, isWhole, isGoingOn 
 	return d.data, true, isGoingOn
 }
 
-func (ds *Downloads) remove(audioKey string) {
+func (ds *downloads) remove(audioKey string) {
 	ds.mx.Lock()
 	defer ds.mx.Unlock()
 	ds.active.Remove(audioKey)
 }
 
-func (ds *Downloads) listHolders(userId, audioKey string) (nodeIds []string, err error) {
-	userIds, err := ds.holders.ListVoiceOwners(audioKey)
+func (ds *downloads) listHolders(userId, audioKey string) (nodeIds []string, err error) {
+	userIds, err := ds.repo.ListVoiceOwners(audioKey)
 	if err != nil {
 		return nil, err
 	}
@@ -255,7 +246,7 @@ func (ds *Downloads) listHolders(userId, audioKey string) (nodeIds []string, err
 	return nodeIds, err
 }
 
-func (ds *Downloads) skip(nodeId, audioKey string, reason error) {
+func (ds *downloads) skip(nodeId, audioKey string, reason error) {
 	log.Debugf("voices: a chunk of an audio from %s: %v", nodeId, reason)
 	if errors.Is(reason, warpnet.ErrNodeIsOffline) {
 		reason = ErrOwnerOffline
@@ -267,7 +258,7 @@ func (ds *Downloads) skip(nodeId, audioKey string, reason error) {
 	d.failed = append(d.failed, nodeId)
 }
 
-func (ds *Downloads) get(audioKey string) *download {
+func (ds *downloads) get(audioKey string) *download {
 	if d, ok := ds.active.Get(audioKey); ok {
 		return d
 	}

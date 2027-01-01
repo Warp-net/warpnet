@@ -73,6 +73,8 @@ type Storer interface {
 	ListVoices(userId string, limit *uint64, cursor *string) (voices []domain.Voice, total int, next string, err error)
 	SetForeignVoices(userId string, offset int, voices []domain.Voice) error
 	GetAudio(audioKey string) ([]byte, error)
+	ListKnownVoices() ([]domain.Voice, error)
+	ListVoiceOwners(audioKey string) (userIds []string, err error)
 	AddUpdates(authorId string, voices []domain.Voice) error
 	ListUpdates(isFollowed func(authorId string) bool, limit *uint64, cursor *string) (voices []domain.Voice, total int, next string, err error)
 }
@@ -81,12 +83,28 @@ type FollowsReader interface {
 	IsFollowing(ownerId, otherUserId string) bool
 }
 
-// Library holds the voices of the owner and what is known about the others' ones.
+type BlocksReader interface {
+	IsBlocked(blockerId, blockeeId string) (bool, error)
+}
+
+type UsersReader interface {
+	Get(userId string) (domain.User, error)
+	GetByNodeID(nodeId string) (domain.User, error)
+}
+
+type PeersLister interface {
+	Peers() []warpnet.WarpPeerID
+}
+
+// Library holds the voices of the owner and what is known about the others' ones, searches them
+// and downloads their audio.
 type Library struct {
+	*downloads
+	*searcher
+
 	ownerId   string
 	repo      Storer
 	follows   FollowsReader
-	downloads *Downloads
 	dbPath    string
 	minFree   uint64
 	openAudio *expirable.LRU[string, []byte]
@@ -100,12 +118,21 @@ type Library struct {
 	ownStatusUntil time.Time
 }
 
-func NewLibrary(ownerId string, repo Storer, follows FollowsReader, downloads *Downloads, dbPath string) *Library {
+func NewLibrary(
+	ownerId string,
+	repo Storer,
+	users UsersReader,
+	follows FollowsReader,
+	blocks BlocksReader,
+	peers PeersLister,
+	dbPath string,
+) *Library {
 	return &Library{
+		downloads:     newDownloads(ownerId, repo, users),
+		searcher:      newSearcher(ownerId, repo, follows, blocks, users, peers),
 		ownerId:       ownerId,
 		repo:          repo,
 		follows:       follows,
-		downloads:     downloads,
 		dbPath:        dbPath,
 		minFree:       minFreeDisk,
 		openAudio:     expirable.NewLRU[string, []byte](maxOpenAudio, nil, openAudioTTL),
@@ -283,12 +310,12 @@ func (l *Library) FinishCopying(copied domain.Voice) (isFinished bool, err error
 	if !current.IsCopying {
 		return true, nil // the owner has uploaded the same audio meanwhile
 	}
-	data, isWhole, isGoingOn := l.downloads.getWhole(copied.AudioKey)
+	data, isWhole, isGoingOn := l.getWhole(copied.AudioKey)
 	if isWhole {
 		if _, err := l.repo.FinishCopying(copied.UserId, copied.Id, data); err != nil {
 			return false, err
 		}
-		l.downloads.remove(copied.AudioKey)
+		l.remove(copied.AudioKey)
 		return true, nil
 	}
 	if current.IsWaiting && isGoingOn {
@@ -378,18 +405,6 @@ func (l *Library) checkFreeSpace() error {
 		return ErrLowDiskSpace
 	}
 	return nil
-}
-
-func (l *Library) markAdded(voices []domain.Voice) []domain.Voice {
-	for i := range voices {
-		if voices[i].UserId == l.ownerId {
-			continue
-		}
-		own, err := l.repo.FindVoiceByAudio(l.ownerId, voices[i].AudioKey)
-		voices[i].IsAdded = err == nil && !own.IsCopying
-		voices[i].IsCopying, voices[i].IsWaiting = own.IsCopying, own.IsWaiting
-	}
-	return voices
 }
 
 func (l *Library) openStoredAudio(audioKey string) ([]byte, error) {

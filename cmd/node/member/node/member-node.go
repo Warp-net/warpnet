@@ -91,7 +91,6 @@ type MemberNode struct {
 	ratings          PeersRatings
 	trustCircle      TrustCircle
 	timeline         Timeline
-	voiceSearcher    VoiceSearcher
 	events           warpnet.PeerEmitter
 	privKey          ed25519.PrivateKey
 	walletClient     WalletProvider
@@ -523,9 +522,6 @@ func (m *MemberNode) setupHandlers(
 		voiceRepo:        database.NewVoiceRepo(db),
 	}
 	m.timeline = timeline.NewTimeline(m.ownerId, r.timelineRepo, r.tweetRepo, followRepo, r.mutesRepo, userRepo, m, m.pubsubService)
-	m.voiceSearcher = voice.NewSearcher(
-		m.ownerId, r.voiceRepo, followRepo, r.blocksRepo, userRepo, m.node.Node().Network(),
-	)
 
 	hs := make([]warpnet.WarpStreamHandler, 0, 80)
 	hs = append(hs, m.adminHandlers(authRepo, db, r)...)
@@ -1143,8 +1139,9 @@ func (m *MemberNode) mediaHandlers(
 func (m *MemberNode) voiceHandlers(
 	authRepo AuthProvider, userRepo UserProvider, followRepo FollowStorer, db Storer, r *memberRepos,
 ) []warpnet.WarpStreamHandler {
-	downloads := voice.NewDownloads(m.ownerId, r.voiceRepo, userRepo)
-	library := voice.NewLibrary(m.ownerId, r.voiceRepo, followRepo, downloads, db.Path())
+	library := voice.NewLibrary(
+		m.ownerId, r.voiceRepo, userRepo, followRepo, r.blocksRepo, m.node.Node().Network(), db.Path(),
+	)
 	return []warpnet.WarpStreamHandler{
 		{
 			event.PRIVATE_POST_UPLOAD_VOICE,
@@ -1164,7 +1161,7 @@ func (m *MemberNode) voiceHandlers(
 		},
 		{
 			event.PRIVATE_POST_VOICE_COPY,
-			handler.StreamCopyVoiceHandler(library, r.voiceRepo, downloads, m, m.pubsubService),
+			handler.StreamCopyVoiceHandler(library, r.voiceRepo, m, m.pubsubService),
 		},
 		{
 			event.PUBLIC_GET_VOICES,
@@ -1176,7 +1173,7 @@ func (m *MemberNode) voiceHandlers(
 		},
 		{
 			event.PUBLIC_GET_VOICE_AUDIO,
-			handler.StreamGetVoiceAudioHandler(library, r.voiceRepo, downloads, m),
+			handler.StreamGetVoiceAudioHandler(library, r.voiceRepo, m),
 		},
 		{
 			event.PRIVATE_POST_VOICE_ALBUM,
@@ -1200,11 +1197,11 @@ func (m *MemberNode) voiceHandlers(
 		},
 		{
 			event.PRIVATE_GET_VOICE_SEARCH,
-			handler.StreamSearchVoicesHandler(m.voiceSearcher, m),
+			handler.StreamSearchVoicesHandler(library, m),
 		},
 		{
 			event.PUBLIC_GET_VOICE_SEARCH,
-			handler.StreamSearchOwnVoicesHandler(m.voiceSearcher),
+			handler.StreamSearchOwnVoicesHandler(library),
 		},
 		{
 			event.PUBLIC_GET_VOICE_STATUS,
@@ -1345,9 +1342,6 @@ func (m *MemberNode) Stop() {
 		if err := m.pubsubService.Close(); err != nil {
 			log.Errorf("member: failed to close pubsub: %v", err)
 		}
-	}
-	if m.voiceSearcher != nil {
-		m.voiceSearcher.Close()
 	}
 	m.node.StopNode()
 

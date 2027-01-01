@@ -365,14 +365,6 @@ type VoiceProvider interface {
 	ListUpdates(isFollowed func(authorId string) bool, limit *uint64, cursor *string) (voices []domain.Voice, total int, next string, err error)
 }
 
-type VoiceSearcher interface {
-	SearchLocal(query string) (event.FoundVoicesResponse, error)
-	ChooseUsers(query string) (users []domain.User, isLimited bool)
-	AddAnswer(userId string, answer []byte)
-	SearchOwn(query string) (event.SearchVoicesResponse, error)
-	Close()
-}
-
 type MutesProvider interface {
 	IsMuted(userId string) (bool, error)
 	List(limit *uint64, cursor *string) ([]string, string, error)
