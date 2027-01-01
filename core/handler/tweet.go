@@ -41,6 +41,7 @@ import (
 	"github.com/Warp-net/warpnet/core/identity"
 	"github.com/Warp-net/warpnet/core/media-meta"
 	"github.com/Warp-net/warpnet/core/stream"
+	"github.com/Warp-net/warpnet/core/voice"
 	"github.com/Warp-net/warpnet/core/wallet"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
@@ -342,7 +343,7 @@ func validateTweetEvent(ev event.NewTweetEvent) error {
 			return warpnet.WarpError("sponsored tweet: poll is not allowed")
 		}
 	}
-	if err := validateVoices(ev); err != nil {
+	if err := voice.ValidateAttached(ev); err != nil {
 		return err
 	}
 	return validatePoll(ev.Poll)
@@ -433,7 +434,7 @@ func StreamNewReplyHandler(
 			ev.ImageKeys = nil
 			ev.VideoKey = nil
 			if ev.Text == "" && len(ev.Voices) > 0 {
-				return nil, warpnet.WarpError("reply: voices are not accepted from this node")
+				return nil, warpnet.WarpError("reply: voices are not accepted from a node with a low rating")
 			}
 			ev.Voices = nil
 		}

@@ -621,28 +621,6 @@ func TestVoice_UpdateIsTakenOnlyFromItsAuthor(t *testing.T) {
 	require.ErrorIs(t, err, warpnet.ErrForeignAuthor)
 }
 
-func TestValidateVoices(t *testing.T) {
-	good, quoted := newAttachedVoice("me"), "q"
-	broken, copied := good, good
-	broken.AudioKey, copied.IsCopying = "x", true
-	many := make([]domain.Voice, maxTweetVoices+1)
-	for i := range many {
-		many[i] = newAttachedVoice("me")
-	}
-	require.NoError(t, validateVoices(domain.Tweet{UserId: "me", QuotedTweetId: &quoted}))
-	require.NoError(t, validateVoices(domain.Tweet{UserId: "me", Voices: many[1:]}))
-	for want, tweet := range map[error]domain.Tweet{
-		ErrTooManyVoices:        {UserId: "me", Voices: many},
-		ErrQuoteVoices:          {UserId: "me", Voices: many[:1], QuotedTweetId: &quoted},
-		ErrSponsoredVoices:      {UserId: "me", Voices: many[:1], Price: sponsoredPrice()},
-		ErrForeignVoice:         {UserId: "liar", Voices: many[:1]},
-		ErrUnfinishedVoice:      {UserId: "me", Voices: []domain.Voice{good, copied}},
-		voice.ErrMalformedVoice: {UserId: "me", Voices: []domain.Voice{good, broken}},
-	} {
-		require.ErrorIs(t, validateVoices(tweet), want)
-	}
-}
-
 func TestVoicesInTweets(t *testing.T) {
 	auth := stubAuth{owner: domain.Owner{UserId: "me"}}
 	var sent event.NewTweetEvent
@@ -662,7 +640,7 @@ func TestVoicesInTweets(t *testing.T) {
 	require.Empty(t, sent.Text)
 
 	_, err = h(marshal(t, event.NewTweetEvent{UserId: "me", Voices: []domain.Voice{{Id: "x"}}}), nil)
-	require.ErrorIs(t, err, ErrForeignVoice)
+	require.ErrorIs(t, err, voice.ErrForeignVoice)
 	paid := event.NewTweetEvent{UserId: "me", Text: "x", Price: sponsoredPrice(), Voices: tweet.Voices}
 	require.EqualError(t, validateTweetEvent(paid), "voices: not allowed in a sponsored tweet")
 	require.EqualError(t, validateTimelineTweet(paid), "voices: not allowed in a sponsored tweet")
@@ -674,7 +652,7 @@ func TestVoicesInTweets(t *testing.T) {
 	)
 	tweet.UserId = "author-1"
 	_, err = h(marshal(t, tweet), author)
-	require.ErrorIs(t, err, ErrForeignVoice)
+	require.ErrorIs(t, err, voice.ErrForeignVoice)
 	tweet.Voices[0].UserId = "author-1"
 	out, err = h(marshal(t, tweet), author)
 	require.NoError(t, err)

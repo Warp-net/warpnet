@@ -597,6 +597,23 @@ func TestStreamNewReplyHandler_Public(t *testing.T) {
 		}
 	})
 
+	t.Run("tells a floored peer why a reply of voices alone is refused", func(t *testing.T) {
+		h := StreamNewReplyHandler(
+			stubTweetRepo{},
+			localParent,
+			stubModerationNotifier{},
+			stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner, ID: nodeID}},
+			stubPeersRatings{floored: nodeID},
+		)
+		ev := makeReply()
+		ev.Text = ""
+		ev.Voices = []domain.Voice{newAttachedVoice(ev.UserId)}
+		_, err := h(marshal(t, ev), conn)
+		if err == nil || !strings.Contains(err.Error(), "low rating") {
+			t.Fatalf("expected the rating as the reason, got %v", err)
+		}
+	})
+
 	t.Run("keeps the media of a peer above the floor", func(t *testing.T) {
 		var stored domain.Tweet
 		h := StreamNewReplyHandler(

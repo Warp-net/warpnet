@@ -45,9 +45,16 @@ const (
 	maxDuration = 24 * time.Hour
 	audioKeyLen = 64
 
-	ErrMalformedVoice warpnet.WarpError = "voices: malformed voice"
-	ErrOwnerOffline   warpnet.WarpError = "voices: owner is offline"
-	ErrNodeBusy       warpnet.WarpError = "voices: node is busy"
+	maxTweetVoices = 10
+
+	ErrMalformedVoice  warpnet.WarpError = "voices: malformed voice"
+	ErrTooManyVoices   warpnet.WarpError = "voices: too many attached: 10 is the maximum"
+	ErrSponsoredVoices warpnet.WarpError = "voices: not allowed in a sponsored tweet"
+	ErrQuoteVoices     warpnet.WarpError = "voices: not allowed in a quote"
+	ErrForeignVoice    warpnet.WarpError = "voices: attached voice belongs to another user"
+	ErrUnfinishedVoice warpnet.WarpError = "voices: attached voice is still being copied"
+	ErrOwnerOffline    warpnet.WarpError = "voices: owner is offline"
+	ErrNodeBusy        warpnet.WarpError = "voices: node is busy"
 )
 
 // readAnswer takes what another node has answered with, unless it is an error.
@@ -63,8 +70,36 @@ func readAnswer(answer []byte, response any) error {
 	return json.Unmarshal(answer, response)
 }
 
-// Validate tells whether a voice has all that is needed to show and to play it.
-func Validate(voice domain.Voice) error {
+// ValidateAttached tells whether the tweet may carry its voices.
+func ValidateAttached(tweet domain.Tweet) error {
+	if len(tweet.Voices) == 0 {
+		return nil
+	}
+	if tweet.IsSponsored() {
+		return ErrSponsoredVoices
+	}
+	if tweet.QuotedTweetId != nil && *tweet.QuotedTweetId != "" {
+		return ErrQuoteVoices
+	}
+	if len(tweet.Voices) > maxTweetVoices {
+		return ErrTooManyVoices
+	}
+	for _, attached := range tweet.Voices {
+		if attached.UserId != tweet.UserId {
+			return ErrForeignVoice
+		}
+		if attached.IsCopying {
+			return ErrUnfinishedVoice
+		}
+		if err := validateVoice(attached); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// validateVoice tells whether a voice has all that is needed to show and to play it.
+func validateVoice(voice domain.Voice) error {
 	if _, err := ulid.ParseStrict(voice.Id); err != nil {
 		return fmt.Errorf("%w: id: %w", ErrMalformedVoice, err)
 	}
@@ -102,7 +137,7 @@ func cleanVoice(ownerId string, voice domain.Voice) (domain.Voice, error) {
 		SourceUserId: voice.SourceUserId,
 		CreatedAt:    voice.CreatedAt,
 	}
-	if err := Validate(clean); err != nil {
+	if err := validateVoice(clean); err != nil {
 		return domain.Voice{}, err
 	}
 	return clean, nil

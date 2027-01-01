@@ -32,6 +32,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/Warp-net/warpnet/core/voice"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
@@ -243,7 +244,7 @@ func validateTimelineTweet(ev event.NewTweetEvent) error {
 			return warpnet.WarpError("sponsored tweet: poll is not allowed")
 		}
 	}
-	if err := validateVoices(ev); err != nil {
+	if err := voice.ValidateAttached(ev); err != nil {
 		return err
 	}
 	return validateTimelinePoll(ev.Poll)
