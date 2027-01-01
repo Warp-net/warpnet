@@ -9,7 +9,6 @@ import (
 	"github.com/Warp-net/warpnet/core/linked-account"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
-	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -238,7 +237,7 @@ func TestStreamGetUserHandler(t *testing.T) {
 
 	t.Run("other user profile - not found", func(t *testing.T) {
 		h := StreamGetUserHandler(stubUserTweetsCounter{}, stubUserFollowsCounter{}, stubUserFetcher{getFn: func(userId string) (domain.User, error) {
-			return domain.User{}, database.ErrUserNotFound
+			return domain.User{}, domain.ErrUserNotFound
 		}}, stubAuth{owner: domain.Owner{UserId: owner}}, stubUserStreamer{})
 		_, err := h(marshal(t, event.GetUserEvent{UserId: "other-1"}), nil)
 		if err == nil {
@@ -249,7 +248,7 @@ func TestStreamGetUserHandler(t *testing.T) {
 	t.Run("other user profile - unknown user without a node id asks nobody", func(t *testing.T) {
 		var asked bool
 		h := StreamGetUserHandler(stubUserTweetsCounter{}, stubUserFollowsCounter{}, stubUserFetcher{getFn: func(userId string) (domain.User, error) {
-			return domain.User{}, database.ErrUserNotFound
+			return domain.User{}, domain.ErrUserNotFound
 		}}, stubAuth{owner: domain.Owner{UserId: owner}}, stubUserStreamer{
 			genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
 				asked = true
@@ -563,10 +562,10 @@ func TestStreamGetUserStatusHandler(t *testing.T) {
 
 	t.Run("unknown user", func(t *testing.T) {
 		h := StreamGetUserStatusHandler(stubUserFetcher{getFn: func(string) (domain.User, error) {
-			return domain.User{}, database.ErrUserNotFound
+			return domain.User{}, domain.ErrUserNotFound
 		}}, auth, stubUserStreamer{})
 		_, err := h(marshal(t, event.GetUserEvent{UserId: "other-1"}), nil)
-		if !errors.Is(err, database.ErrUserNotFound) {
+		if !errors.Is(err, domain.ErrUserNotFound) {
 			t.Fatalf("unexpected err: %v", err)
 		}
 	})
@@ -731,9 +730,9 @@ func TestStreamGetUserLinkedHandler(t *testing.T) {
 	})
 
 	t.Run("unknown user", func(t *testing.T) {
-		repo := stubUserFetcher{getFn: func(string) (domain.User, error) { return domain.User{}, database.ErrUserNotFound }}
+		repo := stubUserFetcher{getFn: func(string) (domain.User, error) { return domain.User{}, domain.ErrUserNotFound }}
 		_, err := StreamGetUserLinkedHandler(repo, stubLinkedChecker{})(marshal(t, ev), nil)
-		if !errors.Is(err, database.ErrUserNotFound) {
+		if !errors.Is(err, domain.ErrUserNotFound) {
 			t.Fatalf("got %v", err)
 		}
 	})

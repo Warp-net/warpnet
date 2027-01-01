@@ -149,7 +149,7 @@ func TestCreateKeepsOneRowPerId(t *testing.T) {
 		repo := newWhoToFollowRepo(t)
 		createAll(t, repo, bridged(mastodonNetwork, "a@x.example"))
 		_, err := repo.Create(bridged(threadsNetwork, "a@x.example"))
-		require.ErrorIs(t, err, ErrUserAlreadyExists)
+		require.ErrorIs(t, err, domain.ErrUserAlreadyExists)
 		require.True(t, strings.HasPrefix(storedKeyOf(t, repo, "a@x.example"), mastodonRoot))
 
 		users, _, err := repo.WhoToFollow(threadsNetwork, nil, nil)
@@ -240,9 +240,9 @@ func TestRowsUnderNetworkRootsAnswerEveryLookup(t *testing.T) {
 	t.Run("Delete clears the row, the id and the node index", func(t *testing.T) {
 		require.NoError(t, repo.Delete("npub1c@nostr.com"))
 		_, err := repo.Get("npub1c@nostr.com")
-		require.ErrorIs(t, err, ErrUserNotFound)
+		require.ErrorIs(t, err, domain.ErrUserNotFound)
 		_, err = repo.GetByNodeID("nostr-node")
-		require.ErrorIs(t, err, ErrUserNotFound)
+		require.ErrorIs(t, err, domain.ErrUserNotFound)
 		users, _, err := repo.WhoToFollow(nostrNetwork, nil, nil)
 		require.NoError(t, err)
 		require.Empty(t, users)
@@ -259,7 +259,7 @@ func TestTTLRowsExpireFromTheirRoot(t *testing.T) {
 
 	require.Eventually(t, func() bool {
 		_, err := repo.Get("brief@threads.net")
-		return errors.Is(err, ErrUserNotFound)
+		return errors.Is(err, domain.ErrUserNotFound)
 	}, 5*time.Second, 100*time.Millisecond)
 
 	users, _, err := repo.WhoToFollow(threadsNetwork, nil, nil)
@@ -821,7 +821,7 @@ func TestUpdateMovesARowOnlyWhenItsRootChanges(t *testing.T) {
 		_, err := repo.Update("nodeless@x.example", domain.User{Network: threadsNetwork})
 		require.NoError(t, err)
 		_, err = repo.GetByNodeID("")
-		require.ErrorIs(t, err, ErrUserNotFound)
+		require.ErrorIs(t, err, domain.ErrUserNotFound)
 		got, err := repo.Get("nodeless@x.example")
 		require.NoError(t, err)
 		require.Equal(t, threadsNetwork, got.Network)

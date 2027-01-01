@@ -35,7 +35,6 @@ import (
 
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
-	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -76,7 +75,7 @@ func (s stubPollTweetRepo) Get(userId, tweetId string) (domain.Tweet, error) {
 	if s.getFn != nil {
 		return s.getFn(userId, tweetId)
 	}
-	return domain.Tweet{}, database.ErrTweetNotFound
+	return domain.Tweet{}, domain.ErrTweetNotFound
 }
 
 func pollTweet(tweetId, authorId string, expiresAt time.Time) stubPollTweetRepo {
@@ -275,7 +274,7 @@ func TestStreamPollVoteHandler(t *testing.T) {
 			},
 		}
 		repo := stubPollRepo{
-			voteFn:    func(string, string, int, bool) error { return database.ErrPollAlreadyVoted },
+			voteFn:    func(string, string, int, bool) error { return domain.ErrPollAlreadyVoted },
 			resultsFn: func(string, int) ([]uint64, error) { return []uint64{2, 5}, nil },
 		}
 		h := StreamPollVoteHandler(repo, pollTweet(tweetId, author, future), users, streamer)

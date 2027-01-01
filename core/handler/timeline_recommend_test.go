@@ -9,7 +9,6 @@ import (
 
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
-	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/stretchr/testify/assert"
@@ -49,13 +48,13 @@ func (s *stubTimelineService) IngestTweet(recommenderId string, ref domain.Tweet
 type stubNodeUsers map[string]domain.User
 
 func (s stubNodeUsers) Get(string) (domain.User, error) {
-	return domain.User{}, database.ErrUserNotFound
+	return domain.User{}, domain.ErrUserNotFound
 }
 
 func (s stubNodeUsers) GetByNodeID(nodeId string) (domain.User, error) {
 	u, ok := s[nodeId]
 	if !ok {
-		return domain.User{}, database.ErrUserNotFound
+		return domain.User{}, domain.ErrUserNotFound
 	}
 	return u, nil
 }
@@ -170,7 +169,7 @@ func TestStreamNewTweetHandler_RecommendsRepliedThread(t *testing.T) {
 			repo,
 			stubTimelineRepo{},
 			stubFollowChecker{},
-			stubReplyUserRepo{getFn: func(string) (domain.User, error) { return domain.User{}, database.ErrUserNotFound }},
+			stubReplyUserRepo{getFn: func(string) (domain.User, error) { return domain.User{}, domain.ErrUserNotFound }},
 			stubModerationNotifier{},
 			stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}},
 			rec,

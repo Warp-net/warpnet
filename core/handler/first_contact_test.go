@@ -8,7 +8,6 @@ import (
 
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
-	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 )
@@ -43,7 +42,7 @@ func TestFirstContactActor(t *testing.T) {
 		return stubReplyUserRepo{
 			getFn: func(userId string) (domain.User, error) {
 				if userId == bridged {
-					return domain.User{}, database.ErrUserNotFound
+					return domain.User{}, domain.ErrUserNotFound
 				}
 				return domain.User{Id: userId, NodeId: ownerNode.String()}, nil
 			},
@@ -137,7 +136,7 @@ func TestFirstContactActor(t *testing.T) {
 		return stubReactionUserRepo{
 			getFn: func(userId string) (domain.User, error) {
 				if userId == bridged {
-					return domain.User{}, database.ErrUserNotFound
+					return domain.User{}, domain.ErrUserNotFound
 				}
 				return domain.User{Id: userId, NodeId: ownerNode.String()}, nil
 			},

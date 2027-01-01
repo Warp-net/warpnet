@@ -37,7 +37,6 @@ import (
 
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
-	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -297,12 +296,12 @@ func StreamNewMessageHandler(repo ChatStorer, userRepo ChatUserFetcher, notifyRe
 		}
 
 		chat, err := repo.GetChat(ev.ChatId)
-		if err != nil && !errors.Is(err, database.ErrChatNotFound) {
+		if err != nil && !errors.Is(err, domain.ErrChatNotFound) {
 			return nil, err
 		}
 
 		isOwnerReceiver := ownerId == ev.ReceiverId // if message isn't associated with a chat
-		if isOwnerReceiver && errors.Is(err, database.ErrChatNotFound) {
+		if isOwnerReceiver && errors.Is(err, domain.ErrChatNotFound) {
 			chat, err = repo.CreateChat(&ev.ChatId, ev.SenderId, ownerId)
 			if err != nil {
 				return nil, err
@@ -360,7 +359,7 @@ func StreamNewMessageHandler(repo ChatStorer, userRepo ChatUserFetcher, notifyRe
 			return event.NewMessageResponse(msg), nil
 		}
 
-		if errors.Is(otherUserErr, database.ErrUserNotFound) {
+		if errors.Is(otherUserErr, domain.ErrUserNotFound) {
 			return msg, nil
 		}
 		if otherUserErr != nil {

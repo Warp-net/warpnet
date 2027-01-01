@@ -7,7 +7,6 @@ import (
 
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
-	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -184,7 +183,7 @@ func TestForwardToOwnerBranches(t *testing.T) {
 
 	t.Run("an unknown owner stays local", func(t *testing.T) {
 		users := stubReactedUserFetcher{getFn: func(string) (domain.User, error) {
-			return domain.User{}, database.ErrUserNotFound
+			return domain.User{}, domain.ErrUserNotFound
 		}}
 		_, ok, err := forwardToOwner("author-1", &fakeEngagementStreamer{info: selfInfo},
 			users, event.PUBLIC_GET_TWEET_REACTORS, ev)

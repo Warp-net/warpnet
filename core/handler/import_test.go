@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/Warp-net/warpnet/core/warpnet"
-	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -40,7 +39,7 @@ func newStubImportTweetRepo() *stubImportTweetRepo {
 func (s *stubImportTweetRepo) Get(userID, tweetID string) (domain.Tweet, error) {
 	t, ok := s.stored[tweetID]
 	if !ok {
-		return domain.Tweet{}, database.ErrTweetNotFound
+		return domain.Tweet{}, domain.ErrTweetNotFound
 	}
 	return t, nil
 }

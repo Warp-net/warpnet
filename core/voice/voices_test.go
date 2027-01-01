@@ -134,9 +134,9 @@ func TestCopies_AudioComesInChunks(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, seen.IsCopying)
 	_, err = voices.GetReadyVoice(copied.Voice.Id)
-	require.ErrorIs(t, err, database.ErrVoiceNotFound)
+	require.ErrorIs(t, err, domain.ErrVoiceNotFound)
 	_, err = voices.ReadOwnAudio(source.AudioKey, 0)
-	require.ErrorIs(t, err, database.ErrVoiceNotFound)
+	require.ErrorIs(t, err, domain.ErrVoiceNotFound)
 	_, err = voices.ReadAudio(source.AudioKey, 0)
 	require.ErrorIs(t, err, ErrNotDownloaded)
 
@@ -204,9 +204,9 @@ func TestCopies_StopWhenTheVoiceIsDeletedOrTheDiskIsFull(t *testing.T) {
 	_, err = voices.AddResponse(request, respondWith(t, request, data))
 	require.NoError(t, err)
 	_, err = repo.GetAudio(copied.Voice.AudioKey)
-	require.ErrorIs(t, err, database.ErrAudioNotFound)
+	require.ErrorIs(t, err, domain.ErrAudioNotFound)
 	_, err = voices.NextCopyRequest(copied.Voice.Id)
-	require.ErrorIs(t, err, database.ErrVoiceNotFound)
+	require.ErrorIs(t, err, domain.ErrVoiceNotFound)
 
 	copied, err = voices.Copy(newTestVoice(newTestAudio(20)))
 	require.NoError(t, err)

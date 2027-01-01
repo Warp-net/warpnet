@@ -36,6 +36,24 @@ func (e DomainError) Error() string {
 }
 
 const (
+	ErrUserNotFound      DomainError = "user not found"
+	ErrUserAlreadyExists DomainError = "user already exists"
+	ErrTweetNotFound     DomainError = "tweet not found"
+	ErrReplyNotFound     DomainError = "reply not found"
+	ErrViewsNotFound     DomainError = "views not found"
+	ErrChatNotFound      DomainError = "chat not found"
+	ErrMediaNotFound     DomainError = "media not found"
+	ErrOrderNotFound     DomainError = "order not found"
+	ErrPollAlreadyVoted  DomainError = "poll already voted"
+	ErrReactionsNotFound DomainError = "reaction not found"
+	ErrAlreadyFollowed   DomainError = "already followed"
+	ErrVoiceNotFound     DomainError = "voice not found"
+	ErrAudioNotFound     DomainError = "voice audio not found"
+	ErrAlbumNotFound     DomainError = "album not found"
+
+	// ErrConflict means that the record has changed since it was read.
+	ErrConflict DomainError = "the record has changed meanwhile"
+
 	ErrMalformedVoice  DomainError = "voices: malformed voice"
 	ErrTooManyVoices   DomainError = "voices: too many attached: 10 is the maximum"
 	ErrSponsoredVoices DomainError = "voices: not allowed in a sponsored tweet"

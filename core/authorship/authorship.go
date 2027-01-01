@@ -36,7 +36,6 @@ import (
 
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
-	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -59,7 +58,7 @@ func FetchActor(
 	if err == nil {
 		return actor, nil
 	}
-	if !errors.Is(err, database.ErrUserNotFound) {
+	if !errors.Is(err, domain.ErrUserNotFound) {
 		return domain.User{}, err
 	}
 	if s == nil || s.Conn() == nil {
@@ -78,12 +77,12 @@ func FetchActor(
 		return domain.User{}, err
 	}
 	if actor.Id == "" {
-		return domain.User{}, database.ErrUserNotFound
+		return domain.User{}, domain.ErrUserNotFound
 	}
 	if actor.NodeId != senderNodeId {
 		actor.NodeIdChangeKey = nil // only the user's own node tells it
 	}
-	if _, err := userRepo.Create(actor); err != nil && !errors.Is(err, database.ErrUserAlreadyExists) {
+	if _, err := userRepo.Create(actor); err != nil && !errors.Is(err, domain.ErrUserAlreadyExists) {
 		return domain.User{}, err
 	}
 	return actor, nil

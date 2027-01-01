@@ -579,7 +579,7 @@ func TestADeletedTweetLeavesTheFollowersTimeline(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, left, "the tweet must leave the follower's timeline")
 	_, err = database.NewTweetRepo(followerDb, nil).Get("author-1", tweet.Id)
-	require.ErrorIs(t, err, database.ErrTweetNotFound, "the follower must not keep the tweet")
+	require.ErrorIs(t, err, domain.ErrTweetNotFound, "the follower must not keep the tweet")
 }
 
 // closeOrder is the order Stop closes the services a node holds in.

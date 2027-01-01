@@ -8,7 +8,6 @@ import (
 
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
-	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -226,7 +225,7 @@ func TestStreamDeleteReplyHandler(t *testing.T) {
 
 	t.Run("an already missing reply is accepted", func(t *testing.T) {
 		repo := &mockTweetsStorer{GetReplyFunc: func(string, string) (domain.Tweet, error) {
-			return domain.Tweet{}, database.ErrTweetNotFound
+			return domain.Tweet{}, domain.ErrTweetNotFound
 		}}
 		out, err := StreamDeleteReplyHandler(repo, users, stubStreamer{})(marshal(t, ev), s)
 		if err != nil || out != event.Accepted {

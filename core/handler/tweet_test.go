@@ -14,7 +14,6 @@ import (
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/wallet"
 	"github.com/Warp-net/warpnet/core/warpnet"
-	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -212,7 +211,7 @@ func (s stubTweetUserRepo) Get(userId string) (domain.User, error) {
 	return domain.User{Id: userId, NodeId: "node-2"}, nil
 }
 func (s stubTweetUserRepo) GetByNodeID(string) (domain.User, error) {
-	return domain.User{}, database.ErrUserNotFound
+	return domain.User{}, domain.ErrUserNotFound
 }
 func (s stubTweetUserRepo) Search(string, *uint64, *string) ([]domain.User, string, error) {
 	return nil, "", nil
@@ -606,7 +605,7 @@ func TestStreamNewTweetHandler_TweetThenReply(t *testing.T) {
 func TestStreamGetTweetHandler(t *testing.T) {
 	owner := "owner-1"
 	notStored := func(string, string) (domain.Tweet, error) {
-		return domain.Tweet{}, database.ErrTweetNotFound
+		return domain.Tweet{}, domain.ErrTweetNotFound
 	}
 	tweetId := "tweet-1"
 
@@ -655,7 +654,7 @@ func TestStreamGetTweetHandler(t *testing.T) {
 
 	t.Run("other user tweet - user not found fallback", func(t *testing.T) {
 		h := StreamGetTweetHandler(stubTweetRepo{}, stubAuth{owner: domain.Owner{UserId: owner}}, stubTweetUserRepo{getFn: func(userId string) (domain.User, error) {
-			return domain.User{}, database.ErrUserNotFound
+			return domain.User{}, domain.ErrUserNotFound
 		}}, stubStreamer{})
 		resp, err := h(marshal(t, event.GetTweetEvent{UserId: "other-1", TweetId: tweetId}), nil)
 		if err != nil {
@@ -935,7 +934,7 @@ func TestStreamGetTweetStatsHandler(t *testing.T) {
 
 	t.Run("other user tweet stats - user not found", func(t *testing.T) {
 		h := StreamGetTweetStatsHandler(stubTweetRepo{}, stubAuth{owner: domain.Owner{UserId: owner}}, stubTweetReactionRepo{}, stubTweetRetweetRepo{}, stubRepliesCounter{}, stubTweetUserRepo{getFn: func(userId string) (domain.User, error) {
-			return domain.User{}, database.ErrUserNotFound
+			return domain.User{}, domain.ErrUserNotFound
 		}}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}})
 		resp, err := h(marshal(t, event.GetTweetStatsEvent{TweetId: tweetId, UserId: "other-1"}), nil)
 		if err != nil {
@@ -1073,9 +1072,9 @@ func TestStreamGetTweetStatsHandler(t *testing.T) {
 // ====================================== GROK TESTS =====================================================
 
 var (
-	errNotFound          = database.ErrTweetNotFound
-	errUserNotFound      = database.ErrUserNotFound
-	errReactionsNotFound = database.ErrReactionsNotFound
+	errNotFound          = domain.ErrTweetNotFound
+	errUserNotFound      = domain.ErrUserNotFound
+	errReactionsNotFound = domain.ErrReactionsNotFound
 )
 
 // ==================== УЛУЧШЕННЫЕ МОКИ ====================
@@ -1920,7 +1919,7 @@ func TestStreamNewSponsoredTweetHandler(t *testing.T) {
 		_, err := newHandler(stubTweetBroadcaster{}, stubTweetRepo{}, stubTimelineRepo{})(marshal(t, event.NewTweetEvent{
 			UserId: owner, Text: "paid", ImageKeys: []string{"img-missing"}, Price: &domain.Price{Units: big.NewInt(1500000)},
 		}), nil)
-		assert.ErrorIs(t, err, database.ErrMediaNotFound)
+		assert.ErrorIs(t, err, domain.ErrMediaNotFound)
 	})
 }
 

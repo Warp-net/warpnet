@@ -36,7 +36,6 @@ import (
 	"time"
 
 	"github.com/Warp-net/warpnet/core/warpnet"
-	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -161,7 +160,7 @@ func (r *memoryStore) FindVoiceByAudio(userId, audioKey string) (domain.Voice, e
 			return voice, nil
 		}
 	}
-	return domain.Voice{}, database.ErrVoiceNotFound
+	return domain.Voice{}, domain.ErrVoiceNotFound
 }
 
 type testCircle struct{}
@@ -184,7 +183,7 @@ func (p peersOf) GetByNodeID(nodeId string) (domain.User, error) {
 			return domain.User{Id: name, NodeId: nodeId}, nil
 		}
 	}
-	return domain.User{}, database.ErrUserNotFound
+	return domain.User{}, domain.ErrUserNotFound
 }
 
 func (testCircle) IsFollowing(_, userId string) bool { return strings.HasPrefix(userId, "friend") }

@@ -11,7 +11,6 @@ import (
 
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
-	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -151,7 +150,7 @@ func TestStreamNewReplyHandler(t *testing.T) {
 
 	t.Run("parent user not found", func(t *testing.T) {
 		h := build(stubTweetRepo{}, stubReplyUserRepo{getFn: func(userId string) (domain.User, error) {
-			return domain.User{}, database.ErrUserNotFound
+			return domain.User{}, domain.ErrUserNotFound
 		}}, stubModerationNotifier{}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}})
 		resp, err := h(marshal(t, makeEvent()), nil)
 		if err != nil {
@@ -270,7 +269,7 @@ func TestStreamNewReplyHandler(t *testing.T) {
 			reply.Id = "reply-1"
 			return reply, nil
 		}}, stubReplyUserRepo{getFn: func(userId string) (domain.User, error) {
-			return domain.User{}, database.ErrUserNotFound
+			return domain.User{}, domain.ErrUserNotFound
 		}}, stubModerationNotifier{}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}})
 		ev := makeEvent()
 		ev.RootId = domain.RetweetPrefix + rootId
@@ -549,7 +548,7 @@ func TestStreamNewReplyHandler_Public(t *testing.T) {
 			if userId == "stranger" {
 				return domain.User{Id: userId, NodeId: nodeID.String()}, nil
 			}
-			return domain.User{}, database.ErrUserNotFound
+			return domain.User{}, domain.ErrUserNotFound
 		}}, stubModerationNotifier{})
 		if _, err := h(marshal(t, makeReply()), conn); !errors.Is(err, ErrForeignThread) {
 			t.Fatalf("expected ErrForeignThread, got %v", err)

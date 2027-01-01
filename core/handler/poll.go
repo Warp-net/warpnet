@@ -34,7 +34,6 @@ import (
 	"github.com/Warp-net/warpnet/core/authorship"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
-	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -116,7 +115,7 @@ func StreamPollVoteHandler(
 		// only on the voter's own node, so a vote stored on both the voter's
 		// and the author's node is counted once.
 		err := repo.Vote(tweetId, ev.OwnerId, ev.Option, ev.OwnerId == ownNodeInfo.OwnerId)
-		if err != nil && !errors.Is(err, database.ErrPollAlreadyVoted) {
+		if err != nil && !errors.Is(err, domain.ErrPollAlreadyVoted) {
 			log.Errorf("poll vote handler failed: %v", err)
 			return nil, err
 		}
@@ -200,7 +199,7 @@ func propagateVote(
 		return // this node hosts the author: the vote is already where it belongs
 	}
 	author, err := userRepo.Get(ev.UserId)
-	if errors.Is(err, database.ErrUserNotFound) {
+	if errors.Is(err, domain.ErrUserNotFound) {
 		return
 	}
 	if err != nil {

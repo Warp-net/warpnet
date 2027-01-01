@@ -37,7 +37,6 @@ import (
 
 	"github.com/Warp-net/warpnet/core/identity"
 	"github.com/Warp-net/warpnet/core/warpnet"
-	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	log "github.com/sirupsen/logrus"
@@ -165,7 +164,7 @@ func (r *Restorer) RestoreAccount(ev event.RestoreEvent) (event.RestoreResponse,
 		return event.RestoreResponse{}, identity.ErrNodeIdChangeConflict
 	}
 
-	candidate.User.Network = database.DefaultWarpnetUserNetwork
+	candidate.User.Network = warpnet.WarpnetName
 
 	// an account with a signed profile signs its tweets too, so the unsigned ones need the user's word
 	isUnsignedAllowed := ev.IsUnsignedAllowed || !candidate.IsProfileSigned
@@ -261,7 +260,7 @@ func (r *Restorer) restoreContent(
 func (r *Restorer) storeAccount(user domain.User, node possibleNode) error {
 	// a peer may have given a record under this UserId meanwhile
 	_, err := r.userRepo.Create(user)
-	if errors.Is(err, database.ErrUserAlreadyExists) {
+	if errors.Is(err, domain.ErrUserAlreadyExists) {
 		if err := r.userRepo.Delete(user.Id); err != nil {
 			return err
 		}

@@ -35,7 +35,6 @@ import (
 
 	"github.com/Warp-net/warpnet/core/audio"
 	"github.com/Warp-net/warpnet/core/warpnet"
-	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 )
@@ -84,7 +83,7 @@ func (l *library) Upload(fileName string, data []byte) (event.UploadVoiceRespons
 	defer l.mx.Unlock()
 
 	existing, err := l.repo.FindVoiceByAudio(l.ownerId, track.Key())
-	if errors.Is(err, database.ErrVoiceNotFound) {
+	if errors.Is(err, domain.ErrVoiceNotFound) {
 		voice := newVoice(l.ownerId, track)
 		voice, err = l.add(voice, track.Data())
 		return event.UploadVoiceResponse{Voice: voice}, err
@@ -119,7 +118,7 @@ func (l *library) Copy(source domain.Voice) (event.CopyVoiceResponse, error) {
 	if err == nil {
 		return event.CopyVoiceResponse{Voice: l.marks.mark(existing), IsDuplicate: true}, nil
 	}
-	if !errors.Is(err, database.ErrVoiceNotFound) {
+	if !errors.Is(err, domain.ErrVoiceNotFound) {
 		return event.CopyVoiceResponse{}, err
 	}
 	voice.Id = "" // the copy gets an id of its own
@@ -160,7 +159,7 @@ func (l *library) GetOwnVoice(voiceId string) (domain.Voice, error) {
 func (l *library) GetReadyVoice(voiceId string) (domain.Voice, error) {
 	own, err := l.repo.GetVoice(l.ownerId, voiceId)
 	if err == nil && own.IsCopying {
-		return domain.Voice{}, database.ErrVoiceNotFound
+		return domain.Voice{}, domain.ErrVoiceNotFound
 	}
 	return own, err
 }

@@ -47,7 +47,6 @@ import (
 	"github.com/Warp-net/warpnet/core/video"
 	"github.com/Warp-net/warpnet/core/wallet"
 	"github.com/Warp-net/warpnet/core/warpnet"
-	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -177,7 +176,7 @@ func StreamNewOrderHandler(
 		}
 
 		order, err := orders.Get(ev.TweetId, owner.UserId)
-		opened := errors.Is(err, database.ErrOrderNotFound)
+		opened := errors.Is(err, domain.ErrOrderNotFound)
 		if opened {
 			order, err = openOrder(owner, identityKey, backend, orders, streamer, author, *ev)
 		}
@@ -763,7 +762,7 @@ func StreamGetSponsoredTweetHandler(
 				return nil, err
 			}
 			order, err := orders.Get(ev.TweetId, buyer.Id)
-			if err != nil && !errors.Is(err, database.ErrOrderNotFound) {
+			if err != nil && !errors.Is(err, domain.ErrOrderNotFound) {
 				return nil, err
 			}
 			if !order.Confirmed {
@@ -781,7 +780,7 @@ func StreamGetSponsoredTweetHandler(
 		}
 
 		order, err := orders.Get(ev.TweetId, owner.UserId)
-		if errors.Is(err, database.ErrOrderNotFound) {
+		if errors.Is(err, domain.ErrOrderNotFound) {
 			return domain.Tweet{}, nil
 		}
 		if err != nil {
@@ -832,7 +831,7 @@ func StreamGetSponsoredTweetHandler(
 
 func findRequester(s warpnet.WarpStream, userRepo SponsoredUserFetcher) (domain.User, error) {
 	if s == nil || s.Conn() == nil {
-		return domain.User{}, database.ErrUserNotFound
+		return domain.User{}, domain.ErrUserNotFound
 	}
 	return userRepo.GetByNodeID(s.Conn().RemotePeer().String())
 }
@@ -1128,7 +1127,7 @@ func findOrderByVideoFrames(
 		}
 		isListed[c.BuyerId] = true
 		order, err := orders.Get(tweet.Id, c.BuyerId)
-		if errors.Is(err, database.ErrOrderNotFound) {
+		if errors.Is(err, domain.ErrOrderNotFound) {
 			continue
 		}
 		if err != nil {
@@ -1186,7 +1185,7 @@ func listPixelMarkedOrders(tweet domain.Tweet, originalKey string, orders OrderS
 			continue
 		}
 		order, err := orders.Get(tweet.Id, c.BuyerId)
-		if errors.Is(err, database.ErrOrderNotFound) {
+		if errors.Is(err, domain.ErrOrderNotFound) {
 			continue
 		}
 		if err != nil {

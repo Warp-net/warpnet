@@ -34,7 +34,6 @@ import (
 	"time"
 
 	"github.com/Warp-net/warpnet/core/warpnet"
-	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -214,7 +213,7 @@ func StreamModerationResultHandler(
 			}
 
 			user, err := userRepo.Get(ev.UserID)
-			if errors.Is(err, database.ErrUserNotFound) {
+			if errors.Is(err, domain.ErrUserNotFound) {
 				// Nothing local to mark; observers without the user
 				// cached can drop the verdict silently.
 				return event.Accepted, nil

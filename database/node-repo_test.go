@@ -36,6 +36,7 @@ import (
 	"time"
 
 	local_store "github.com/Warp-net/warpnet/database/local-store"
+	"github.com/Warp-net/warpnet/domain"
 	"github.com/ipfs/go-datastore"
 	"github.com/ipfs/go-datastore/query"
 	"github.com/stretchr/testify/require"
@@ -216,7 +217,7 @@ func (s *NodeRepoDatastoreTestSuite) TestCloseIsIdempotent() {
 func (s *NodeRepoDatastoreTestSuite) TestBlocklistEscalationLadderSaturates() {
 	peer := "12D3KooWEscalate"
 
-	expected := []BlockLevel{InitialBlock, MediumBlock, AdvancedBlock, PermanentBlock}
+	expected := []domain.BlockLevel{domain.InitialBlock, domain.MediumBlock, domain.AdvancedBlock, domain.PermanentBlock}
 	for i, want := range expected {
 		s.Require().NoError(s.repo.BlocklistExponential([]byte(peer)), "strike %d", i+1)
 
@@ -230,16 +231,16 @@ func (s *NodeRepoDatastoreTestSuite) TestBlocklistEscalationLadderSaturates() {
 		s.Require().NoError(s.repo.BlocklistExponential([]byte(peer)))
 		term, err := s.repo.BlocklistTerm([]byte(peer))
 		s.Require().NoError(err)
-		s.Equal(PermanentBlock, term.Level, "extra strike %d must stay permanent", i+1)
+		s.Equal(domain.PermanentBlock, term.Level, "extra strike %d must stay permanent", i+1)
 	}
 }
 
 func (s *NodeRepoDatastoreTestSuite) TestBlockLevelNextSaturates() {
-	s.Equal(MediumBlock, InitialBlock.Next())
-	s.Equal(AdvancedBlock, MediumBlock.Next())
-	s.Equal(PermanentBlock, AdvancedBlock.Next())
-	s.Equal(PermanentBlock, PermanentBlock.Next())
-	s.Equal(PermanentBlock, BlockLevel(99).Next())
+	s.Equal(domain.MediumBlock, domain.InitialBlock.Next())
+	s.Equal(domain.AdvancedBlock, domain.MediumBlock.Next())
+	s.Equal(domain.PermanentBlock, domain.AdvancedBlock.Next())
+	s.Equal(domain.PermanentBlock, domain.PermanentBlock.Next())
+	s.Equal(domain.PermanentBlock, domain.BlockLevel(99).Next())
 }
 
 func (s *NodeRepoDatastoreTestSuite) TestBlocklistRemoveResetsEscalation() {
@@ -249,19 +250,19 @@ func (s *NodeRepoDatastoreTestSuite) TestBlocklistRemoveResetsEscalation() {
 	s.Require().NoError(s.repo.BlocklistExponential([]byte(peer)))
 	term, err := s.repo.BlocklistTerm([]byte(peer))
 	s.Require().NoError(err)
-	s.Equal(MediumBlock, term.Level)
+	s.Equal(domain.MediumBlock, term.Level)
 
 	s.Require().NoError(s.repo.BlocklistRemove([]byte(peer)))
 	s.False(s.repo.IsBlocklisted([]byte(peer)), "unblock must lift the ban immediately")
 
 	term, err = s.repo.BlocklistTerm([]byte(peer))
 	s.Require().NoError(err)
-	s.Equal(BlockLevel(0), term.Level, "unblock must clear the accumulated term")
+	s.Equal(domain.BlockLevel(0), term.Level, "unblock must clear the accumulated term")
 
 	s.Require().NoError(s.repo.BlocklistExponential([]byte(peer)))
 	term, err = s.repo.BlocklistTerm([]byte(peer))
 	s.Require().NoError(err)
-	s.Equal(InitialBlock, term.Level, "a rehabilitated peer restarts at the mildest ban")
+	s.Equal(domain.InitialBlock, term.Level, "a rehabilitated peer restarts at the mildest ban")
 }
 
 func (s *NodeRepoDatastoreTestSuite) TestBlocklistPermanentIsNotAnEscalationStep() {
@@ -272,13 +273,13 @@ func (s *NodeRepoDatastoreTestSuite) TestBlocklistPermanentIsNotAnEscalationStep
 
 	term, err := s.repo.BlocklistTerm([]byte(peer))
 	s.Require().NoError(err)
-	s.Equal(PermanentBlock, term.Level)
+	s.Equal(domain.PermanentBlock, term.Level)
 	s.Equal(peerIdEncoding.EncodeToString([]byte(peer)), term.PeerID)
 
 	s.Require().NoError(s.repo.BlocklistPermanent([]byte(peer)))
 	term, err = s.repo.BlocklistTerm([]byte(peer))
 	s.Require().NoError(err)
-	s.Equal(PermanentBlock, term.Level)
+	s.Equal(domain.PermanentBlock, term.Level)
 
 	s.Require().NoError(s.repo.BlocklistRemove([]byte(peer)))
 	s.False(s.repo.IsBlocklisted([]byte(peer)))
@@ -292,7 +293,7 @@ func (s *NodeRepoDatastoreTestSuite) TestEscalatedPeerCanBeSociallyBlocked() {
 
 	term, err := s.repo.BlocklistTerm([]byte(peer))
 	s.Require().NoError(err)
-	s.Equal(PermanentBlock, term.Level)
+	s.Equal(domain.PermanentBlock, term.Level)
 	s.True(s.repo.IsBlocklisted([]byte(peer)))
 }
 
@@ -314,7 +315,7 @@ func (s *NodeRepoDatastoreTestSuite) TestBlocklistTermOfUnknownPeerIsZeroValue()
 	term, err := s.repo.BlocklistTerm([]byte("12D3KooWFreshFace"))
 	s.Require().NoError(err)
 	s.Require().NotNil(term)
-	s.Equal(BlockLevel(0), term.Level)
+	s.Equal(domain.BlockLevel(0), term.Level)
 	s.Empty(term.PeerID)
 }
 

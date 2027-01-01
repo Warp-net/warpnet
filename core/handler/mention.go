@@ -36,7 +36,6 @@ import (
 	"github.com/Warp-net/warpnet/core/bridge"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
-	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -180,7 +179,7 @@ func findMentioned(userRepo MentionUserFetcher, name string) ([]domain.User, err
 	if err == nil {
 		return []domain.User{user}, nil
 	}
-	if !errors.Is(err, database.ErrUserNotFound) {
+	if !errors.Is(err, domain.ErrUserNotFound) {
 		return nil, err
 	}
 

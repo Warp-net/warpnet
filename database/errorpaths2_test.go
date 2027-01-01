@@ -183,7 +183,7 @@ func TestPollRepoErrorPaths(t *testing.T) {
 	t.Run("VoteTwice", func(t *testing.T) {
 		repo := NewPollRepo(newFaultStore(t), nil)
 		require.NoError(t, repo.Vote(tweetId, userId, 1, false))
-		require.ErrorIs(t, repo.Vote(tweetId, userId, 1, false), ErrPollAlreadyVoted)
+		require.ErrorIs(t, repo.Vote(tweetId, userId, 1, false), domain.ErrPollAlreadyVoted)
 	})
 
 	t.Run("Validation", func(t *testing.T) {
@@ -665,7 +665,7 @@ func TestReactionRepoErrorPaths(t *testing.T) {
 		s := newFaultStore(t)
 		// nothing reacted at all: the tweet has no counter to report
 		_, err := NewReactionRepo(s, nil).Unreact(tweetId, "never-reacted", false)
-		require.ErrorIs(t, err, ErrReactionsNotFound)
+		require.ErrorIs(t, err, domain.ErrReactionsNotFound)
 
 		// someone else reacted: unreacting a non-reactor leaves their count alone
 		seedReaction(t, s)

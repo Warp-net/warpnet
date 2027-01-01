@@ -8,7 +8,6 @@ import (
 
 	"github.com/Warp-net/warpnet/core/bridge"
 	"github.com/Warp-net/warpnet/core/warpnet"
-	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -34,7 +33,7 @@ func newMentionUsers(users ...domain.User) mentionUsers {
 					return u, nil
 				}
 			}
-			return domain.User{}, database.ErrUserNotFound
+			return domain.User{}, domain.ErrUserNotFound
 		}},
 		users: users,
 	}

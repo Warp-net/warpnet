@@ -34,7 +34,6 @@ import (
 	"github.com/Warp-net/warpnet/core/authorship"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
-	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -105,7 +104,7 @@ func StreamViewHandler(repo ViewsStorer, userRepo ViewUserFetcher, streamer View
 // offline author, so the viewer never waits for the dial.
 func forwardViewToAuthor(ev event.ViewEvent, userRepo ViewUserFetcher, streamer ViewStreamer) {
 	author, err := userRepo.Get(ev.UserId)
-	if errors.Is(err, database.ErrUserNotFound) {
+	if errors.Is(err, domain.ErrUserNotFound) {
 		return
 	}
 	if err != nil {

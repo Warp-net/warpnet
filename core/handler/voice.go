@@ -35,7 +35,6 @@ import (
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/voice"
 	"github.com/Warp-net/warpnet/core/warpnet"
-	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -306,7 +305,7 @@ func StreamGetVoiceHandler(voices VoiceReader, userRepo VoiceUserFetcher, stream
 		ownNodeInfo := streamer.NodeInfo()
 		isOwner := warpnet.VerifyAuthorship(s, ownNodeInfo.ID.String()) == nil
 		if !isOwner && ev.UserId != ownNodeInfo.OwnerId {
-			return nil, database.ErrVoiceNotFound
+			return nil, domain.ErrVoiceNotFound
 		}
 		if !isOwner {
 			return voices.GetReadyVoice(ev.VoiceId)
@@ -566,7 +565,7 @@ func requestVoiceAudio(
 func announceVoice(voices ReadyVoiceGetter, broadcaster VoiceBroadcaster, added domain.Voice) {
 	time.Sleep(voiceAnnounceDelay)
 	current, err := voices.GetReadyVoice(added.Id)
-	if errors.Is(err, database.ErrVoiceNotFound) {
+	if errors.Is(err, domain.ErrVoiceNotFound) {
 		return
 	}
 	if err != nil {

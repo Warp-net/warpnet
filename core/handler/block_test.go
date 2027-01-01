@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/Warp-net/warpnet/core/bridge"
-	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -339,7 +338,7 @@ func TestEscalateToPeerBlocklist(t *testing.T) {
 	t.Run("unknown user is skipped quietly", func(t *testing.T) {
 		peers := &stubPeerBlocklister{}
 		users := stubBlockUserResolver{getFn: func(string) (domain.User, error) {
-			return domain.User{}, database.ErrUserNotFound
+			return domain.User{}, domain.ErrUserNotFound
 		}}
 		escalateToPeerBlocklist(users, peers, "ghost")
 		assert.Empty(t, peers.captured)
@@ -386,7 +385,7 @@ func TestRemovePeerBlocklist(t *testing.T) {
 	t.Run("unknown user is skipped", func(t *testing.T) {
 		peers := &stubPeerBlocklister{}
 		users := stubBlockUserResolver{getFn: func(string) (domain.User, error) {
-			return domain.User{}, database.ErrUserNotFound
+			return domain.User{}, domain.ErrUserNotFound
 		}}
 		removePeerBlocklist(users, peers, "ghost")
 		assert.Empty(t, peers.removed)

@@ -47,7 +47,6 @@ import (
 	"github.com/Warp-net/warpnet/core/media-meta"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
-	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -459,7 +458,7 @@ func (r *imageRepoDouble) GetImage(userId, key string) (domain.Base64Image, erro
 	}
 	img, ok := r.images[userId+"/"+key]
 	if !ok {
-		return "", database.ErrMediaNotFound
+		return "", domain.ErrMediaNotFound
 	}
 	return img, nil
 }
@@ -498,7 +497,7 @@ func (r *videoRepoDouble) GetVideo(userId, key string) (domain.Base64Video, erro
 	}
 	v, ok := r.videos[userId+"/"+key]
 	if !ok {
-		return "", database.ErrMediaNotFound
+		return "", domain.ErrMediaNotFound
 	}
 	return v, nil
 }
@@ -528,7 +527,7 @@ func (d mediaUserDouble) Get(userId string) (domain.User, error) {
 	}
 	u, ok := d.users[userId]
 	if !ok {
-		return domain.User{}, database.ErrUserNotFound
+		return domain.User{}, domain.ErrUserNotFound
 	}
 	return u, nil
 }
@@ -767,7 +766,7 @@ type stubSponsoredTweetImages map[string]domain.Base64Image
 func (s stubSponsoredTweetImages) GetImage(_, key string) (domain.Base64Image, error) {
 	img, ok := s[key]
 	if !ok {
-		return "", database.ErrMediaNotFound
+		return "", domain.ErrMediaNotFound
 	}
 	return img, nil
 }

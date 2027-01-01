@@ -99,7 +99,7 @@ func (s *UserRepoTestSuite) TestDeleteUser() {
 	s.Require().NoError(err)
 
 	_, err = s.repo.Get(user.Id)
-	s.Equal(ErrUserNotFound, err)
+	s.Equal(domain.ErrUserNotFound, err)
 }
 
 func (s *UserRepoTestSuite) TestGetByNodeID() {
@@ -714,7 +714,7 @@ func (s *UserRepoTestSuite) TestUpdateRefusesRebindingToAnotherNode() {
 	s.Equal("node-old", got.NodeId)
 	s.Equal("grace", got.Username, "a refused claim must not touch the profile")
 	_, err = s.repo.GetByNodeID("node-new")
-	s.Require().ErrorIs(err, ErrUserNotFound)
+	s.Require().ErrorIs(err, domain.ErrUserNotFound)
 }
 
 func (s *UserRepoTestSuite) TestUpdateHandlesExoticProfileText() {

@@ -32,7 +32,6 @@ import (
 	"sync"
 
 	"github.com/Warp-net/warpnet/core/warpnet"
-	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/hashicorp/golang-lru/v2/expirable"
 	log "github.com/sirupsen/logrus"
@@ -155,7 +154,7 @@ func (c *copiedVoices) isWaiting(audioKey string) bool {
 func (c *copiedVoices) finish(audioKey string, audio []byte) (isStored bool, err error) {
 	c.resume(audioKey)
 	own, err := c.repo.FindVoiceByAudio(c.ownerId, audioKey)
-	if errors.Is(err, database.ErrVoiceNotFound) {
+	if errors.Is(err, domain.ErrVoiceNotFound) {
 		return false, nil
 	}
 	if err != nil || !own.IsCopying {

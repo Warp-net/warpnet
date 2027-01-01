@@ -41,7 +41,6 @@ import (
 	"github.com/Warp-net/warpnet/core/linked-account"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
-	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -314,7 +313,7 @@ func refreshUsers(
 		return
 	}
 	otherUser, err := userRepo.Get(ev.UserId)
-	if errors.Is(err, database.ErrUserNotFound) {
+	if errors.Is(err, domain.ErrUserNotFound) {
 		return
 	}
 	if err != nil {
@@ -439,7 +438,7 @@ func StreamGetUserStatusHandler(
 		_, err = repo.Update(user.Id, domain.User{
 			IsOffline: !status.IsOnline, RoundTripTime: rtt, LastSeen: status.LastSeen,
 		})
-		if err != nil && !errors.Is(err, database.ErrConflict) {
+		if err != nil && !errors.Is(err, domain.ErrConflict) {
 			log.Warnf("get user status: update user %s: %v", user.Id, err)
 		}
 		return status, nil

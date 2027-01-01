@@ -28,6 +28,7 @@ resulting from the use or misuse of this software.
 package database
 
 import (
+	"errors"
 	"fmt"
 	"github.com/oklog/ulid/v2"
 	"maps"
@@ -51,10 +52,7 @@ var networkNamespaces = map[string]string{
 }
 
 var (
-	ErrUserNotFound      = local_store.DBError("user not found")
-	ErrUserAlreadyExists = local_store.DBError("user already exists")
 	ErrUserOfAnotherNode = local_store.DBError("user is bound to another node")
-	ErrConflict          = local_store.ErrConflict
 )
 
 const (
@@ -146,7 +144,7 @@ func (repo *UserRepo) CreateWithTTL(user domain.User, ttl time.Duration) (domain
 
 	_, err = repo.db.Get(fixedKey)
 	if !local_store.IsNotFoundError(err) {
-		return user, ErrUserAlreadyExists
+		return user, domain.ErrUserAlreadyExists
 	}
 
 	sortableKey := local_store.NewPrefixBuilder(UsersRepoName).
@@ -206,7 +204,7 @@ func (repo *UserRepo) Update(userId string, newUser domain.User) (domain.User, e
 
 	data, err := txn.Get(local_store.DatabaseKey(sortableKeyBytes))
 	if local_store.IsNotFoundError(err) {
-		return existingUser, ErrUserNotFound
+		return existingUser, domain.ErrUserNotFound
 	}
 	if err != nil {
 		return existingUser, err
@@ -342,7 +340,7 @@ func (repo *UserRepo) Update(userId string, newUser domain.User) (domain.User, e
 			return existingUser, err
 		}
 	}
-	return existingUser, txn.Commit()
+	return existingUser, commitUser(txn)
 }
 
 // UpdateNodeId moves the user from oldNodeId to the NodeId, NodeId changes and
@@ -365,14 +363,14 @@ func (repo *UserRepo) UpdateNodeId(userId, oldNodeId string, user domain.User) (
 
 	sortableKeyBytes, err := txn.Get(fixedKey)
 	if local_store.IsNotFoundError(err) {
-		return existingUser, ErrUserNotFound
+		return existingUser, domain.ErrUserNotFound
 	}
 	if err != nil {
 		return existingUser, err
 	}
 	data, err := txn.Get(local_store.DatabaseKey(sortableKeyBytes))
 	if local_store.IsNotFoundError(err) {
-		return existingUser, ErrUserNotFound
+		return existingUser, domain.ErrUserNotFound
 	}
 	if err != nil {
 		return existingUser, err
@@ -381,7 +379,7 @@ func (repo *UserRepo) UpdateNodeId(userId, oldNodeId string, user domain.User) (
 		return existingUser, err
 	}
 	if existingUser.NodeId != oldNodeId {
-		return existingUser, ErrConflict
+		return existingUser, domain.ErrConflict
 	}
 	existingUser.NodeId = user.NodeId
 	existingUser.NodeIdChanges = user.NodeIdChanges
@@ -413,13 +411,13 @@ func (repo *UserRepo) UpdateNodeId(userId, oldNodeId string, user domain.User) (
 			return existingUser, err
 		}
 	}
-	return existingUser, txn.Commit()
+	return existingUser, commitUser(txn)
 }
 
 // Get retrieves a user by their ID
 func (repo *UserRepo) Get(userId string) (user domain.User, err error) {
 	if userId == "" {
-		return user, ErrUserNotFound
+		return user, domain.ErrUserNotFound
 	}
 	fixedKey := local_store.NewPrefixBuilder(UsersRepoName).
 		AddSubPrefix(userSubNamespace).
@@ -429,7 +427,7 @@ func (repo *UserRepo) Get(userId string) (user domain.User, err error) {
 		Build()
 	sortableKeyBytes, err := repo.db.Get(fixedKey)
 	if local_store.IsNotFoundError(err) {
-		return user, ErrUserNotFound
+		return user, domain.ErrUserNotFound
 	}
 	if err != nil {
 		return user, err
@@ -437,7 +435,7 @@ func (repo *UserRepo) Get(userId string) (user domain.User, err error) {
 
 	data, err := repo.db.Get(local_store.DatabaseKey(sortableKeyBytes))
 	if local_store.IsNotFoundError(err) {
-		return user, ErrUserNotFound
+		return user, domain.ErrUserNotFound
 	}
 	if err != nil {
 		return user, err
@@ -453,7 +451,7 @@ func (repo *UserRepo) Get(userId string) (user domain.User, err error) {
 
 func (repo *UserRepo) GetByNodeID(nodeID string) (user domain.User, err error) {
 	if nodeID == "" {
-		return user, ErrUserNotFound
+		return user, domain.ErrUserNotFound
 	}
 	nodeUserKey := local_store.NewPrefixBuilder(UsersRepoName).
 		AddSubPrefix(nodeSubNamespace).
@@ -462,7 +460,7 @@ func (repo *UserRepo) GetByNodeID(nodeID string) (user domain.User, err error) {
 
 	sortableKeyBytes, err := repo.db.Get(nodeUserKey)
 	if local_store.IsNotFoundError(err) {
-		return user, ErrUserNotFound
+		return user, domain.ErrUserNotFound
 	}
 	if err != nil {
 		return user, err
@@ -470,7 +468,7 @@ func (repo *UserRepo) GetByNodeID(nodeID string) (user domain.User, err error) {
 
 	data, err := repo.db.Get(local_store.DatabaseKey(sortableKeyBytes))
 	if local_store.IsNotFoundError(err) {
-		return user, ErrUserNotFound
+		return user, domain.ErrUserNotFound
 	}
 	if err != nil {
 		return user, err
@@ -795,4 +793,13 @@ func (repo *UserRepo) GetBatch(userIDs ...string) (users []domain.User, err erro
 func isULID(id string) bool {
 	_, err := ulid.ParseStrict(id)
 	return err == nil
+}
+
+// commitUser says in the words of the domain that somebody else has changed the user meanwhile.
+func commitUser(txn local_store.WarpTransactioner) error {
+	err := txn.Commit()
+	if errors.Is(err, local_store.ErrConflict) {
+		return domain.ErrConflict
+	}
+	return err
 }

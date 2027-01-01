@@ -43,7 +43,6 @@ import (
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/wallet"
 	"github.com/Warp-net/warpnet/core/warpnet"
-	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -422,7 +421,7 @@ func StreamNewReplyHandler(
 		ownNodeInfo := streamer.NodeInfo()
 		if *ev.ParentUserId != ownNodeInfo.OwnerId {
 			parentUser, err := userRepo.Get(*ev.ParentUserId)
-			if err != nil && !errors.Is(err, database.ErrUserNotFound) {
+			if err != nil && !errors.Is(err, domain.ErrUserNotFound) {
 				return nil, err
 			}
 			if parentUser.NodeId == "" || parentUser.NodeId != ownNodeInfo.ID.String() {
@@ -499,7 +498,7 @@ func handleNewReply(
 	}
 
 	parentUser, err := userRepo.Get(parentUserId)
-	if errors.Is(err, database.ErrUserNotFound) {
+	if errors.Is(err, domain.ErrUserNotFound) {
 		return reply, nil
 	}
 	if err != nil {
@@ -587,14 +586,14 @@ func StreamGetTweetHandler(
 
 		authorId := ev.UserId
 		tweet, err := localTweet(repo, *ev)
-		if errors.Is(err, database.ErrTweetNotFound) {
+		if errors.Is(err, domain.ErrTweetNotFound) {
 			// Only the owner's retweet may be stored here. A wrong author id
 			// can also lead to the owner's sponsored tweet, hence the teaser.
 			ev.UserId = owner.UserId
 			tweet, err = localTweet(repo, *ev)
 			tweet = tweet.Teaser()
 		}
-		if errors.Is(err, database.ErrTweetNotFound) {
+		if errors.Is(err, domain.ErrTweetNotFound) {
 			ev.UserId = authorId
 			tweet, fetchErr := fetchTweet(userRepo, streamer, *ev)
 			if errors.Is(fetchErr, warpnet.ErrNodeIsOffline) {
@@ -812,7 +811,7 @@ func refreshTweetsBackground(
 		return
 	}
 	otherUser, err := userRepo.Get(ev.UserId)
-	if errors.Is(err, database.ErrUserNotFound) {
+	if errors.Is(err, domain.ErrUserNotFound) {
 		return
 	}
 	if err != nil {
@@ -997,7 +996,7 @@ func StreamDeleteTweetHandler(
 		// (CRDT) like/retweet counts are owned by the actors' own nodes, so
 		// this node must not adjust them (isTransitive=false).
 		_, err = reactionRepo.Unreact(strings.TrimPrefix(ev.TweetId, domain.RetweetPrefix), ev.UserId, false)
-		if err != nil && !errors.Is(err, database.ErrReactionsNotFound) {
+		if err != nil && !errors.Is(err, domain.ErrReactionsNotFound) {
 			log.Errorf("delete tweet: unliking tweet: %v", err)
 		}
 
@@ -1008,7 +1007,7 @@ func StreamDeleteTweetHandler(
 		// entry the first one left behind, and the caller learns nothing was
 		// deleted, which matters for a reply addressed without its parent.
 		err = repo.Delete(ev.UserId, sourceId)
-		if errors.Is(err, database.ErrTweetNotFound) {
+		if errors.Is(err, domain.ErrTweetNotFound) {
 			if err := timelineRepo.DeleteTweetFromTimeline(ev.UserId, ev.TweetId); err != nil {
 				log.Errorf("delete tweet: timeline delete: %v", err)
 			}
@@ -1193,7 +1192,7 @@ func StreamDeleteReplyHandler(repo TweetsStorer, userRepo TweetUserFetcher, stre
 
 		id := strings.TrimPrefix(ev.TweetId, domain.RetweetPrefix)
 		reply, err := repo.GetReply(parentId, id)
-		if errors.Is(err, database.ErrTweetNotFound) {
+		if errors.Is(err, domain.ErrTweetNotFound) {
 			return event.Accepted, nil
 		}
 		if err != nil {
@@ -1266,7 +1265,7 @@ func StreamGetTweetStatsHandler(
 		isMyOwnTweet := ev.UserId == owner.UserId
 		if !isMyOwnTweet { //nolint:nestif
 			u, err := userRepo.Get(ev.UserId)
-			if err != nil && !errors.Is(err, database.ErrUserNotFound) {
+			if err != nil && !errors.Is(err, domain.ErrUserNotFound) {
 				return nil, err
 			}
 
@@ -1323,35 +1322,35 @@ func StreamGetTweetStatsHandler(
 
 		g.Go(func() (retweetsErr error) {
 			retweetsCount, retweetsErr = retweetRepo.RetweetsCount(tweetId)
-			if errors.Is(retweetsErr, database.ErrTweetNotFound) {
+			if errors.Is(retweetsErr, domain.ErrTweetNotFound) {
 				return nil
 			}
 			return retweetsErr
 		})
 		g.Go(func() (reactionsErr error) {
 			reactionsCount, reactionsErr = reactionRepo.ReactionsCount(tweetId)
-			if errors.Is(reactionsErr, database.ErrReactionsNotFound) {
+			if errors.Is(reactionsErr, domain.ErrReactionsNotFound) {
 				return nil
 			}
 			return reactionsErr
 		})
 		g.Go(func() (reactionsErr error) {
 			reactions, reactionsErr = reactionRepo.Reactions(tweetId)
-			if errors.Is(reactionsErr, database.ErrReactionsNotFound) {
+			if errors.Is(reactionsErr, domain.ErrReactionsNotFound) {
 				return nil
 			}
 			return reactionsErr
 		})
 		g.Go(func() (repliesErr error) {
 			repliesCount, repliesErr = replyRepo.RepliesCount(tweetId)
-			if errors.Is(repliesErr, database.ErrReplyNotFound) {
+			if errors.Is(repliesErr, domain.ErrReplyNotFound) {
 				return nil
 			}
 			return repliesErr
 		})
 		g.Go(func() (viewsErr error) {
 			viewsCount, viewsErr = tweetRepo.GetViewsCount(tweetId)
-			if errors.Is(viewsErr, database.ErrViewsNotFound) {
+			if errors.Is(viewsErr, domain.ErrViewsNotFound) {
 				return nil
 			}
 			return viewsErr
@@ -1477,7 +1476,7 @@ func StreamEditTweetHandler(
 			}
 			// A delete that landed before the refresh has already cleaned the
 			// timeline, so the refresh just brought the tweet back.
-			if _, err := repo.Get(out.UserId, out.Id); errors.Is(err, database.ErrTweetNotFound) {
+			if _, err := repo.Get(out.UserId, out.Id); errors.Is(err, domain.ErrTweetNotFound) {
 				if err := timelineRepo.DeleteTweetFromTimeline(out.UserId, out.Id); err != nil {
 					log.Errorf("edit tweet: timeline delete: %v", err)
 				}

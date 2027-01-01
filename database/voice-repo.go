@@ -62,12 +62,6 @@ const (
 	maxAuthorUpdates  = 50
 )
 
-var (
-	ErrVoiceNotFound = local_store.DBError("voice not found")
-	ErrAudioNotFound = local_store.DBError("voice audio not found")
-	ErrAlbumNotFound = local_store.DBError("album not found")
-)
-
 type VoiceStorer interface {
 	NewTxn() (local_store.WarpTransactioner, error)
 	NewReadTxn() (local_store.WarpTransactioner, error)
@@ -86,7 +80,7 @@ func NewVoiceRepo(db VoiceStorer) *VoiceRepo {
 
 func (repo *VoiceRepo) GetAudio(audioKey string) ([]byte, error) {
 	if audioKey == "" {
-		return nil, ErrAudioNotFound
+		return nil, domain.ErrAudioNotFound
 	}
 	key := local_store.NewPrefixBuilder(VoiceRepoName).
 		AddRootID(voiceAudioSubNamespace).
@@ -94,7 +88,7 @@ func (repo *VoiceRepo) GetAudio(audioKey string) ([]byte, error) {
 		Build()
 	data, err := repo.db.Get(key)
 	if local_store.IsNotFoundError(err) {
-		return nil, ErrAudioNotFound
+		return nil, domain.ErrAudioNotFound
 	}
 	return data, err
 }
@@ -197,7 +191,7 @@ func (repo *VoiceRepo) EditVoice(edited domain.Voice) (domain.Voice, error) {
 // SetAudio stores the audio of a voice that was added without it.
 func (repo *VoiceRepo) SetAudio(userId string, audio []byte) (domain.Voice, error) {
 	if len(audio) == 0 {
-		return domain.Voice{}, ErrAudioNotFound
+		return domain.Voice{}, domain.ErrAudioNotFound
 	}
 	hash := security.ConvertToSHA256(audio)
 	key := hex.EncodeToString(hash)
@@ -249,7 +243,7 @@ func (repo *VoiceRepo) MoveVoice(userId, voiceId, beforeId string) error {
 	}
 	from := slices.Index(voiceIds, voiceId)
 	if from < 0 {
-		return ErrVoiceNotFound
+		return domain.ErrVoiceNotFound
 	}
 	voiceIds = slices.Delete(voiceIds, from, from+1)
 	to := len(voiceIds)
@@ -257,7 +251,7 @@ func (repo *VoiceRepo) MoveVoice(userId, voiceId, beforeId string) error {
 		to = slices.Index(voiceIds, beforeId)
 	}
 	if to < 0 {
-		return ErrVoiceNotFound
+		return domain.ErrVoiceNotFound
 	}
 	voiceIds = slices.Insert(voiceIds, to, voiceId)
 	if err := repo.setSortedIds(txn, userId, voiceIds, local_store.PermanentTTL); err != nil {
@@ -292,7 +286,7 @@ func (repo *VoiceRepo) RenameAlbum(userId, speaker, album, title string) error {
 		}
 	}
 	if !isFound {
-		return ErrAlbumNotFound
+		return domain.ErrAlbumNotFound
 	}
 	return txn.Commit()
 }
@@ -538,7 +532,7 @@ func (repo *VoiceRepo) findVoiceByAudio(txn local_store.WarpTransactioner, userI
 		Build()
 	voiceId, err := txn.Get(byAudioKey)
 	if local_store.IsNotFoundError(err) {
-		return domain.Voice{}, ErrVoiceNotFound
+		return domain.Voice{}, domain.ErrVoiceNotFound
 	}
 	if err != nil {
 		return domain.Voice{}, err
@@ -548,7 +542,7 @@ func (repo *VoiceRepo) findVoiceByAudio(txn local_store.WarpTransactioner, userI
 
 func (repo *VoiceRepo) getVoice(txn local_store.WarpTransactioner, userId, voiceId string) (voice domain.Voice, err error) {
 	if userId == "" || voiceId == "" {
-		return voice, ErrVoiceNotFound
+		return voice, domain.ErrVoiceNotFound
 	}
 	key := local_store.NewPrefixBuilder(VoiceRepoName).
 		AddRootID(voiceSubNamespace).
@@ -557,7 +551,7 @@ func (repo *VoiceRepo) getVoice(txn local_store.WarpTransactioner, userId, voice
 		Build()
 	bt, err := txn.Get(key)
 	if local_store.IsNotFoundError(err) {
-		return voice, ErrVoiceNotFound
+		return voice, domain.ErrVoiceNotFound
 	}
 	if err != nil {
 		return voice, err
@@ -619,7 +613,7 @@ func (repo *VoiceRepo) listSorted(txn local_store.WarpTransactioner, userId stri
 	voices := make([]domain.Voice, 0, len(voiceIds))
 	for _, voiceId := range voiceIds {
 		voice, err := repo.getVoice(txn, userId, voiceId)
-		if errors.Is(err, ErrVoiceNotFound) {
+		if errors.Is(err, domain.ErrVoiceNotFound) {
 			continue
 		}
 		if err != nil {

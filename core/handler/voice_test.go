@@ -88,7 +88,7 @@ func (n *voiceNetwork) GetByNodeID(nodeId string) (domain.User, error) {
 			return user, nil
 		}
 	}
-	return domain.User{}, database.ErrUserNotFound
+	return domain.User{}, domain.ErrUserNotFound
 }
 
 func (n *voiceNetwork) PublishUpdateToFollowers(_, _ string, bt []byte) error {
@@ -225,7 +225,7 @@ func TestVoice_UploadListPlayEditDelete(t *testing.T) {
 	_, err = StreamDeleteVoiceHandler(owner, repo)(marshal(t, event.DeleteVoiceEvent{VoiceId: added.Voice.Id}), nil)
 	require.NoError(t, err)
 	_, err = getSound(marshal(t, event.GetVoiceAudioEvent{AudioKey: added.Voice.AudioKey}), newStrangerStream())
-	require.ErrorIs(t, err, database.ErrVoiceNotFound)
+	require.ErrorIs(t, err, domain.ErrVoiceNotFound)
 }
 
 func TestVoice_NameComesFromTheFileAndGapsFromTags(t *testing.T) {
@@ -305,16 +305,16 @@ func TestVoice_StrangersSeeOnlyReadyOwnVoices(t *testing.T) {
 	require.Equal(t, "me", mine.(domain.Voice).UserId)
 	for _, ev := range []event.GetVoiceEvent{{UserId: "me", VoiceId: "copying"}, {UserId: "friend", VoiceId: "f"}} {
 		_, err := getVoice(marshal(t, ev), newStrangerStream())
-		require.ErrorIs(t, err, database.ErrVoiceNotFound)
+		require.ErrorIs(t, err, domain.ErrVoiceNotFound)
 	}
 	getSound := StreamGetVoiceAudioHandler(voices, network)
 	for _, key := range []string{"half", "listened"} {
 		_, err := getSound(marshal(t, event.GetVoiceAudioEvent{UserId: "me", AudioKey: key}), newStrangerStream())
-		require.ErrorIs(t, err, database.ErrVoiceNotFound)
+		require.ErrorIs(t, err, domain.ErrVoiceNotFound)
 	}
 	_, err = getSound(marshal(t, event.GetVoiceAudioEvent{UserId: "friend", AudioKey: "listened"}), newOwnStream())
 	require.Error(t, err)
-	require.NotErrorIs(t, err, database.ErrVoiceNotFound)
+	require.NotErrorIs(t, err, domain.ErrVoiceNotFound)
 	_, err = StreamCopyVoiceHandler(voices, network, network)(marshal(t, event.CopyVoiceEvent{Voice: domain.Voice{UserId: "me"}}), nil)
 	require.ErrorIs(t, err, voice.ErrAlreadyOwn)
 }
@@ -485,7 +485,7 @@ func TestVoice_AudioComesFromAnyHolderAndIsNotKept(t *testing.T) {
 	}
 	require.Equal(t, data, heard)
 	_, err := repo.GetAudio(theirs.AudioKey)
-	require.ErrorIs(t, err, database.ErrAudioNotFound)
+	require.ErrorIs(t, err, domain.ErrAudioNotFound)
 	delete(network.nodes, "source")
 	_, err = getAudio(marshal(t, event.GetVoiceAudioEvent{UserId: "friend", AudioKey: theirs.AudioKey}), newOwnStream())
 	require.ErrorIs(t, err, voice.ErrOwnerOffline)
@@ -566,7 +566,7 @@ func TestVoice_ReplacedAudioIsNotCopied(t *testing.T) {
 		return err == nil && copied.(event.CopyVoiceResponse).Voice.IsWaiting
 	}, 5*time.Second, 10*time.Millisecond)
 	_, err := repo.GetAudio(theirs.AudioKey)
-	require.ErrorIs(t, err, database.ErrAudioNotFound)
+	require.ErrorIs(t, err, domain.ErrAudioNotFound)
 }
 
 // currentVoice is a storage with no database: its goroutines do not get along with synctest.
@@ -583,7 +583,7 @@ func TestVoice_FollowersLearnTheCorrectedName(t *testing.T) {
 	corrected := domain.Voice{Id: "v", UserId: "me", Title: "new"}
 	synctest.Test(t, func(*testing.T) {
 		announceVoice(currentVoice{voice: corrected}, network, added)
-		announceVoice(currentVoice{err: database.ErrVoiceNotFound}, network, added)
+		announceVoice(currentVoice{err: domain.ErrVoiceNotFound}, network, added)
 	})
 	require.Len(t, network.published, 1)
 	require.Equal(t, "new", network.published[0].Voices[0].Title)
@@ -623,7 +623,7 @@ func TestVoice_AlbumIsRenamedAndDeletedAsAWhole(t *testing.T) {
 	_, err = rename(marshal(t, event.RenameAlbumEvent{Speaker: "Анна", Album: "На ночь", Title: " "}), nil)
 	require.ErrorIs(t, err, ErrEmptyAlbumTitle)
 	_, err = rename(marshal(t, event.RenameAlbumEvent{Speaker: "Анна", Album: "нет", Title: "x"}), nil)
-	require.ErrorIs(t, err, database.ErrAlbumNotFound)
+	require.ErrorIs(t, err, domain.ErrAlbumNotFound)
 	_, err = remove(marshal(t, event.DeleteAlbumEvent{Speaker: "Анна"}), nil)
 	require.ErrorIs(t, err, ErrEmptyAlbumTitle)
 	_, err = remove(marshal(t, event.DeleteAlbumEvent{Speaker: "Анна", Album: "На ночь"}), nil)

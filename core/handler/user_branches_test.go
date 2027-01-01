@@ -9,7 +9,6 @@ import (
 	"github.com/Warp-net/warpnet/core/bridge"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
-	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -40,7 +39,7 @@ func TestStreamGetUserHandlerBranches(t *testing.T) {
 		var created domain.User
 		repo := stubUserFetcher{
 			getFn: func(string) (domain.User, error) {
-				return domain.User{}, database.ErrUserNotFound
+				return domain.User{}, domain.ErrUserNotFound
 			},
 			createFn: func(u domain.User) (domain.User, error) {
 				created = u
@@ -60,7 +59,7 @@ func TestStreamGetUserHandlerBranches(t *testing.T) {
 
 	t.Run("unknown and unreachable user is an error", func(t *testing.T) {
 		repo := stubUserFetcher{getFn: func(string) (domain.User, error) {
-			return domain.User{}, database.ErrUserNotFound
+			return domain.User{}, domain.ErrUserNotFound
 		}}
 		streamer := stubUserStreamer{genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
 			return nil, errors.New("offline")
@@ -73,7 +72,7 @@ func TestStreamGetUserHandlerBranches(t *testing.T) {
 
 	t.Run("unknown bridged user without a node hint is asked of the gateway", func(t *testing.T) {
 		repo := stubUserFetcher{getFn: func(string) (domain.User, error) {
-			return domain.User{}, database.ErrUserNotFound
+			return domain.User{}, domain.ErrUserNotFound
 		}}
 		var asked string
 		streamer := stubUserStreamer{genericStreamFn: func(nodeId string, _ stream.WarpRoute, _ any) ([]byte, error) {
@@ -210,7 +209,7 @@ func TestRefreshUsers(t *testing.T) {
 
 	t.Run("unknown user is skipped", func(t *testing.T) {
 		repo := stubUserFetcher{getFn: func(string) (domain.User, error) {
-			return domain.User{}, database.ErrUserNotFound
+			return domain.User{}, domain.ErrUserNotFound
 		}}
 		refreshUsers(repo, ev, stubUserStreamer{nodeInfo: selfInfo})
 	})

@@ -568,6 +568,27 @@ type NotificationSettings struct {
 	Types map[NotificationType]bool `json:"types"`
 }
 
+type BlockLevel int
+
+func (b BlockLevel) Next() BlockLevel {
+	if b >= PermanentBlock {
+		return PermanentBlock
+	}
+	return b + 1
+}
+
+const (
+	InitialBlock BlockLevel = iota + 1
+	MediumBlock
+	AdvancedBlock
+	PermanentBlock
+)
+
+type BlocklistTerm struct {
+	PeerID string
+	Level  BlockLevel
+}
+
 type GatewaySettings struct {
 	NodeID string `json:"node_id"`
 }

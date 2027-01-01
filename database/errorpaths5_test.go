@@ -132,14 +132,14 @@ func TestUserRepoErrorPaths(t *testing.T) {
 		s := newFaultStore(t).arm("db.Get", 1)
 		_, err := NewUserRepo(s, "testnet").Create(user())
 		// a failed existence probe is indistinguishable from "found"
-		require.ErrorIs(t, err, ErrUserAlreadyExists)
+		require.ErrorIs(t, err, domain.ErrUserAlreadyExists)
 	})
 
 	t.Run("CreateTwice", func(t *testing.T) {
 		s := newFaultStore(t)
 		seedUser(t, s)
 		_, err := NewUserRepo(s, "testnet").Create(user())
-		require.ErrorIs(t, err, ErrUserAlreadyExists)
+		require.ErrorIs(t, err, domain.ErrUserAlreadyExists)
 	})
 
 	t.Run("CreateWithoutNodeId", func(t *testing.T) {
@@ -157,14 +157,14 @@ func TestUserRepoErrorPaths(t *testing.T) {
 		require.Error(t, err)
 
 		_, err = repo.Get("")
-		require.ErrorIs(t, err, ErrUserNotFound)
+		require.ErrorIs(t, err, domain.ErrUserNotFound)
 		_, err = repo.Get("absent")
-		require.ErrorIs(t, err, ErrUserNotFound)
+		require.ErrorIs(t, err, domain.ErrUserNotFound)
 
 		_, err = repo.GetByNodeID("")
-		require.ErrorIs(t, err, ErrUserNotFound)
+		require.ErrorIs(t, err, domain.ErrUserNotFound)
 		_, err = repo.GetByNodeID("absent")
-		require.ErrorIs(t, err, ErrUserNotFound)
+		require.ErrorIs(t, err, domain.ErrUserNotFound)
 
 		_, _, err = repo.Search("", nil, nil)
 		require.Error(t, err)

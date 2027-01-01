@@ -34,7 +34,6 @@ import (
 
 	"github.com/Warp-net/warpnet/core/audio"
 	"github.com/Warp-net/warpnet/core/warpnet"
-	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/docker/go-units"
@@ -50,12 +49,12 @@ type haveAudio struct {
 func (h haveAudio) ListOthersByAudio(string) ([]string, error) { return h.userIds, nil }
 
 func (h haveAudio) FindVoiceByAudio(_, _ string) (domain.Voice, error) {
-	return domain.Voice{}, database.ErrVoiceNotFound
+	return domain.Voice{}, domain.ErrVoiceNotFound
 }
 
 func (h haveAudio) Get(userId string) (domain.User, error) {
 	if userId == "unknown" {
-		return domain.User{}, database.ErrUserNotFound
+		return domain.User{}, domain.ErrUserNotFound
 	}
 	return domain.User{Id: userId, NodeId: userId}, nil
 }
@@ -119,7 +118,7 @@ func TestDownloads_WhyNobodyGaveTheAudio(t *testing.T) {
 	_, err := newTestDownloads(me).NextRequest(me, "key")
 	require.ErrorIs(t, err, ErrNoHolders)
 	_, err = newTestDownloads().NextRequest("unknown", "key")
-	require.ErrorIs(t, err, database.ErrUserNotFound)
+	require.ErrorIs(t, err, domain.ErrUserNotFound)
 
 	ds := newTestDownloads("busy", "away")
 	busy := marshal(t, event.ResponseError{Code: event.RateLimitErrorCode, Message: "slow down"})

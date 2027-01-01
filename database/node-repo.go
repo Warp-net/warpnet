@@ -40,6 +40,7 @@ import (
 
 	"github.com/Warp-net/warpnet/database/datastore"
 	"github.com/Warp-net/warpnet/database/local-store"
+	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/json"
 	log "github.com/sirupsen/logrus"
 )
@@ -685,22 +686,6 @@ const (
 	BlocklistTermSubNamespace = "TERM"
 )
 
-type BlockLevel int
-
-func (b BlockLevel) Next() BlockLevel {
-	if b >= PermanentBlock {
-		return PermanentBlock
-	}
-	return b + 1
-}
-
-const (
-	InitialBlock BlockLevel = iota + 1
-	MediumBlock
-	AdvancedBlock
-	PermanentBlock
-)
-
 const (
 	noExpiryBlockDuration time.Duration = local_store.PermanentTTL
 	advancedBlockDuration               = 7 * 24 * time.Hour
@@ -708,19 +693,14 @@ const (
 	initialBlockDuration                = time.Hour
 )
 
-var blockDurationMapping = map[BlockLevel]time.Duration{
-	InitialBlock:   initialBlockDuration,
-	MediumBlock:    mediumBlockDuration,
-	AdvancedBlock:  advancedBlockDuration,
-	PermanentBlock: noExpiryBlockDuration,
+var blockDurationMapping = map[domain.BlockLevel]time.Duration{
+	domain.InitialBlock:   initialBlockDuration,
+	domain.MediumBlock:    mediumBlockDuration,
+	domain.AdvancedBlock:  advancedBlockDuration,
+	domain.PermanentBlock: noExpiryBlockDuration,
 }
 
 var peerIdEncoding = base32.StdEncoding.WithPadding(base32.NoPadding)
-
-type BlocklistTerm struct {
-	PeerID string
-	Level  BlockLevel
-}
 
 func (d *NodeRepo) BlocklistExponential(peerId []byte) error {
 	if d == nil {
@@ -747,7 +727,7 @@ func (d *NodeRepo) BlocklistExponential(peerId []byte) error {
 		return err
 	}
 
-	var term BlocklistTerm
+	var term domain.BlocklistTerm
 	if bt != nil {
 		if err := json.Unmarshal(bt, &term); err != nil {
 			return err
@@ -755,7 +735,7 @@ func (d *NodeRepo) BlocklistExponential(peerId []byte) error {
 	}
 
 	if term.Level == 0 {
-		term.Level = InitialBlock
+		term.Level = domain.InitialBlock
 	} else {
 		term.Level = term.Level.Next()
 	}
@@ -784,8 +764,8 @@ func (d *NodeRepo) BlocklistExponential(peerId []byte) error {
 }
 
 // BlocklistPermanent puts peerId on the peer-level blocklist with no
-// TTL (PermanentBlock). Unlike Blocklist (which escalates the
-// BlockLevel and writes the matching expiring entry), this is what
+// TTL (domain.PermanentBlock). Unlike Blocklist (which escalates the
+// domain.BlockLevel and writes the matching expiring entry), this is what
 // social blocks resolve to: the user explicitly decided to block,
 // and the ban stays until they unblock.
 func (d *NodeRepo) BlocklistPermanent(peerId []byte) error {
@@ -817,7 +797,7 @@ func (d *NodeRepo) BlocklistPermanent(peerId []byte) error {
 		AddSubPrefix(BlocklistTermSubNamespace).
 		AddRootID(peerIdEncoding.EncodeToString(peerId)).
 		Build()
-	term := BlocklistTerm{PeerID: peerIdEncoding.EncodeToString(peerId), Level: PermanentBlock}
+	term := domain.BlocklistTerm{PeerID: peerIdEncoding.EncodeToString(peerId), Level: domain.PermanentBlock}
 	bt, err := json.Marshal(term)
 	if err != nil {
 		return err
@@ -865,14 +845,14 @@ func (f blocklistedPeerFilter) Filter(e datastore.DsEntry) bool {
 	return !f.repo.isBlocklistedPeerKey(datastore.NewKey(e.Key))
 }
 
-func (d *NodeRepo) BlocklistTerm(peerId []byte) (*BlocklistTerm, error) {
+func (d *NodeRepo) BlocklistTerm(peerId []byte) (*domain.BlocklistTerm, error) {
 	if d == nil {
 		return nil, ErrNilNodeRepo
 	}
 	if len(peerId) == 0 {
 		return nil, local_store.DBError("empty peer ID")
 	}
-	var term BlocklistTerm
+	var term domain.BlocklistTerm
 
 	blocklistTermKey := local_store.NewPrefixBuilder(d.prefix).
 		AddSubPrefix(BlocklistSubNamespace).
@@ -918,7 +898,7 @@ func (d *NodeRepo) BlocklistRemove(peerId []byte) error {
 		AddSubPrefix(BlocklistTermSubNamespace).
 		AddRootID(peerIdEncoding.EncodeToString(peerId)).
 		Build()
-	term := BlocklistTerm{PeerID: peerIdEncoding.EncodeToString(peerId), Level: 0}
+	term := domain.BlocklistTerm{PeerID: peerIdEncoding.EncodeToString(peerId), Level: 0}
 	bt, err := json.Marshal(term)
 	if err != nil {
 		return err

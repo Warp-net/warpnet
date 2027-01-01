@@ -33,7 +33,6 @@ import (
 	"github.com/Warp-net/warpnet/core/video"
 	"github.com/Warp-net/warpnet/core/wallet"
 	"github.com/Warp-net/warpnet/core/warpnet"
-	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -121,7 +120,7 @@ type stubOrders map[string]domain.Order
 func (o stubOrders) Get(tweetId, buyerId string) (domain.Order, error) {
 	got, ok := o[tweetId+"/"+buyerId]
 	if !ok {
-		return domain.Order{}, database.ErrOrderNotFound
+		return domain.Order{}, domain.ErrOrderNotFound
 	}
 	return got, nil
 }
@@ -187,7 +186,7 @@ type stubSponsoredUsers map[string]domain.User
 func (u stubSponsoredUsers) Get(userId string) (domain.User, error) {
 	got, ok := u[userId]
 	if !ok {
-		return domain.User{}, database.ErrUserNotFound
+		return domain.User{}, domain.ErrUserNotFound
 	}
 	return got, nil
 }
@@ -203,7 +202,7 @@ func (u stubSponsoredUsers) GetByNodeID(nodeId string) (domain.User, error) {
 			return user, nil
 		}
 	}
-	return domain.User{}, database.ErrUserNotFound
+	return domain.User{}, domain.ErrUserNotFound
 }
 
 type stubSponsoredMedia struct {
@@ -223,7 +222,7 @@ func newStubSponsoredMedia() stubSponsoredMedia {
 func (m stubSponsoredMedia) GetImage(userId, key string) (domain.Base64Image, error) {
 	img, ok := m.images[userId+"/"+key]
 	if !ok {
-		return "", database.ErrMediaNotFound
+		return "", domain.ErrMediaNotFound
 	}
 	return img, nil
 }
@@ -231,7 +230,7 @@ func (m stubSponsoredMedia) GetImage(userId, key string) (domain.Base64Image, er
 func (m stubSponsoredMedia) GetVideo(userId, key string) (domain.Base64Video, error) {
 	video, ok := m.videos[userId+"/"+key]
 	if !ok {
-		return "", database.ErrMediaNotFound
+		return "", domain.ErrMediaNotFound
 	}
 	return video, nil
 }
@@ -239,7 +238,7 @@ func (m stubSponsoredMedia) GetVideo(userId, key string) (domain.Base64Video, er
 func (m stubSponsoredMedia) GetCopy(userId, key string) (domain.MediaCopy, error) {
 	c, ok := m.copies[userId+"/"+key]
 	if !ok {
-		return domain.MediaCopy{}, database.ErrMediaNotFound
+		return domain.MediaCopy{}, domain.ErrMediaNotFound
 	}
 	return c, nil
 }
@@ -1162,7 +1161,7 @@ func TestStreamGetSponsoredTweetHandler(t *testing.T) {
 		assert.Equal(t, domain.Tweet{}, resp, "someone who did not pay gets nothing")
 
 		_, err = h(req, streamFrom(newTestPeerID(t)))
-		assert.ErrorIs(t, err, database.ErrUserNotFound, "an unknown node gets nothing")
+		assert.ErrorIs(t, err, domain.ErrUserNotFound, "an unknown node gets nothing")
 	})
 
 	t.Run("on the buyer's node", func(t *testing.T) {
@@ -1403,7 +1402,7 @@ func TestGetSponsoredImage_OnlyForItsBuyer(t *testing.T) {
 	_, err = get(h, "copy-1", newTestPeerID(t))
 	assert.ErrorIs(t, err, warpnet.ErrForeignAuthor, "an unknown node gets nothing")
 	_, err = get(h, imageKey, buyerNode)
-	assert.ErrorIs(t, err, database.ErrMediaNotFound, "the route gives no originals")
+	assert.ErrorIs(t, err, domain.ErrMediaNotFound, "the route gives no originals")
 
 	served, err := get(StreamGetImageHandler(streamer, media, users, &stubImageHashes{}), "copy-1", buyerNode)
 	require.NoError(t, err)

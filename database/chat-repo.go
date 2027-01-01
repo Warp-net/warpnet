@@ -39,7 +39,6 @@ import (
 )
 
 var (
-	ErrChatNotFound    = local_store.DBError("chat not found")
 	ErrMessageNotFound = local_store.DBError("message not found")
 )
 
@@ -155,7 +154,7 @@ func (repo *ChatRepo) DeleteChat(chatId string) error {
 		return err
 	}
 	if len(sortableKey) == 0 {
-		return ErrChatNotFound
+		return domain.ErrChatNotFound
 	}
 	if err := txn.Delete(fixedUserChatKey); err != nil {
 		return err
@@ -188,7 +187,7 @@ func (repo *ChatRepo) GetChat(chatId string) (chat domain.Chat, err error) {
 		return chat, err
 	}
 	if len(sortableKey) == 0 {
-		return chat, ErrChatNotFound
+		return chat, domain.ErrChatNotFound
 	}
 	bt, err := txn.Get(local_store.DatabaseKey(sortableKey))
 	if err != nil && !local_store.IsNotFoundError(err) {

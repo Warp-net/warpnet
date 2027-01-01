@@ -36,7 +36,6 @@ import (
 	"github.com/Warp-net/warpnet/core/media-meta"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
-	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -188,7 +187,7 @@ func StreamGetImageHandler(
 
 		if isOwnImageRequest {
 			img, err := mediaRepo.GetImage(ev.UserId, ev.Key)
-			if errors.Is(err, database.ErrMediaNotFound) || img == "" {
+			if errors.Is(err, domain.ErrMediaNotFound) || img == "" {
 				log.Warnf("get image: key not found: %s", ev.Key)
 				return event.GetImageResponse{File: ""}, nil
 			}
@@ -199,7 +198,7 @@ func StreamGetImageHandler(
 		}
 
 		u, err := userRepo.Get(ev.UserId)
-		if errors.Is(err, database.ErrUserNotFound) {
+		if errors.Is(err, domain.ErrUserNotFound) {
 			if !bridge.IsBridgedUserID(ev.UserId) {
 				img, _ := mediaRepo.GetImage(ev.UserId, ev.Key)
 				return event.GetImageResponse{File: string(img)}, nil

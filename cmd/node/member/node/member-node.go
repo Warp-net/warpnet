@@ -446,7 +446,7 @@ func (m *MemberNode) setUserOffline(nodeIdStr streamNodeID) {
 		return
 	}
 	u, err := m.userRepo.GetByNodeID(nodeIdStr)
-	if errors.Is(err, database.ErrUserNotFound) {
+	if errors.Is(err, domain.ErrUserNotFound) {
 		return
 	}
 	if err != nil {
@@ -459,7 +459,7 @@ func (m *MemberNode) setUserOffline(nodeIdStr streamNodeID) {
 	_, err = m.userRepo.Update(u.Id, domain.User{IsOffline: true, RoundTripTime: u.RoundTripTime})
 	// The flag is monotonic: a commit conflict means a concurrent
 	// stream failure already stored the same thing — not an error.
-	if err != nil && !errors.Is(err, database.ErrConflict) {
+	if err != nil && !errors.Is(err, domain.ErrConflict) {
 		log.Warningf("member: stream: failed to set user offline: %v", err)
 	}
 }
