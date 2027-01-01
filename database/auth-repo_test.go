@@ -813,18 +813,19 @@ func TestAV1AccountMovesToV2OnItsFirstChange(t *testing.T) {
 	require.Equal(t, v1, changedRepo.GetFirstNodePrivateKey(), "the v1 wallet stays")
 }
 
-// The node private key is changed while the store is still under the old key.
+// The new node private key is written down while the store is still under the old key.
 // If the change stops right after that, running it again finishes it with one link.
 func TestAChangeCutShortIsHealedByRunningItAgain(t *testing.T) {
 	db, _ := newDiskAccount(t)
 	repo := NewAuthRepo(db, "testnet")
 	require.NoError(t, repo.Authenticate("alice", "Old1234$"))
 	firstKey := repo.PrivateKey()
-	require.NoError(t, repo.rotateNodePrivateKey(firstKey, mustStoreKey(t, "carol", "New1234$")))
+	require.NoError(t, repo.prepareNodePrivateKeyChange(firstKey, mustStoreKey(t, "carol", "New1234$")))
 	repo.Logout() // the registry was never re-encrypted
 
 	halfway := NewAuthRepo(db, "testnet")
 	require.NoError(t, halfway.Authenticate("alice", "Old1234$"), "the old pair still opens the store")
+	require.Equal(t, firstKey, halfway.PrivateKey(), "on the NodeId the old pair gives on any device")
 	halfway.Logout()
 
 	retried := NewAuthRepo(db, "testnet")

@@ -49,6 +49,7 @@ const (
 	AuthRepoName           = "/AUTH"
 	DefaultOwnerKey        = "OWNER"
 	nodePrivateKeyName     = "NODE_KEY"
+	nextNodePrivateKeyName = "NEXT_NODE_KEY"
 	oldNodePrivateKeysName = "OLD_NODE_KEYS"
 	nodeIdChangesName      = "NODE_ID_CHANGES"
 	nodeIdChangeKeyName    = "NODE_ID_CHANGE_KEY"
@@ -217,7 +218,7 @@ func (repo *AuthRepo) RestoreAccess(phrase, login, password string) error {
 		err = ErrNoNodePrivateKey
 	}
 	if err == nil {
-		err = repo.rotateNodePrivateKey(oldKey, newStoreKey)
+		err = repo.prepareNodePrivateKeyChange(oldKey, newStoreKey)
 	}
 	repo.db.Close()
 	if err != nil {
@@ -257,7 +258,7 @@ func (repo *AuthRepo) ChangePassword(login, password, newLogin, newPassword stri
 	newStoreKey, err := deriveNewStoreKey(oldStoreKey, newLogin, newPassword)
 	if err == nil {
 		defer security.Wipe(newStoreKey)
-		err = repo.rotateNodePrivateKey(repo.PrivateKey(), newStoreKey)
+		err = repo.prepareNodePrivateKeyChange(repo.PrivateKey(), newStoreKey)
 	}
 	repo.db.Close()
 	if err != nil {
@@ -383,6 +384,9 @@ func (repo *AuthRepo) startSession(username, password string) error {
 	}
 	token := base64.StdEncoding.EncodeToString(tokenSeed)
 
+	if err := repo.finishNodePrivateKeyChange(); err != nil {
+		return fmt.Errorf("change node private key: %w", err)
+	}
 	storedKey, err := repo.db.Get(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodePrivateKeyName).Build())
 	if err != nil && !local_store.IsNotFoundError(err) {
 		return fmt.Errorf("read node private key: %w", err)
@@ -436,18 +440,56 @@ func deriveNewStoreKey(oldStoreKey []byte, login, password string) ([]byte, erro
 	return newStoreKey, nil
 }
 
-// rotateNodePrivateKey gives the account the node private key newStoreKey
-// derives, while the store is still open under the old store key: a change cut
-// short is then healed by running it again. The old key stays for the wallet,
-// for the sponsored copies sold before, and for signing the change to the new
-// NodeId.
-func (repo *AuthRepo) rotateNodePrivateKey(oldKey ed25519.PrivateKey, newStoreKey []byte) error {
+// prepareNodePrivateKeyChange writes down the node private key newStoreKey derives,
+// while the store is still open under the old store key. The account stays on oldKey
+// until the store opens with newStoreKey: a change cut short must leave the old login
+// and password able to find the account from another device.
+func (repo *AuthRepo) prepareNodePrivateKeyChange(oldKey ed25519.PrivateKey, newStoreKey []byte) error {
 	newKey, err := security.DeriveNodePrivateKey(newStoreKey, repo.network)
 	if err != nil {
 		return err
 	}
 	if oldKey.Equal(newKey) {
 		return nil // a change cut short has already changed the NodeId
+	}
+
+	txn, err := repo.db.NewTxn()
+	if err != nil {
+		return err
+	}
+	defer txn.Rollback()
+	if err = txn.Set(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodePrivateKeyName).Build(), oldKey); err != nil {
+		return err
+	}
+	if err = txn.Set(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nextNodePrivateKeyName).Build(), newKey); err != nil {
+		return err
+	}
+	return txn.Commit()
+}
+
+// finishNodePrivateKeyChange moves the account to the prepared node private key once
+// the store is open under the store key that derives it. The old key stays for the
+// wallet, for the sponsored copies sold before, and for signing the change to the new
+// NodeId.
+func (repo *AuthRepo) finishNodePrivateKeyChange() error {
+	nextRecordKey := local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nextNodePrivateKeyName).Build()
+	nextKey, err := repo.db.Get(nextRecordKey)
+	if local_store.IsNotFoundError(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	derivedKey, err := repo.DeriveNodePrivateKey()
+	if err != nil {
+		return err
+	}
+	if !derivedKey.Equal(ed25519.PrivateKey(nextKey)) {
+		return nil // the store never moved to the new login and password
+	}
+	oldKey, err := repo.readNodePrivateKey()
+	if err != nil {
+		return err
 	}
 	oldKeys, err := repo.readOldNodePrivateKeys()
 	if err != nil {
@@ -466,14 +508,17 @@ func (repo *AuthRepo) rotateNodePrivateKey(oldKey ed25519.PrivateKey, newStoreKe
 	if err = txn.Set(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(oldNodePrivateKeysName).Build(), oldKeysData); err != nil {
 		return err
 	}
-	if err = txn.Set(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodePrivateKeyName).Build(), newKey); err != nil {
+	if err = txn.Set(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodePrivateKeyName).Build(), nextKey); err != nil {
+		return err
+	}
+	if err = txn.Delete(nextRecordKey); err != nil {
 		return err
 	}
 	if err = txn.Commit(); err != nil {
 		return err
 	}
 	repo.mx.Lock()
-	repo.privateKey = newKey
+	repo.privateKey = nextKey
 	repo.mx.Unlock()
 	return nil
 }
