@@ -32,7 +32,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
-	"errors"
 	"strconv"
 	"time"
 
@@ -887,7 +886,7 @@ func (e ReportEvent) ReportID() string {
 
 const ModerationReasonUnavailable = "content unavailable for review"
 
-var ErrVerdictSignatureInvalid = errors.New("moderation verdict signature invalid")
+const ErrVerdictSignatureInvalid = "moderation verdict signature invalid"
 
 type ModerationVerdictEvent struct {
 	Type     domain.ModerationObjectType `json:"type"`
@@ -976,14 +975,14 @@ func verifySignature(pubKey ed25519.PublicKey, msg []byte, signature string) err
 	// ed25519.Verify panics on a key of the wrong size, which a peer id of
 	// another key type yields.
 	if len(pubKey) != ed25519.PublicKeySize {
-		return ErrVerdictSignatureInvalid
+		return ResponseError{Message: ErrVerdictSignatureInvalid}
 	}
 	sig, err := base64.StdEncoding.DecodeString(signature)
 	if err != nil {
 		return err
 	}
 	if !ed25519.Verify(pubKey, msg, sig) {
-		return ErrVerdictSignatureInvalid
+		return ResponseError{Message: ErrVerdictSignatureInvalid}
 	}
 	return nil
 }
@@ -992,7 +991,7 @@ func verifySignature(pubKey ed25519.PublicKey, msg []byte, signature string) err
 // before a member applies it.
 const VerdictQuorum = 3
 
-var ErrVerdictNoQuorum = errors.New("moderation verdict lacks a quorum of signed votes")
+const ErrVerdictNoQuorum = "moderation verdict lacks a quorum of signed votes"
 
 // VerdictVote is one voter's signed result on the verdict's subject.
 type VerdictVote struct {
@@ -1064,7 +1063,7 @@ func (e ModerationVerdictEvent) VerifyQuorum() error {
 		}
 	}
 	if len(counted) < VerdictQuorum || MajorityResult(failCount, len(counted)) != e.Verdict {
-		return ErrVerdictNoQuorum
+		return ResponseError{Message: ErrVerdictNoQuorum}
 	}
 	return nil
 }
