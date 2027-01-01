@@ -29,10 +29,11 @@ package handler
 
 import (
 	"errors"
+	"regexp"
 	"strings"
 
 	"github.com/Warp-net/warpnet/core/authorship"
-	"github.com/Warp-net/warpnet/core/mention"
+	"github.com/Warp-net/warpnet/core/bridge"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
@@ -41,6 +42,9 @@ import (
 	"github.com/Warp-net/warpnet/json"
 	log "github.com/sirupsen/logrus"
 )
+
+// The last group tells a bridged handle (@name@host) from a Warpnet mention.
+var quoteMentionRe = regexp.MustCompile(`(?:^|[^\p{L}\p{N}_@/])@([\p{L}\p{N}_-]+)(@?)`)
 
 type RetweetStreamer interface {
 	GenericStream(nodeId string, path stream.WarpRoute, data any) (_ []byte, err error)
@@ -175,11 +179,7 @@ func StreamNewReTweetHandler(
 		if isQuote {
 			sourceTweetId = *retweetEvent.QuotedTweetId
 			if isOwnerRetweeter {
-				go func() {
-					for _, user := range mention.ListRecipients(userRepo, retweet, ownNodeInfo, sourceAuthorId) {
-						forwardToTweetOwner(streamer, user.NodeId, event.PUBLIC_POST_MENTION, mention.NewEvent(retweet))
-					}
-				}()
+				go notifyMentionedInQuote(userRepo, streamer, retweet, sourceAuthorId)
 			}
 		}
 
@@ -354,5 +354,90 @@ func forwardToTweetOwner(streamer RetweetStreamer, nodeId string, route stream.W
 	var possibleError event.ResponseError
 	if _ = json.Unmarshal(resp, &possibleError); possibleError.Message != "" {
 		log.Errorf("%s: forward to %s: %s", route, nodeId, possibleError.Message)
+	}
+}
+
+// notifyMentionedInQuote tells the nodes of the users the owner's quote
+// mentions. notifiedId is the quoted author, whom the quote notifies anyway.
+func notifyMentionedInQuote(userRepo RetweetedUserFetcher, streamer RetweetStreamer, quote domain.Tweet, notifiedId string) {
+	ownNodeInfo := streamer.NodeInfo()
+	ev := event.MentionEvent{UserId: quote.UserId, TweetId: quote.Id}
+	if quote.ParentId != nil {
+		ev.ParentId = *quote.ParentId
+	}
+
+	for _, user := range listMentionedInQuote(userRepo, quote.Text) {
+		if user.Id == ownNodeInfo.OwnerId || user.Id == notifiedId {
+			continue
+		}
+		if user.NodeId == "" || user.NodeId == ownNodeInfo.ID.String() {
+			continue
+		}
+		if bridge.IsBridged(user.Network) || user.NodeId == bridge.GatewayNodeID() {
+			continue
+		}
+		forwardToTweetOwner(streamer, user.NodeId, event.PUBLIC_POST_MENTION, ev)
+	}
+}
+
+// listMentionedInQuote resolves what follows an @: a user id, which the mobile
+// clients insert, or a username. Usernames are not unique, so one may stand
+// for several users.
+func listMentionedInQuote(userRepo RetweetedUserFetcher, text string) []domain.User {
+	var (
+		users []domain.User
+		seen  = make(map[string]struct{})
+	)
+	for _, match := range quoteMentionRe.FindAllStringSubmatch(text, -1) {
+		name, isBridgedHandle := match[1], match[2] != ""
+		if _, ok := seen[strings.ToLower(name)]; ok || isBridgedHandle {
+			continue
+		}
+		seen[strings.ToLower(name)] = struct{}{}
+
+		found, err := findMentionedInQuote(userRepo, name)
+		if err != nil {
+			log.Errorf("mention: looking %s up: %v", name, err)
+			continue
+		}
+		for _, user := range found {
+			key := "id:" + user.Id
+			if _, ok := seen[key]; ok {
+				continue
+			}
+			seen[key] = struct{}{}
+			users = append(users, user)
+		}
+	}
+	return users
+}
+
+func findMentionedInQuote(userRepo RetweetedUserFetcher, name string) ([]domain.User, error) {
+	user, err := userRepo.Get(name)
+	if err == nil {
+		return []domain.User{user}, nil
+	}
+	if !errors.Is(err, database.ErrUserNotFound) {
+		return nil, err
+	}
+
+	var (
+		found  []domain.User
+		cursor string
+	)
+	for {
+		page, next, err := userRepo.Search(name, nil, &cursor)
+		if err != nil {
+			return nil, err
+		}
+		for _, user := range page {
+			if strings.EqualFold(user.Username, name) {
+				found = append(found, user)
+			}
+		}
+		if len(page) == 0 || next == "" || next == event.EndCursor {
+			return found, nil
+		}
+		cursor = next
 	}
 }

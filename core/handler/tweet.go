@@ -33,14 +33,15 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/Warp-net/warpnet/core/authorship"
+	"github.com/Warp-net/warpnet/core/bridge"
 	"github.com/Warp-net/warpnet/core/identity"
 	"github.com/Warp-net/warpnet/core/media-meta"
-	"github.com/Warp-net/warpnet/core/mention"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/wallet"
 	"github.com/Warp-net/warpnet/core/warpnet"
@@ -56,6 +57,9 @@ const tweetByteLimit = 2048
 
 // sponsoredPriceLimit is 1 000 000 USDT in token base units.
 const sponsoredPriceLimit = 1_000_000_000_000
+
+// The last group tells a bridged handle (@name@host) from a Warpnet mention.
+var tweetMentionRe = regexp.MustCompile(`(?:^|[^\p{L}\p{N}_@/])@([\p{L}\p{N}_-]+)(@?)`)
 
 type TweetUserFetcher interface {
 	Get(userId string) (user domain.User, err error)
@@ -1140,11 +1144,89 @@ func forwardToUser(
 	}
 }
 
-// notifyMentioned tells the nodes of the users the owner's tweet mentions. The outbox redelivers to an
-// offline node.
+// notifyMentioned tells the nodes of the users the owner's tweet mentions.
+// notifiedId is a user the tweet notifies anyway: the author it replies to.
+// The outbox redelivers to an offline node.
 func notifyMentioned(userRepo TweetUserFetcher, streamer TweetStreamer, tweet domain.Tweet, notifiedId string) {
-	for _, user := range mention.ListRecipients(userRepo, tweet, streamer.NodeInfo(), notifiedId) {
-		forwardToUser(user.Id, event.PUBLIC_POST_MENTION, mention.NewEvent(tweet), userRepo, streamer)
+	ownNodeInfo := streamer.NodeInfo()
+	ev := event.MentionEvent{UserId: tweet.UserId, TweetId: tweet.Id}
+	if tweet.ParentId != nil {
+		ev.ParentId = *tweet.ParentId
+	}
+
+	for _, user := range listMentioned(userRepo, tweet.Text) {
+		if user.Id == ownNodeInfo.OwnerId || user.Id == notifiedId {
+			continue
+		}
+		if user.NodeId == "" || user.NodeId == ownNodeInfo.ID.String() {
+			continue
+		}
+		if bridge.IsBridged(user.Network) || user.NodeId == bridge.GatewayNodeID() {
+			continue
+		}
+		forwardToUser(user.Id, event.PUBLIC_POST_MENTION, ev, userRepo, streamer)
+	}
+}
+
+// listMentioned resolves what follows an @: a user id, which the mobile
+// clients insert, or a username. Usernames are not unique, so one may stand
+// for several users.
+func listMentioned(userRepo TweetUserFetcher, text string) []domain.User {
+	var (
+		users []domain.User
+		seen  = make(map[string]struct{})
+	)
+	for _, match := range tweetMentionRe.FindAllStringSubmatch(text, -1) {
+		name, isBridgedHandle := match[1], match[2] != ""
+		if _, ok := seen[strings.ToLower(name)]; ok || isBridgedHandle {
+			continue
+		}
+		seen[strings.ToLower(name)] = struct{}{}
+
+		found, err := findMentioned(userRepo, name)
+		if err != nil {
+			log.Errorf("mention: looking %s up: %v", name, err)
+			continue
+		}
+		for _, user := range found {
+			key := "id:" + user.Id
+			if _, ok := seen[key]; ok {
+				continue
+			}
+			seen[key] = struct{}{}
+			users = append(users, user)
+		}
+	}
+	return users
+}
+
+func findMentioned(userRepo TweetUserFetcher, name string) ([]domain.User, error) {
+	user, err := userRepo.Get(name)
+	if err == nil {
+		return []domain.User{user}, nil
+	}
+	if !errors.Is(err, database.ErrUserNotFound) {
+		return nil, err
+	}
+
+	var (
+		found  []domain.User
+		cursor string
+	)
+	for {
+		page, next, err := userRepo.Search(name, nil, &cursor)
+		if err != nil {
+			return nil, err
+		}
+		for _, user := range page {
+			if strings.EqualFold(user.Username, name) {
+				found = append(found, user)
+			}
+		}
+		if len(page) == 0 || next == "" || next == event.EndCursor {
+			return found, nil
+		}
+		cursor = next
 	}
 }
 
