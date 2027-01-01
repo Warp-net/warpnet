@@ -30,8 +30,8 @@ import (
 	warpdht "github.com/Warp-net/warpnet/core/dht"
 	"github.com/Warp-net/warpnet/core/holepunch"
 	"github.com/Warp-net/warpnet/core/node"
-	"github.com/Warp-net/warpnet/core/ratelimit"
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/domain"
 	"github.com/anacrolix/dht/v2"
 	"github.com/anacrolix/dht/v2/krpc"
 	alog "github.com/anacrolix/log"
@@ -182,7 +182,7 @@ func runNode(ctx context.Context) error {
 		warpnet.NewAddrsFactoryOption(puncher.AddrsFactory),
 		warpnet.NewHolePunchFilterOption(puncher),
 	}, warpnet.CommonOptions...)
-	wn, err := node.NewWarpNode(ctx, noRatings{}, ratelimit.Settings{}, opts...)
+	wn, err := node.NewWarpNode(ctx, noRatings{}, domain.RateLimitSettings{}, opts...)
 	if err != nil {
 		return err
 	}

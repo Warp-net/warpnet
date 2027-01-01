@@ -75,8 +75,8 @@ type TimelineImageHashStorer interface {
 	SetImageHashes(h domain.TweetImageHashes) error
 }
 
-type TimelineRecommender interface {
-	ShareTweet(reason domain.RecommendationReason, authorId, tweetId string) error
+type TimelineVoicesValidator interface {
+	ValidateAttached(tweet domain.Tweet) error
 }
 
 func StreamTimelineHandler(repo TimelineFetcher, mutes TimelineMutesReader) warpnet.WarpHandlerFunc {
@@ -130,6 +130,7 @@ func StreamTimelineNewTweetHandler(
 	userRepo TimelineUserFetcher,
 	ratings TimelinePeersRatings,
 	copyRepo TimelineImageHashStorer,
+	voices TimelineVoicesValidator,
 ) warpnet.WarpHandlerFunc {
 	pool := warpnet.NewObjectPool[event.NewTweetEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
@@ -152,6 +153,9 @@ func StreamTimelineNewTweetHandler(
 			return nil, timeline.BlockTweet(ev.Id)
 		}
 		if err := validateTimelineTweet(*ev); err != nil {
+			return nil, err
+		}
+		if err := voices.ValidateAttached(*ev); err != nil {
 			return nil, err
 		}
 
@@ -226,7 +230,7 @@ func validateTimelineTweet(ev event.NewTweetEvent) error {
 	if ev.UserId == "" {
 		return warpnet.WarpError("empty user id")
 	}
-	if ev.Text == "" && !ev.IsSponsored() {
+	if ev.Text == "" && !ev.IsSponsored() && len(ev.Voices) == 0 {
 		return warpnet.WarpError("empty tweet text")
 	}
 	if len(ev.Text) > timelineTweetByteLimit {

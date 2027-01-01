@@ -26,6 +26,7 @@ struct SettingsTabs: View {
   @State private var routerPath = RouterPath()
   @State private var isUnpairConfirmationPresented = false
   @State private var cachedRemoved = false
+  @State private var voicesSize: Int64 = 0
 
   @Binding var popToRootTab: Tab
 
@@ -39,6 +40,7 @@ struct SettingsTabs: View {
         generalSection
         otherSections
         developerSection
+        voicesSection
         cacheSection
       }
       .scrollContentBackground(.hidden)
@@ -182,6 +184,35 @@ struct SettingsTabs: View {
       }
     }
     .listRowBackground(theme.primaryBackgroundColor)
+  }
+
+  private var voicesSection: some View {
+    @Bindable var preferences = preferences
+    return Section("warpnet.voices.tab") {
+      Picker("warpnet.voices.cache", selection: $preferences.voiceCacheMegabytes) {
+        ForEach([100, 250, 500, VoiceStore.defaultLimit], id: \.self) { megabytes in
+          Text((Int64(megabytes) * 1_000_000).formatted(.byteCount(style: .file))).tag(megabytes)
+        }
+      }
+      .onChange(of: preferences.voiceCacheMegabytes) {
+        Task {
+          await VoiceStore.shared.shrink()
+          voicesSize = await VoiceStore.shared.usedBytes()
+        }
+      }
+      LabeledContent("warpnet.voices.cache.used", value: voicesSize.formatted(.byteCount(style: .file)))
+      Button("warpnet.voices.cache.clear", role: .destructive) {
+        Task {
+          await VoiceStore.shared.clear()
+          voicesSize = await VoiceStore.shared.usedBytes()
+        }
+      }
+      .disabled(voicesSize == 0)
+    }
+    .listRowBackground(theme.primaryBackgroundColor)
+    .task {
+      voicesSize = await VoiceStore.shared.usedBytes()
+    }
   }
 
   private var cacheSection: some View {

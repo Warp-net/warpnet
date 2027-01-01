@@ -17,6 +17,7 @@ import (
 
 	"github.com/Warp-net/warpnet/core/bridge"
 	"github.com/Warp-net/warpnet/core/stream"
+	"github.com/Warp-net/warpnet/core/voice"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
@@ -228,7 +229,7 @@ func TestOwnerSelfRequest_NoOutboundStream(t *testing.T) {
 			UserId:      owner,
 			RetweetedBy: &retweetedBy,
 		}
-		h := StreamNewReTweetHandler(ownerRetweetUserRepo, stubReTweetRepo{}, stubTimelineRepo{}, stubModerationNotifier{}, streamer)
+		h := StreamNewReTweetHandler(ownerRetweetUserRepo, stubReTweetRepo{}, stubTimelineRepo{}, stubModerationNotifier{}, streamer, &voice.Voices{})
 		if _, err := h(marshal(t, ev), ownerConn); err != nil {
 			t.Fatalf("unexpected err: %v", err)
 		}
@@ -291,7 +292,7 @@ func TestOwnerSelfRequest_NoOutboundStream(t *testing.T) {
 			UserId:       "stranger",
 			Username:     "stranger",
 		}
-		h := StreamNewTweetHandler(stubTweetBroadcaster{}, auth, stubTweetRepo{}, stubTimelineRepo{}, stubFollowChecker{}, userRepo, stubModerationNotifier{}, streamer, nil)
+		h := StreamNewTweetHandler(stubTweetBroadcaster{}, auth, stubTweetRepo{}, stubTimelineRepo{}, stubFollowChecker{}, userRepo, stubModerationNotifier{}, streamer, nil, &voice.Voices{})
 		if _, err := h(marshal(t, ev), nil); err != nil {
 			t.Fatalf("unexpected err: %v", err)
 		}
@@ -412,7 +413,7 @@ func TestStreamNewReplyHandler_OwnTweet_NodeIdFormatDrift(t *testing.T) {
 		Username:     "stranger",
 	}
 
-	h := StreamNewTweetHandler(stubTweetBroadcaster{}, stubAuth{owner: domain.Owner{UserId: owner}}, stubTweetRepo{}, stubTimelineRepo{}, stubFollowChecker{}, userRepo, stubModerationNotifier{}, streamer, nil)
+	h := StreamNewTweetHandler(stubTweetBroadcaster{}, stubAuth{owner: domain.Owner{UserId: owner}}, stubTweetRepo{}, stubTimelineRepo{}, stubFollowChecker{}, userRepo, stubModerationNotifier{}, streamer, nil, &voice.Voices{})
 	if _, err := h(marshal(t, ev), nil); err != nil {
 		t.Fatalf("unexpected err: %v", err)
 	}

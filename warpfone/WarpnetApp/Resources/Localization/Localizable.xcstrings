@@ -4933,6 +4933,852 @@
         }
       }
     },
+    "warpnet.voices.add" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to my voices"
+          }
+        }
+      }
+    },
+    "warpnet.voices.album.delete" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete album"
+          }
+        }
+      }
+    },
+    "warpnet.voices.album.delete-note" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If you delete the album, its voice messages stay with the author without an album."
+          }
+        }
+      }
+    },
+    "warpnet.voices.album.edit" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit album"
+          }
+        }
+      }
+    },
+    "warpnet.voices.album.name" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Album name"
+          }
+        }
+      }
+    },
+    "warpnet.voices.album.optional" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Album (optional)"
+          }
+        }
+      }
+    },
+    "warpnet.voices.already-added" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This voice message is already in your voices"
+          }
+        }
+      }
+    },
+    "warpnet.voices.attach" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attach voice messages"
+          }
+        }
+      }
+    },
+    "warpnet.voices.attach.done" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attach"
+          }
+        }
+      }
+    },
+    "warpnet.voices.cache" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Space for listened voice messages"
+          }
+        }
+      }
+    },
+    "warpnet.voices.cache.clear" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear"
+          }
+        }
+      }
+    },
+    "warpnet.voices.cache.used" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Used"
+          }
+        }
+      }
+    },
+    "warpnet.voices.chosen-%lld-%lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chosen: %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "warpnet.voices.close-player" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close the player"
+          }
+        }
+      }
+    },
+    "warpnet.voices.copying" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Being copied to you"
+          }
+        }
+      }
+    },
+    "warpnet.voices.count %lld" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld voice message"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld voice messages"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "warpnet.voices.delete" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete the voice message"
+          }
+        }
+      }
+    },
+    "warpnet.voices.delete-question-%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete “%@” from your voices? The file is removed from your node."
+          }
+        }
+      }
+    },
+    "warpnet.voices.deleted" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The voice message was deleted"
+          }
+        }
+      }
+    },
+    "warpnet.voices.edit" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit the voice message"
+          }
+        }
+      }
+    },
+    "warpnet.voices.empty" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No voices yet"
+          }
+        }
+      }
+    },
+    "warpnet.voices.empty.others" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voice messages this user uploads will show up here."
+          }
+        }
+      }
+    },
+    "warpnet.voices.empty.offline" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This user is offline, the voice messages will show up when they are back."
+          }
+        }
+      }
+    },
+    "warpnet.voices.empty.own" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voice messages you upload will show up here."
+          }
+        }
+      }
+    },
+    "warpnet.voices.empty.updates" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When people you follow add voice messages, they show up here."
+          }
+        }
+      }
+    },
+    "warpnet.voices.error.add" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t add the voice message"
+          }
+        }
+      }
+    },
+    "warpnet.voices.error.delete" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t delete the voice message"
+          }
+        }
+      }
+    },
+    "warpnet.voices.error.load" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t load the voices"
+          }
+        }
+      }
+    },
+    "warpnet.voices.error.no-node" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your node is unreachable"
+          }
+        }
+      }
+    },
+    "warpnet.voices.error.order" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t change the order"
+          }
+        }
+      }
+    },
+    "warpnet.voices.error.play-%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t play “%@”"
+          }
+        }
+      }
+    },
+    "warpnet.voices.error.save" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Failed to save"
+          }
+        }
+      }
+    },
+    "warpnet.voices.error.search" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t search the voices"
+          }
+        }
+      }
+    },
+    "warpnet.voices.error.too-large" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The voice message is too large: 36 MB is the maximum"
+          }
+        }
+      }
+    },
+    "warpnet.voices.error.upload" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t upload the voice message"
+          }
+        }
+      }
+    },
+    "warpnet.voices.holders %lld" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "At %lld person"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "At %lld people"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "warpnet.voices.is-added" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Already in your voices"
+          }
+        }
+      }
+    },
+    "warpnet.voices.listening-now" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Is listening to this now"
+          }
+        }
+      }
+    },
+    "warpnet.voices.menu" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voice message menu"
+          }
+        }
+      }
+    },
+    "warpnet.voices.mine" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "My voices"
+          }
+        }
+      }
+    },
+    "warpnet.voices.move-down" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move down"
+          }
+        }
+      }
+    },
+    "warpnet.voices.move-up" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move up"
+          }
+        }
+      }
+    },
+    "warpnet.voices.new" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New voice message"
+          }
+        }
+      }
+    },
+    "warpnet.voices.next" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next voice message"
+          }
+        }
+      }
+    },
+    "warpnet.voices.no-speaker" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No author"
+          }
+        }
+      }
+    },
+    "warpnet.voices.nothing-found" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing found"
+          }
+        }
+      }
+    },
+    "warpnet.voices.owner" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the owner"
+          }
+        }
+      }
+    },
+    "warpnet.voices.owner-offline" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This user is offline. Voice messages you have already listened to can still be played."
+          }
+        }
+      }
+    },
+    "warpnet.voices.pause" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause"
+          }
+        }
+      }
+    },
+    "warpnet.voices.play-%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play %@"
+          }
+        }
+      }
+    },
+    "warpnet.voices.play-album-%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play the album “%@”"
+          }
+        }
+      }
+    },
+    "warpnet.voices.play-all-%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play all: %@"
+          }
+        }
+      }
+    },
+    "warpnet.voices.player.less" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collapses the player"
+          }
+        }
+      }
+    },
+    "warpnet.voices.player.more" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows all player buttons"
+          }
+        }
+      }
+    },
+    "warpnet.voices.position" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Position in the voice message"
+          }
+        }
+      }
+    },
+    "warpnet.voices.previous" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous voice message"
+          }
+        }
+      }
+    },
+    "warpnet.voices.remove-%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove %@"
+          }
+        }
+      }
+    },
+    "warpnet.voices.repeat-all" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Repeat: whole list"
+          }
+        }
+      }
+    },
+    "warpnet.voices.repeat-off" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Repeat: off"
+          }
+        }
+      }
+    },
+    "warpnet.voices.repeat-one" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Repeat: this voice message"
+          }
+        }
+      }
+    },
+    "warpnet.voices.saved-shown" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your node is unreachable. This is the saved list: voice messages you have already listened to can still be played."
+          }
+        }
+      }
+    },
+    "warpnet.voices.search" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search voices"
+          }
+        }
+      }
+    },
+    "warpnet.voices.search.asking" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asking other nodes…"
+          }
+        }
+      }
+    },
+    "warpnet.voices.search.idle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter what to look for"
+          }
+        }
+      }
+    },
+    "warpnet.voices.search.limited" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too many searches in a row, continuing in a few seconds…"
+          }
+        }
+      }
+    },
+    "warpnet.voices.search.near" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yours and your friends’"
+          }
+        }
+      }
+    },
+    "warpnet.voices.search.network" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In the Warpnet network"
+          }
+        }
+      }
+    },
+    "warpnet.voices.search.short" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type at least 3 letters to search the network"
+          }
+        }
+      }
+    },
+    "warpnet.voices.share" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show this voice message in my status"
+          }
+        }
+      }
+    },
+    "warpnet.voices.shared" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Everyone sees in your profile what you are listening to"
+          }
+        }
+      }
+    },
+    "warpnet.voices.shuffle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shuffle"
+          }
+        }
+      }
+    },
+    "warpnet.voices.skipped-%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is unavailable, playing the next one"
+          }
+        }
+      }
+    },
+    "warpnet.voices.speaker" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Author"
+          }
+        }
+      }
+    },
+    "warpnet.voices.speaker.hint" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter the author, otherwise the voice message goes to “No author”"
+          }
+        }
+      }
+    },
+    "warpnet.voices.tab" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voices"
+          }
+        }
+      }
+    },
+    "warpnet.voices.title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Title"
+          }
+        }
+      }
+    },
+    "warpnet.voices.update-count %lld %@" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld voice message, %2$@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld voice messages, %2$@"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "warpnet.voices.updates" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Friends’ updates"
+          }
+        }
+      }
+    },
+    "warpnet.voices.upload" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upload mp3"
+          }
+        }
+      }
+    },
+    "warpnet.voices.uploading" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uploading…"
+          }
+        }
+      }
+    },
+    "warpnet.voices.waiting-%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for %@ to come online"
+          }
+        }
+      }
+    },
     "warpnet.who-to-follow" : {
       "localizations" : {
         "en" : {

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Warp-net/warpnet/core/stream"
+	"github.com/Warp-net/warpnet/core/voice"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
@@ -65,7 +66,7 @@ func TestStreamTimelineNewTweetHandler_Recommendation(t *testing.T) {
 
 	ref := event.NewTweetEvent{Id: "t1", UserId: "stranger", Recommendation: &domain.TweetRecommendation{Reason: domain.RecommendationLike}}
 	handle := func(timeline TimelineService, users TimelineUserFetcher) warpnet.WarpHandlerFunc {
-		return StreamTimelineNewTweetHandler(timeline, users, stubPeersRatings{}, &stubImageHashes{})
+		return StreamTimelineNewTweetHandler(timeline, users, stubPeersRatings{}, &stubImageHashes{}, &voice.Voices{})
 	}
 
 	t.Run("the recommender is the publisher's user", func(t *testing.T) {
@@ -173,7 +174,7 @@ func TestStreamNewTweetHandler_RecommendsRepliedThread(t *testing.T) {
 			stubReplyUserRepo{getFn: func(string) (domain.User, error) { return domain.User{}, database.ErrUserNotFound }},
 			stubModerationNotifier{},
 			stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}},
-			rec,
+			rec, &voice.Voices{},
 		)
 		_, _ = h(marshal(t, ev), nil)
 		return rec.calls

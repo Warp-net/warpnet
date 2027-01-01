@@ -56,6 +56,10 @@ type ReactedUserFetcher interface {
 	Create(user domain.User) (domain.User, error)
 }
 
+type ReactionRecommender interface {
+	ShareTweet(reason domain.RecommendationReason, authorId, tweetId string) error
+}
+
 type ReactionStreamer interface {
 	GenericStream(nodeId string, path stream.WarpRoute, data any) (_ []byte, err error)
 	NodeInfo() warpnet.NodeInfo
@@ -80,7 +84,7 @@ func StreamReactionHandler(
 	userRepo ReactedUserFetcher,
 	notifyRepo ReactionNotifier,
 	streamer ReactionStreamer,
-	recommender TimelineRecommender,
+	recommender ReactionRecommender,
 ) warpnet.WarpHandlerFunc {
 	pool := warpnet.NewObjectPool[event.ReactionEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {

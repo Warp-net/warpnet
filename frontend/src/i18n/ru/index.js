@@ -7,6 +7,7 @@ import messages from "./messages";
 import profile from "./profile";
 import browse from "./browse";
 import service from "./service";
+import voices from "./voices";
 
 export default {
   ...common,
@@ -17,4 +18,5 @@ export default {
   ...profile,
   ...browse,
   ...settings,
+  ...voices,
 };

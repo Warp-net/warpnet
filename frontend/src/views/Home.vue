@@ -108,6 +108,12 @@ resulting from the use or misuse of this software.
             <p v-if="isVideoUndecodable" class="text-xs text-red-600 mt-1">{{ $t('This browser can\'t play this video, so most readers won\'t either. Try an H.264 MP4.') }}</p>
             <p v-if="sponsored && videoMarkWarning" class="text-xs text-red-600 mt-1">{{ videoMarkWarning }}</p>
           </div>
+          <AttachedVoices
+              :voices="voices"
+              list-id="new-tweet"
+              removable
+              @remove="voice => voices = voices.filter(v => v.id !== voice.id)"
+          />
           <div v-if="poll" class="mt-2 mb-2 border border-lighter rounded p-3">
             <div v-for="(option, index) in poll.options" :key="index" class="flex items-center mb-2">
               <label :for="`poll-option-${index}`" class="sr-only">{{ $t('Choice {n}', { n: index + 1 }) }}</label>
@@ -215,6 +221,11 @@ resulting from the use or misuse of this software.
                   type="file"
                   class="hidden"
               />
+              <VoiceAttachButton
+                  v-model="voices"
+                  class="mr-3"
+                  :blocked-reason="sponsored ? $t('Sponsored tweets have no voice messages') : ''"
+              />
               <button
                   @click="togglePoll"
                   class="text-lg mr-3 rounded-full w-9 h-9 flex items-center justify-center hover:bg-lightblue"
@@ -231,12 +242,12 @@ resulting from the use or misuse of this software.
                   v-if="offersSponsored"
                   @click="toggleSponsored"
                   class="text-lg mr-3 rounded-full w-9 h-9 flex items-center justify-center hover:bg-lightblue"
-                  :class="[sponsored ? 'text-white bg-blue' : 'text-blue', {'opacity-50 cursor-not-allowed': !!poll}]"
+                  :class="[sponsored ? 'text-white bg-blue' : 'text-blue', {'opacity-50 cursor-not-allowed': !!poll || voices.length > 0}]"
                   type="button"
-                  :disabled="!!poll"
+                  :disabled="!!poll || voices.length > 0"
                   :aria-label="$t('Sponsored tweet')"
                   :aria-pressed="!!sponsored"
-                  :title="poll ? $t('Remove the poll to make it sponsored') : (sponsored ? $t('Make it free') : $t('Make it sponsored'))"
+                  :title="poll ? $t('Remove the poll to make it sponsored') : voices.length ? $t('Remove the voice messages to make it sponsored') : (sponsored ? $t('Make it free') : $t('Make it sponsored'))"
               >
                 <i :class="$currencyIcon()" aria-hidden="true"></i>
               </button>
@@ -262,8 +273,8 @@ resulting from the use or misuse of this software.
               @click="addNewTweet"
               type="button"
               class="h-10 px-4 text-white font-semibold bg-blue hover:bg-darkblue rounded-full"
-              :class="(tweet.text.trim() && pendingReads === 0 && !posting && !videoUploading && pollReady && sponsoredReady) ? '' : 'opacity-50 cursor-not-allowed'"
-              :disabled="!tweet.text.trim() || pendingReads > 0 || posting || videoUploading || !pollReady || !sponsoredReady"
+              :class="(hasContent && pendingReads === 0 && !posting && !videoUploading && pollReady && sponsoredReady) ? '' : 'opacity-50 cursor-not-allowed'"
+              :disabled="!hasContent || pendingReads > 0 || posting || videoUploading || !pollReady || !sponsoredReady"
               :title="videoUploading ? $t('Uploading video…') : (pendingReads > 0 ? $t('Uploading image…') : (!pollReady ? $t('Fill in every poll choice') : (!sponsoredReady ? $t('Set a price for the sponsored tweet') : '')))"
             >
               <span v-if="!posting">{{ $t('Tweet') }}</span>
@@ -353,6 +364,7 @@ import {isBridgedTweet, isBridgedUser, isOwnTweetEcho} from "@/lib/network";
 import {startQueuedOnboarding} from "@/lib/onboarding";
 import {hasWalletNetwork, walletOn} from "@/lib/wallet";
 import {locale, t, tn} from "@/i18n";
+import VoiceAttachButton from "@/components/VoiceAttachButton.vue";
 import MediaTraceDialog from "@/components/MediaTraceDialog.vue";
 
 const tweetByteLimit = 2048;
@@ -392,6 +404,8 @@ export default {
   name: "Home",
   components: {
     MediaTraceDialog,
+    VoiceAttachButton,
+    AttachedVoices: defineAsyncComponent(() => import('@/components/AttachedVoices.vue')),
     SideNav: defineAsyncComponent(() => import('@/components/SideNav.vue')),
     DefaultRightBar: defineAsyncComponent(() => import('@/components/DefaultRightBar.vue')),
     Tweets: defineAsyncComponent(() => import('@/components/Tweets.vue')),
@@ -429,6 +443,7 @@ export default {
       showEmojiPicker: false,
       showFileDropInput: false,
       poll: null,
+      voices: [],
       sponsored: null,
       askWallet: false,
     };
@@ -463,6 +478,9 @@ export default {
     // needs the wallet turned on, which the button asks for.
     offersSponsored() {
       return hasWalletNetwork(this.profile);
+    },
+    hasContent() {
+      return !!this.tweet.text.trim() || this.voices.length > 0;
     },
     tweetLength() {
       return byteLength(this.tweet.text);
@@ -742,7 +760,7 @@ export default {
       };
     },
     async addNewTweet() {
-      if (this.posting || !this.tweet.text.trim() || !this.pollReady || !this.sponsoredReady) return;
+      if (this.posting || !this.hasContent || !this.pollReady || !this.sponsoredReady) return;
       const draftText = this.tweet.text;
       const draftImages = this.imageAttachments;
       const price = this.sponsored ? toPriceUnits(this.sponsored.price) : '';
@@ -773,13 +791,14 @@ export default {
           imageKeys = [this.videoPosterKey, ...imageKeys];
         }
         await warpnetService.createTweet({
-          text: draftText, imageKeys, videoKey: this.videoKey, poll: this.pollPayload(), price,
+          text: draftText, imageKeys, videoKey: this.videoKey, poll: this.pollPayload(), price, voices: this.voices,
         });
 
         this.tweet.text = "";
         this.imageAttachments = [];
         this.imageKeys = [];
         this.poll = null;
+        this.voices = [];
         this.sponsored = null;
         this.removeVideoAttachment();
         this.endOfFeed = false;

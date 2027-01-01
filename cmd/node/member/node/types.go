@@ -34,7 +34,6 @@ import (
 	"github.com/Warp-net/warpnet/core/holepunch"
 	"github.com/Warp-net/warpnet/core/mdns"
 	"github.com/Warp-net/warpnet/core/meshrelay"
-	"github.com/Warp-net/warpnet/core/ratelimit"
 	"github.com/Warp-net/warpnet/core/rating"
 	"github.com/Warp-net/warpnet/core/video"
 	"github.com/Warp-net/warpnet/core/wallet"
@@ -278,6 +277,7 @@ type StatsStorer interface {
 }
 
 type BlocksProvider interface {
+	IsBlocked(blockerId, blockeeId string) (bool, error)
 	Block(blockerId string, blockeeId string) error
 	List(blockerId string, limit *uint64, cursor *string) ([]string, string, error)
 	Unblock(blockerId string, blockeeId string) error
@@ -344,6 +344,25 @@ type MediaProvider interface {
 	ListImageHashes() ([]domain.TweetImageHashes, error)
 }
 
+type VoiceProvider interface {
+	AddVoice(voice domain.Voice, audio []byte) (domain.Voice, error)
+	EditVoice(edited domain.Voice) (domain.Voice, error)
+	GetVoice(userId, voiceId string) (domain.Voice, error)
+	FindVoiceByAudio(userId, audioKey string) (domain.Voice, error)
+	MoveVoice(userId, voiceId, beforeId string) error
+	DeleteVoice(userId, voiceId string) error
+	RenameAlbum(userId, speaker, album, title string) error
+	SetAudio(userId string, audio []byte) (domain.Voice, error)
+	ListVoices(userId string, limit *uint64, cursor *string) (domain.VoicesPage, error)
+	ListReadyVoices(userId string, limit *uint64, cursor *string) (domain.VoicesPage, error)
+	ListKnownVoices() ([]domain.Voice, error)
+	SetOthersVoicesWithTTL(userId string, offset int, voices []domain.Voice) error
+	ListOthersByAudio(audioKey string) (userIds []string, err error)
+	GetAudio(audioKey string) ([]byte, error)
+	AddVoiceUpdates(authorId string, voices []domain.Voice) error
+	ListVoiceUpdates(isFollowed func(authorId string) bool, limit *uint64, cursor *string) (domain.VoicesPage, error)
+}
+
 type MutesProvider interface {
 	IsMuted(userId string) (bool, error)
 	List(limit *uint64, cursor *string) ([]string, string, error)
@@ -371,14 +390,14 @@ type SettingsProvider interface {
 	GetMeshtasticSettings() (domain.MeshtasticSettings, error)
 	GetNetworkSettings() (domain.NetworkSettings, error)
 	GetNotificationSettings(userId string) (domain.NotificationSettings, error)
-	GetRateLimitSettings() (ratelimit.Settings, error)
+	GetRateLimitSettings() (domain.RateLimitSettings, error)
 	GetSponsoredSettings() (domain.SponsoredSettings, error)
 	GetWalletSettings() (domain.WalletSettings, error)
 	SetGatewaySettings(s domain.GatewaySettings) error
 	SetMeshtasticSettings(s domain.MeshtasticSettings) error
 	SetNetworkSettings(s domain.NetworkSettings) error
 	SetNotificationSettings(userId string, s domain.NotificationSettings) error
-	SetRateLimitSettings(s ratelimit.Settings) error
+	SetRateLimitSettings(s domain.RateLimitSettings) error
 	SetSponsoredSettings(s domain.SponsoredSettings) error
 	SetWalletSettings(s domain.WalletSettings) error
 }

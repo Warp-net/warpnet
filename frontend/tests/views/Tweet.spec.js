@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/vue';
+import { fireEvent, render, screen, waitFor } from '@testing-library/vue';
 import { nextTick } from 'vue';
 
 vi.mock('@/service/service', () => ({
@@ -145,6 +145,32 @@ describe('Tweet.vue', () => {
     resolveReplies([{ id: 'r1', user_id: 'bob', text: 'late reply' }]);
 
     expect(await screen.findByText('late reply')).toBeInTheDocument();
+  });
+});
+
+describe('Tweet.vue voices in a reply', () => {
+  const chosen = [{ id: 'v', title: 'song', audio_key: 'k', duration_ms: 1000, user_id: 'me' }];
+
+  it('sends a reply with a voice and no text', async () => {
+    warpnetService.replyTweet.mockResolvedValue({ id: 'r1', user_id: 'me', text: 'song', voices: chosen });
+    renderTweet();
+    const attach = await screen.findByLabelText('Attach voice messages');
+    expect(attach.disabled).toBe(false);
+    expect(screen.getByText('Reply').disabled).toBe(true);
+    warpnetService.getVoices = vi.fn().mockResolvedValue({ voices: chosen, total: 1, hasMore: false });
+    await fireEvent.click(attach);
+    await fireEvent.click(await screen.findByRole('checkbox'));
+    await fireEvent.click(screen.getByText('Attach'));
+    await waitFor(() => expect(screen.getByText('Reply').disabled).toBe(false));
+    await fireEvent.click(screen.getByText('Reply'));
+    expect(warpnetService.replyTweet).toHaveBeenCalledWith(expect.objectContaining({ text: '', voices: chosen }));
+    await waitFor(() => expect(screen.getByText('Reply').disabled).toBe(true));
+  });
+
+  it('does not offer voices under a sponsored tweet', async () => {
+    warpnetService.getTweet.mockResolvedValue({ id: 't1', user_id: 'author1', text: '', price: { units: 1 } });
+    renderTweet();
+    expect((await screen.findByLabelText('Attach voice messages')).disabled).toBe(true);
   });
 });
 

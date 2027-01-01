@@ -27,18 +27,11 @@ resulting from the use or misuse of this software.
 
 package ratelimit
 
-type Settings struct {
-	NetworkLowWater      int `json:"network_low_water"`
-	NetworkHighWater     int `json:"network_high_water"`
-	DiscoveryBurst       int `json:"discovery_burst"`
-	DiscoveryPerTenSec   int `json:"discovery_per_ten_sec"`
-	StreamReadBurst      int `json:"stream_read_burst"`
-	StreamReadPerMinute  int `json:"stream_read_per_minute"`
-	StreamWriteBurst     int `json:"stream_write_burst"`
-	StreamWritePerMinute int `json:"stream_write_per_minute"`
-}
+import (
+	"github.com/Warp-net/warpnet/domain"
+)
 
-var Defaults = Settings{
+var Defaults = domain.RateLimitSettings{
 	NetworkLowWater:      20,
 	NetworkHighWater:     50,
 	DiscoveryBurst:       64,
@@ -49,7 +42,8 @@ var Defaults = Settings{
 	StreamWritePerMinute: 120,
 }
 
-func (s Settings) WithDefaults() Settings {
+// ApplyDefaults fills in the limits that are not set.
+func ApplyDefaults(s domain.RateLimitSettings) domain.RateLimitSettings {
 	if s.NetworkLowWater <= 0 {
 		s.NetworkLowWater = Defaults.NetworkLowWater
 	}

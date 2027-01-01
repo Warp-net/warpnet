@@ -65,7 +65,7 @@ type NodeStorer interface {
 	BlocklistRemove(peerId []byte) error
 	IsBlocklisted(peerId []byte) bool
 	BlocklistExponential(peerId []byte) error
-	BlocklistTerm(peerId []byte) (*database.BlocklistTerm, error)
+	BlocklistTerm(peerId []byte) (*domain.BlocklistTerm, error)
 }
 
 // IPLimiter answers whether the IP a peer is announced at may still be heard.
@@ -404,7 +404,7 @@ func (s *discoveryService) handleAsMember(peer discoveredPeer) {
 		}
 		for _, nodeId := range updated.ListNodeIds() {
 			term, err := s.nodeRepo.BlocklistTerm([]byte(warpnet.FromStringToPeerID(nodeId)))
-			if err != nil || term.Level != database.PermanentBlock {
+			if err != nil || term.Level != domain.PermanentBlock {
 				continue
 			}
 			if err := s.nodeRepo.BlocklistPermanent([]byte(pi.ID)); err != nil {

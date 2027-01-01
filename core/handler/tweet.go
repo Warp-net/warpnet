@@ -33,11 +33,13 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/Warp-net/warpnet/core/authorship"
+	"github.com/Warp-net/warpnet/core/bridge"
 	"github.com/Warp-net/warpnet/core/identity"
 	"github.com/Warp-net/warpnet/core/media-meta"
 	"github.com/Warp-net/warpnet/core/stream"
@@ -56,10 +58,21 @@ const tweetByteLimit = 2048
 // sponsoredPriceLimit is 1 000 000 USDT in token base units.
 const sponsoredPriceLimit = 1_000_000_000_000
 
+// The last group tells a bridged handle (@name@host) from a Warpnet mention.
+var tweetMentionRe = regexp.MustCompile(`(?:^|[^\p{L}\p{N}_@/])@([\p{L}\p{N}_-]+)(@?)`)
+
 type TweetUserFetcher interface {
 	Get(userId string) (user domain.User, err error)
 	Create(user domain.User) (domain.User, error)
 	Search(query string, limit *uint64, cursor *string) ([]domain.User, string, error)
+}
+
+type TweetVoicesValidator interface {
+	ValidateAttached(tweet domain.Tweet) error
+}
+
+type TweetRecommender interface {
+	ShareTweet(reason domain.RecommendationReason, authorId, tweetId string) error
 }
 
 type TweetStreamer interface {
@@ -146,7 +159,8 @@ func StreamNewTweetHandler(
 	userRepo TweetUserFetcher,
 	notifyRepo TweetNotifier,
 	streamer TweetStreamer,
-	recommender TimelineRecommender,
+	recommender TweetRecommender,
+	voices TweetVoicesValidator,
 ) warpnet.WarpHandlerFunc {
 	pool := warpnet.NewObjectPool[event.NewTweetEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
@@ -167,6 +181,9 @@ func StreamNewTweetHandler(
 		}
 
 		if err := validateTweetEvent(*ev); err != nil {
+			return nil, err
+		}
+		if err := voices.ValidateAttached(*ev); err != nil {
 			return nil, err
 		}
 
@@ -202,7 +219,7 @@ func StreamNewTweetHandler(
 }
 
 // recommendReplied recommends only a thread root: a deeper parent is a reply.
-func recommendReplied(recommender TimelineRecommender, ownerId string, reply domain.Tweet) {
+func recommendReplied(recommender TweetRecommender, ownerId string, reply domain.Tweet) {
 	if recommender == nil || reply.UserId != ownerId || reply.ParentUserId == nil {
 		return
 	}
@@ -228,6 +245,7 @@ func StreamNewSponsoredTweetHandler(
 	mediaRepo TweetImageFetcher,
 	copyRepo TweetImageHashStorer,
 	seller SellerWallet,
+	voices TweetVoicesValidator,
 ) warpnet.WarpHandlerFunc {
 	pool := warpnet.NewObjectPool[event.NewTweetEvent]()
 	return func(buf []byte, _ warpnet.WarpStream) (any, error) {
@@ -240,6 +258,9 @@ func StreamNewSponsoredTweetHandler(
 			return nil, err
 		}
 		if err := validateTweetEvent(*ev); err != nil {
+			return nil, err
+		}
+		if err := voices.ValidateAttached(*ev); err != nil {
 			return nil, err
 		}
 		if !ev.IsSponsored() {
@@ -309,6 +330,7 @@ func addTweet(
 		ImageKeys:    teaser.ImageKeys,
 		ImageHashes:  teaser.ImageHashes,
 		VideoKey:     teaser.VideoKey,
+		Voices:       teaser.Voices,
 		Poll:         teaser.Poll,
 		Price:        teaser.Price,
 		SignedRecord: teaser.SignedRecord,
@@ -324,7 +346,7 @@ func validateTweetEvent(ev event.NewTweetEvent) error {
 	if ev.UserId == "" {
 		return warpnet.WarpError("empty user id")
 	}
-	if ev.Text == "" && !ev.IsSponsored() {
+	if ev.Text == "" && !ev.IsSponsored() && len(ev.Voices) == 0 {
 		return warpnet.WarpError("empty tweet text")
 	}
 	if len(ev.Text) > tweetByteLimit {
@@ -386,6 +408,7 @@ func StreamNewReplyHandler(
 	notifyRepo TweetNotifier,
 	streamer TweetStreamer,
 	ratings TweetPeersRatings,
+	voices TweetVoicesValidator,
 ) warpnet.WarpHandlerFunc {
 	pool := warpnet.NewObjectPool[event.NewTweetEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
@@ -403,6 +426,9 @@ func StreamNewReplyHandler(
 			return nil, tweetRepo.Blocklist(ev.Id)
 		}
 		if err := validateTweetEvent(*ev); err != nil {
+			return nil, err
+		}
+		if err := voices.ValidateAttached(*ev); err != nil {
 			return nil, err
 		}
 		if !ev.IsReply() {
@@ -428,6 +454,10 @@ func StreamNewReplyHandler(
 		if !ratings.IsMediaAllowed(s.Conn().RemotePeer()) {
 			ev.ImageKeys = nil
 			ev.VideoKey = nil
+			if ev.Text == "" && len(ev.Voices) > 0 {
+				return nil, warpnet.WarpError("reply: voices are not accepted from a node with a low rating")
+			}
+			ev.Voices = nil
 		}
 
 		return handleNewReply(*ev, tweetRepo, userRepo, notifyRepo, streamer)
@@ -448,7 +478,7 @@ func handleNewReply(
 	parentId := strings.TrimPrefix(*ev.ParentId, domain.RetweetPrefix)
 	id := strings.TrimPrefix(ev.Id, domain.RetweetPrefix)
 
-	hasMedia := len(ev.ImageKeys) > 0 || (ev.VideoKey != nil && *ev.VideoKey != "")
+	hasMedia := len(ev.ImageKeys) > 0 || (ev.VideoKey != nil && *ev.VideoKey != "") || len(ev.Voices) > 0
 	if hasMedia && ev.ParentUserId != nil {
 		parent, err := replyRepo.Get(*ev.ParentUserId, parentId)
 		if err == nil && parent.IsSponsored() {
@@ -471,6 +501,7 @@ func handleNewReply(
 		Username:     ev.Username,
 		ImageKeys:    ev.ImageKeys,
 		VideoKey:     ev.VideoKey,
+		Voices:       ev.Voices,
 		Poll:         ev.Poll,
 	}, ev.UserId == ownNodeInfo.OwnerId)
 	if err != nil {
@@ -518,7 +549,7 @@ func handleNewReply(
 
 	// Forward the normalized/stored reply (prefix-stripped ids) so peers
 	// build identical thread keys.
-	go forwardToParentAuthor(parentUserId, event.PUBLIC_POST_REPLY, domain.Tweet{
+	go forwardToUser(parentUserId, event.PUBLIC_POST_REPLY, domain.Tweet{
 		CreatedAt:    reply.CreatedAt,
 		Id:           reply.Id,
 		ParentId:     reply.ParentId,
@@ -529,6 +560,7 @@ func handleNewReply(
 		Username:     reply.Username,
 		ImageKeys:    reply.ImageKeys,
 		VideoKey:     reply.VideoKey,
+		Voices:       reply.Voices,
 		Poll:         reply.Poll,
 	}, userRepo, streamer)
 
@@ -1073,7 +1105,7 @@ func deleteReply(
 		return nil, err
 	}
 	if isOwnReply && reply.ParentUserId != nil {
-		go forwardToParentAuthor(*reply.ParentUserId, event.PUBLIC_DELETE_REPLY, event.DeleteTweetEvent{
+		go forwardToUser(*reply.ParentUserId, event.PUBLIC_DELETE_REPLY, event.DeleteTweetEvent{
 			TweetId:  id,
 			UserId:   reply.UserId,
 			ParentId: parentId,
@@ -1084,31 +1116,117 @@ func deleteReply(
 	return event.Accepted, nil
 }
 
-// forwardToParentAuthor hands a change of an own reply to the parent tweet
+// forwardToUser hands a change of an own reply to the parent tweet
 // author's node, which serves the thread. It runs after the local change,
 // which stands whatever that node answers; the outbox redelivers to an
 // offline node, so the owner never waits for the dial.
-func forwardToParentAuthor(
-	parentUserId string, route stream.WarpRoute, body any, userRepo TweetUserFetcher, streamer TweetStreamer,
+func forwardToUser(
+	userId string, route stream.WarpRoute, body any, userRepo TweetUserFetcher, streamer TweetStreamer,
 ) {
-	if userRepo == nil || streamer == nil || parentUserId == "" || parentUserId == streamer.NodeInfo().OwnerId {
+	if userRepo == nil || streamer == nil || userId == "" || userId == streamer.NodeInfo().OwnerId {
 		return
 	}
-	parentUser, err := userRepo.Get(parentUserId)
-	if err != nil || parentUser.NodeId == "" || parentUser.NodeId == streamer.NodeInfo().ID.String() {
+	user, err := userRepo.Get(userId)
+	if err != nil || user.NodeId == "" || user.NodeId == streamer.NodeInfo().ID.String() {
 		return
 	}
-	resp, err := streamer.GenericStream(parentUser.NodeId, route, body)
+	resp, err := streamer.GenericStream(user.NodeId, route, body)
 	if errors.Is(err, warpnet.ErrNodeIsOffline) {
 		return
 	}
 	if err != nil {
-		log.Errorf("reply: forward %s to %s: %v", route, parentUser.NodeId, err)
+		log.Errorf("tweet: forward %s to %s: %v", route, user.NodeId, err)
 		return
 	}
 	var possibleError event.ResponseError
 	if _ = json.Unmarshal(resp, &possibleError); possibleError.Code != 0 {
-		log.Errorf("reply: forward %s: %s", route, possibleError.Message)
+		log.Errorf("tweet: forward %s: %s", route, possibleError.Message)
+	}
+}
+
+// notifyMentioned tells the nodes of the users the owner's tweet mentions.
+// notifiedId is a user the tweet notifies anyway: the author it replies to.
+// The outbox redelivers to an offline node.
+func notifyMentioned(userRepo TweetUserFetcher, streamer TweetStreamer, tweet domain.Tweet, notifiedId string) {
+	ownNodeInfo := streamer.NodeInfo()
+	ev := event.MentionEvent{UserId: tweet.UserId, TweetId: tweet.Id}
+	if tweet.ParentId != nil {
+		ev.ParentId = *tweet.ParentId
+	}
+
+	for _, user := range listMentioned(userRepo, tweet.Text) {
+		if user.Id == ownNodeInfo.OwnerId || user.Id == notifiedId {
+			continue
+		}
+		if user.NodeId == "" || user.NodeId == ownNodeInfo.ID.String() {
+			continue
+		}
+		if bridge.IsBridged(user.Network) || user.NodeId == bridge.GatewayNodeID() {
+			continue
+		}
+		forwardToUser(user.Id, event.PUBLIC_POST_MENTION, ev, userRepo, streamer)
+	}
+}
+
+// listMentioned resolves what follows an @: a user id, which the mobile
+// clients insert, or a username. Usernames are not unique, so one may stand
+// for several users.
+func listMentioned(userRepo TweetUserFetcher, text string) []domain.User {
+	var (
+		users []domain.User
+		seen  = make(map[string]struct{})
+	)
+	for _, match := range tweetMentionRe.FindAllStringSubmatch(text, -1) {
+		name, isBridgedHandle := match[1], match[2] != ""
+		if _, ok := seen[strings.ToLower(name)]; ok || isBridgedHandle {
+			continue
+		}
+		seen[strings.ToLower(name)] = struct{}{}
+
+		found, err := findMentioned(userRepo, name)
+		if err != nil {
+			log.Errorf("mention: looking %s up: %v", name, err)
+			continue
+		}
+		for _, user := range found {
+			key := "id:" + user.Id
+			if _, ok := seen[key]; ok {
+				continue
+			}
+			seen[key] = struct{}{}
+			users = append(users, user)
+		}
+	}
+	return users
+}
+
+func findMentioned(userRepo TweetUserFetcher, name string) ([]domain.User, error) {
+	user, err := userRepo.Get(name)
+	if err == nil {
+		return []domain.User{user}, nil
+	}
+	if !errors.Is(err, database.ErrUserNotFound) {
+		return nil, err
+	}
+
+	var (
+		found  []domain.User
+		cursor string
+	)
+	for {
+		page, next, err := userRepo.Search(name, nil, &cursor)
+		if err != nil {
+			return nil, err
+		}
+		for _, user := range page {
+			if strings.EqualFold(user.Username, name) {
+				found = append(found, user)
+			}
+		}
+		if len(page) == 0 || next == "" || next == event.EndCursor {
+			return found, nil
+		}
+		cursor = next
 	}
 }
 
@@ -1443,7 +1561,7 @@ func StreamEditTweetHandler(
 			return nil, err
 		}
 		if isReply && existing.ParentUserId != nil {
-			go forwardToParentAuthor(*existing.ParentUserId, event.PUBLIC_POST_REPLY_EDIT, event.EditTweetEvent{
+			go forwardToUser(*existing.ParentUserId, event.PUBLIC_POST_REPLY_EDIT, event.EditTweetEvent{
 				TweetId:  existing.Id,
 				UserId:   existing.UserId,
 				ParentId: parent,

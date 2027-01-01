@@ -300,7 +300,7 @@ func TestStreamModerationResultHandler(t *testing.T) {
 	}
 	expectNoQuorum := func(t *testing.T, buf []byte) {
 		t.Helper()
-		if _, err := mustNotTouchState(t)(buf, nil); !errors.Is(err, event.ErrVerdictNoQuorum) {
+		if _, err := mustNotTouchState(t)(buf, nil); err == nil || err.Error() != event.ErrVerdictNoQuorum {
 			t.Fatalf("expected ErrVerdictNoQuorum, got: %v", err)
 		}
 	}

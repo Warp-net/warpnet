@@ -7,6 +7,7 @@ import Models
 import Network
 import StatusKit
 import SwiftUI
+import Voices
 
 @MainActor
 public struct AccountDetailView: View {
@@ -21,6 +22,7 @@ public struct AccountDetailView: View {
   @Environment(RouterPath.self) private var routerPath
 
   @State private var viewModel: AccountDetailViewModel
+  @State private var voices: VoicesModel
   @State private var isCurrentUser: Bool = false
   @State private var showBlockConfirmation: Bool = false
 
@@ -34,12 +36,14 @@ public struct AccountDetailView: View {
   /// When coming from a URL like a mention tap in a status.
   public init(accountId: String, scrollToTopSignal: Binding<Int>) {
     _viewModel = .init(initialValue: .init(accountId: accountId))
+    _voices = .init(initialValue: .init(userId: accountId))
     _scrollToTopSignal = scrollToTopSignal
   }
 
   /// When the account is already fetched by the parent caller.
   public init(account: Account, scrollToTopSignal: Binding<Int>) {
     _viewModel = .init(initialValue: .init(account: account))
+    _voices = .init(initialValue: .init(userId: account.id))
     _scrollToTopSignal = scrollToTopSignal
   }
 
@@ -70,10 +74,16 @@ public struct AccountDetailView: View {
         if viewModel.selectedTab == .statuses {
           pinnedPostsView
         }
-        StatusesListView(fetcher: viewModel,
-                         client: client,
-                         routerPath: routerPath)
+        if viewModel.selectedTab == .voices {
+          VoicesListView(model: voices)
+        } else {
+          StatusesListView(fetcher: viewModel,
+                           client: client,
+                           routerPath: routerPath)
+        }
       }
+      .voicesDialogs(voices)
+      .safeAreaInset(edge: .bottom) { VoicePanel() }
       .environment(\.defaultMinListRowHeight, 1)
       .listStyle(.plain)
       .scrollContentBackground(.hidden)
@@ -107,7 +117,11 @@ public struct AccountDetailView: View {
       Task {
         HapticManager.shared.fireHaptic(.dataRefresh(intensity: 0.3))
         await viewModel.fetchAccount()
-        await viewModel.fetchNewestStatuses(pullToRefresh: true)
+        if viewModel.selectedTab == .voices {
+          await voices.refresh()
+        } else {
+          await viewModel.fetchNewestStatuses(pullToRefresh: true)
+        }
         HapticManager.shared.fireHaptic(.dataRefresh(intensity: 0.7))
       }
     }

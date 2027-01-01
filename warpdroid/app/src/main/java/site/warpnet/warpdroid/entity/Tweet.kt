@@ -23,6 +23,7 @@ import site.warpnet.warpdroid.util.parseAsWarpnetHtml
 import com.squareup.moshi.Json
 import com.squareup.moshi.JsonClass
 import java.util.Date
+import site.warpnet.transport.dto.WarpnetVoice
 
 @Immutable
 @JsonClass(generateAdapter = true)
@@ -59,6 +60,7 @@ data class Tweet(
     @Json(name = "spoiler_text") val spoilerText: String,
     val visibility: Visibility,
     @Json(name = "media_attachments") val attachments: List<Attachment>,
+    val voices: List<WarpnetVoice> = emptyList(),
     val mentions: List<Mention>,
     // Use null to mark the absence of tags because of semantic differences in LinkHelper
     val tags: List<HashTag> = emptyList(),
@@ -80,7 +82,8 @@ data class Tweet(
     /** Set when Warpnet moderators hid the post: their reason, "" when none was given. */
     @Json(name = "hidden_reason") val hiddenReason: String? = null,
     /** A sponsored post's teaser: its content is sold and can't be opened here. */
-    @Json(name = "sponsored_teaser") val sponsoredTeaser: Boolean = false
+    @Json(name = "sponsored_teaser") val sponsoredTeaser: Boolean = false,
+    @Json(name = "is_sponsored") val isSponsored: Boolean = false
 ) {
 
     val actionableId: String

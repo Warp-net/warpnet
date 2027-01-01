@@ -7,6 +7,7 @@ import Models
 import Network
 import StatusKit
 import SwiftUI
+import Voices
 
 @MainActor
 public struct ExploreView: View {
@@ -15,6 +16,7 @@ public struct ExploreView: View {
   @Environment(RouterPath.self) private var routerPath
 
   @State private var viewModel = ExploreViewModel()
+  @State private var isVoicesTab = false
 
   @Binding var scrollToTopSignal: Int
 
@@ -27,7 +29,10 @@ public struct ExploreView: View {
       List {
         scrollToTopView
           .padding(.bottom, 4)
-        if !viewModel.isLoaded {
+        tabPicker
+        if isVoicesTab {
+          FoundVoicesView(query: viewModel.searchQuery)
+        } else if !viewModel.isLoaded {
           loadingView
         } else if !viewModel.searchQuery.isEmpty {
           if let results = viewModel.results[viewModel.searchQuery] {
@@ -81,9 +86,10 @@ public struct ExploreView: View {
       .searchable(text: $viewModel.searchQuery,
                   isPresented: $viewModel.isSearchPresented,
                   placement: .navigationBarDrawer(displayMode: .always),
-                  prompt: Text("explore.search.prompt"))
-      .task(id: viewModel.searchQuery) {
-        await viewModel.search()
+                  prompt: Text(isVoicesTab ? "warpnet.voices.search" : "explore.search.prompt"))
+      .safeAreaInset(edge: .bottom) { VoicePanel() }
+      .task(id: "\(isVoicesTab)\(viewModel.searchQuery)") {
+        if !isVoicesTab { await viewModel.search() }
       }
       .onChange(of: scrollToTopSignal) {
         if viewModel.scrollToTopVisible {
@@ -95,6 +101,17 @@ public struct ExploreView: View {
         }
       }
     }
+  }
+
+  private var tabPicker: some View {
+    Picker("explore.navigation-title", selection: $isVoicesTab) {
+      Text("explore.section.users").tag(false)
+      Text("warpnet.voices.tab").tag(true)
+    }
+    .pickerStyle(.segmented)
+    .labelsHidden()
+    .listRowBackground(theme.secondaryBackgroundColor)
+    .listRowSeparator(.hidden)
   }
 
   private var loadingView: some View {

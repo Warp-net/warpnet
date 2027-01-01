@@ -28,7 +28,6 @@ resulting from the use or misuse of this software.
 package database
 
 import (
-	"github.com/Warp-net/warpnet/core/ratelimit"
 	"github.com/Warp-net/warpnet/database/local-store"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/json"
@@ -146,32 +145,32 @@ func (repo *SettingsRepo) SetGatewaySettings(s domain.GatewaySettings) error {
 	return txn.Commit()
 }
 
-func (repo *SettingsRepo) GetRateLimitSettings() (ratelimit.Settings, error) {
+func (repo *SettingsRepo) GetRateLimitSettings() (domain.RateLimitSettings, error) {
 	txn, err := repo.db.NewTxn()
 	if err != nil {
-		return ratelimit.Settings{}, err
+		return domain.RateLimitSettings{}, err
 	}
 	defer txn.Rollback()
 	bt, err := txn.Get(local_store.NewPrefixBuilder(SettingsRepoName).
 		AddSubPrefix("ratelimit").
 		Build())
 	if local_store.IsNotFoundError(err) {
-		return ratelimit.Settings{}, nil
+		return domain.RateLimitSettings{}, nil
 	}
 	if err != nil {
-		return ratelimit.Settings{}, err
+		return domain.RateLimitSettings{}, err
 	}
 	if err := txn.Commit(); err != nil {
-		return ratelimit.Settings{}, err
+		return domain.RateLimitSettings{}, err
 	}
-	var s ratelimit.Settings
+	var s domain.RateLimitSettings
 	if err := json.Unmarshal(bt, &s); err != nil {
-		return ratelimit.Settings{}, err
+		return domain.RateLimitSettings{}, err
 	}
 	return s, nil
 }
 
-func (repo *SettingsRepo) SetRateLimitSettings(s ratelimit.Settings) error {
+func (repo *SettingsRepo) SetRateLimitSettings(s domain.RateLimitSettings) error {
 	bt, err := json.Marshal(s)
 	if err != nil {
 		return err

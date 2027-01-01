@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Warp-net/warpnet/core/stream"
+	"github.com/Warp-net/warpnet/core/voice"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
@@ -117,7 +118,7 @@ func TestStreamNewReplyHandler(t *testing.T) {
 			stubFollowChecker{},
 			userRepo,
 			notifier,
-			streamer, nil)
+			streamer, nil, &voice.Voices{})
 	}
 
 	t.Run("invalid payload", func(t *testing.T) {
@@ -472,7 +473,7 @@ func TestStreamNewReplyHandler_Public(t *testing.T) {
 			userRepo,
 			notifier,
 			stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner, ID: nodeID}},
-			stubPeersRatings{},
+			stubPeersRatings{}, &voice.Voices{},
 		)
 	}
 
@@ -583,7 +584,7 @@ func TestStreamNewReplyHandler_Public(t *testing.T) {
 			localParent,
 			stubModerationNotifier{},
 			stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner, ID: nodeID}},
-			stubPeersRatings{floored: nodeID},
+			stubPeersRatings{floored: nodeID}, &voice.Voices{},
 		)
 		video := "video-1"
 		ev := makeReply()
@@ -597,6 +598,23 @@ func TestStreamNewReplyHandler_Public(t *testing.T) {
 		}
 	})
 
+	t.Run("tells a floored peer why a reply of voices alone is refused", func(t *testing.T) {
+		h := StreamNewReplyHandler(
+			stubTweetRepo{},
+			localParent,
+			stubModerationNotifier{},
+			stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner, ID: nodeID}},
+			stubPeersRatings{floored: nodeID}, &voice.Voices{},
+		)
+		ev := makeReply()
+		ev.Text = ""
+		ev.Voices = []domain.Voice{newAttachedVoice(ev.UserId)}
+		_, err := h(marshal(t, ev), conn)
+		if err == nil || !strings.Contains(err.Error(), "low rating") {
+			t.Fatalf("expected the rating as the reason, got %v", err)
+		}
+	})
+
 	t.Run("keeps the media of a peer above the floor", func(t *testing.T) {
 		var stored domain.Tweet
 		h := StreamNewReplyHandler(
@@ -607,7 +625,7 @@ func TestStreamNewReplyHandler_Public(t *testing.T) {
 			localParent,
 			stubModerationNotifier{},
 			stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner, ID: nodeID}},
-			stubPeersRatings{floored: "another-node"},
+			stubPeersRatings{floored: "another-node"}, &voice.Voices{},
 		)
 		video := "video-1"
 		ev := makeReply()
@@ -647,7 +665,7 @@ func TestHandleNewReply_ForwardRoute(t *testing.T) {
 			stubFollowChecker{},
 			stubReplyUserRepo{},
 			stubModerationNotifier{},
-			streamer, nil)
+			streamer, nil, &voice.Voices{})
 	}
 
 	t.Run("uses the public reply route", func(t *testing.T) {

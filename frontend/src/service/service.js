@@ -30,6 +30,8 @@ import {DEFAULT_REACTION} from "@/lib/emoji";
 import {isOwnTweetEcho} from "@/lib/network";
 import {resetScreenLock} from "@/lib/screen-lock";
 import {isWalletHidden, storeWalletHidden} from "@/lib/wallet";
+import {voiceCache} from "@/lib/voice/cache";
+import {explainVoiceError} from "@/lib/voice/errors";
 import {t} from "@/i18n";
 
 export const PUBLIC_GET_TWEET = "/public/get/tweet/0.0.0"
@@ -136,6 +138,20 @@ export const PRIVATE_POST_UPLOAD_IMAGE = "/private/post/image/0.0.0"
 export const PUBLIC_GET_IMAGE = "/public/get/image/0.0.0"
 export const PRIVATE_POST_UPLOAD_VIDEO = "/private/post/video/0.0.0"
 export const PUBLIC_GET_VIDEO = "/public/get/video/0.0.0"
+export const PRIVATE_POST_UPLOAD_VOICE = "/private/post/voice/upload/0.0.0"
+export const PRIVATE_POST_VOICE_EDIT = "/private/post/voice/edit/0.0.0"
+export const PRIVATE_POST_VOICE_MOVE = "/private/post/voice/move/0.0.0"
+export const PRIVATE_POST_VOICE_COPY = "/private/post/voice/copy/0.0.0"
+export const PRIVATE_POST_VOICE_ALBUM = "/private/post/voice/album/0.0.0"
+export const PRIVATE_POST_VOICE_STATUS = "/private/post/voice/status/0.0.0"
+export const PRIVATE_GET_VOICE_SEARCH = "/private/get/voice/search/0.0.0"
+export const PRIVATE_GET_VOICE_UPDATES = "/private/get/voice/updates/0.0.0"
+export const PRIVATE_DELETE_VOICE_ALBUM = "/private/delete/voice/album/0.0.0"
+export const PRIVATE_DELETE_VOICE = "/private/delete/voice/0.0.0"
+export const PUBLIC_GET_VOICES = "/public/get/voices/0.0.0"
+export const PUBLIC_GET_VOICE = "/public/get/voice/0.0.0"
+export const PUBLIC_GET_VOICE_STATUS = "/public/get/voice/status/0.0.0"
+export const PUBLIC_GET_VOICE_AUDIO = "/public/get/voice/audio/0.0.0"
 export const PRIVATE_POST_UPLOAD_CHAT_IMAGE = "/private/post/chat/image/0.0.0"
 export const PUBLIC_GET_CHAT_IMAGE = "/public/get/chat/image/0.0.0"
 export const PRIVATE_POST_UPLOAD_CHAT_VIDEO = "/private/post/chat/video/0.0.0"
@@ -197,6 +213,8 @@ const bookmarkedIdsCache = new Set();
 let bookmarkedCachePrimed = false;
 let bookmarksPrimePromise = null;
 const defaultLimit = 20
+const voicesPageLimit = 50
+const voiceNotFound = "voice not found"
 const endCursor = "end"
 
 // Tracks in-flight POST requests so duplicate submissions (e.g. a user
@@ -550,6 +568,7 @@ export const warpnetService = {
         try {
             localStorage.removeItem(`first_run_seen`)
         } catch (e) {}
+        await voiceCache.clear()
     },
 
     async getProfile(userId, nodeId) {
@@ -918,6 +937,97 @@ export const warpnetService = {
             size: result.size || 0,
             deferred: !!result.deferred,
         };
+    },
+
+    async uploadVoice(file) {
+        const result = await this.sendVoiceRequest(PRIVATE_POST_UPLOAD_VOICE, {
+            file_name: file.name,
+            data: Buffer.from(await file.arrayBuffer()).toString('base64'),
+        });
+        return {voice: result.voice, isDuplicate: !!result.is_duplicate};
+    },
+
+    async editVoice({id, speaker, title, album}) {
+        return this.sendVoiceRequest(PRIVATE_POST_VOICE_EDIT, {voice_id: id, speaker, title, album});
+    },
+
+    async moveVoice({voiceId, beforeId}) {
+        return this.sendVoiceRequest(PRIVATE_POST_VOICE_MOVE, {voice_id: voiceId, before_id: beforeId});
+    },
+
+    async copyVoice(voice) {
+        const result = await this.sendVoiceRequest(PRIVATE_POST_VOICE_COPY, {voice});
+        return result.voice;
+    },
+
+    async deleteVoice(voiceId) {
+        return this.sendVoiceRequest(PRIVATE_DELETE_VOICE, {voice_id: voiceId});
+    },
+
+    async isVoiceDeleted(voice) {
+        try {
+            await this.sendVoiceRequest(PUBLIC_GET_VOICE, {user_id: voice.user_id, voice_id: voice.id});
+            return false;
+        } catch (err) {
+            return !!err?.message?.includes(voiceNotFound);
+        }
+    },
+
+    async renameAlbum({speaker, album, title}) {
+        return this.sendVoiceRequest(PRIVATE_POST_VOICE_ALBUM, {speaker, album, title});
+    },
+
+    async deleteAlbum({speaker, album}) {
+        return this.sendVoiceRequest(PRIVATE_DELETE_VOICE_ALBUM, {speaker, album});
+    },
+
+    async setVoiceStatus(voice) {
+        return this.sendVoiceRequest(PRIVATE_POST_VOICE_STATUS, {voice: voice || undefined});
+    },
+
+    async getVoiceStatus(userId) {
+        const result = await this.sendVoiceRequest(PUBLIC_GET_VOICE_STATUS, {user_id: userId});
+        return result.voice || null;
+    },
+
+    async searchVoices({query, isNetwork = false}) {
+        const result = await this.sendVoiceRequest(PRIVATE_GET_VOICE_SEARCH, {query, is_network: isNetwork});
+        return {near: result.near || [], network: result.network || [], isLimited: !!result.is_limited};
+    },
+
+    async getVoiceUpdates({offset = 0}) {
+        return this.getVoicesPage(PRIVATE_GET_VOICE_UPDATES, {}, offset);
+    },
+
+    async getVoices({userId, offset = 0}) {
+        return this.getVoicesPage(PUBLIC_GET_VOICES, {user_id: userId}, offset);
+    },
+
+    async getVoicesPage(path, body, offset) {
+        const result = await this.sendVoiceRequest(path, {
+            ...body,
+            cursor: String(offset),
+            limit: voicesPageLimit,
+        });
+        return {
+            voices: result.voices || [],
+            total: result.total || 0,
+            hasMore: !!result.cursor && result.cursor !== endCursor,
+            isOffline: !!result.is_offline,
+        };
+    },
+
+    async getVoiceSound({userId, audioKey, offset}) {
+        const result = await this.sendVoiceRequest(PUBLIC_GET_VOICE_AUDIO, {user_id: userId, audio_key: audioKey, offset});
+        return {size: result.size || 0, data: new Uint8Array(Buffer.from(result.data || '', 'base64'))};
+    },
+
+    async sendVoiceRequest(path, body) {
+        const result = await this.sendToNode({path, body});
+        if (result?.code && result.message) {
+            throw new Error(explainVoiceError(result.message));
+        }
+        return result || {};
     },
 
     async getMyTimeline(cursorReset) {
@@ -2058,7 +2168,7 @@ export const warpnetService = {
     },
 
     // price is in the wallet token's base units.
-    async createTweet({text, imageKeys, videoKey, poll, price}) {
+    async createTweet({text, imageKeys, videoKey, poll, price, voices}) {
         const owner = this.getOwnerProfile()
 
         const request ={
@@ -2073,6 +2183,9 @@ export const warpnetService = {
         }
         if (videoKey) {
             request.body.video_key = videoKey;
+        }
+        if (voices?.length) {
+            request.body.voices = voices;
         }
         if (poll) {
             request.body.poll = {
@@ -2089,6 +2202,9 @@ export const warpnetService = {
         // then drop a draft that was never posted.
         if (price && (!resp || resp.code || !resp.id)) {
             throw new Error(t("Your node can't publish sponsored tweets yet."));
+        }
+        if (voices?.length && !resp?.id) {
+            throw new Error(resp?.message ? explainVoiceError(resp.message) : t("Couldn't send the voice messages"));
         }
         return resp;
     },
@@ -2343,7 +2459,7 @@ export const warpnetService = {
 
     // create reply — a reply is a tweet with a parent, posted through the
     // tweet route; the backend routes it into the thread by its parent_id.
-    async replyTweet({rootId, parentId, parentUserId, text}) {
+    async replyTweet({rootId, parentId, parentUserId, text, voices}) {
         const owner = this.getOwnerProfile()
 
         const request = {
@@ -2358,7 +2474,13 @@ export const warpnetService = {
                 created_at: new Date().toISOString(),
             },
         }
+        if (voices?.length) {
+            request.body.voices = voices;
+        }
         const created = await this.sendToNode(request);
+        if (voices?.length && !created?.id) {
+            throw new Error(created?.message ? explainVoiceError(created.message) : t("Couldn't send the voice messages"));
+        }
         tweetStatsReads.delete(parentId)
         tweetStatsReads.delete(rootId)
         return created
@@ -2592,7 +2714,7 @@ export const warpnetService = {
         localStorage.removeItem(cacheKey)
     },
 
-    async retweetTweet({tweetId, userId, username, text, comment, parentId, imageKeys, videoKey}) {
+    async retweetTweet({tweetId, userId, username, text, comment, parentId, imageKeys, videoKey, voices}) {
         const owner = this.getOwnerProfile()
         tweetId = sourceTweetId(tweetId)
 
@@ -2628,6 +2750,7 @@ export const warpnetService = {
                 parent_id: parentId,
                 image_keys: imageKeys,
                 video_key: videoKey,
+                voices: voices,
                 retweeted_by: owner.user_id,
                 created_at: new Date().toISOString(),
                 root_id: "",

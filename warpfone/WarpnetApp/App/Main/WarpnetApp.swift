@@ -27,6 +27,7 @@ struct WarpnetApp: App {
   @State var watcher = StreamWatcher.shared
   @State var quickLook = QuickLook.shared
   @State var theme = Theme.shared
+  @State var voicePlayer = VoicePlayer.shared
   
   @State var selectedTab: Tab = .timeline
   @State var appRouterPath = RouterPath()
@@ -39,6 +40,8 @@ struct WarpnetApp: App {
   func setNewClientsInEnv(client: Client) {
     WarpnetDataLoader.shared.setClient(client)
     WarpnetVideoLoader.shared.setClient(client)
+    VoicePlayer.shared.setClient(client)
+    VoiceCopier.shared.setClient(client)
     currentAccount.setClient(client: client)
     currentInstance.setClient(client: client)
     if client.isAuth {
@@ -56,8 +59,10 @@ struct WarpnetApp: App {
     case .background:
       watcher.stopWatching()
       BackgroundRefresh.schedule()
-      Task {
-        await pairing.pause()
+      if !VoicePlayer.shared.isPlaying {
+        Task {
+          await pairing.pause()
+        }
       }
     case .active:
       ScreenCaptureGuard.protectWindows()
@@ -80,6 +85,16 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
     WarpnetDataLoader.install()
     WarpnetVideoLoader.install()
     BackgroundRefresh.register()
+    VoicePlayer.shared.onPlayingChanged = { isPlaying in
+      guard UIApplication.shared.applicationState == .background else { return }
+      Task {
+        if isPlaying {
+          await PairingModel.shared.resume()
+        } else {
+          await PairingModel.shared.pause()
+        }
+      }
+    }
     UNUserNotificationCenter.current().delegate = self
     return true
   }

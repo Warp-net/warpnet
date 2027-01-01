@@ -29,6 +29,7 @@ import WarpnetTransport
 
   public let server: String
   public let session: WarpnetSession?
+  public let voices: VoicesRepository?
   private let router: WarpnetRouter?
   private let decoder = JSONDecoder()
 
@@ -41,7 +42,9 @@ import WarpnetTransport
   public init(server: String, session: WarpnetSession? = nil) {
     self.server = server
     self.session = session
-    router = session.map { WarpnetRouter(session: $0) }
+    let router = session.map { WarpnetRouter(session: $0) }
+    self.router = router
+    voices = router.map { VoicesRepository(repository: $0.repository) }
     decoder.keyDecodingStrategy = .convertFromSnakeCase
   }
 

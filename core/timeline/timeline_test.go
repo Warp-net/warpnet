@@ -380,6 +380,23 @@ func TestIngestTweet(t *testing.T) {
 		assert.Empty(t, stored.ImageKeys)
 	})
 
+	t.Run("nothing but voices of a floored node is not stored", func(t *testing.T) {
+		t.Parallel()
+		e := newEnv(t)
+		e.publish("t1")
+		tweet := e.net.tweets["t1"]
+		tweet.Text, tweet.Voices = "", []domain.Voice{{Id: "v"}}
+		e.net.tweets["t1"] = tweet
+
+		require.NoError(t, e.tl.IngestTweet(friend, recommendation("t1"), false))
+		_, isStored := e.store.get("t1")
+		assert.False(t, isStored)
+
+		_, isAdded, err := e.tl.AddTweet(domain.Tweet{Id: "t2", UserId: friend, Voices: tweet.Voices}, false)
+		require.NoError(t, err)
+		assert.False(t, isAdded)
+	})
+
 	t.Run("malformed", func(t *testing.T) {
 		t.Parallel()
 		e := newEnv(t)

@@ -41,7 +41,7 @@ resulting from the use or misuse of this software.
             <i class="fas fa-search absolute mt-3 ml-5 text-m text-light"></i>
             <input
               class="pl-12 rounded-full w-full p-2 bg-lighter text-m focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue"
-              :placeholder="$t('Search Warpnet')"
+              :placeholder="mode === 'Voices' ? $t('Search voices') : $t('Search Warpnet')"
               type="search"
               v-model="query"
               v-on:keyup.enter="submit()"
@@ -58,13 +58,21 @@ resulting from the use or misuse of this software.
             >
               {{ $t('People') }}
             </button>
+            <button
+              @click="submit('Voices')"
+              class="w-full text-dark font-bold border-b-2 p-1 md:px-5 md:py-4 hover:bg-lightblue"
+              :class="`${this.mode === 'Voices' ? 'border-blue' : ''}`"
+            >
+              {{ $t('Voices') }}
+            </button>
           </div>
         </div>
 
+        <VoiceResults v-if="mode === 'Voices'" :query="query.trim()" />
         <Loader :loading="loading" />
 
         <div
-          v-if="!loading && searchError && submitted"
+          v-if="mode !== 'Voices' && !loading && searchError && submitted"
           class="flex flex-col items-center justify-center w-full pt-10"
         >
           <div class="w-3/5 text-center">
@@ -75,7 +83,7 @@ resulting from the use or misuse of this software.
         </div>
 
         <div
-          v-else-if="!loading && results.length === 0 && submitted"
+          v-else-if="mode !== 'Voices' && !loading && results.length === 0 && submitted"
           class="flex flex-col items-center justify-center w-full pt-10"
         >
           <div class="w-3/5">
@@ -86,7 +94,7 @@ resulting from the use or misuse of this software.
           </div>
         </div>
 
-        <Users :users="results" :loading="loading" />
+        <Users v-if="mode !== 'Voices'" :users="results" :loading="loading" />
       </div>
 
       <div
@@ -100,6 +108,7 @@ resulting from the use or misuse of this software.
 import SideNav from "../components/SideNav.vue";
 import Users from "../components/Users.vue";
 import Loader from "../components/Loader.vue";
+import VoiceResults from "../components/VoiceResults.vue";
 import {warpnetService} from "@/service/service";
 import {fediverseHandle} from "@/lib/network";
 
@@ -109,6 +118,7 @@ export default {
     SideNav,
     Users,
     Loader,
+    VoiceResults,
   },
   data() {
     return {
@@ -135,6 +145,11 @@ export default {
     async submit(m = this.mode, lookup = true) {
       if (this._debounce) clearTimeout(this._debounce);
       this.mode = m;
+      if (m === 'Voices') {
+        this._seq = (this._seq || 0) + 1;
+        this.loading = false;
+        return;
+      }
       this.submitted = true;
       this.cursor = '';
       this.results = [];
@@ -187,7 +202,7 @@ export default {
       }
     },
     async loadMore() {
-      if (this.loading || !this.cursor || this.cursor === 'end') return;
+      if (this.mode === 'Voices' || this.loading || !this.cursor || this.cursor === 'end') return;
       await this.runSearch(false);
     },
   },
@@ -197,7 +212,7 @@ export default {
     query() {
       if (this._debounce) clearTimeout(this._debounce);
       const q = (this.query || '').trim();
-      if (q.length < 2) return;
+      if (q.length < 2 || this.mode === 'Voices') return;
       this._debounce = setTimeout(() => this.submit(this.mode, false), 400);
     },
   },

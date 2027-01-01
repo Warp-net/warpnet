@@ -38,7 +38,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/Warp-net/warpnet/core/wallet"
 	"github.com/Warp-net/warpnet/database/local-store"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/security"
@@ -481,9 +480,10 @@ func newDiskAccount(t *testing.T) (*local_store.DB, string) {
 
 func walletSeed(t *testing.T, repo *AuthRepo) string {
 	t.Helper()
-	seed, err := wallet.DeriveSeed(repo.GetOwner(), repo.GetFirstNodePrivateKey(), "testnet")
-	require.NoError(t, err)
-	return seed
+	owner := repo.GetOwner()
+	require.NotEmpty(t, owner.Login)
+	seed := security.DeriveWalletSeed(repo.GetFirstNodePrivateKey(), "testnet", owner.Login)
+	return hex.EncodeToString(seed)
 }
 
 func nodeIdOf(t *testing.T, key ed25519.PrivateKey) string {

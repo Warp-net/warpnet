@@ -165,7 +165,7 @@ func (r *Restorer) RestoreAccount(ev event.RestoreEvent) (event.RestoreResponse,
 		return event.RestoreResponse{}, identity.ErrNodeIdChangeConflict
 	}
 
-	candidate.User.Network = database.DefaultWarpnetUserNetwork
+	candidate.User.Network = warpnet.WarpnetName
 
 	// an account with a signed profile signs its tweets too, so the unsigned ones need the user's word
 	isUnsignedAllowed := ev.IsUnsignedAllowed || !candidate.IsProfileSigned

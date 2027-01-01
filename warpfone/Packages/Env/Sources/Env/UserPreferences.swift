@@ -18,6 +18,8 @@ import SwiftUI
     @AppStorage("mute_video") public var muteVideo = true
     @AppStorage("show_unfamiliar_media") public var showUnfamiliarMedia = false
 
+    @AppStorage(VoiceStore.limitKey) public var voiceCacheMegabytes = VoiceStore.defaultLimit
+
     @AppStorage("haptic_tab") public var hapticTabSelectionEnabled = true
     @AppStorage("haptic_timeline") public var hapticTimelineEnabled = true
     @AppStorage("haptic_button_press") public var hapticButtonPressEnabled = true
@@ -97,6 +99,12 @@ import SwiftUI
   public var showUnfamiliarMedia: Bool {
     didSet {
       storage.showUnfamiliarMedia = showUnfamiliarMedia
+    }
+  }
+
+  public var voiceCacheMegabytes: Int {
+    didSet {
+      storage.voiceCacheMegabytes = voiceCacheMegabytes
     }
   }
 
@@ -221,6 +229,7 @@ import SwiftUI
     isSocialKeyboardEnabled = storage.isSocialKeyboardEnabled
     autoPlayVideo = storage.autoPlayVideo
     showUnfamiliarMedia = storage.showUnfamiliarMedia
+    voiceCacheMegabytes = storage.voiceCacheMegabytes
     hapticTabSelectionEnabled = storage.hapticTabSelectionEnabled
     hapticTimelineEnabled = storage.hapticTimelineEnabled
     hapticButtonPressEnabled = storage.hapticButtonPressEnabled

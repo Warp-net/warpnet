@@ -19,16 +19,22 @@ import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
 import androidx.viewpager2.adapter.FragmentStateAdapter
 import site.warpnet.warpdroid.components.search.fragments.SearchAccountsFragment
+import site.warpnet.warpdroid.components.voices.SearchVoicesFragment
 
 class SearchPagerAdapter(activity: FragmentActivity) : FragmentStateAdapter(activity) {
 
     override fun createFragment(position: Int): Fragment {
-        // Warpnet has no tweet search, so accounts are the only page.
+        // Warpnet has no tweet search.
         return when (position) {
             0 -> SearchAccountsFragment.newInstance()
+            VOICES_PAGE -> SearchVoicesFragment()
             else -> throw IllegalArgumentException("Unknown page index: $position")
         }
     }
 
-    override fun getItemCount() = 1
+    override fun getItemCount() = 2
+
+    companion object {
+        const val VOICES_PAGE = 1
+    }
 }

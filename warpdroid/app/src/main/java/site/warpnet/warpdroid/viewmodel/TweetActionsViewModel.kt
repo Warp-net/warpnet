@@ -95,6 +95,7 @@ abstract class TweetActionsViewModel(
                     sourceText = source.content,
                     sourceUsername = source.account.displayName?.ifBlank { source.account.username }
                         ?: source.account.username,
+                    sourceVoices = source.voices,
                 )
             } else {
                 warpnetApi.unretweetStatus(source.id, source.account.id)
@@ -318,7 +319,8 @@ abstract class TweetActionsViewModel(
                             sensitive = sourceStatus.sensitive,
                             modifiedInitialState = true,
                             language = sourceStatus.language,
-                            kind = ComposeActivity.ComposeKind.NEW
+                            kind = ComposeActivity.ComposeKind.NEW,
+                            voices = status.voices
                         )
                         _startComposing.emit(composeOptions)
                     },

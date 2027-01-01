@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Warp-net/warpnet/core/timeline"
+	"github.com/Warp-net/warpnet/core/voice"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
@@ -38,7 +39,7 @@ func TestStreamTimelineTweetHandler(t *testing.T) {
 				stubFollowChecker{following: following}),
 			users,
 			stubPeersRatings{},
-			&stubImageHashes{})
+			&stubImageHashes{}, &voice.Voices{})
 	}
 
 	t.Run("sent by its author's node", func(t *testing.T) {
@@ -114,7 +115,7 @@ func TestStreamTimelineTweetHandler_FlooredPeerMedia(t *testing.T) {
 				stubFollowChecker{following: true}),
 			users,
 			ratings,
-			&stubImageHashes{},
+			&stubImageHashes{}, &voice.Voices{},
 		)(marshal(t, ev), conn)
 		require.NoError(t, err)
 		return stored

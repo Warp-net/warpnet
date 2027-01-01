@@ -18,10 +18,12 @@ import site.warpnet.transport.dto.GetMessagesEvent
 import site.warpnet.transport.dto.GetMessagesResponse
 import site.warpnet.transport.dto.GetTweetStatsEvent
 import site.warpnet.transport.dto.GetUserEvent
+import site.warpnet.transport.dto.GetVoicesEvent
 import site.warpnet.transport.dto.NewMessageEvent
 import site.warpnet.transport.dto.ReactionEvent
 import site.warpnet.transport.dto.TweetStatsResponse
 import site.warpnet.transport.dto.TweetsResponse
+import site.warpnet.transport.dto.VoicesResponse
 import site.warpnet.transport.dto.WarpnetTweet
 import site.warpnet.transport.dto.WarpnetUser
 
@@ -141,6 +143,20 @@ class DemoBindingTest {
         )!!
 
         assertFalse(mine.tweets.any { it.text == "gone" })
+        assertTrue(node.calls.isEmpty())
+    }
+
+    @Test
+    fun `the demo shows an empty voices tab`() = runBlocking {
+        val node = NodeBinding()
+        val client = demoClient(DemoBinding(node))
+
+        val voices = moshi.adapter<VoicesResponse>().fromJson(
+            client.request(ProtocolIds.PUBLIC_GET_VOICES, moshi.adapter<GetVoicesEvent>().toJson(GetVoicesEvent(owner, 50, "0"))),
+        )!!
+
+        assertTrue(voices.voices.orEmpty().isEmpty())
+        assertEquals(0, voices.total)
         assertTrue(node.calls.isEmpty())
     }
 

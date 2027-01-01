@@ -8,6 +8,7 @@ import (
 
 	"github.com/Warp-net/warpnet/core/identity"
 	"github.com/Warp-net/warpnet/core/stream"
+	"github.com/Warp-net/warpnet/core/voice"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
 	local_store "github.com/Warp-net/warpnet/database/local-store"
@@ -55,7 +56,7 @@ func TestTheOwnersNodeSignsWhatLeavesIt(t *testing.T) {
 		h := StreamNewTweetHandler(broadcaster, auth, stubTweetRepo{createFn: func(_ string, tweet domain.Tweet) (domain.Tweet, error) {
 			tweet.Id = "new"
 			return tweet, nil
-		}}, stubTimelineRepo{}, stubFollowChecker{}, stubTweetUserRepo{}, stubModerationNotifier{}, stubStreamer{}, nil)
+		}}, stubTimelineRepo{}, stubFollowChecker{}, stubTweetUserRepo{}, stubModerationNotifier{}, stubStreamer{}, nil, &voice.Voices{})
 		_, err := h(marshal(t, event.NewTweetEvent{UserId: "user", Text: "hello"}), nil)
 		require.NoError(t, err)
 		signed, err := identity.NewVerifier(signerNodeIds...).VerifyTweet(published.SignedRecord)

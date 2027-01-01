@@ -53,7 +53,7 @@ actor WarpnetRepository {
   private static let maxConcurrentRequests = 8
   private static let filtersTTL: TimeInterval = 300
 
-  private let session: WarpnetSession
+  let session: WarpnetSession
   private let defaults: UserDefaults
   private var users = LRUCache<String, WarpnetUser>(maxCost: 256, ttl: 300)
   private var tweets = LRUCache<String, WarpnetTweet>(maxCost: 512, ttl: 6 * 3600)

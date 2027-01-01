@@ -63,6 +63,7 @@ const (
 	// is signed.
 	paymentLifetime = wallet.PayTimeout + 2*time.Minute
 
+	ErrAuthorWalletOff  warpnet.WarpError = "order: the author has no wallet turned on and takes no payments"
 	ErrChainUnavailable warpnet.WarpError = "order: the TRON network cannot be reached, nothing was paid; try again later"
 	ErrPaymentUnknown   warpnet.WarpError = "order: the payment got no answer and may have gone through, so nothing is sent again before the chain is checked; try again in a few minutes"
 	ErrPaymentPending   warpnet.WarpError = "order: the payment is on chain and its transaction is being looked up; try again in a minute"
@@ -542,7 +543,7 @@ func authorAddress(streamer SponsoredStreamer, author domain.User, network, paye
 		return "", "", err
 	}
 	var possibleError event.ResponseError
-	if _ = json.Unmarshal(resp, &possibleError); possibleError.Message == ErrPeerWalletOff.Error() {
+	if _ = json.Unmarshal(resp, &possibleError); possibleError.Message == wallet.ErrPeerTurnedOff.Error() {
 		return "", "", ErrAuthorWalletOff
 	}
 	if possibleError.Message != "" {

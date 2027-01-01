@@ -67,6 +67,8 @@ import site.warpnet.warpdroid.ViewMediaActivity
 import site.warpnet.warpdroid.components.accountlist.AccountListActivity
 import site.warpnet.warpdroid.components.chats.ChatMessagesActivity
 import site.warpnet.warpdroid.components.compose.ComposeActivity
+import site.warpnet.warpdroid.components.voices.VoicePanel
+import site.warpnet.warpdroid.components.voices.VoiceStatusLine
 import site.warpnet.warpdroid.databinding.ActivityAccountBinding
 import site.warpnet.warpdroid.db.DraftsAlert
 import site.warpnet.warpdroid.db.entity.AccountEntity
@@ -77,6 +79,7 @@ import site.warpnet.warpdroid.interfaces.ActionButtonActivity
 import site.warpnet.warpdroid.interfaces.LinkListener
 import site.warpnet.warpdroid.interfaces.ReselectableFragment
 import site.warpnet.warpdroid.settings.PrefKeys
+import site.warpnet.warpdroid.ui.WarpdroidTheme
 import site.warpnet.warpdroid.util.Error
 import site.warpnet.warpdroid.util.Loading
 import site.warpnet.warpdroid.util.Success
@@ -167,6 +170,12 @@ class AccountActivity : BottomSheetActivity(), ActionButtonActivity, MenuProvide
         handleWindowInsets()
         setupToolbar()
         setupTabs()
+        binding.accountVoiceStatus.setContent {
+            WarpdroidTheme { VoiceStatusLine(viewModel.accountId) }
+        }
+        binding.accountVoicePanel.setContent {
+            WarpdroidTheme { VoicePanel() }
+        }
         setupAccountViews()
         setupRefreshLayout()
         subscribeObservables()
@@ -253,7 +262,8 @@ class AccountActivity : BottomSheetActivity(), ActionButtonActivity, MenuProvide
                 getString(R.string.title_posts),
                 getString(R.string.title_posts_with_replies),
                 getString(R.string.title_posts_pinned),
-                getString(R.string.title_media)
+                getString(R.string.title_media),
+                getString(R.string.title_voices)
             )
 
         TabLayoutMediator(

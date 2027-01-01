@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Warp-net/warpnet/core/bridge"
+	"github.com/Warp-net/warpnet/core/voice"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
@@ -75,11 +76,15 @@ func TestMentionedUsers(t *testing.T) {
 		"nobody known":                  {"@nobody", nil},
 	} {
 		t.Run(name, func(t *testing.T) {
-			var got []string
-			for _, u := range mentionedUsers(repo, tc.text) {
-				got = append(got, u.Id)
+			var inTweet, inQuote []string
+			for _, u := range listMentioned(repo, tc.text) {
+				inTweet = append(inTweet, u.Id)
 			}
-			require.Equal(t, tc.want, got)
+			for _, u := range listMentionedInQuote(repo, tc.text) {
+				inQuote = append(inQuote, u.Id)
+			}
+			require.Equal(t, tc.want, inTweet)
+			require.Equal(t, tc.want, inQuote)
 		})
 	}
 }
@@ -114,7 +119,7 @@ func TestOwnTweetReachesTheMentioned(t *testing.T) {
 	newTweet := func(streamer stubStreamer) warpnet.WarpHandlerFunc {
 		return StreamNewTweetHandler(
 			stubTweetBroadcaster{}, stubAuth{owner: domain.Owner{UserId: mentionOwner}}, stubTweetRepo{}, stubTimelineRepo{},
-			stubFollowChecker{following: true}, users, stubModerationNotifier{}, streamer, nil,
+			stubFollowChecker{following: true}, users, stubModerationNotifier{}, streamer, nil, &voice.Voices{},
 		)
 	}
 
@@ -150,7 +155,7 @@ func TestOwnTweetReachesTheMentioned(t *testing.T) {
 		h := StreamNewReTweetHandler(users, stubReTweetRepo{newRetweetFn: func(tweet domain.Tweet) (domain.Tweet, error) {
 			tweet.Id = "q1"
 			return tweet, nil
-		}}, stubTimelineRepo{}, stubModerationNotifier{}, streamer)
+		}}, stubTimelineRepo{}, stubModerationNotifier{}, streamer, &voice.Voices{})
 		_, err := h(marshal(t, event.NewRetweetEvent{
 			Id: quoted, UserId: owner, RetweetedBy: &owner, Text: text, QuotedTweetId: &quoted, QuotedUserId: &carol,
 		}), senderConn(t))

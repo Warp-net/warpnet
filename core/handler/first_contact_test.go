@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Warp-net/warpnet/core/stream"
+	"github.com/Warp-net/warpnet/core/voice"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
@@ -81,7 +82,7 @@ func TestFirstContactActor(t *testing.T) {
 				return marshal(t, bridgedUser(gatewayNode.String())), nil
 			},
 		}
-		h := StreamNewReplyHandler(stubTweetRepo{}, unknownActor(&created), stubModerationNotifier{}, streamer, stubPeersRatings{})
+		h := StreamNewReplyHandler(stubTweetRepo{}, unknownActor(&created), stubModerationNotifier{}, streamer, stubPeersRatings{}, &voice.Voices{})
 
 		resp, err := h(marshal(t, reply()), fromGateway)
 		if err != nil {
@@ -109,7 +110,7 @@ func TestFirstContactActor(t *testing.T) {
 				return marshal(t, bridgedUser("somebody-elses-node")), nil
 			},
 		}
-		h := StreamNewReplyHandler(stubTweetRepo{}, unknownActor(&created), stubModerationNotifier{}, streamer, stubPeersRatings{})
+		h := StreamNewReplyHandler(stubTweetRepo{}, unknownActor(&created), stubModerationNotifier{}, streamer, stubPeersRatings{}, &voice.Voices{})
 
 		if _, err := h(marshal(t, reply()), fromGateway); !errors.Is(err, warpnet.ErrForeignAuthor) {
 			t.Fatalf("expected ErrForeignAuthor, got %v", err)
@@ -124,7 +125,7 @@ func TestFirstContactActor(t *testing.T) {
 				return nil, errors.New("no such user")
 			},
 		}
-		h := StreamNewReplyHandler(stubTweetRepo{}, unknownActor(&created), stubModerationNotifier{}, streamer, stubPeersRatings{})
+		h := StreamNewReplyHandler(stubTweetRepo{}, unknownActor(&created), stubModerationNotifier{}, streamer, stubPeersRatings{}, &voice.Voices{})
 
 		if _, err := h(marshal(t, reply()), fromGateway); !errors.Is(err, warpnet.ErrForeignAuthor) {
 			t.Fatalf("expected ErrForeignAuthor, got %v", err)

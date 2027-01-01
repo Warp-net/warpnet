@@ -103,6 +103,7 @@ extension StatusEditor {
     @ObservationIgnored private var mediaAwaitingNotice: [() -> Void] = []
 
     var mediaContainers: [MediaContainer] = []
+    var voices: [Voice] = []
     var replyToStatus: Status?
     var embeddedStatus: Status?
 
@@ -111,7 +112,7 @@ extension StatusEditor {
 
     var canPost: Bool {
       let length = statusText.string.utf8.count
-      return length > 0 && length <= (CurrentInstance.shared.instance?.configuration?.statuses.maxCharacters ?? 2048)
+      return (length > 0 || !voices.isEmpty) && length <= (CurrentInstance.shared.instance?.configuration?.statuses.maxCharacters ?? 2048)
     }
 
     var shouldDisablePollButton: Bool {
@@ -125,7 +126,7 @@ extension StatusEditor {
         modifiedStatusText = String(modifiedStatusText.dropFirst(mentionString.count))
       }
 
-      return !modifiedStatusText.isEmpty
+      return !modifiedStatusText.isEmpty || !voices.isEmpty
     }
 
     var mentionsSuggestions: [Account] = []
@@ -172,7 +173,8 @@ extension StatusEditor {
                               inReplyToId: mode.inReplyToId,
                               mediaIds: mediaContainers.compactMap { $0.mediaAttachment?.id },
                               poll: pollData,
-                              quotedStatusId: quotedStatusId)
+                              quotedStatusId: quotedStatusId,
+                              voices: voices)
         switch mode {
         case .new, .replyTo, .quote, .mention, .redraft:
           postStatus = try await client.post(endpoint: Statuses.postStatus(json: data))
@@ -280,6 +282,9 @@ extension StatusEditor {
             mediaAttachment: $0,
             error: nil
           )
+        }
+        if mode.acceptsVoices {
+          voices = status.voices ?? []
         }
       case let .quote(status):
         embeddedStatus = status

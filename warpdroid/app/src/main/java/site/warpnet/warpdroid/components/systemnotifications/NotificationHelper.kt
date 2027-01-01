@@ -781,7 +781,8 @@ class NotificationHelper @Inject constructor(
             mentionedUsernames = mentionedUsernames,
             modifiedInitialState = true,
             language = actionableStatus.language,
-            kind = ComposeActivity.ComposeKind.NEW
+            kind = ComposeActivity.ComposeKind.NEW,
+            isReplyToSponsored = actionableStatus.isSponsored
         )
 
         val composeIntent = composeIntent(context, composeOptions, account.id, apiNotification.id, account.id.toInt())

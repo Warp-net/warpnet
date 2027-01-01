@@ -58,6 +58,7 @@ import okhttp3.MultipartBody
 import okhttp3.RequestBody
 import okio.Buffer
 import site.warpnet.transport.dto.UpdateProfileEvent
+import site.warpnet.transport.dto.WarpnetVoice
 import okhttp3.ResponseBody.Companion.toResponseBody
 import retrofit2.Response
 import timber.log.Timber
@@ -375,6 +376,7 @@ class WarpnetApi @Inject constructor(
                 imageKeys = imageKeys,
                 videoKey = videoKey,
                 poll = status.poll?.toWire(),
+                voices = status.voices,
             )
         }
     }
@@ -528,6 +530,7 @@ class WarpnetApi @Inject constructor(
         sourceParentId: String? = null,
         sourceText: String? = null,
         sourceUsername: String? = null,
+        sourceVoices: List<WarpnetVoice> = emptyList(),
         comment: String? = null,
     ): NetworkResult<Tweet> {
         val active = accountManager.activeAccount ?: return stubFailure("retweetStatus")
@@ -543,6 +546,7 @@ class WarpnetApi @Inject constructor(
                 sourceParentId = sourceParentId,
                 sourceText = sourceText.orEmpty(),
                 sourceUsername = sourceUsername.orEmpty(),
+                sourceVoices = sourceVoices,
                 comment = comment,
             )
             warpnet.getStatus(tweetId = statusId, userId = sourceAuthorId ?: active.accountId)

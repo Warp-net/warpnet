@@ -53,6 +53,7 @@ import (
 	"github.com/Warp-net/warpnet/core/timeline"
 	"github.com/Warp-net/warpnet/core/trust"
 	"github.com/Warp-net/warpnet/core/video"
+	"github.com/Warp-net/warpnet/core/voice"
 	"github.com/Warp-net/warpnet/core/wallet"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
@@ -96,7 +97,7 @@ type MemberNode struct {
 	walletRepo       WalletAddressProvider
 	videoEditor      VideoEditor
 	ownerId, network string
-	rateLimits       ratelimit.Settings
+	rateLimits       domain.RateLimitSettings
 }
 
 func NewMemberNode(
@@ -485,6 +486,8 @@ type memberRepos struct {
 	filterRepo       FilterProvider
 	orderRepo        OrderProvider
 	outboxRepo       DeliveryProvider
+	voiceRepo        VoiceProvider
+	voices           *voice.Voices
 }
 
 func (m *MemberNode) setupHandlers(
@@ -517,7 +520,11 @@ func (m *MemberNode) setupHandlers(
 		filterRepo:       database.NewFilterRepo(db),
 		orderRepo:        database.NewOrderRepo(db),
 		outboxRepo:       outboxRepo,
+		voiceRepo:        database.NewVoiceRepo(db),
 	}
+	r.voices = voice.NewVoices(
+		m.ownerId, r.voiceRepo, userRepo, followRepo, r.blocksRepo, m.node.Node().Network(), db.Path(),
+	)
 	m.timeline = timeline.NewTimeline(m.ownerId, r.timelineRepo, r.tweetRepo, followRepo, r.mutesRepo, userRepo, m, m.pubsubService)
 
 	hs := make([]warpnet.WarpStreamHandler, 0, 80)
@@ -530,6 +537,7 @@ func (m *MemberNode) setupHandlers(
 	hs = append(hs, m.userHandlers(authRepo, userRepo, followRepo, r)...)
 	hs = append(hs, m.chatHandlers(authRepo, userRepo, r)...)
 	hs = append(hs, m.mediaHandlers(userRepo, r)...)
+	hs = append(hs, m.voiceHandlers(authRepo, userRepo, r)...)
 	hs = append(hs, m.notificationHandlers(authRepo, r)...)
 	hs = append(hs, m.settingsHandlers(authRepo, r)...)
 	hs = append(hs, m.socialFilterHandlers(authRepo, userRepo, r)...)
@@ -609,7 +617,7 @@ func (m *MemberNode) tweetHandlers(
 		},
 		{
 			event.PRIVATE_POST_TWEET,
-			handler.StreamNewTweetHandler(m.pubsubService, authRepo, r.tweetRepo, r.timelineRepo, m.followRepo, userRepo, m.notifier, m, m.timeline),
+			handler.StreamNewTweetHandler(m.pubsubService, authRepo, r.tweetRepo, r.timelineRepo, m.followRepo, userRepo, m.notifier, m, m.timeline, r.voices),
 		},
 		{
 			event.PUBLIC_POST_MENTION,
@@ -617,7 +625,7 @@ func (m *MemberNode) tweetHandlers(
 		},
 		{
 			event.PUBLIC_POST_REPLY,
-			handler.StreamNewReplyHandler(r.tweetRepo, userRepo, m.notifier, m, m.ratings),
+			handler.StreamNewReplyHandler(r.tweetRepo, userRepo, m.notifier, m, m.ratings, r.voices),
 		},
 		{
 			event.PUBLIC_POST_REPLY_EDIT,
@@ -637,7 +645,7 @@ func (m *MemberNode) tweetHandlers(
 		},
 		{
 			event.PUBLIC_POST_TIMELINE,
-			handler.StreamTimelineNewTweetHandler(m.timeline, userRepo, m.ratings, r.copyRepo),
+			handler.StreamTimelineNewTweetHandler(m.timeline, userRepo, m.ratings, r.copyRepo, r.voices),
 		},
 		{
 			event.PUBLIC_DELETE_TIMELINE,
@@ -673,7 +681,7 @@ func (m *MemberNode) tweetHandlers(
 		},
 		{
 			event.PUBLIC_POST_RETWEET,
-			handler.StreamNewReTweetHandler(userRepo, r.tweetRepo, r.timelineRepo, m.notifier, m),
+			handler.StreamNewReTweetHandler(userRepo, r.tweetRepo, r.timelineRepo, m.notifier, m, r.voices),
 		},
 		{
 			event.PUBLIC_POST_UNRETWEET,
@@ -830,7 +838,7 @@ func (m *MemberNode) sponsoredHandlers(
 	return []warpnet.WarpStreamHandler{
 		{
 			event.PRIVATE_POST_SPONSORED_TWEET,
-			handler.StreamNewSponsoredTweetHandler(m.pubsubService, authRepo, r.tweetRepo, r.timelineRepo, r.mediaRepo, r.copyRepo, m.walletClient),
+			handler.StreamNewSponsoredTweetHandler(m.pubsubService, authRepo, r.tweetRepo, r.timelineRepo, r.mediaRepo, r.copyRepo, m.walletClient, r.voices),
 		},
 		{
 			event.PUBLIC_GET_SPONSORED_TWEET,
@@ -1127,6 +1135,78 @@ func (m *MemberNode) mediaHandlers(
 		{
 			event.PUBLIC_GET_CHAT_VIDEO,
 			handler.StreamGetChatVideoHandler(m, r.chatMediaRepo, r.chatRepo, userRepo),
+		},
+	}
+}
+
+//nolint:govet
+func (m *MemberNode) voiceHandlers(
+	authRepo AuthProvider, userRepo UserProvider, r *memberRepos,
+) []warpnet.WarpStreamHandler {
+	return []warpnet.WarpStreamHandler{
+		{
+			event.PRIVATE_POST_UPLOAD_VOICE,
+			handler.StreamUploadVoiceHandler(r.voices, m.pubsubService),
+		},
+		{
+			event.PRIVATE_POST_VOICE_EDIT,
+			handler.StreamEditVoiceHandler(authRepo, r.voiceRepo),
+		},
+		{
+			event.PRIVATE_POST_VOICE_MOVE,
+			handler.StreamMoveVoiceHandler(authRepo, r.voiceRepo),
+		},
+		{
+			event.PRIVATE_DELETE_VOICE,
+			handler.StreamDeleteVoiceHandler(authRepo, r.voiceRepo),
+		},
+		{
+			event.PRIVATE_POST_VOICE_COPY,
+			handler.StreamCopyVoiceHandler(r.voices, m, m.pubsubService),
+		},
+		{
+			event.PUBLIC_GET_VOICES,
+			handler.StreamGetVoicesHandler(r.voices, userRepo, m, m.pubsubService),
+		},
+		{
+			event.PUBLIC_GET_VOICE,
+			handler.StreamGetVoiceHandler(r.voices, userRepo, m),
+		},
+		{
+			event.PUBLIC_GET_VOICE_AUDIO,
+			handler.StreamGetVoiceAudioHandler(r.voices, m),
+		},
+		{
+			event.PRIVATE_POST_VOICE_ALBUM,
+			handler.StreamRenameAlbumHandler(authRepo, r.voiceRepo),
+		},
+		{
+			event.PRIVATE_DELETE_VOICE_ALBUM,
+			handler.StreamDeleteAlbumHandler(authRepo, r.voiceRepo),
+		},
+		{
+			event.PUBLIC_POST_VOICE_UPDATE,
+			handler.StreamVoiceUpdateHandler(r.voices, userRepo),
+		},
+		{
+			event.PRIVATE_GET_VOICE_UPDATES,
+			handler.StreamGetVoiceUpdatesHandler(r.voices),
+		},
+		{
+			event.PRIVATE_POST_VOICE_STATUS,
+			handler.StreamSetVoiceStatusHandler(r.voices),
+		},
+		{
+			event.PRIVATE_GET_VOICE_SEARCH,
+			handler.StreamSearchVoicesHandler(r.voices, m),
+		},
+		{
+			event.PUBLIC_GET_VOICE_SEARCH,
+			handler.StreamSearchOwnVoicesHandler(r.voices),
+		},
+		{
+			event.PUBLIC_GET_VOICE_STATUS,
+			handler.StreamGetVoiceStatusHandler(r.voices, userRepo, m),
 		},
 	}
 }

@@ -172,13 +172,13 @@ func (f *fakeNodeRepo) IsBlocklisted(peerId []byte) bool {
 
 func (f *fakeNodeRepo) BlocklistExponential(peerId []byte) error { return nil }
 
-func (f *fakeNodeRepo) BlocklistTerm(peerId []byte) (*database.BlocklistTerm, error) {
+func (f *fakeNodeRepo) BlocklistTerm(peerId []byte) (*domain.BlocklistTerm, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.blocklisted[string(peerId)] {
-		return &database.BlocklistTerm{PeerID: string(peerId), Level: database.PermanentBlock}, nil
+		return &domain.BlocklistTerm{PeerID: string(peerId), Level: domain.PermanentBlock}, nil
 	}
-	return &database.BlocklistTerm{}, nil
+	return &domain.BlocklistTerm{}, nil
 }
 
 type fakeUserRepo struct {
@@ -267,7 +267,7 @@ func newService(t *testing.T) (*discoveryService, *fakeNode, *fakeUserRepo, *fak
 	users := newFakeUserRepo()
 	nodes := newFakeNodeRepo()
 
-	s := NewDiscoveryService(ctx, users, nodes, &fakeNotifier{}, ratelimit.NewIPLimiter(ratelimit.Settings{}))
+	s := NewDiscoveryService(ctx, users, nodes, &fakeNotifier{}, ratelimit.NewIPLimiter(domain.RateLimitSettings{}))
 	t.Cleanup(s.Close)
 
 	s.node = node
@@ -334,7 +334,7 @@ func TestEnqueue_RateLimiterShedsFloods(t *testing.T) {
 
 func TestEnqueue_AfterCloseNeverSendsOnAClosedQueue(t *testing.T) {
 	s, _, _, _ := newService(t)
-	s.limiter = ratelimit.NewIPLimiter(ratelimit.Settings{DiscoveryBurst: 1 << 20, DiscoveryPerTenSec: 1}) // the rate limiter must not hide the race
+	s.limiter = ratelimit.NewIPLimiter(domain.RateLimitSettings{DiscoveryBurst: 1 << 20, DiscoveryPerTenSec: 1}) // the rate limiter must not hide the race
 
 	pi := warpnet.WarpAddrInfo{ID: warpnet.FromStringToPeerID(peerID)}
 	s.Close()
@@ -367,7 +367,7 @@ func TestClose_KeepsTheQueueOpenForLateSenders(t *testing.T) {
 	node := newFakeNode()
 	node.info.Type = warpnet.RelayNode
 
-	s := NewDiscoveryService(ctx, newFakeUserRepo(), newFakeNodeRepo(), &fakeNotifier{}, ratelimit.NewIPLimiter(ratelimit.Settings{}))
+	s := NewDiscoveryService(ctx, newFakeUserRepo(), newFakeNodeRepo(), &fakeNotifier{}, ratelimit.NewIPLimiter(domain.RateLimitSettings{}))
 	require.NoError(t, s.Run(node))
 
 	s.Close()
@@ -652,7 +652,7 @@ func TestHandleAsMember_NilDependenciesAreInert(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	bare := NewDiscoveryService(ctx, nil, nil, nil, ratelimit.NewIPLimiter(ratelimit.Settings{}))
+	bare := NewDiscoveryService(ctx, nil, nil, nil, ratelimit.NewIPLimiter(domain.RateLimitSettings{}))
 	defer bare.Close()
 	assert.NotPanics(t, func() { bare.handleAsMember(discovered(peerID)) })
 }
@@ -765,7 +765,7 @@ func TestRun_RoutesByNodeRoleAndStopsCleanly(t *testing.T) {
 	users := newFakeUserRepo()
 	nodes := newFakeNodeRepo()
 
-	s := NewDiscoveryService(ctx, users, nodes, &fakeNotifier{}, ratelimit.NewIPLimiter(ratelimit.Settings{}))
+	s := NewDiscoveryService(ctx, users, nodes, &fakeNotifier{}, ratelimit.NewIPLimiter(domain.RateLimitSettings{}))
 	require.NoError(t, s.Run(node))
 
 	s.DiscoveryHandlerPubSub(warpnet.WarpAddrInfo{ID: warpnet.FromStringToPeerID(peerID)})
@@ -788,7 +788,7 @@ func TestRelayDiscoveryService_HasNoUserRepositories(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	s := NewRelayDiscoveryService(ctx, ratelimit.NewIPLimiter(ratelimit.Settings{}))
+	s := NewRelayDiscoveryService(ctx, ratelimit.NewIPLimiter(domain.RateLimitSettings{}))
 	defer s.Close()
 
 	assert.Nil(t, s.userRepo, "a relay stores no users")

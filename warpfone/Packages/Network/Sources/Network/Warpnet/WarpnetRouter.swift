@@ -241,7 +241,8 @@ struct WarpnetRouter: Sendable {
                                              userId: address.userId,
                                              username: author?.username ?? tweet.username,
                                              imageKeys: tweet.imageKeys,
-                                             videoKey: tweet.videoKey),
+                                             videoKey: tweet.videoKey,
+                                             voices: tweet.voices),
                                 toggling: "retweet:\(address.tweetId)")
       await repository.setRetweeted(true, tweetId: address.tweetId)
       await adjustStats(address.tweetId) { $0.retweetsCount += 1 }
@@ -326,7 +327,8 @@ struct WarpnetRouter: Sendable {
                              username: author.username,
                              imageKeys: images.isEmpty ? nil : images,
                              videoKey: video,
-                             poll: poll)
+                             poll: poll,
+                             voices: json.voices.flatMap { $0.isEmpty ? nil : $0.map(WarpnetVoice.init) })
     let created: WarpnetTweet = try await repository.call(ProtocolIds.PRIVATE_POST_TWEET, draft)
     await repository.forgetUser(viewer.userId)
     guard let status = await repository.status(created) else { throw WarpnetRoutingError.emptyResponse(ProtocolIds.PRIVATE_POST_TWEET) }

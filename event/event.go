@@ -35,9 +35,9 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/domain"
 	json "github.com/json-iterator/go"
+	"github.com/libp2p/go-libp2p/core/peer"
 )
 
 const (
@@ -51,6 +51,22 @@ const (
 	EndCursor           string = "end"
 
 	RateLimitErrorCode int = 5001
+
+	// ReportsTopic is the global gossip topic that carries Report events
+	// from members to moderators. Single source of truth: both
+	// cmd/node/member/pubsub and cmd/node/moderator/pubsub must use this
+	// constant so they cannot drift.
+	ReportsTopic         = "/warpnet/reports/0.0.0"
+	ModerationVotesTopic = "/warpnet/moderation/votes/0.0.0"
+
+	// VerdictQuorum is the fewest distinct signed votes a verdict must carry
+	// before a member applies it.
+	VerdictQuorum = 3
+
+	ModerationReasonUnavailable = "content unavailable for review"
+
+	ErrVerdictSignatureInvalid = "moderation verdict signature invalid"
+	ErrVerdictNoQuorum         = "moderation verdict lacks a quorum of signed votes"
 )
 
 // ChatCreatedResponse defines model for ChatCreatedResponse.
@@ -660,6 +676,107 @@ type GetVideoResponse struct {
 	Deferred bool   `json:"deferred,omitempty"`
 }
 
+type UploadVoiceEvent struct {
+	FileName string `json:"file_name"`
+	Data     []byte `json:"data"`
+}
+
+type UploadVoiceResponse struct {
+	Voice       domain.Voice `json:"voice"`
+	IsDuplicate bool         `json:"is_duplicate,omitempty"`
+}
+
+type EditVoiceEvent struct {
+	VoiceId domain.ID `json:"voice_id"`
+	Speaker string    `json:"speaker"`
+	Title   string    `json:"title"`
+	Album   string    `json:"album,omitempty"`
+}
+
+type RenameAlbumEvent struct {
+	Speaker string `json:"speaker"`
+	Album   string `json:"album"`
+	Title   string `json:"title"`
+}
+
+type DeleteAlbumEvent struct {
+	Speaker string `json:"speaker"`
+	Album   string `json:"album"`
+}
+
+type VoiceUpdateEvent struct {
+	UserId domain.ID      `json:"user_id"`
+	Voices []domain.Voice `json:"voices"`
+}
+
+type GetVoiceUpdatesEvent struct {
+	Limit  *uint64 `json:"limit,omitempty"`
+	Cursor *string `json:"cursor,omitempty"`
+}
+
+type SetVoiceStatusEvent struct {
+	Voice *domain.Voice `json:"voice,omitempty"`
+}
+
+type GetVoiceStatusEvent struct {
+	UserId domain.ID `json:"user_id"`
+}
+
+type VoiceStatusResponse struct {
+	UserId domain.ID     `json:"user_id"`
+	Voice  *domain.Voice `json:"voice,omitempty"`
+}
+
+type MoveVoiceEvent struct {
+	VoiceId  domain.ID `json:"voice_id"`
+	BeforeId domain.ID `json:"before_id,omitempty"`
+}
+
+type DeleteVoiceEvent struct {
+	VoiceId domain.ID `json:"voice_id"`
+}
+
+type GetVoicesEvent struct {
+	UserId domain.ID `json:"user_id"`
+	Limit  *uint64   `json:"limit,omitempty"`
+	Cursor *string   `json:"cursor,omitempty"`
+}
+
+type VoicesResponse struct {
+	UserId domain.ID      `json:"user_id"`
+	Voices []domain.Voice `json:"voices"`
+	Total  int            `json:"total"`
+	Cursor string         `json:"cursor"`
+
+	IsOffline bool `json:"is_offline,omitempty"`
+}
+
+type GetVoiceEvent struct {
+	UserId  domain.ID `json:"user_id"`
+	VoiceId domain.ID `json:"voice_id"`
+}
+
+type CopyVoiceEvent struct {
+	Voice domain.Voice `json:"voice"`
+}
+
+type CopyVoiceResponse struct {
+	Voice       domain.Voice `json:"voice"`
+	IsDuplicate bool         `json:"is_duplicate,omitempty"`
+}
+
+type GetVoiceAudioEvent struct {
+	UserId   domain.ID `json:"user_id"`
+	AudioKey string    `json:"audio_key"`
+	Offset   int64     `json:"offset"`
+}
+
+type VoiceAudioResponse struct {
+	Offset int64  `json:"offset"`
+	Size   int64  `json:"size"`
+	Data   []byte `json:"data"`
+}
+
 type ChallengeEvent struct {
 	Coordinates []ChallengeSample `json:"samples"`
 }
@@ -713,13 +830,20 @@ type ModerationEvent struct {
 	ObjectID *domain.ID                  `json:"object_id,omitempty"`
 }
 
-// ReportsTopic is the global gossip topic that carries Report events
-// from members to moderators. Single source of truth: both
-// cmd/node/member/pubsub and cmd/node/moderator/pubsub must use this
-// constant so they cannot drift.
-const ReportsTopic = "/warpnet/reports/1.0.0"
+type SearchVoicesEvent struct {
+	Query     string `json:"query"`
+	IsNetwork bool   `json:"is_network,omitempty"`
+}
 
-const ModerationVotesTopic = "/warpnet/moderation/votes/1.0.0"
+type FoundVoicesResponse struct {
+	Near      []domain.Voice `json:"near"`
+	Network   []domain.Voice `json:"network"`
+	IsLimited bool           `json:"is_limited,omitempty"`
+}
+
+type SearchVoicesResponse struct {
+	Voices []domain.Voice `json:"voices"`
+}
 
 // ReportEvent is published by a member node on the reports pubsub topic
 // when a user clicks Report in the UI. It carries enough for a moderator
@@ -766,10 +890,6 @@ func (e ReportEvent) ReportID() string {
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }
-
-const ModerationReasonUnavailable = "content unavailable for review"
-
-const ErrVerdictSignatureInvalid warpnet.WarpError = "moderation verdict signature invalid"
 
 type ModerationVerdictEvent struct {
 	Type     domain.ModerationObjectType `json:"type"`
@@ -858,23 +978,17 @@ func verifySignature(pubKey ed25519.PublicKey, msg []byte, signature string) err
 	// ed25519.Verify panics on a key of the wrong size, which a peer id of
 	// another key type yields.
 	if len(pubKey) != ed25519.PublicKeySize {
-		return ErrVerdictSignatureInvalid
+		return ResponseError{Message: ErrVerdictSignatureInvalid}
 	}
 	sig, err := base64.StdEncoding.DecodeString(signature)
 	if err != nil {
 		return err
 	}
 	if !ed25519.Verify(pubKey, msg, sig) {
-		return ErrVerdictSignatureInvalid
+		return ResponseError{Message: ErrVerdictSignatureInvalid}
 	}
 	return nil
 }
-
-// VerdictQuorum is the fewest distinct signed votes a verdict must carry
-// before a member applies it.
-const VerdictQuorum = 3
-
-const ErrVerdictNoQuorum warpnet.WarpError = "moderation verdict lacks a quorum of signed votes"
 
 // VerdictVote is one voter's signed result on the verdict's subject.
 type VerdictVote struct {
@@ -932,12 +1046,12 @@ func (e ModerationVerdictEvent) VerifyQuorum() error {
 		if _, dup := counted[b.ModeratorID]; dup {
 			continue
 		}
-		voter := warpnet.FromStringToPeerID(b.ModeratorID)
-		if voter == "" {
+		voterKey, err := readPublicKey(b.ModeratorID)
+		if err != nil {
 			continue
 		}
 		msg := e.voteSigningBytes(b.ModeratorID, b.Result)
-		if verifySignature(warpnet.FromIDToPubKey(voter), msg, b.Signature) != nil {
+		if verifySignature(voterKey, msg, b.Signature) != nil {
 			continue
 		}
 		counted[b.ModeratorID] = struct{}{}
@@ -946,9 +1060,22 @@ func (e ModerationVerdictEvent) VerifyQuorum() error {
 		}
 	}
 	if len(counted) < VerdictQuorum || MajorityResult(failCount, len(counted)) != e.Verdict {
-		return ErrVerdictNoQuorum
+		return ResponseError{Message: ErrVerdictNoQuorum}
 	}
 	return nil
+}
+
+// readPublicKey takes the key out of a node id, which carries it.
+func readPublicKey(nodeId domain.ID) (ed25519.PublicKey, error) {
+	id, err := peer.Decode(nodeId)
+	if err != nil {
+		return nil, err
+	}
+	key, err := id.ExtractPublicKey()
+	if err != nil {
+		return nil, err
+	}
+	return key.Raw()
 }
 
 type GetNotificationsEvent struct {

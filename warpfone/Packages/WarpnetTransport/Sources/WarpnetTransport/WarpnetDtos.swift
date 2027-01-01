@@ -21,6 +21,7 @@ public struct WarpnetTweet: Codable, Equatable, Sendable {
   public var poll: WarpnetPoll?
   public var moderation: WarpnetModeration?
   public var price: WarpnetPrice?
+  public var voices: [WarpnetVoice]?
 
   enum CodingKeys: String, CodingKey {
     case id
@@ -42,6 +43,7 @@ public struct WarpnetTweet: Codable, Equatable, Sendable {
     case poll
     case moderation
     case price
+    case voices
   }
 
   public init(id: String,
@@ -62,7 +64,8 @@ public struct WarpnetTweet: Codable, Equatable, Sendable {
               quotedUserId: String? = nil,
               poll: WarpnetPoll? = nil,
               moderation: WarpnetModeration? = nil,
-              price: WarpnetPrice? = nil)
+              price: WarpnetPrice? = nil,
+              voices: [WarpnetVoice]? = nil)
   {
     self.id = id
     self.createdAt = createdAt
@@ -83,6 +86,7 @@ public struct WarpnetTweet: Codable, Equatable, Sendable {
     self.poll = poll
     self.moderation = moderation
     self.price = price
+    self.voices = voices
   }
 
   public init(from decoder: Decoder) throws {
@@ -106,6 +110,7 @@ public struct WarpnetTweet: Codable, Equatable, Sendable {
     poll = try c.decodeIfPresent(WarpnetPoll.self, forKey: .poll)
     moderation = try? c.decodeIfPresent(WarpnetModeration.self, forKey: .moderation)
     price = try? c.decodeIfPresent(WarpnetPrice.self, forKey: .price)
+    voices = try? c.decodeIfPresent([WarpnetVoice].self, forKey: .voices)
   }
 }
 

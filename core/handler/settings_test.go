@@ -227,18 +227,18 @@ func TestStreamUpdateGatewaySettingsHandler(t *testing.T) {
 }
 
 type stubRateLimitRepo struct {
-	getFn func() (ratelimit.Settings, error)
-	setFn func(s ratelimit.Settings) error
+	getFn func() (domain.RateLimitSettings, error)
+	setFn func(s domain.RateLimitSettings) error
 }
 
-func (s stubRateLimitRepo) GetRateLimitSettings() (ratelimit.Settings, error) {
+func (s stubRateLimitRepo) GetRateLimitSettings() (domain.RateLimitSettings, error) {
 	if s.getFn != nil {
 		return s.getFn()
 	}
-	return ratelimit.Settings{}, nil
+	return domain.RateLimitSettings{}, nil
 }
 
-func (s stubRateLimitRepo) SetRateLimitSettings(rs ratelimit.Settings) error {
+func (s stubRateLimitRepo) SetRateLimitSettings(rs domain.RateLimitSettings) error {
 	if s.setFn != nil {
 		return s.setFn(rs)
 	}
@@ -248,15 +248,15 @@ func (s stubRateLimitRepo) SetRateLimitSettings(rs ratelimit.Settings) error {
 func TestStreamGetRateLimitSettingsHandler(t *testing.T) {
 	t.Run("returns saved limits", func(t *testing.T) {
 		h := StreamGetRateLimitSettingsHandler(stubRateLimitRepo{
-			getFn: func() (ratelimit.Settings, error) {
-				return ratelimit.Settings{NetworkLowWater: 10, NetworkHighWater: 100}, nil
+			getFn: func() (domain.RateLimitSettings, error) {
+				return domain.RateLimitSettings{NetworkLowWater: 10, NetworkHighWater: 100}, nil
 			},
 		})
 		resp, err := h([]byte("{}"), nil)
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)
 		}
-		s := resp.(ratelimit.Settings)
+		s := resp.(domain.RateLimitSettings)
 		if s.NetworkLowWater != 10 || s.NetworkHighWater != 100 {
 			t.Fatalf("unexpected settings: %+v", s)
 		}
@@ -268,7 +268,7 @@ func TestStreamGetRateLimitSettingsHandler(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)
 		}
-		if resp.(ratelimit.Settings) != ratelimit.Defaults {
+		if resp.(domain.RateLimitSettings) != ratelimit.Defaults {
 			t.Fatalf("expected default limits, got %+v", resp)
 		}
 	})
@@ -276,7 +276,7 @@ func TestStreamGetRateLimitSettingsHandler(t *testing.T) {
 	t.Run("repo error", func(t *testing.T) {
 		repoErr := errors.New("db failed")
 		h := StreamGetRateLimitSettingsHandler(stubRateLimitRepo{
-			getFn: func() (ratelimit.Settings, error) { return ratelimit.Settings{}, repoErr },
+			getFn: func() (domain.RateLimitSettings, error) { return domain.RateLimitSettings{}, repoErr },
 		})
 		if _, err := h([]byte("{}"), nil); !errors.Is(err, repoErr) {
 			t.Fatalf("expected repo error, got %v", err)
@@ -293,9 +293,9 @@ func TestStreamUpdateRateLimitSettingsHandler(t *testing.T) {
 	})
 
 	t.Run("persists and echoes limits", func(t *testing.T) {
-		var saved ratelimit.Settings
+		var saved domain.RateLimitSettings
 		h := StreamUpdateRateLimitSettingsHandler(stubRateLimitRepo{
-			setFn: func(rs ratelimit.Settings) error {
+			setFn: func(rs domain.RateLimitSettings) error {
 				saved = rs
 				return nil
 			},
@@ -309,17 +309,17 @@ func TestStreamUpdateRateLimitSettingsHandler(t *testing.T) {
 		if saved.StreamWritePerMinute != 600 {
 			t.Fatalf("unexpected saved: %+v", saved)
 		}
-		if resp.(ratelimit.Settings).StreamWritePerMinute != 600 {
+		if resp.(domain.RateLimitSettings).StreamWritePerMinute != 600 {
 			t.Fatalf("expected echoed settings, got %+v", resp)
 		}
 	})
 
 	t.Run("unset limits fall back to defaults", func(t *testing.T) {
-		var saved ratelimit.Settings
+		var saved domain.RateLimitSettings
 		h := StreamUpdateRateLimitSettingsHandler(stubRateLimitRepo{
-			setFn: func(rs ratelimit.Settings) error { saved = rs; return nil },
+			setFn: func(rs domain.RateLimitSettings) error { saved = rs; return nil },
 		})
-		if _, err := h(marshal(t, ratelimit.Settings{DiscoveryBurst: 64}), nil); err != nil {
+		if _, err := h(marshal(t, domain.RateLimitSettings{DiscoveryBurst: 64}), nil); err != nil {
 			t.Fatalf("unexpected err: %v", err)
 		}
 		if saved.DiscoveryBurst != 64 || saved.StreamReadBurst != ratelimit.Defaults.StreamReadBurst {
@@ -329,7 +329,7 @@ func TestStreamUpdateRateLimitSettingsHandler(t *testing.T) {
 
 	t.Run("high water below low water", func(t *testing.T) {
 		h := StreamUpdateRateLimitSettingsHandler(stubRateLimitRepo{
-			setFn: func(ratelimit.Settings) error {
+			setFn: func(domain.RateLimitSettings) error {
 				t.Fatal("must not persist invalid limits")
 				return nil
 			},
@@ -344,9 +344,9 @@ func TestStreamUpdateRateLimitSettingsHandler(t *testing.T) {
 	t.Run("repo error surfaces", func(t *testing.T) {
 		repoErr := errors.New("db failed")
 		h := StreamUpdateRateLimitSettingsHandler(stubRateLimitRepo{
-			setFn: func(ratelimit.Settings) error { return repoErr },
+			setFn: func(domain.RateLimitSettings) error { return repoErr },
 		})
-		if _, err := h(marshal(t, ratelimit.Settings{}), nil); !errors.Is(err, repoErr) {
+		if _, err := h(marshal(t, domain.RateLimitSettings{}), nil); !errors.Is(err, repoErr) {
 			t.Fatalf("expected repo error, got %v", err)
 		}
 	})

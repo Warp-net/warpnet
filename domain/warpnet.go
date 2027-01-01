@@ -165,6 +165,7 @@ type Tweet struct {
 	ImageKeys     []string         `json:"image_keys,omitempty"`
 	ImageHashes   []string         `json:"image_hashes,omitempty"`
 	VideoKey      *string          `json:"video_key,omitempty"`
+	Voices        []Voice          `json:"voices,omitempty"`
 	Network       string           `json:"network"`
 	Moderation    *TweetModeration `json:"moderation,omitempty"`
 	Pinned        bool             `json:"pinned,omitempty"`
@@ -234,6 +235,7 @@ func (t *Tweet) Teaser() Tweet {
 	teaser.Text = ""
 	teaser.ImageKeys = nil
 	teaser.VideoKey = nil
+	teaser.Voices = nil
 	teaser.Poll = nil
 	return teaser
 }
@@ -527,6 +529,27 @@ type NotificationSettings struct {
 	Types map[NotificationType]bool `json:"types"`
 }
 
+type BlockLevel int
+
+func (b BlockLevel) Next() BlockLevel {
+	if b >= PermanentBlock {
+		return PermanentBlock
+	}
+	return b + 1
+}
+
+const (
+	InitialBlock BlockLevel = iota + 1
+	MediumBlock
+	AdvancedBlock
+	PermanentBlock
+)
+
+type BlocklistTerm struct {
+	PeerID string
+	Level  BlockLevel
+}
+
 type GatewaySettings struct {
 	NodeID string `json:"node_id"`
 }
@@ -548,6 +571,17 @@ type WalletSettings struct {
 type MeshtasticSettings struct {
 	Device  string `json:"device"`
 	Channel uint32 `json:"channel"`
+}
+
+type RateLimitSettings struct {
+	NetworkLowWater      int `json:"network_low_water"`
+	NetworkHighWater     int `json:"network_high_water"`
+	DiscoveryBurst       int `json:"discovery_burst"`
+	DiscoveryPerTenSec   int `json:"discovery_per_ten_sec"`
+	StreamReadBurst      int `json:"stream_read_burst"`
+	StreamReadPerMinute  int `json:"stream_read_per_minute"`
+	StreamWriteBurst     int `json:"stream_write_burst"`
+	StreamWritePerMinute int `json:"stream_write_per_minute"`
 }
 
 type SponsoredSettings struct {
@@ -637,4 +671,27 @@ type WalletAddress struct {
 	Chain     string    `json:"chain"`
 	UpdatedAt time.Time `json:"updated_at"`
 	UserId    string    `json:"user_id"`
+}
+
+type VoicesPage struct {
+	Voices []Voice `json:"voices"`
+	Total  int     `json:"total"`
+	Cursor string  `json:"cursor"`
+}
+
+type Voice struct {
+	Id           ID        `json:"id"`
+	UserId       ID        `json:"user_id"`
+	AudioKey     string    `json:"audio_key"`
+	Speaker      string    `json:"speaker"`
+	Title        string    `json:"title"`
+	Album        string    `json:"album,omitempty"`
+	DurationMs   int64     `json:"duration_ms"`
+	Size         int64     `json:"size"`
+	IsCopying    bool      `json:"is_copying,omitempty"`
+	IsWaiting    bool      `json:"is_waiting,omitempty"`
+	IsAdded      bool      `json:"is_added,omitempty"`
+	Holders      int       `json:"holders,omitempty"`
+	SourceUserId ID        `json:"source_user_id,omitempty"`
+	CreatedAt    time.Time `json:"created_at"`
 }

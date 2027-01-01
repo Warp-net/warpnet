@@ -34,6 +34,7 @@ import (
 	"time"
 
 	local_store "github.com/Warp-net/warpnet/database/local-store"
+	"github.com/Warp-net/warpnet/domain"
 	datastore "github.com/ipfs/go-datastore"
 	dsq "github.com/ipfs/go-datastore/query"
 	"github.com/stretchr/testify/require"
@@ -389,6 +390,6 @@ func TestNodeRepoBlocklistErrorPaths(t *testing.T) {
 	t.Run("TermOfUnknownPeerIsZero", func(t *testing.T) {
 		term, err := NewNodeRepo(newFaultStore(t)).BlocklistTerm([]byte("never-blocked"))
 		require.NoError(t, err)
-		require.Equal(t, BlockLevel(0), term.Level)
+		require.Equal(t, domain.BlockLevel(0), term.Level)
 	})
 }
