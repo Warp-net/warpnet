@@ -305,7 +305,7 @@ func TestRepliesRefreshBackground(t *testing.T) {
 			return domain.User{Id: id, NodeId: nodeId.String()}, nil
 		}}
 		unknown := stubTweetUserRepo{getFn: func(string) (domain.User, error) {
-			return domain.User{}, domain.ErrUserNotFound
+			return domain.User{}, database.ErrUserNotFound
 		}}
 		noStream := stubStreamer{nodeInfo: selfInfo, genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
 			t.Fatal("must not reach the network")
@@ -354,7 +354,7 @@ func TestTweetsRefreshBackground(t *testing.T) {
 
 	t.Run("unknown user is skipped", func(t *testing.T) {
 		repo := stubTweetUserRepo{getFn: func(string) (domain.User, error) {
-			return domain.User{}, domain.ErrUserNotFound
+			return domain.User{}, database.ErrUserNotFound
 		}}
 		refreshTweetsBackground(stubTweetRepo{}, repo, ev, stubStreamer{nodeInfo: selfInfo}, &stubImageHashes{})
 	})
@@ -487,7 +487,7 @@ func TestStreamGetTweetHandlerFallsBackToLocal(t *testing.T) {
 	}}
 	ev := event.GetTweetEvent{UserId: other, TweetId: "t1"}
 	emptyRepo := stubTweetRepo{getFn: func(string, string) (domain.Tweet, error) {
-		return domain.Tweet{}, domain.ErrTweetNotFound
+		return domain.Tweet{}, database.ErrTweetNotFound
 	}}
 
 	t.Run("user lookup failure", func(t *testing.T) {
@@ -511,7 +511,7 @@ func TestStreamGetTweetHandlerFallsBackToLocal(t *testing.T) {
 			return nil, warpnet.ErrNodeIsOffline
 		}}
 		_, err := StreamGetTweetHandler(emptyRepo, auth, otherNodeRepo, streamer)(marshal(t, ev), nil)
-		require.ErrorIs(t, err, domain.ErrTweetNotFound)
+		require.ErrorIs(t, err, database.ErrTweetNotFound)
 	})
 
 	t.Run("garbage response falls back to the local copy", func(t *testing.T) {
@@ -626,7 +626,7 @@ func TestEditRacingDeleteLeavesNoTweetInTimeline(t *testing.T) {
 	_, err = StreamEditTweetHandler(tweetRepo, timeline, nil, nil)(
 		marshal(t, event.EditTweetEvent{UserId: owner, TweetId: tweet.Id, Text: "edited"}), nil,
 	)
-	require.ErrorIs(t, err, domain.ErrTweetNotFound)
+	require.ErrorIs(t, err, database.ErrTweetNotFound)
 	require.Empty(t, timelineIds(t, timelineRepo, owner))
 }
 
@@ -642,7 +642,7 @@ func TestRepeatedDeleteRemovesTimelineLeftover(t *testing.T) {
 		stubTweetBroadcaster{}, stubAuth{owner: domain.Owner{UserId: owner}},
 		tweetRepo, timelineRepo, stubTweetReactionRepo{}, stubTweetMediaRepo{}, stubStreamer{}, nil,
 	)(marshal(t, event.DeleteTweetEvent{UserId: owner, TweetId: tweet.Id}), nil)
-	require.ErrorIs(t, err, domain.ErrTweetNotFound)
+	require.ErrorIs(t, err, database.ErrTweetNotFound)
 	require.Empty(t, timelineIds(t, timelineRepo, owner))
 }
 

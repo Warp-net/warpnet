@@ -33,6 +33,7 @@ import (
 
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/stretchr/testify/assert"
@@ -61,7 +62,7 @@ func newChatMediaRepoDouble() *chatMediaRepoDouble {
 func (r *chatMediaRepoDouble) GetImage(userId, key string) (domain.Base64Image, error) {
 	img, ok := r.images[userId+"/"+key]
 	if !ok {
-		return "", domain.ErrMediaNotFound
+		return "", database.ErrMediaNotFound
 	}
 	return img, nil
 }
@@ -74,7 +75,7 @@ func (r *chatMediaRepoDouble) SetForeignImageWithTTL(userId, key string, img dom
 func (r *chatMediaRepoDouble) GetVideo(userId, key string) (domain.Base64Video, error) {
 	v, ok := r.videos[userId+"/"+key]
 	if !ok {
-		return "", domain.ErrMediaNotFound
+		return "", database.ErrMediaNotFound
 	}
 	return v, nil
 }
@@ -104,7 +105,7 @@ type chatUserDouble struct {
 func (d chatUserDouble) Get(userId string) (domain.User, error) {
 	u, ok := d.byId[userId]
 	if !ok {
-		return domain.User{}, domain.ErrUserNotFound
+		return domain.User{}, database.ErrUserNotFound
 	}
 	return u, nil
 }
@@ -112,7 +113,7 @@ func (d chatUserDouble) Get(userId string) (domain.User, error) {
 func (d chatUserDouble) GetByNodeID(nodeID string) (domain.User, error) {
 	u, ok := d.byNode[nodeID]
 	if !ok {
-		return domain.User{}, domain.ErrUserNotFound
+		return domain.User{}, database.ErrUserNotFound
 	}
 	return u, nil
 }

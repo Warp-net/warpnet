@@ -8,6 +8,7 @@ import (
 
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/stretchr/testify/assert"
@@ -164,7 +165,7 @@ func TestForwardToOwner(t *testing.T) {
 	t.Run("unknown owner stays local", func(t *testing.T) {
 		streamer := &fakeEngagementStreamer{info: warpnet.NodeInfo{OwnerId: "me"}}
 		users := stubReactedUserFetcher{getFn: func(string) (domain.User, error) {
-			return domain.User{}, domain.ErrUserNotFound
+			return domain.User{}, database.ErrUserNotFound
 		}}
 		_, ok, err := forwardToOwner("author", streamer, users, event.PUBLIC_GET_TWEET_REACTORS, ev)
 		require.NoError(t, err)
@@ -289,7 +290,7 @@ func TestHydrateUsers(t *testing.T) {
 			batchFn: func(ids ...string) ([]domain.User, error) { return nil, nil },
 			getFn: func(id string) (domain.User, error) {
 				if id == "gone" {
-					return domain.User{}, domain.ErrUserNotFound
+					return domain.User{}, database.ErrUserNotFound
 				}
 				return domain.User{Id: id}, nil
 			},
@@ -304,7 +305,7 @@ func TestHydrateUsers(t *testing.T) {
 		users := stubReactedUserFetcher{
 			batchFn: func(ids ...string) ([]domain.User, error) { return nil, errors.New("x") },
 			getFn: func(string) (domain.User, error) {
-				return domain.User{}, domain.ErrUserNotFound
+				return domain.User{}, database.ErrUserNotFound
 			},
 		}
 		assert.Empty(t, hydrateUsers(users, []string{"a", "b"}))

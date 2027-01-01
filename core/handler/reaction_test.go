@@ -10,6 +10,7 @@ import (
 
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -224,7 +225,7 @@ func TestStreamReactionHandler(t *testing.T) {
 
 	t.Run("reacted user not found", func(t *testing.T) {
 		users, conn := actorStream(t, owner, func(userId string) (domain.User, error) {
-			return domain.User{}, domain.ErrUserNotFound
+			return domain.User{}, database.ErrUserNotFound
 		})
 		h := StreamReactionHandler(stubReactionRepo{}, users, stubModerationNotifier{}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}}, nil)
 		resp, err := h(marshal(t, event.ReactionEvent{TweetId: tweetId, OwnerId: owner, UserId: tweetOwner}), conn)
@@ -453,7 +454,7 @@ func TestStreamUnreactionHandler(t *testing.T) {
 
 	t.Run("unreacted user not found", func(t *testing.T) {
 		users, conn := actorStream(t, owner, func(userId string) (domain.User, error) {
-			return domain.User{}, domain.ErrUserNotFound
+			return domain.User{}, database.ErrUserNotFound
 		})
 		h := StreamUnreactionHandler(stubReactionRepo{}, users, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}})
 		_, err := h(marshal(t, event.UnreactionEvent{TweetId: tweetId, OwnerId: owner, UserId: tweetOwner}), conn)
@@ -589,7 +590,7 @@ func TestStreamUnreactionHandler_NothingToTakeBackSucceeds(t *testing.T) {
 		return domain.User{Id: userId, NodeId: conn.Conn().RemotePeer().String()}, nil
 	}}
 	repo := stubReactionRepo{unreactFn: func(_, _ string) (uint64, error) {
-		return 0, domain.ErrReactionsNotFound
+		return 0, database.ErrReactionsNotFound
 	}}
 
 	resp, err := StreamUnreactionHandler(repo, users, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}})(

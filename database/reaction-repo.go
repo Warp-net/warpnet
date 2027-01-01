@@ -48,6 +48,8 @@ const (
 
 )
 
+var ErrReactionsNotFound = local_store.DBError("reaction not found")
+
 type ReactionStorer interface {
 	Get(key local_store.DatabaseKey) ([]byte, error)
 	NewTxn() (local_store.WarpTransactioner, error)
@@ -253,7 +255,7 @@ func (repo *ReactionRepo) Reactions(tweetId string) (map[string]uint64, error) {
 	}
 
 	total, err := repo.ReactionsCount(tweetId)
-	if err != nil && !errors.Is(err, domain.ErrReactionsNotFound) {
+	if err != nil && !errors.Is(err, ErrReactionsNotFound) {
 		return nil, err
 	}
 	if total > named {
@@ -302,7 +304,7 @@ func (repo *ReactionRepo) ReactionsCount(tweetId string) (reactionsNum uint64, e
 	bt, err := repo.db.Get(reactionKey)
 	if local_store.IsNotFoundError(err) {
 		if networkTotal == 0 {
-			return 0, domain.ErrReactionsNotFound
+			return 0, ErrReactionsNotFound
 		}
 		return networkTotal, nil
 	}
@@ -336,7 +338,7 @@ func (repo *ReactionRepo) Reactors(tweetId string, limit *uint64, cursor *string
 
 	items, cur, err := txn.List(reactorPrefix, limit, cursor)
 	if local_store.IsNotFoundError(err) {
-		return nil, "", domain.ErrReactionsNotFound
+		return nil, "", ErrReactionsNotFound
 	}
 	if err != nil {
 		return nil, "", err

@@ -34,7 +34,6 @@ import (
 
 	ds "github.com/Warp-net/warpnet/database/datastore"
 	"github.com/Warp-net/warpnet/database/local-store"
-	"github.com/Warp-net/warpnet/domain"
 	"github.com/oklog/ulid/v2"
 	"github.com/stretchr/testify/suite"
 )
@@ -119,7 +118,7 @@ func (s *ReactionRepoTestSuite) TestReact_InvalidParams() {
 func (s *ReactionRepoTestSuite) TestReactionsCount_NotFound() {
 	id := ulid.Make().String()
 	_, err := s.repo.ReactionsCount(id)
-	s.EqualError(err, domain.ErrReactionsNotFound.Error())
+	s.EqualError(err, ErrReactionsNotFound.Error())
 }
 
 func (s *ReactionRepoTestSuite) TestReactors_Empty() {

@@ -176,8 +176,8 @@ func TestChatRepoErrorPaths(t *testing.T) {
 	t.Run("NotFound", func(t *testing.T) {
 		repo := NewChatRepo(newFaultStore(t))
 		_, err := repo.GetChat("absent-chat")
-		require.ErrorIs(t, err, domain.ErrChatNotFound)
-		require.ErrorIs(t, repo.DeleteChat("absent-chat"), domain.ErrChatNotFound)
+		require.ErrorIs(t, err, ErrChatNotFound)
+		require.ErrorIs(t, repo.DeleteChat("absent-chat"), ErrChatNotFound)
 
 		_, err = repo.GetMessage(chatId, "absent-msg")
 		require.ErrorIs(t, err, ErrMessageNotFound)

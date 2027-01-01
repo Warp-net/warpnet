@@ -36,6 +36,7 @@ import (
 	"github.com/Warp-net/warpnet/core/authorship"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -155,7 +156,7 @@ func StreamReactionHandler(
 		}
 
 		reactedUser, err := userRepo.Get(ev.UserId)
-		if errors.Is(err, domain.ErrUserNotFound) {
+		if errors.Is(err, database.ErrUserNotFound) {
 			return resp, nil
 		}
 		if err != nil {
@@ -226,7 +227,7 @@ func StreamUnreactionHandler(repo ReactionsStorer, userRepo ReactedUserFetcher, 
 		// Mirror the reaction path: only the unreactor's own node adjusts the
 		// network-wide (CRDT) counter.
 		num, err := repo.Unreact(tweetId, ev.OwnerId, ev.OwnerId == ownNodeInfo.OwnerId)
-		if err != nil && !errors.Is(err, domain.ErrReactionsNotFound) { // nothing to take back is done
+		if err != nil && !errors.Is(err, database.ErrReactionsNotFound) { // nothing to take back is done
 			log.Errorf("unreaction handler failed: %v", err)
 			return nil, err
 		}
@@ -246,7 +247,7 @@ func StreamUnreactionHandler(repo ReactionsStorer, userRepo ReactedUserFetcher, 
 		}
 
 		unreactedUser, err := userRepo.Get(ev.UserId)
-		if errors.Is(err, domain.ErrUserNotFound) {
+		if errors.Is(err, database.ErrUserNotFound) {
 			return resp, nil
 		}
 		if err != nil {

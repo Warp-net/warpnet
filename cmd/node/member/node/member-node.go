@@ -446,7 +446,7 @@ func (m *MemberNode) setUserOffline(nodeIdStr streamNodeID) {
 		return
 	}
 	u, err := m.userRepo.GetByNodeID(nodeIdStr)
-	if errors.Is(err, domain.ErrUserNotFound) {
+	if errors.Is(err, database.ErrUserNotFound) {
 		return
 	}
 	if err != nil {
@@ -459,7 +459,7 @@ func (m *MemberNode) setUserOffline(nodeIdStr streamNodeID) {
 	_, err = m.userRepo.Update(u.Id, domain.User{IsOffline: true, RoundTripTime: u.RoundTripTime})
 	// The flag is monotonic: a commit conflict means a concurrent
 	// stream failure already stored the same thing — not an error.
-	if err != nil && !errors.Is(err, domain.ErrConflict) {
+	if err != nil && !errors.Is(err, database.ErrConflict) {
 		log.Warningf("member: stream: failed to set user offline: %v", err)
 	}
 }
@@ -487,6 +487,7 @@ type memberRepos struct {
 	orderRepo        OrderProvider
 	outboxRepo       DeliveryProvider
 	voiceRepo        VoiceProvider
+	voices           *voice.Voices
 }
 
 func (m *MemberNode) setupHandlers(
@@ -521,6 +522,9 @@ func (m *MemberNode) setupHandlers(
 		outboxRepo:       outboxRepo,
 		voiceRepo:        database.NewVoiceRepo(db),
 	}
+	r.voices = voice.NewVoices(
+		m.ownerId, r.voiceRepo, userRepo, followRepo, r.blocksRepo, m.node.Node().Network(), db.Path(),
+	)
 	m.timeline = timeline.NewTimeline(m.ownerId, r.timelineRepo, r.tweetRepo, followRepo, r.mutesRepo, userRepo, m, m.pubsubService)
 
 	hs := make([]warpnet.WarpStreamHandler, 0, 80)
@@ -533,7 +537,7 @@ func (m *MemberNode) setupHandlers(
 	hs = append(hs, m.userHandlers(authRepo, userRepo, followRepo, r)...)
 	hs = append(hs, m.chatHandlers(authRepo, userRepo, r)...)
 	hs = append(hs, m.mediaHandlers(userRepo, r)...)
-	hs = append(hs, m.voiceHandlers(authRepo, userRepo, followRepo, db, r)...)
+	hs = append(hs, m.voiceHandlers(authRepo, userRepo, r)...)
 	hs = append(hs, m.notificationHandlers(authRepo, r)...)
 	hs = append(hs, m.settingsHandlers(authRepo, r)...)
 	hs = append(hs, m.socialFilterHandlers(authRepo, userRepo, r)...)
@@ -613,7 +617,7 @@ func (m *MemberNode) tweetHandlers(
 		},
 		{
 			event.PRIVATE_POST_TWEET,
-			handler.StreamNewTweetHandler(m.pubsubService, authRepo, r.tweetRepo, r.timelineRepo, m.followRepo, userRepo, m.notifier, m, m.timeline),
+			handler.StreamNewTweetHandler(m.pubsubService, authRepo, r.tweetRepo, r.timelineRepo, m.followRepo, userRepo, m.notifier, m, m.timeline, r.voices),
 		},
 		{
 			event.PUBLIC_POST_MENTION,
@@ -621,7 +625,7 @@ func (m *MemberNode) tweetHandlers(
 		},
 		{
 			event.PUBLIC_POST_REPLY,
-			handler.StreamNewReplyHandler(r.tweetRepo, userRepo, m.notifier, m, m.ratings),
+			handler.StreamNewReplyHandler(r.tweetRepo, userRepo, m.notifier, m, m.ratings, r.voices),
 		},
 		{
 			event.PUBLIC_POST_REPLY_EDIT,
@@ -641,7 +645,7 @@ func (m *MemberNode) tweetHandlers(
 		},
 		{
 			event.PUBLIC_POST_TIMELINE,
-			handler.StreamTimelineNewTweetHandler(m.timeline, userRepo, m.ratings, r.copyRepo),
+			handler.StreamTimelineNewTweetHandler(m.timeline, userRepo, m.ratings, r.copyRepo, r.voices),
 		},
 		{
 			event.PUBLIC_DELETE_TIMELINE,
@@ -677,7 +681,7 @@ func (m *MemberNode) tweetHandlers(
 		},
 		{
 			event.PUBLIC_POST_RETWEET,
-			handler.StreamNewReTweetHandler(userRepo, r.tweetRepo, r.timelineRepo, m.notifier, m),
+			handler.StreamNewReTweetHandler(userRepo, r.tweetRepo, r.timelineRepo, m.notifier, m, r.voices),
 		},
 		{
 			event.PUBLIC_POST_UNRETWEET,
@@ -834,7 +838,7 @@ func (m *MemberNode) sponsoredHandlers(
 	return []warpnet.WarpStreamHandler{
 		{
 			event.PRIVATE_POST_SPONSORED_TWEET,
-			handler.StreamNewSponsoredTweetHandler(m.pubsubService, authRepo, r.tweetRepo, r.timelineRepo, r.mediaRepo, r.copyRepo, m.walletClient),
+			handler.StreamNewSponsoredTweetHandler(m.pubsubService, authRepo, r.tweetRepo, r.timelineRepo, r.mediaRepo, r.copyRepo, m.walletClient, r.voices),
 		},
 		{
 			event.PUBLIC_GET_SPONSORED_TWEET,
@@ -1137,15 +1141,12 @@ func (m *MemberNode) mediaHandlers(
 
 //nolint:govet
 func (m *MemberNode) voiceHandlers(
-	authRepo AuthProvider, userRepo UserProvider, followRepo FollowStorer, db Storer, r *memberRepos,
+	authRepo AuthProvider, userRepo UserProvider, r *memberRepos,
 ) []warpnet.WarpStreamHandler {
-	voices := voice.NewVoices(
-		m.ownerId, r.voiceRepo, userRepo, followRepo, r.blocksRepo, m.node.Node().Network(), db.Path(),
-	)
 	return []warpnet.WarpStreamHandler{
 		{
 			event.PRIVATE_POST_UPLOAD_VOICE,
-			handler.StreamUploadVoiceHandler(voices, m.pubsubService),
+			handler.StreamUploadVoiceHandler(r.voices, m.pubsubService),
 		},
 		{
 			event.PRIVATE_POST_VOICE_EDIT,
@@ -1161,19 +1162,19 @@ func (m *MemberNode) voiceHandlers(
 		},
 		{
 			event.PRIVATE_POST_VOICE_COPY,
-			handler.StreamCopyVoiceHandler(voices, m, m.pubsubService),
+			handler.StreamCopyVoiceHandler(r.voices, m, m.pubsubService),
 		},
 		{
 			event.PUBLIC_GET_VOICES,
-			handler.StreamGetVoicesHandler(voices, userRepo, m, m.pubsubService),
+			handler.StreamGetVoicesHandler(r.voices, userRepo, m, m.pubsubService),
 		},
 		{
 			event.PUBLIC_GET_VOICE,
-			handler.StreamGetVoiceHandler(voices, userRepo, m),
+			handler.StreamGetVoiceHandler(r.voices, userRepo, m),
 		},
 		{
 			event.PUBLIC_GET_VOICE_AUDIO,
-			handler.StreamGetVoiceAudioHandler(voices, m),
+			handler.StreamGetVoiceAudioHandler(r.voices, m),
 		},
 		{
 			event.PRIVATE_POST_VOICE_ALBUM,
@@ -1185,27 +1186,27 @@ func (m *MemberNode) voiceHandlers(
 		},
 		{
 			event.PUBLIC_POST_VOICE_UPDATE,
-			handler.StreamVoiceUpdateHandler(voices, userRepo),
+			handler.StreamVoiceUpdateHandler(r.voices, userRepo),
 		},
 		{
 			event.PRIVATE_GET_VOICE_UPDATES,
-			handler.StreamGetVoiceUpdatesHandler(voices),
+			handler.StreamGetVoiceUpdatesHandler(r.voices),
 		},
 		{
 			event.PRIVATE_POST_VOICE_STATUS,
-			handler.StreamSetVoiceStatusHandler(voices),
+			handler.StreamSetVoiceStatusHandler(r.voices),
 		},
 		{
 			event.PRIVATE_GET_VOICE_SEARCH,
-			handler.StreamSearchVoicesHandler(voices, m),
+			handler.StreamSearchVoicesHandler(r.voices, m),
 		},
 		{
 			event.PUBLIC_GET_VOICE_SEARCH,
-			handler.StreamSearchOwnVoicesHandler(voices),
+			handler.StreamSearchOwnVoicesHandler(r.voices),
 		},
 		{
 			event.PUBLIC_GET_VOICE_STATUS,
-			handler.StreamGetVoiceStatusHandler(voices, userRepo, m),
+			handler.StreamGetVoiceStatusHandler(r.voices, userRepo, m),
 		},
 	}
 }

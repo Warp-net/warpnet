@@ -329,7 +329,7 @@ func TestARestoreByPairWaitsForPeersAndNeverSignsUp(t *testing.T) {
 	require.Empty(t, restoring.RecoveryPhrase)
 	require.True(t, as.IsAuthenticated(), "the node runs to ask peers")
 	_, err = database.NewUserRepo(db, "testnet").GetByNodeID(restoring.ID)
-	require.ErrorIs(t, err, domain.ErrUserNotFound, "no new user is made")
+	require.ErrorIs(t, err, database.ErrUserNotFound, "no new user is made")
 	restart(db)
 
 	as, repo := bootNode(t, db)

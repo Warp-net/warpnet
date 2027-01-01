@@ -88,7 +88,7 @@ func (n *voiceNetwork) GetByNodeID(nodeId string) (domain.User, error) {
 			return user, nil
 		}
 	}
-	return domain.User{}, domain.ErrUserNotFound
+	return domain.User{}, database.ErrUserNotFound
 }
 
 func (n *voiceNetwork) PublishUpdateToFollowers(_, _ string, bt []byte) error {
@@ -225,7 +225,7 @@ func TestVoice_UploadListPlayEditDelete(t *testing.T) {
 	_, err = StreamDeleteVoiceHandler(owner, repo)(marshal(t, event.DeleteVoiceEvent{VoiceId: added.Voice.Id}), nil)
 	require.NoError(t, err)
 	_, err = getSound(marshal(t, event.GetVoiceAudioEvent{AudioKey: added.Voice.AudioKey}), newStrangerStream())
-	require.ErrorIs(t, err, domain.ErrVoiceNotFound)
+	require.ErrorIs(t, err, voice.ErrVoiceNotFound)
 }
 
 func TestVoice_NameComesFromTheFileAndGapsFromTags(t *testing.T) {
@@ -305,16 +305,16 @@ func TestVoice_StrangersSeeOnlyReadyOwnVoices(t *testing.T) {
 	require.Equal(t, "me", mine.(domain.Voice).UserId)
 	for _, ev := range []event.GetVoiceEvent{{UserId: "me", VoiceId: "copying"}, {UserId: "friend", VoiceId: "f"}} {
 		_, err := getVoice(marshal(t, ev), newStrangerStream())
-		require.ErrorIs(t, err, domain.ErrVoiceNotFound)
+		require.ErrorIs(t, err, voice.ErrVoiceNotFound)
 	}
 	getSound := StreamGetVoiceAudioHandler(voices, network)
 	for _, key := range []string{"half", "listened"} {
 		_, err := getSound(marshal(t, event.GetVoiceAudioEvent{UserId: "me", AudioKey: key}), newStrangerStream())
-		require.ErrorIs(t, err, domain.ErrVoiceNotFound)
+		require.ErrorIs(t, err, voice.ErrVoiceNotFound)
 	}
 	_, err = getSound(marshal(t, event.GetVoiceAudioEvent{UserId: "friend", AudioKey: "listened"}), newOwnStream())
 	require.Error(t, err)
-	require.NotErrorIs(t, err, domain.ErrVoiceNotFound)
+	require.NotErrorIs(t, err, voice.ErrVoiceNotFound)
 	_, err = StreamCopyVoiceHandler(voices, network, network)(marshal(t, event.CopyVoiceEvent{Voice: domain.Voice{UserId: "me"}}), nil)
 	require.ErrorIs(t, err, voice.ErrAlreadyOwn)
 }
@@ -485,7 +485,7 @@ func TestVoice_AudioComesFromAnyHolderAndIsNotKept(t *testing.T) {
 	}
 	require.Equal(t, data, heard)
 	_, err := repo.GetAudio(theirs.AudioKey)
-	require.ErrorIs(t, err, domain.ErrAudioNotFound)
+	require.ErrorIs(t, err, database.ErrAudioNotFound)
 	delete(network.nodes, "source")
 	_, err = getAudio(marshal(t, event.GetVoiceAudioEvent{UserId: "friend", AudioKey: theirs.AudioKey}), newOwnStream())
 	require.ErrorIs(t, err, voice.ErrOwnerOffline)
@@ -566,7 +566,7 @@ func TestVoice_ReplacedAudioIsNotCopied(t *testing.T) {
 		return err == nil && copied.(event.CopyVoiceResponse).Voice.IsWaiting
 	}, 5*time.Second, 10*time.Millisecond)
 	_, err := repo.GetAudio(theirs.AudioKey)
-	require.ErrorIs(t, err, domain.ErrAudioNotFound)
+	require.ErrorIs(t, err, database.ErrAudioNotFound)
 }
 
 // currentVoice is a storage with no database: its goroutines do not get along with synctest.
@@ -583,7 +583,7 @@ func TestVoice_FollowersLearnTheCorrectedName(t *testing.T) {
 	corrected := domain.Voice{Id: "v", UserId: "me", Title: "new"}
 	synctest.Test(t, func(*testing.T) {
 		announceVoice(currentVoice{voice: corrected}, network, added)
-		announceVoice(currentVoice{err: domain.ErrVoiceNotFound}, network, added)
+		announceVoice(currentVoice{err: voice.ErrVoiceNotFound}, network, added)
 	})
 	require.Len(t, network.published, 1)
 	require.Equal(t, "new", network.published[0].Voices[0].Title)
@@ -623,7 +623,7 @@ func TestVoice_AlbumIsRenamedAndDeletedAsAWhole(t *testing.T) {
 	_, err = rename(marshal(t, event.RenameAlbumEvent{Speaker: "Анна", Album: "На ночь", Title: " "}), nil)
 	require.ErrorIs(t, err, ErrEmptyAlbumTitle)
 	_, err = rename(marshal(t, event.RenameAlbumEvent{Speaker: "Анна", Album: "нет", Title: "x"}), nil)
-	require.ErrorIs(t, err, domain.ErrAlbumNotFound)
+	require.ErrorIs(t, err, database.ErrAlbumNotFound)
 	_, err = remove(marshal(t, event.DeleteAlbumEvent{Speaker: "Анна"}), nil)
 	require.ErrorIs(t, err, ErrEmptyAlbumTitle)
 	_, err = remove(marshal(t, event.DeleteAlbumEvent{Speaker: "Анна", Album: "На ночь"}), nil)
@@ -669,7 +669,7 @@ func TestVoicesInTweets(t *testing.T) {
 		tweet.Id = "t"
 		return tweet, nil
 	}}
-	h := StreamNewTweetHandler(followers, auth, repo, stubTimelineRepo{}, stubFollowChecker{}, stubTweetUserRepo{}, stubModerationNotifier{}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: "me"}}, nil)
+	h := StreamNewTweetHandler(followers, auth, repo, stubTimelineRepo{}, stubFollowChecker{}, stubTweetUserRepo{}, stubModerationNotifier{}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: "me"}}, nil, &voice.Voices{})
 	out, err := h(marshal(t, event.NewTweetEvent{UserId: "me", Voices: []domain.Voice{newAttachedVoice("me")}}), nil)
 	require.NoError(t, err)
 	tweet := out.(domain.Tweet)
@@ -680,19 +680,18 @@ func TestVoicesInTweets(t *testing.T) {
 	require.Empty(t, sent.Text)
 
 	_, err = h(marshal(t, event.NewTweetEvent{UserId: "me", Voices: []domain.Voice{{Id: "x"}}}), nil)
-	require.ErrorIs(t, err, domain.ErrOthersVoice)
+	require.ErrorIs(t, err, voice.ErrOthersVoice)
 	paid := event.NewTweetEvent{UserId: "me", Text: "x", Price: sponsoredPrice(), Voices: tweet.Voices}
-	require.EqualError(t, validateTweetEvent(paid), "voices: not allowed in a sponsored tweet")
-	require.EqualError(t, validateTimelineTweet(paid), "voices: not allowed in a sponsored tweet")
+	require.ErrorIs(t, (&voice.Voices{}).ValidateAttached(paid), voice.ErrSponsoredVoices)
 	require.Empty(t, paid.Teaser().Voices)
 
 	userRepo, author := authorStream(t)
 	h = StreamTimelineNewTweetHandler(
-		newTimeline(repo, stubTimelineRepo{}, stubFollowChecker{following: true}), userRepo, stubPeersRatings{}, &stubImageHashes{},
+		newTimeline(repo, stubTimelineRepo{}, stubFollowChecker{following: true}), userRepo, stubPeersRatings{}, &stubImageHashes{}, &voice.Voices{},
 	)
 	tweet.UserId = "author-1"
 	_, err = h(marshal(t, tweet), author)
-	require.ErrorIs(t, err, domain.ErrOthersVoice)
+	require.ErrorIs(t, err, voice.ErrOthersVoice)
 	tweet.Voices[0].UserId = "author-1"
 	out, err = h(marshal(t, tweet), author)
 	require.NoError(t, err)
@@ -704,7 +703,7 @@ func TestRetweetKeepsTheVoices(t *testing.T) {
 	source, err := f.tweetRepo.Create("bob", domain.Tweet{UserId: "bob", Voices: []domain.Voice{newAttachedVoice("bob")}, CreatedAt: time.Now()})
 	require.NoError(t, err)
 	by, later := f.owner, time.Now().Add(time.Minute) // the clock of Windows is too coarse to put it on top
-	h := StreamNewReTweetHandler(f.users, f.tweetRepo, f.timeline, stubModerationNotifier{}, f.streamer)
+	h := StreamNewReTweetHandler(f.users, f.tweetRepo, f.timeline, stubModerationNotifier{}, f.streamer, &voice.Voices{})
 	_, err = h(marshal(t, event.NewRetweetEvent{Id: source.Id, UserId: "bob", Text: source.Text, RetweetedBy: &by, CreatedAt: later}), f.conn)
 	require.NoError(t, err)
 	feed, _, err := f.timeline.GetTimeline(f.owner, nil, nil)

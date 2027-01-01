@@ -32,6 +32,7 @@ import (
 
 	"github.com/Warp-net/warpnet/core/bridge"
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -211,7 +212,7 @@ func escalateToPeerBlocklist(userRepo BlockUserFetcher, nodeRepo PeerBlocklister
 	}
 	u, err := userRepo.Get(blockeeId)
 	switch {
-	case errors.Is(err, domain.ErrUserNotFound):
+	case errors.Is(err, database.ErrUserNotFound):
 		log.Warnf("block: target user %s not yet known locally, peer block skipped", blockeeId)
 		return
 	case err != nil:
@@ -237,7 +238,7 @@ func removePeerBlocklist(userRepo BlockUserFetcher, nodeRepo PeerBlocklister, bl
 	}
 	u, err := userRepo.Get(blockeeId)
 	switch {
-	case errors.Is(err, domain.ErrUserNotFound):
+	case errors.Is(err, database.ErrUserNotFound):
 		return
 	case err != nil:
 		log.Warnf("unblock: lookup user %s: %v", blockeeId, err)

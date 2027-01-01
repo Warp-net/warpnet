@@ -94,8 +94,8 @@ func TestVoiceRepo_GroupsBySpeakerThenAlbumThenAsSortedByHand(t *testing.T) {
 	require.NoError(t, repo.MoveVoice(voiceOwner, "anna-tale-2", ""))
 	require.Equal(t, []string{"anna-letter", "anna-tale-1", "anna-tale-2"}, listVoiceIds(t, repo)[:3])
 
-	require.ErrorIs(t, repo.MoveVoice(voiceOwner, "x", "nobody"), domain.ErrVoiceNotFound)
-	require.ErrorIs(t, repo.MoveVoice(voiceOwner, "nobody", "x"), domain.ErrVoiceNotFound)
+	require.ErrorIs(t, repo.MoveVoice(voiceOwner, "x", "nobody"), ErrVoiceNotFound)
+	require.ErrorIs(t, repo.MoveVoice(voiceOwner, "nobody", "x"), ErrVoiceNotFound)
 }
 
 func TestVoiceRepo_Pages(t *testing.T) {
@@ -133,9 +133,10 @@ func TestVoiceRepo_AudioIsDeletedWithItsVoice(t *testing.T) {
 
 	require.NoError(t, repo.DeleteVoice(voiceOwner, "a"))
 	_, err := repo.GetAudio("one")
-	require.ErrorIs(t, err, domain.ErrAudioNotFound)
-	_, err = repo.FindVoiceByAudio(voiceOwner, "one")
-	require.ErrorIs(t, err, domain.ErrVoiceNotFound)
+	require.ErrorIs(t, err, ErrAudioNotFound)
+	absent, err := repo.FindVoiceByAudio(voiceOwner, "one")
+	require.NoError(t, err)
+	require.Empty(t, absent)
 
 	audio, err := repo.GetAudio("two")
 	require.NoError(t, err)
@@ -144,7 +145,7 @@ func TestVoiceRepo_AudioIsDeletedWithItsVoice(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "b", found.Id)
 	require.Equal(t, []string{"b"}, listVoiceIds(t, repo))
-	require.ErrorIs(t, repo.DeleteVoice(voiceOwner, "a"), domain.ErrVoiceNotFound)
+	require.ErrorIs(t, repo.DeleteVoice(voiceOwner, "a"), ErrVoiceNotFound)
 }
 
 func TestVoiceRepo_Edit(t *testing.T) {
@@ -157,7 +158,7 @@ func TestVoiceRepo_Edit(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "new", voice.Title)
 	_, err = repo.EditVoice(domain.Voice{Id: "x", UserId: voiceOwner})
-	require.ErrorIs(t, err, domain.ErrVoiceNotFound)
+	require.ErrorIs(t, err, ErrVoiceNotFound)
 	_, err = repo.AddVoice(domain.Voice{Id: "x"}, nil)
 	require.Error(t, err)
 	voice, err = repo.AddVoice(domain.Voice{UserId: voiceOwner, AudioKey: "k"}, []byte("x"))
@@ -179,12 +180,12 @@ func TestVoiceRepo_Copying(t *testing.T) {
 	require.Equal(t, 1, ready.Total)
 
 	_, err = repo.SetAudio(voiceOwner, nil)
-	require.ErrorIs(t, err, domain.ErrAudioNotFound)
+	require.ErrorIs(t, err, ErrAudioNotFound)
 	voice, err = repo.SetAudio(voiceOwner, []byte("one"))
 	require.NoError(t, err)
 	require.False(t, voice.IsCopying)
 	_, err = repo.SetAudio(voiceOwner, []byte("another"))
-	require.ErrorIs(t, err, domain.ErrVoiceNotFound)
+	require.ErrorIs(t, err, ErrVoiceNotFound)
 }
 
 func TestVoiceRepo_OthersVoicesByAudio(t *testing.T) {
@@ -212,8 +213,9 @@ func TestVoiceRepo_OthersVoicesByAudio(t *testing.T) {
 	others, err := repo.ListOthersByAudio("a")
 	require.NoError(t, err)
 	require.Equal(t, []string{"friend", "source"}, others)
-	_, err = repo.FindVoiceByAudio(voiceOwner, "a")
-	require.ErrorIs(t, err, domain.ErrVoiceNotFound)
+	absent, err := repo.FindVoiceByAudio(voiceOwner, "a")
+	require.NoError(t, err)
+	require.Empty(t, absent)
 }
 
 func TestVoiceRepo_Updates(t *testing.T) {

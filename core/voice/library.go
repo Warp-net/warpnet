@@ -83,7 +83,7 @@ func (l *library) Upload(fileName string, data []byte) (event.UploadVoiceRespons
 	defer l.mx.Unlock()
 
 	existing, err := l.repo.FindVoiceByAudio(l.ownerId, track.Key())
-	if errors.Is(err, domain.ErrVoiceNotFound) {
+	if err == nil && existing.Id == "" {
 		voice := newVoice(l.ownerId, track)
 		voice, err = l.add(voice, track.Data())
 		return event.UploadVoiceResponse{Voice: voice}, err
@@ -115,11 +115,11 @@ func (l *library) Copy(source domain.Voice) (event.CopyVoiceResponse, error) {
 	defer l.mx.Unlock()
 
 	existing, err := l.repo.FindVoiceByAudio(l.ownerId, voice.AudioKey)
-	if err == nil {
-		return event.CopyVoiceResponse{Voice: l.marks.mark(existing), IsDuplicate: true}, nil
-	}
-	if !errors.Is(err, domain.ErrVoiceNotFound) {
+	if err != nil {
 		return event.CopyVoiceResponse{}, err
+	}
+	if existing.Id != "" {
+		return event.CopyVoiceResponse{Voice: l.marks.mark(existing), IsDuplicate: true}, nil
 	}
 	voice.Id = "" // the copy gets an id of its own
 	voice.SourceUserId = voice.UserId
@@ -159,7 +159,7 @@ func (l *library) GetOwnVoice(voiceId string) (domain.Voice, error) {
 func (l *library) GetReadyVoice(voiceId string) (domain.Voice, error) {
 	own, err := l.repo.GetVoice(l.ownerId, voiceId)
 	if err == nil && own.IsCopying {
-		return domain.Voice{}, domain.ErrVoiceNotFound
+		return domain.Voice{}, ErrVoiceNotFound
 	}
 	return own, err
 }

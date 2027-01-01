@@ -78,8 +78,8 @@ func (r *audioReader) ReadOwnAudio(audioKey string, offset int64) (event.VoiceAu
 	if err != nil {
 		return event.VoiceAudioResponse{}, err
 	}
-	if own.IsCopying {
-		return event.VoiceAudioResponse{}, domain.ErrVoiceNotFound
+	if own.Id == "" || own.IsCopying {
+		return event.VoiceAudioResponse{}, ErrVoiceNotFound
 	}
 	data, err := r.load(audioKey)
 	if err != nil {
@@ -92,7 +92,7 @@ func (r *audioReader) ReadOwnAudio(audioKey string, offset int64) (event.VoiceAu
 // be downloaded.
 func (r *audioReader) ReadAudio(audioKey string, offset int64) (event.VoiceAudioResponse, error) {
 	chunk, err := r.ReadOwnAudio(audioKey, offset)
-	if errors.Is(err, domain.ErrVoiceNotFound) {
+	if errors.Is(err, ErrVoiceNotFound) {
 		return r.downloads.read(audioKey, offset)
 	}
 	return chunk, err

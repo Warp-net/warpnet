@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/security"
@@ -787,7 +788,7 @@ func TestStreamModerationResultHandler(t *testing.T) {
 			stubModerationTweetUpdater{},
 			stubModerationUserUpdater{
 				getFn: func(userId string) (domain.User, error) {
-					return domain.User{}, domain.ErrUserNotFound
+					return domain.User{}, database.ErrUserNotFound
 				},
 				updateFn: func(userId string, user domain.User) (domain.User, error) {
 					updateCalled = true

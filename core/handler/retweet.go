@@ -35,6 +35,7 @@ import (
 	"github.com/Warp-net/warpnet/core/mention"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -78,12 +79,17 @@ type RetweetNotifier interface {
 	Add(not domain.Notification) error
 }
 
+type RetweetVoicesValidator interface {
+	ValidateAttached(tweet domain.Tweet) error
+}
+
 func StreamNewReTweetHandler(
 	userRepo RetweetedUserFetcher,
 	tweetRepo ReTweetsStorer,
 	timelineRepo RetweetTimelineUpdater,
 	notifyRepo RetweetNotifier,
 	streamer RetweetStreamer,
+	voices RetweetVoicesValidator,
 ) warpnet.WarpHandlerFunc {
 	pool := warpnet.NewObjectPool[event.NewRetweetEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
@@ -131,7 +137,7 @@ func StreamNewReTweetHandler(
 		isOwnRootSource := !isQuote && !isReply && retweetEvent.UserId == ownerId
 
 		source, err := tweetRepo.Get(retweetEvent.UserId, sourceTweetId)
-		if isOwnRootSource && errors.Is(err, domain.ErrTweetNotFound) {
+		if isOwnRootSource && errors.Is(err, database.ErrTweetNotFound) {
 			return nil, err
 		}
 		if err == nil && source.IsSponsored() {
@@ -152,7 +158,7 @@ func StreamNewReTweetHandler(
 				retweetEvent.Voices = source.Voices
 			}
 		}
-		if err := retweetEvent.ValidateVoices(); err != nil {
+		if err := voices.ValidateAttached(*retweetEvent); err != nil {
 			return nil, err
 		}
 		*retweetEvent = retweetEvent.Teaser()
@@ -189,8 +195,8 @@ func StreamNewReTweetHandler(
 		if isOwnerRetweeter && isOwnRootSource {
 			_, sourceErr = tweetRepo.Get(ownerId, sourceTweetId)
 		}
-		if errors.Is(sourceErr, domain.ErrTweetNotFound) {
-			if err := tweetRepo.UnRetweet(ownerId, sourceTweetId, true); err != nil && !errors.Is(err, domain.ErrTweetNotFound) {
+		if errors.Is(sourceErr, database.ErrTweetNotFound) {
+			if err := tweetRepo.UnRetweet(ownerId, sourceTweetId, true); err != nil && !errors.Is(err, database.ErrTweetNotFound) {
 				log.Errorf("retweet handler: unwinding retweet of a deleted tweet: %v", err)
 			}
 			if err := timelineRepo.DeleteTweetFromTimeline(ownerId, retweet.Id); err != nil {
@@ -221,7 +227,7 @@ func StreamNewReTweetHandler(
 		}
 
 		tweetOwner, err := userRepo.Get(sourceAuthorId)
-		if errors.Is(err, domain.ErrUserNotFound) {
+		if errors.Is(err, database.ErrUserNotFound) {
 			return retweet, nil
 		}
 		if err != nil {
@@ -313,7 +319,7 @@ func StreamUnretweetHandler(
 		}
 
 		tweetOwner, err := userRepo.Get(tweet.UserId)
-		if errors.Is(err, domain.ErrUserNotFound) {
+		if errors.Is(err, database.ErrUserNotFound) {
 			return event.Accepted, nil
 		}
 		if err != nil {

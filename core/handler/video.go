@@ -35,6 +35,7 @@ import (
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/video"
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -164,7 +165,7 @@ func StreamGetVideoHandler(
 
 		if isOwnVideoRequest {
 			video, err := mediaRepo.GetVideo(ev.UserId, ev.Key)
-			if errors.Is(err, domain.ErrMediaNotFound) || video == "" {
+			if errors.Is(err, database.ErrMediaNotFound) || video == "" {
 				log.Warnf("get video: key not found: %s", ev.Key)
 				return event.GetVideoResponse{File: ""}, nil
 			}
@@ -175,7 +176,7 @@ func StreamGetVideoHandler(
 		}
 
 		u, err := userRepo.Get(ev.UserId)
-		if errors.Is(err, domain.ErrUserNotFound) {
+		if errors.Is(err, database.ErrUserNotFound) {
 			video, _ := mediaRepo.GetVideo(ev.UserId, ev.Key)
 			return newVideoResponse(video, ev.Deferred), nil
 		}

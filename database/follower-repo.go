@@ -33,8 +33,9 @@ import (
 	"time"
 
 	"github.com/Warp-net/warpnet/database/local-store"
-	"github.com/Warp-net/warpnet/domain"
 )
+
+var ErrAlreadyFollowed = local_store.DBError("already followed")
 
 const (
 	FollowRepoName        = "/FOLLOW"
@@ -90,7 +91,7 @@ func (repo *FollowRepo) Follow(fromUserId, toUserId string) error {
 
 	_, err = txn.Get(fixedFollowingKey)
 	if err == nil {
-		return domain.ErrAlreadyFollowed
+		return ErrAlreadyFollowed
 	}
 
 	sortableFollowingKey := local_store.NewPrefixBuilder(FollowRepoName).

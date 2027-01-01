@@ -30,25 +30,14 @@ package domain
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"fmt"
 	"math/big"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/Warp-net/warpnet/json"
-	"github.com/oklog/ulid/v2"
 )
 
 type ID = string
-
-const (
-	maxTweetVoices     = 10
-	maxVoiceNameLength = 200
-	maxVoiceSize       = 36 << 20
-	maxVoiceDuration   = 24 * time.Hour
-)
 
 // AuthNodeInfo defines model for AuthNodeInfo.
 type AuthNodeInfo struct {
@@ -236,34 +225,6 @@ func (t *Tweet) IsModerated() bool {
 
 func (t *Tweet) IsSponsored() bool {
 	return t.Price != nil
-}
-
-// ValidateVoices tells whether the tweet may carry its voices.
-func (t *Tweet) ValidateVoices() error {
-	if len(t.Voices) == 0 {
-		return nil
-	}
-	if t.IsSponsored() {
-		return ErrSponsoredVoices
-	}
-	if t.QuotedTweetId != nil && *t.QuotedTweetId != "" {
-		return ErrQuoteVoices
-	}
-	if len(t.Voices) > maxTweetVoices {
-		return ErrTooManyVoices
-	}
-	for _, voice := range t.Voices {
-		if voice.UserId != t.UserId {
-			return ErrOthersVoice
-		}
-		if voice.IsCopying {
-			return ErrUnfinishedVoice
-		}
-		if err := voice.Validate(); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func (t *Tweet) Teaser() Tweet {
@@ -733,27 +694,4 @@ type Voice struct {
 	Holders      int       `json:"holders,omitempty"`
 	SourceUserId ID        `json:"source_user_id,omitempty"`
 	CreatedAt    time.Time `json:"created_at"`
-}
-
-// Validate tells whether the voice has all that is needed to show and to play it.
-func (v *Voice) Validate() error {
-	if _, err := ulid.ParseStrict(v.Id); err != nil {
-		return fmt.Errorf("%w: id: %w", ErrMalformedVoice, err)
-	}
-	isHash := len(v.AudioKey) == hex.EncodedLen(sha256.Size) && strings.Trim(v.AudioKey, "0123456789abcdef") == ""
-	if v.Title == "" || v.UserId == "" || !isHash {
-		return fmt.Errorf("%w: no title, owner or audio", ErrMalformedVoice)
-	}
-	for _, name := range []string{v.Title, v.Speaker, v.Album} {
-		if utf8.RuneCountInString(name) > maxVoiceNameLength || strings.ContainsFunc(name, unicode.IsControl) {
-			return fmt.Errorf("%w: name", ErrMalformedVoice)
-		}
-	}
-	if v.Size <= 0 || v.Size > maxVoiceSize {
-		return fmt.Errorf("%w: size", ErrMalformedVoice)
-	}
-	if v.DurationMs <= 0 || v.DurationMs > maxVoiceDuration.Milliseconds() {
-		return fmt.Errorf("%w: duration", ErrMalformedVoice)
-	}
-	return nil
 }

@@ -305,7 +305,7 @@ func StreamGetVoiceHandler(voices VoiceReader, userRepo VoiceUserFetcher, stream
 		ownNodeInfo := streamer.NodeInfo()
 		isOwner := warpnet.VerifyAuthorship(s, ownNodeInfo.ID.String()) == nil
 		if !isOwner && ev.UserId != ownNodeInfo.OwnerId {
-			return nil, domain.ErrVoiceNotFound
+			return nil, voice.ErrVoiceNotFound
 		}
 		if !isOwner {
 			return voices.GetReadyVoice(ev.VoiceId)
@@ -565,11 +565,8 @@ func requestVoiceAudio(
 func announceVoice(voices ReadyVoiceGetter, broadcaster VoiceBroadcaster, added domain.Voice) {
 	time.Sleep(voiceAnnounceDelay)
 	current, err := voices.GetReadyVoice(added.Id)
-	if errors.Is(err, domain.ErrVoiceNotFound) {
-		return
-	}
 	if err != nil {
-		log.Errorf("voices: announcing %s: %v", added.Id, err)
+		log.Debugf("voices: %s is gone before it was announced: %v", added.Id, err)
 		return
 	}
 	bt, err := json.Marshal(event.VoiceUpdateEvent{UserId: current.UserId, Voices: []domain.Voice{current}})

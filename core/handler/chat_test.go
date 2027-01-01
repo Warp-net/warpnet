@@ -12,6 +12,7 @@ import (
 	"github.com/Warp-net/warpnet/core/bridge"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -399,7 +400,7 @@ func TestStreamNewMessageHandler(t *testing.T) {
 	}
 
 	_, err = makeHandler(stubChatRepo{getChatFn: func(chatId string) (domain.Chat, error) {
-		return domain.Chat{}, domain.ErrChatNotFound
+		return domain.Chat{}, database.ErrChatNotFound
 	}, createChatFn: func(chatId *string, ownerId, otherUserId string) (domain.Chat, error) {
 		return domain.Chat{}, repoErr
 	}}, stubUserRepo{}, stubStreamer{})(marshal(t, event.NewMessageEvent{ChatId: chatID, Text: "ok", SenderId: receiver, ReceiverId: owner}), conn)
@@ -429,7 +430,7 @@ func TestStreamNewMessageHandler(t *testing.T) {
 	}
 
 	resp, err = makeHandler(stubChatRepo{getChatFn: func(chatId string) (domain.Chat, error) {
-		return domain.Chat{}, domain.ErrChatNotFound
+		return domain.Chat{}, database.ErrChatNotFound
 	}, createChatFn: func(chatId *string, ownerId, otherUserId string) (domain.Chat, error) {
 		return domain.Chat{Id: chatID, OwnerId: receiver, OtherUserId: owner}, nil
 	}}, stubUserRepo{}, stubStreamer{})(marshal(t, event.NewMessageEvent{ChatId: chatID, Text: "incoming", SenderId: receiver, ReceiverId: owner}), conn)
@@ -443,7 +444,7 @@ func TestStreamNewMessageHandler(t *testing.T) {
 	streamer.nodeInfo.OwnerId = owner
 	incomingHandler := StreamNewMessageHandler(
 		stubChatRepo{getChatFn: func(chatId string) (domain.Chat, error) {
-			return domain.Chat{}, domain.ErrChatNotFound
+			return domain.Chat{}, database.ErrChatNotFound
 		}, createChatFn: func(chatId *string, ownerId, otherUserId string) (domain.Chat, error) {
 			return domain.Chat{Id: chatID, OwnerId: receiver, OtherUserId: owner}, nil
 		}},
@@ -469,7 +470,7 @@ func TestStreamNewMessageHandler(t *testing.T) {
 		if userId == owner {
 			return domain.User{Id: userId, NodeId: senderNodeId}, nil
 		}
-		return domain.User{}, domain.ErrUserNotFound
+		return domain.User{}, database.ErrUserNotFound
 	}}, stubStreamer{})(marshal(t, event.NewMessageEvent{ChatId: chatID, Text: "ok", SenderId: owner, ReceiverId: receiver}), conn)
 	if err != nil || resp.(event.NewMessageResponse).Status != "" {
 		t.Fatalf("unexpected user not found branch: %#v err=%v", resp, err)

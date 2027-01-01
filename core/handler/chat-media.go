@@ -34,6 +34,7 @@ import (
 	"github.com/Warp-net/warpnet/core/media-meta"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -96,7 +97,7 @@ func StreamGetChatImageHandler(
 			}
 
 			img, err := mediaRepo.GetImage(ownerId, ev.Key)
-			if err != nil && !errors.Is(err, domain.ErrMediaNotFound) {
+			if err != nil && !errors.Is(err, database.ErrMediaNotFound) {
 				return nil, fmt.Errorf("get chat image: fetching media: %w", err)
 			}
 			return event.GetImageResponse{File: string(img)}, nil
@@ -179,7 +180,7 @@ func StreamGetChatVideoHandler(
 			}
 
 			video, err := mediaRepo.GetVideo(ownerId, ev.Key)
-			if err != nil && !errors.Is(err, domain.ErrMediaNotFound) {
+			if err != nil && !errors.Is(err, database.ErrMediaNotFound) {
 				return nil, fmt.Errorf("get chat video: fetching media: %w", err)
 			}
 			return buildChatVideoResponse(video, ev.Deferred), nil

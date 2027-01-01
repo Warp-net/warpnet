@@ -209,7 +209,7 @@ func TestTweetRepoErrorPaths(t *testing.T) {
 	t.Run("GetNotFound", func(t *testing.T) {
 		repo := NewTweetRepo(newFaultStore(t), nil)
 		_, err := repo.Get(userId, "absent")
-		require.ErrorIs(t, err, domain.ErrTweetNotFound)
+		require.ErrorIs(t, err, ErrTweetNotFound)
 	})
 
 	t.Run("GetCorruptPayload", func(t *testing.T) {
@@ -343,7 +343,7 @@ func TestTweetRepoErrorPaths(t *testing.T) {
 
 	t.Run("UpdateAbsentTweet", func(t *testing.T) {
 		repo := NewTweetRepo(newFaultStore(t), nil)
-		require.ErrorIs(t, repo.Update(domain.Tweet{Id: "absent", UserId: userId, Text: "x"}), domain.ErrTweetNotFound)
+		require.ErrorIs(t, repo.Update(domain.Tweet{Id: "absent", UserId: userId, Text: "x"}), ErrTweetNotFound)
 	})
 
 	t.Run("UpdateExpiredTweetClampsTTL", func(t *testing.T) {
@@ -399,7 +399,7 @@ func TestTweetRepoErrorPaths(t *testing.T) {
 		require.Equal(t, uint64(1), count)
 
 		_, err = repo.RetweetsCount("never-retweeted")
-		require.ErrorIs(t, err, domain.ErrTweetNotFound)
+		require.ErrorIs(t, err, ErrTweetNotFound)
 
 		// with a broken CRDT store the local counter still answers
 		count, err = NewTweetRepo(s, brokenStats{}).RetweetsCount(tweetId)
@@ -489,7 +489,7 @@ func TestTweetRepoErrorPaths(t *testing.T) {
 		repo := NewTweetRepo(s, nil)
 
 		_, err := repo.GetViewsCount(tweetId)
-		require.ErrorIs(t, err, domain.ErrViewsNotFound)
+		require.ErrorIs(t, err, ErrViewsNotFound)
 
 		_, err = repo.RecordView(tweetId, "viewer-1", true)
 		require.NoError(t, err)

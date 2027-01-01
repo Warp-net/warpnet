@@ -50,7 +50,7 @@ func (m *ownMarks) mark(voice domain.Voice) domain.Voice {
 	if voice.UserId != m.ownerId {
 		own, err := m.repo.FindVoiceByAudio(m.ownerId, voice.AudioKey)
 		voice.IsCopying = own.IsCopying
-		voice.IsAdded = err == nil && !own.IsCopying
+		voice.IsAdded = err == nil && own.Id != "" && !own.IsCopying
 	}
 	voice.IsWaiting = voice.IsCopying && m.copied.isWaiting(voice.AudioKey)
 	return voice

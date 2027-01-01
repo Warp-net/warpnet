@@ -134,9 +134,9 @@ func TestCopies_AudioComesInChunks(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, seen.IsCopying)
 	_, err = voices.GetReadyVoice(copied.Voice.Id)
-	require.ErrorIs(t, err, domain.ErrVoiceNotFound)
+	require.ErrorIs(t, err, ErrVoiceNotFound)
 	_, err = voices.ReadOwnAudio(source.AudioKey, 0)
-	require.ErrorIs(t, err, domain.ErrVoiceNotFound)
+	require.ErrorIs(t, err, ErrVoiceNotFound)
 	_, err = voices.ReadAudio(source.AudioKey, 0)
 	require.ErrorIs(t, err, ErrNotDownloaded)
 
@@ -204,9 +204,9 @@ func TestCopies_StopWhenTheVoiceIsDeletedOrTheDiskIsFull(t *testing.T) {
 	_, err = voices.AddResponse(request, respondWith(t, request, data))
 	require.NoError(t, err)
 	_, err = repo.GetAudio(copied.Voice.AudioKey)
-	require.ErrorIs(t, err, domain.ErrAudioNotFound)
+	require.ErrorIs(t, err, database.ErrAudioNotFound)
 	_, err = voices.NextCopyRequest(copied.Voice.Id)
-	require.ErrorIs(t, err, domain.ErrVoiceNotFound)
+	require.ErrorIs(t, err, database.ErrVoiceNotFound)
 
 	copied, err = voices.Copy(newTestVoice(newTestAudio(20)))
 	require.NoError(t, err)
@@ -234,7 +234,7 @@ func TestLibrary_CopyRefuses(t *testing.T) {
 		voice := newTestVoice(newTestAudio(10))
 		change(&voice)
 		_, err := voices.Copy(voice)
-		require.ErrorIs(t, err, domain.ErrMalformedVoice, name)
+		require.ErrorIs(t, err, ErrMalformedVoice, name)
 	}
 }
 
@@ -282,5 +282,5 @@ func TestOthersVoices_ResponsesAreChecked(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, event.VoiceStatusResponse{UserId: friend}, status)
 	_, err = voices.ReadStatus(friend, marshal(t, event.VoiceStatusResponse{Voice: &domain.Voice{Id: "x"}}))
-	require.ErrorIs(t, err, domain.ErrMalformedVoice)
+	require.ErrorIs(t, err, ErrMalformedVoice)
 }

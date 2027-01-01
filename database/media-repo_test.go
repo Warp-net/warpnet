@@ -77,19 +77,19 @@ func (s *MediaRepoTestSuite) TestGetImage_Success() {
 func (s *MediaRepoTestSuite) TestGetImage_NotFound() {
 	_, err := s.repo.GetImage("user2", "nonexistent-key")
 	assert.Error(s.T(), err)
-	assert.Equal(s.T(), domain.ErrMediaNotFound, err)
+	assert.Equal(s.T(), ErrMediaNotFound, err)
 }
 
 func (s *MediaRepoTestSuite) TestGetImage_EmptyKey() {
 	_, err := s.repo.GetImage("user2", "")
 	assert.Error(s.T(), err)
-	assert.Equal(s.T(), domain.ErrMediaNotFound, err)
+	assert.Equal(s.T(), ErrMediaNotFound, err)
 }
 
 func (s *MediaRepoTestSuite) TestGetImage_EmptyUserId() {
 	_, err := s.repo.GetImage("", "somekey")
 	assert.Error(s.T(), err)
-	assert.Equal(s.T(), domain.ErrMediaNotFound, err)
+	assert.Equal(s.T(), ErrMediaNotFound, err)
 }
 
 func (s *MediaRepoTestSuite) TestSetImage_DeterministicKey() {
@@ -173,15 +173,15 @@ func (s *MediaRepoTestSuite) TestDeleteDropsOnlyTheOwnersMedia() {
 	s.Require().NoError(s.repo.DeleteVideo(alice, string(videoKey)))
 
 	_, err = s.repo.GetImage(alice, string(imageKey))
-	s.ErrorIs(err, domain.ErrMediaNotFound)
+	s.ErrorIs(err, ErrMediaNotFound)
 	_, err = s.repo.GetVideo(alice, string(videoKey))
-	s.ErrorIs(err, domain.ErrMediaNotFound)
+	s.ErrorIs(err, ErrMediaNotFound)
 	_, err = s.repo.GetVideo(bob, string(videoKey))
 	s.NoError(err, "another user's copy under the same key stays")
 
 	s.NoError(s.repo.DeleteVideo(alice, string(videoKey)), "deleting twice is not an error")
-	s.ErrorIs(s.repo.DeleteImage("", "k"), domain.ErrMediaNotFound)
-	s.ErrorIs(s.repo.DeleteVideo(alice, ""), domain.ErrMediaNotFound)
+	s.ErrorIs(s.repo.DeleteImage("", "k"), ErrMediaNotFound)
+	s.ErrorIs(s.repo.DeleteVideo(alice, ""), ErrMediaNotFound)
 }
 
 func (s *MediaRepoTestSuite) TestImageKeyIsContentAddressed() {
@@ -211,7 +211,7 @@ func (s *MediaRepoTestSuite) TestImageRoundTripAndIsolation() {
 	s.Equal(domain.Base64Image("data:image/jpeg;base64,ALICE"), got)
 
 	_, err = s.repo.GetImage(bob, string(key))
-	s.ErrorIs(err, domain.ErrMediaNotFound)
+	s.ErrorIs(err, ErrMediaNotFound)
 }
 
 func (s *MediaRepoTestSuite) TestVideoRoundTripAndIsolation() {
@@ -226,7 +226,7 @@ func (s *MediaRepoTestSuite) TestVideoRoundTripAndIsolation() {
 	s.Equal(domain.Base64Video("data:video/mp4;base64,ALICE"), got)
 
 	_, err = s.repo.GetVideo(bob, string(key))
-	s.ErrorIs(err, domain.ErrMediaNotFound)
+	s.ErrorIs(err, ErrMediaNotFound)
 }
 
 func (s *MediaRepoTestSuite) TestMediaRejectsEmptyInput() {
@@ -242,13 +242,13 @@ func (s *MediaRepoTestSuite) TestMediaRejectsEmptyInput() {
 	s.Error(err)
 
 	_, err = s.repo.GetImage("", "k")
-	s.ErrorIs(err, domain.ErrMediaNotFound)
+	s.ErrorIs(err, ErrMediaNotFound)
 	_, err = s.repo.GetImage(user, "")
-	s.ErrorIs(err, domain.ErrMediaNotFound)
+	s.ErrorIs(err, ErrMediaNotFound)
 	_, err = s.repo.GetVideo("", "k")
-	s.ErrorIs(err, domain.ErrMediaNotFound)
+	s.ErrorIs(err, ErrMediaNotFound)
 	_, err = s.repo.GetVideo(user, "")
-	s.ErrorIs(err, domain.ErrMediaNotFound)
+	s.ErrorIs(err, ErrMediaNotFound)
 
 	s.Error(s.repo.SetForeignImageWithTTL(user, "", "data"))
 	s.Error(s.repo.SetForeignImageWithTTL(user, "k", ""))
@@ -287,7 +287,7 @@ func (s *MediaRepoTestSuite) TestImageAndVideoNamespacesDoNotCollide() {
 
 	other := uuid.New().String()
 	_, err = s.repo.GetImage(other, string(imgKey))
-	s.ErrorIs(err, domain.ErrMediaNotFound)
+	s.ErrorIs(err, ErrMediaNotFound)
 }
 
 func (s *MediaRepoTestSuite) TestCopyRoundTripAndIsolation() {
@@ -302,9 +302,9 @@ func (s *MediaRepoTestSuite) TestCopyRoundTripAndIsolation() {
 	s.Equal(sold, got)
 
 	_, err = s.repo.GetCopy(bob, "copy-key")
-	s.ErrorIs(err, domain.ErrMediaNotFound)
+	s.ErrorIs(err, ErrMediaNotFound)
 	_, err = s.repo.GetImage(alice, "copy-key")
-	s.ErrorIs(err, domain.ErrMediaNotFound, "a copy is a record, not a file")
+	s.ErrorIs(err, ErrMediaNotFound, "a copy is a record, not a file")
 
 	s.Error(s.repo.SetCopy(alice, "", sold))
 	s.Error(s.repo.SetCopy(alice, "copy-key", domain.MediaCopy{}))

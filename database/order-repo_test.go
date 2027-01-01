@@ -72,7 +72,7 @@ func (s *OrderRepoTestSuite) TestGetIsPerBuyer() {
 	s.Require().NoError(s.repo.Save(domain.Order{TweetId: "t2", BuyerId: "b1"}))
 
 	_, err := s.repo.Get("t2", "b2")
-	s.ErrorIs(err, domain.ErrOrderNotFound)
+	s.ErrorIs(err, ErrOrderNotFound)
 }
 
 func (s *OrderRepoTestSuite) TestDelete() {
@@ -81,7 +81,7 @@ func (s *OrderRepoTestSuite) TestDelete() {
 
 	s.Require().NoError(s.repo.Delete("t6", "d1"))
 	_, err := s.repo.Get("t6", "d1")
-	s.ErrorIs(err, domain.ErrOrderNotFound)
+	s.ErrorIs(err, ErrOrderNotFound)
 	_, err = s.repo.Get("t6", "d2")
 	s.NoError(err, "another buyer's order stays")
 

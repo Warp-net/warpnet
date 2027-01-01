@@ -40,6 +40,7 @@ import (
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/wallet"
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -392,7 +393,7 @@ func isPeerOrderLimitReached(s warpnet.WarpStream, users WalletPeerFetcher, orde
 		return false, nil
 	}
 	buyer, err := users.GetByNodeID(s.Conn().RemotePeer().String())
-	if errors.Is(err, domain.ErrUserNotFound) {
+	if errors.Is(err, database.ErrUserNotFound) {
 		return false, nil
 	}
 	if err != nil {

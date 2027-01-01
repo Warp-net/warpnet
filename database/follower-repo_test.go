@@ -8,7 +8,6 @@ import (
 	"time"
 
 	local_store "github.com/Warp-net/warpnet/database/local-store"
-	"github.com/Warp-net/warpnet/domain"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
@@ -51,7 +50,7 @@ func (s *FollowerRepoTestSuite) TestFollow_AlreadyFollowed() {
 
 	err = s.repo.Follow("follower1", "following1")
 	assert.Error(s.T(), err)
-	assert.Equal(s.T(), domain.ErrAlreadyFollowed, err)
+	assert.Equal(s.T(), ErrAlreadyFollowed, err)
 }
 
 func (s *FollowerRepoTestSuite) TestIsFollowing() {
@@ -263,8 +262,8 @@ func (s *FollowRepoGraphTestSuite) TestDoubleFollowDoesNotInflateCounters() {
 	bob := uuid.New().String()
 
 	s.Require().NoError(s.repo.Follow(alice, bob))
-	s.ErrorIs(s.repo.Follow(alice, bob), domain.ErrAlreadyFollowed)
-	s.ErrorIs(s.repo.Follow(alice, bob), domain.ErrAlreadyFollowed)
+	s.ErrorIs(s.repo.Follow(alice, bob), ErrAlreadyFollowed)
+	s.ErrorIs(s.repo.Follow(alice, bob), ErrAlreadyFollowed)
 
 	bobFollowers, _ := s.counts(bob)
 	_, aliceFollowings := s.counts(alice)

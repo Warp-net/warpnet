@@ -30,6 +30,7 @@ package voice
 
 import (
 	"bytes"
+	"errors"
 	"testing"
 
 	"github.com/Warp-net/warpnet/core/audio"
@@ -49,12 +50,12 @@ type haveAudio struct {
 func (h haveAudio) ListOthersByAudio(string) ([]string, error) { return h.userIds, nil }
 
 func (h haveAudio) FindVoiceByAudio(_, _ string) (domain.Voice, error) {
-	return domain.Voice{}, domain.ErrVoiceNotFound
+	return domain.Voice{}, nil
 }
 
 func (h haveAudio) Get(userId string) (domain.User, error) {
 	if userId == "unknown" {
-		return domain.User{}, domain.ErrUserNotFound
+		return domain.User{}, errors.New("user not found")
 	}
 	return domain.User{Id: userId, NodeId: userId}, nil
 }
@@ -118,7 +119,7 @@ func TestDownloads_WhyNobodyGaveTheAudio(t *testing.T) {
 	_, err := newTestDownloads(me).NextRequest(me, "key")
 	require.ErrorIs(t, err, ErrNoHolders)
 	_, err = newTestDownloads().NextRequest("unknown", "key")
-	require.ErrorIs(t, err, domain.ErrUserNotFound)
+	require.EqualError(t, err, "user not found")
 
 	ds := newTestDownloads("busy", "away")
 	busy := marshal(t, event.ResponseError{Code: event.RateLimitErrorCode, Message: "slow down"})

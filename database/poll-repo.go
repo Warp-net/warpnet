@@ -33,7 +33,6 @@ import (
 
 	ds "github.com/Warp-net/warpnet/database/datastore"
 	"github.com/Warp-net/warpnet/database/local-store"
-	"github.com/Warp-net/warpnet/domain"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -49,6 +48,8 @@ const (
 	VotesDecrSubNamespace = "DECR"
 	VoterSubNamespace     = "VOTER" // per-voter record of the option they picked
 )
+
+var ErrPollAlreadyVoted = local_store.DBError("poll already voted")
 
 type PollStorer interface {
 	Get(key local_store.DatabaseKey) ([]byte, error)
@@ -124,7 +125,7 @@ func (repo *PollRepo) Vote(tweetId, userId string, option int, isTransitive bool
 	_, err = txn.Get(voterKey)
 	if !local_store.IsNotFoundError(err) {
 		_ = txn.Commit()
-		return domain.ErrPollAlreadyVoted
+		return ErrPollAlreadyVoted
 	}
 
 	if err = txn.Set(voterKey, []byte(strconv.Itoa(option))); err != nil {

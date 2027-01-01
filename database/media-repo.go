@@ -48,6 +48,7 @@ const (
 )
 
 var (
+	ErrMediaNotFound    = local_store.DBError("media not found")
 	ErrMediaRepoNotInit = local_store.DBError("media repo is not initialized")
 )
 
@@ -81,7 +82,7 @@ func (repo *MediaRepo) GetImage(userId, key string) (domain.Base64Image, error) 
 		return "", ErrMediaRepoNotInit
 	}
 	if key == "" || userId == "" {
-		return "", domain.ErrMediaNotFound
+		return "", ErrMediaNotFound
 	}
 
 	mediaKey := local_store.NewPrefixBuilder(repo.prefix).
@@ -92,7 +93,7 @@ func (repo *MediaRepo) GetImage(userId, key string) (domain.Base64Image, error) 
 
 	data, err := repo.db.Get(mediaKey)
 	if local_store.IsNotFoundError(err) {
-		return "", domain.ErrMediaNotFound
+		return "", ErrMediaNotFound
 	}
 
 	return domain.Base64Image(data), err
@@ -143,7 +144,7 @@ func (repo *MediaRepo) DeleteImage(userId, key string) error {
 		return ErrMediaRepoNotInit
 	}
 	if key == "" || userId == "" {
-		return domain.ErrMediaNotFound
+		return ErrMediaNotFound
 	}
 
 	mediaKey := local_store.NewPrefixBuilder(repo.prefix).
@@ -160,7 +161,7 @@ func (repo *MediaRepo) GetVideo(userId, key string) (domain.Base64Video, error) 
 		return "", ErrMediaRepoNotInit
 	}
 	if key == "" || userId == "" {
-		return "", domain.ErrMediaNotFound
+		return "", ErrMediaNotFound
 	}
 
 	mediaKey := local_store.NewPrefixBuilder(repo.prefix).
@@ -171,7 +172,7 @@ func (repo *MediaRepo) GetVideo(userId, key string) (domain.Base64Video, error) 
 
 	data, err := repo.db.Get(mediaKey)
 	if local_store.IsNotFoundError(err) {
-		return "", domain.ErrMediaNotFound
+		return "", ErrMediaNotFound
 	}
 
 	return domain.Base64Video(data), err
@@ -222,7 +223,7 @@ func (repo *MediaRepo) DeleteVideo(userId, key string) error {
 		return ErrMediaRepoNotInit
 	}
 	if key == "" || userId == "" {
-		return domain.ErrMediaNotFound
+		return ErrMediaNotFound
 	}
 
 	mediaKey := local_store.NewPrefixBuilder(repo.prefix).
@@ -239,7 +240,7 @@ func (repo *MediaRepo) GetCopy(userId, key string) (domain.MediaCopy, error) {
 		return domain.MediaCopy{}, ErrMediaRepoNotInit
 	}
 	if key == "" || userId == "" {
-		return domain.MediaCopy{}, domain.ErrMediaNotFound
+		return domain.MediaCopy{}, ErrMediaNotFound
 	}
 
 	mediaKey := local_store.NewPrefixBuilder(repo.prefix).
@@ -250,7 +251,7 @@ func (repo *MediaRepo) GetCopy(userId, key string) (domain.MediaCopy, error) {
 
 	data, err := repo.db.Get(mediaKey)
 	if local_store.IsNotFoundError(err) {
-		return domain.MediaCopy{}, domain.ErrMediaNotFound
+		return domain.MediaCopy{}, ErrMediaNotFound
 	}
 	if err != nil {
 		return domain.MediaCopy{}, err

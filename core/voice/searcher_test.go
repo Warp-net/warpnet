@@ -29,6 +29,7 @@ resulting from the use or misuse of this software.
 package voice
 
 import (
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"strings"
@@ -160,7 +161,7 @@ func (r *memoryStore) FindVoiceByAudio(userId, audioKey string) (domain.Voice, e
 			return voice, nil
 		}
 	}
-	return domain.Voice{}, domain.ErrVoiceNotFound
+	return domain.Voice{}, nil
 }
 
 type testCircle struct{}
@@ -183,7 +184,7 @@ func (p peersOf) GetByNodeID(nodeId string) (domain.User, error) {
 			return domain.User{Id: name, NodeId: nodeId}, nil
 		}
 	}
-	return domain.User{}, domain.ErrUserNotFound
+	return domain.User{}, errors.New("user not found")
 }
 
 func (testCircle) IsFollowing(_, userId string) bool { return strings.HasPrefix(userId, "friend") }

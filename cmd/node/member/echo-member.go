@@ -128,7 +128,7 @@ func main() {
 		Id:            echoOwnerID,
 		Username:      username,
 		RoundTripTime: math.MaxInt64, // sit at the end of who-to-follow lists
-	}); err != nil && !errors.Is(err, domain.ErrUserAlreadyExists) {
+	}); err != nil && !errors.Is(err, database.ErrUserAlreadyExists) {
 		log.Fatalf("failed to pre-create echo user: %v", err)
 	}
 
@@ -320,12 +320,12 @@ func (e *echoBot) handleFollow(msg []byte, requesterNodeID string) {
 	if e.followRepo != nil {
 		// X follows echo
 		if err := e.followRepo.Follow(fl.FollowerId, e.ownerID()); err != nil &&
-			!errors.Is(err, domain.ErrAlreadyFollowed) {
+			!errors.Is(err, database.ErrAlreadyFollowed) {
 			log.Warnf("echo: store inbound follow %s -> echo: %v", fl.FollowerId, err)
 		}
 		// echo follows X (auto-follow-back)
 		if err := e.followRepo.Follow(e.ownerID(), fl.FollowerId); err != nil &&
-			!errors.Is(err, domain.ErrAlreadyFollowed) {
+			!errors.Is(err, database.ErrAlreadyFollowed) {
 			log.Warnf("echo: store outbound follow echo -> %s: %v", fl.FollowerId, err)
 		}
 	}

@@ -46,6 +46,12 @@ import (
 	"github.com/oklog/ulid/v2"
 )
 
+var (
+	ErrTweetNotFound = local.DBError("tweet not found")
+	ErrViewsNotFound = local.DBError("views not found")
+	ErrReplyNotFound = local.DBError("reply not found")
+)
+
 const (
 	TweetsNamespace         = "/TWEETS"
 	tweetsCountSubspace     = "TWEETSCOUNT"
@@ -169,7 +175,7 @@ func (repo *TweetRepo) CreateWithTTL(userId string, tweet domain.Tweet, duration
 	// Peers' tweets are cached again on every profile refresh: only a tweet
 	// new to this namespace may count.
 	_, _, getErr := get(txn, userId, tweet.Id)
-	if getErr != nil && !errors.Is(getErr, domain.ErrTweetNotFound) {
+	if getErr != nil && !errors.Is(getErr, ErrTweetNotFound) {
 		return tweet, getErr
 	}
 	isNew := getErr != nil
@@ -391,7 +397,7 @@ func get(txn tweetGetter, userID, tweetID string) (tweet domain.Tweet, exp uint6
 		Build()
 	sortableKeyBytes, err := txn.Get(fixedKey)
 	if local.IsNotFoundError(err) {
-		return tweet, exp, domain.ErrTweetNotFound
+		return tweet, exp, ErrTweetNotFound
 	}
 	if err != nil {
 		return tweet, exp, err
@@ -399,7 +405,7 @@ func get(txn tweetGetter, userID, tweetID string) (tweet domain.Tweet, exp uint6
 
 	data, err := txn.Get(local.DatabaseKey(sortableKeyBytes))
 	if local.IsNotFoundError(err) {
-		return tweet, exp, domain.ErrTweetNotFound
+		return tweet, exp, ErrTweetNotFound
 	}
 	if err != nil {
 		return tweet, exp, err
@@ -477,7 +483,7 @@ func deleteTweet(txn local.WarpTransactioner, userId, tweetId string) error {
 		Build()
 	sortableKeyBytes, err := txn.Get(fixedKey)
 	if local.IsNotFoundError(err) {
-		return domain.ErrTweetNotFound
+		return ErrTweetNotFound
 	}
 	if err != nil {
 		return err
@@ -567,7 +573,7 @@ func (repo *TweetRepo) AddReply(reply domain.Tweet, isTransitive bool) (domain.T
 	// Peers' replies are cached again on every thread refresh: only a reply
 	// new to this thread may count.
 	_, _, getErr := get(txn, parentID, reply.Id)
-	if getErr != nil && !errors.Is(getErr, domain.ErrTweetNotFound) {
+	if getErr != nil && !errors.Is(getErr, ErrTweetNotFound) {
 		return reply, getErr
 	}
 	isNew := getErr != nil
@@ -750,7 +756,7 @@ func (repo *TweetRepo) GetUserReplies(userID string, limit *uint64, cursor *stri
 			continue
 		}
 		reply, _, err := get(txn, *pointer.ParentId, pointer.Id)
-		if errors.Is(err, domain.ErrTweetNotFound) {
+		if errors.Is(err, ErrTweetNotFound) {
 			continue
 		}
 		if err != nil {
@@ -817,7 +823,7 @@ func (repo *TweetRepo) NewRetweet(tweet domain.Tweet, isTransitive bool) (_ doma
 			retweetId = domain.RetweetPrefix + tweet.Id
 		}
 		existing, _, err := get(txn, *tweet.RetweetedBy, retweetId)
-		if err != nil && !errors.Is(err, domain.ErrTweetNotFound) {
+		if err != nil && !errors.Is(err, ErrTweetNotFound) {
 			return tweet, err
 		}
 		if err == nil && existing.RetweetedBy != nil && *existing.RetweetedBy == *tweet.RetweetedBy {
@@ -888,7 +894,7 @@ func (repo *TweetRepo) UnRetweet(retweetedByUserID, tweetId string, isTransitive
 	// A self-retweet is found by its own record: its source may be deleted.
 	retweetId := domain.RetweetPrefix + sourceTweetId
 	_, _, err = get(txn, retweetedByUserID, retweetId)
-	if err != nil && !errors.Is(err, domain.ErrTweetNotFound) {
+	if err != nil && !errors.Is(err, ErrTweetNotFound) {
 		return err
 	}
 	if err != nil {
@@ -945,7 +951,7 @@ func (repo *TweetRepo) RetweetsCount(tweetId string) (uint64, error) {
 	bt, err := repo.db.Get(retweetCountKey)
 	if local.IsNotFoundError(err) {
 		if replicated == 0 {
-			return 0, domain.ErrTweetNotFound
+			return 0, ErrTweetNotFound
 		}
 		return replicated, nil
 	}
@@ -975,7 +981,7 @@ func (repo *TweetRepo) Retweeters(tweetId string, limit *uint64, cursor *string)
 
 	items, cur, err := txn.List(retweetersPrefix, limit, cursor)
 	if local.IsNotFoundError(err) {
-		return nil, "", domain.ErrTweetNotFound
+		return nil, "", ErrTweetNotFound
 	}
 	if err != nil {
 		return nil, "", err
@@ -1078,7 +1084,7 @@ func (repo *TweetRepo) GetViewsCount(tweetId string) (uint64, error) {
 	bt, err := repo.db.Get(viewsKey)
 	if local.IsNotFoundError(err) {
 		if replicated == 0 {
-			return 0, domain.ErrViewsNotFound
+			return 0, ErrViewsNotFound
 		}
 		return replicated, nil
 	}

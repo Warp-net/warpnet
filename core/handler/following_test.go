@@ -13,6 +13,7 @@ import (
 	"github.com/Warp-net/warpnet/core/bridge"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -241,7 +242,7 @@ func TestStreamFollowHandler(t *testing.T) {
 
 	t.Run("someone follows me - already followed", func(t *testing.T) {
 		h := StreamFollowHandler(stubFollowBroadcaster{}, stubFollowRepo{followFn: func(from, to string) error {
-			return domain.ErrAlreadyFollowed
+			return database.ErrAlreadyFollowed
 		}}, stubAuth{owner: domain.Owner{UserId: owner}}, senderUsers, stubModerationNotifier{}, stubFollowStreamer{})
 		resp, err := h(marshal(t, event.NewFollowEvent{FollowerId: following, FollowingId: owner}), senderStream)
 		if err != nil {
@@ -265,7 +266,7 @@ func TestStreamFollowHandler(t *testing.T) {
 
 	t.Run("I follow someone - user not found", func(t *testing.T) {
 		h := StreamFollowHandler(stubFollowBroadcaster{}, stubFollowRepo{}, stubAuth{owner: domain.Owner{UserId: owner}}, stubFollowUserRepo{getFn: func(userId string) (domain.User, error) {
-			return domain.User{}, domain.ErrUserNotFound
+			return domain.User{}, database.ErrUserNotFound
 		}}, stubModerationNotifier{}, stubFollowStreamer{})
 		resp, err := h(marshal(t, event.NewFollowEvent{FollowerId: owner, FollowingId: following}), nil)
 		if err != nil {
@@ -355,7 +356,7 @@ func TestStreamFollowHandler(t *testing.T) {
 	t.Run("I follow someone - already followed locally", func(t *testing.T) {
 		acceptedResp, _ := json.Marshal(event.Accepted)
 		h := StreamFollowHandler(stubFollowBroadcaster{}, stubFollowRepo{followFn: func(from, to string) error {
-			return domain.ErrAlreadyFollowed
+			return database.ErrAlreadyFollowed
 		}}, ownerAuth, stubFollowUserRepo{}, stubModerationNotifier{}, stubFollowStreamer{genericStreamFn: func(nodeId string, path stream.WarpRoute, data any) ([]byte, error) {
 			return acceptedResp, nil
 		}})
@@ -439,7 +440,7 @@ func TestStreamFollowHandlerFetchesUnknownFollower(t *testing.T) {
 		return stubFollowUserRepo{
 			getFn: func(userId string) (domain.User, error) {
 				if userId == unknown {
-					return domain.User{}, domain.ErrUserNotFound
+					return domain.User{}, database.ErrUserNotFound
 				}
 				return domain.User{Id: userId}, nil
 			},
@@ -603,7 +604,7 @@ func TestStreamUnfollowHandler(t *testing.T) {
 
 	t.Run("I unfollow someone - user not found", func(t *testing.T) {
 		h := StreamUnfollowHandler(stubFollowBroadcaster{}, stubFollowRepo{}, ownerAuth, stubFollowUserRepo{getFn: func(userId string) (domain.User, error) {
-			return domain.User{}, domain.ErrUserNotFound
+			return domain.User{}, database.ErrUserNotFound
 		}}, stubFollowStreamer{})
 		resp, err := h(marshal(t, event.NewUnfollowEvent{FollowerId: owner, FollowingId: following}), senderStream)
 		if err != nil {
@@ -836,7 +837,7 @@ func TestStreamGetFollowersHandler(t *testing.T) {
 
 	t.Run("other user followers - user not found fallback", func(t *testing.T) {
 		h := StreamGetFollowersHandler(stubAuth{owner: domain.Owner{UserId: owner}}, stubFollowUserRepo{getFn: func(userId string) (domain.User, error) {
-			return domain.User{}, domain.ErrUserNotFound
+			return domain.User{}, database.ErrUserNotFound
 		}}, stubFollowRepo{getFollowersFn: func(userId string, limit *uint64, cursor *string) ([]string, string, error) {
 			return []string{"cached-f1"}, "end", nil
 		}}, stubFollowStreamer{})

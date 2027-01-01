@@ -7,7 +7,9 @@ import (
 	"time"
 
 	"github.com/Warp-net/warpnet/core/bridge"
+	"github.com/Warp-net/warpnet/core/voice"
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -33,7 +35,7 @@ func newMentionUsers(users ...domain.User) mentionUsers {
 					return u, nil
 				}
 			}
-			return domain.User{}, domain.ErrUserNotFound
+			return domain.User{}, database.ErrUserNotFound
 		}},
 		users: users,
 	}
@@ -79,7 +81,7 @@ func TestOwnTweetReachesTheMentioned(t *testing.T) {
 	newTweet := func(streamer stubStreamer) warpnet.WarpHandlerFunc {
 		return StreamNewTweetHandler(
 			stubTweetBroadcaster{}, stubAuth{owner: domain.Owner{UserId: mentionOwner}}, stubTweetRepo{}, stubTimelineRepo{},
-			stubFollowChecker{following: true}, users, stubModerationNotifier{}, streamer, nil,
+			stubFollowChecker{following: true}, users, stubModerationNotifier{}, streamer, nil, &voice.Voices{},
 		)
 	}
 
@@ -115,7 +117,7 @@ func TestOwnTweetReachesTheMentioned(t *testing.T) {
 		h := StreamNewReTweetHandler(users, stubReTweetRepo{newRetweetFn: func(tweet domain.Tweet) (domain.Tweet, error) {
 			tweet.Id = "q1"
 			return tweet, nil
-		}}, stubTimelineRepo{}, stubModerationNotifier{}, streamer)
+		}}, stubTimelineRepo{}, stubModerationNotifier{}, streamer, &voice.Voices{})
 		_, err := h(marshal(t, event.NewRetweetEvent{
 			Id: quoted, UserId: owner, RetweetedBy: &owner, Text: text, QuotedTweetId: &quoted, QuotedUserId: &carol,
 		}), senderConn(t))

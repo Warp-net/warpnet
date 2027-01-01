@@ -29,6 +29,7 @@ resulting from the use or misuse of this software.
 package mention
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/Warp-net/warpnet/core/bridge"
@@ -50,7 +51,7 @@ func (u users) Get(id string) (domain.User, error) {
 			return user, nil
 		}
 	}
-	return domain.User{}, domain.ErrUserNotFound
+	return domain.User{}, errors.New("user not found")
 }
 
 func (u users) Search(_ string, _ *uint64, cursor *string) ([]domain.User, string, error) {

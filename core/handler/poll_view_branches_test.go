@@ -8,6 +8,7 @@ import (
 
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -110,7 +111,7 @@ func TestPropagateVote(t *testing.T) {
 
 	t.Run("unknown author is skipped", func(t *testing.T) {
 		repo := stubUserFetcher{getFn: func(string) (domain.User, error) {
-			return domain.User{}, domain.ErrUserNotFound
+			return domain.User{}, database.ErrUserNotFound
 		}}
 		propagateVote(ev, repo, stubStreamer{}, selfInfo)
 	})
@@ -167,7 +168,7 @@ func TestForwardPollRead(t *testing.T) {
 
 	t.Run("unknown author is read locally", func(t *testing.T) {
 		repo := stubUserFetcher{getFn: func(string) (domain.User, error) {
-			return domain.User{}, domain.ErrUserNotFound
+			return domain.User{}, database.ErrUserNotFound
 		}}
 		_, ok := forwardPollRead(ev, repo, stubStreamer{nodeInfo: selfInfo})
 		require.False(t, ok)
@@ -236,7 +237,7 @@ func TestForwardViewToAuthor(t *testing.T) {
 
 	t.Run("unknown author is not dialed", func(t *testing.T) {
 		repo := stubReactionUserRepo{getFn: func(string) (domain.User, error) {
-			return domain.User{}, domain.ErrUserNotFound
+			return domain.User{}, database.ErrUserNotFound
 		}}
 		forwardViewToAuthor(ev, repo, noDial)
 	})

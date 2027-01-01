@@ -37,6 +37,7 @@ import (
 	"github.com/Warp-net/warpnet/core/bridge"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -105,7 +106,7 @@ func StreamFollowHandler(
 		ownerUserId := owner.UserId
 
 		followingUser, err := userRepo.Get(ev.FollowingId)
-		if errors.Is(err, domain.ErrUserNotFound) {
+		if errors.Is(err, database.ErrUserNotFound) {
 			return event.Accepted, nil
 		}
 		if err != nil {
@@ -125,7 +126,7 @@ func StreamFollowHandler(
 				return nil, err
 			}
 			err = followRepo.Follow(ev.FollowerId, ownerUserId)
-			if err != nil && !errors.Is(err, domain.ErrAlreadyFollowed) {
+			if err != nil && !errors.Is(err, database.ErrAlreadyFollowed) {
 				return nil, err
 			}
 			if err == nil {
@@ -150,7 +151,7 @@ func StreamFollowHandler(
 
 		// I follow someone
 		err = followRepo.Follow(ownerUserId, ev.FollowingId)
-		isAlreadyFollowed := errors.Is(err, domain.ErrAlreadyFollowed)
+		isAlreadyFollowed := errors.Is(err, database.ErrAlreadyFollowed)
 		if err != nil && !isAlreadyFollowed {
 			return nil, err
 		}
@@ -267,7 +268,7 @@ func StreamUnfollowHandler(
 		}
 
 		followingUser, err := userRepo.Get(ev.FollowingId)
-		if errors.Is(err, domain.ErrUserNotFound) {
+		if errors.Is(err, database.ErrUserNotFound) {
 			return event.Accepted, nil
 		}
 		if err != nil {
@@ -361,7 +362,7 @@ func StreamGetFollowersHandler(
 		}
 
 		user, err := userRepo.Get(ev.UserId)
-		if errors.Is(err, domain.ErrUserNotFound) {
+		if errors.Is(err, database.ErrUserNotFound) {
 			followers, cursor, _ := followRepo.GetFollowers(ev.UserId, ev.Limit, ev.Cursor)
 			return event.FollowersResponse{
 				Cursor:      cursor,
@@ -469,7 +470,7 @@ func StreamGetFollowingsHandler(
 		}
 
 		user, err := userRepo.Get(ev.UserId)
-		if errors.Is(err, domain.ErrUserNotFound) {
+		if errors.Is(err, database.ErrUserNotFound) {
 			followings, cursor, _ := followRepo.GetFollowings(ev.UserId, ev.Limit, ev.Cursor)
 			return event.FollowingsResponse{
 				Cursor:     cursor,

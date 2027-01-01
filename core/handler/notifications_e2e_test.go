@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Warp-net/warpnet/core/voice"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
@@ -51,7 +52,7 @@ func TestNotificationsDeliveredToRecipient_Reply(t *testing.T) {
 			return domain.User{Id: userId, NodeId: nodeID.String()}, nil
 		}},
 		repo,
-		stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: tweetOwner, ID: nodeID}}, nil)
+		stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: tweetOwner, ID: nodeID}}, nil, &voice.Voices{})
 
 	parentUserID := tweetOwner
 	ev := event.NewTweetEvent{
@@ -132,7 +133,7 @@ func TestNotificationsDeliveredToRecipient_Retweet(t *testing.T) {
 		stubReTweetRepo{},
 		stubTimelineRepo{},
 		repo,
-		stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: tweetOwner}},
+		stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: tweetOwner}}, &voice.Voices{},
 	)
 
 	rt := retweeter
@@ -215,7 +216,7 @@ func TestNotifications_NoSelfNotification(t *testing.T) {
 				return domain.User{Id: userId, NodeId: nodeID.String()}, nil
 			}},
 			repo,
-			stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner, ID: nodeID}}, nil)
+			stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner, ID: nodeID}}, nil, &voice.Voices{})
 
 		parentUserID := owner
 		ev := event.NewTweetEvent{
@@ -267,7 +268,7 @@ func TestNotifications_NoSelfNotification(t *testing.T) {
 			stubReTweetRepo{},
 			stubTimelineRepo{},
 			repo,
-			stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}},
+			stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}}, &voice.Voices{},
 		)
 		rt := owner
 		tw := domain.Tweet{

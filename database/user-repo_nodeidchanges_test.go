@@ -34,7 +34,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Warp-net/warpnet/database/local-store"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/stretchr/testify/require"
 )
@@ -80,7 +79,7 @@ func TestUserRepoUpdateNodeIdMovesTheUserAndItsNodeIndex(t *testing.T) {
 	require.Equal(t, "user", byNew.Id)
 	require.Len(t, byNew.NodeIdChanges, 1)
 	_, err = repo.GetByNodeID(n0)
-	require.ErrorIs(t, err, domain.ErrUserNotFound, "the old node no longer speaks for the user")
+	require.ErrorIs(t, err, ErrUserNotFound, "the old node no longer speaks for the user")
 }
 
 func TestUserRepoUpdateNodeIdRefusesAUserThatMovedMeanwhile(t *testing.T) {
@@ -90,7 +89,7 @@ func TestUserRepoUpdateNodeIdRefusesAUserThatMovedMeanwhile(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = repo.UpdateNodeId("user", nodeIdOf(t, k1), domain.User{NodeId: nodeIdOf(t, k1)})
-	require.ErrorIs(t, err, domain.ErrConflict)
+	require.ErrorIs(t, err, ErrConflict)
 	stored, err := repo.Get("user")
 	require.NoError(t, err)
 	require.Equal(t, nodeIdOf(t, k0), stored.NodeId)
@@ -140,13 +139,4 @@ func TestUserRepoSearchFindsAUserByAnOldNodeId(t *testing.T) {
 		require.Len(t, found, 1, "a restore with an old secret learns the user moved on")
 		require.Equal(t, n1, found[0].NodeId)
 	}
-}
-
-// conflictingTxn is a transaction somebody else has got ahead of.
-type conflictingTxn struct{ local_store.WarpTransactioner }
-
-func (conflictingTxn) Commit() error { return local_store.ErrConflict }
-
-func TestCommitUser_ConflictIsToldInTheWordsOfTheDomain(t *testing.T) {
-	require.ErrorIs(t, commitUser(conflictingTxn{}), domain.ErrConflict)
 }

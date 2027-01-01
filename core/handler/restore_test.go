@@ -43,6 +43,7 @@ import (
 	"github.com/Warp-net/warpnet/core/restore"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -87,7 +88,7 @@ type restoreUsersDouble struct {
 
 func (u *restoreUsersDouble) Create(user domain.User) (domain.User, error) {
 	if slices.ContainsFunc(u.created, func(known domain.User) bool { return known.Id == user.Id }) {
-		return user, domain.ErrUserAlreadyExists
+		return user, database.ErrUserAlreadyExists
 	}
 	*u.writes = append(*u.writes, "user")
 	u.created = append(u.created, user)
@@ -106,7 +107,7 @@ func (u *restoreUsersDouble) Get(userId string) (domain.User, error) {
 			return known, nil
 		}
 	}
-	return domain.User{}, domain.ErrUserNotFound
+	return domain.User{}, database.ErrUserNotFound
 }
 func (u *restoreUsersDouble) UpdateNodeId(_, _ string, user domain.User) (domain.User, error) {
 	return user, nil
@@ -129,7 +130,7 @@ func (r *restoreTweetsDouble) Get(_, tweetId string) (domain.Tweet, error) {
 			return known, nil
 		}
 	}
-	return domain.Tweet{}, domain.ErrTweetNotFound
+	return domain.Tweet{}, database.ErrTweetNotFound
 }
 
 type restoreMediaDouble struct{ images []string }
@@ -140,7 +141,7 @@ func (m *restoreMediaDouble) GetImage(_, key string) (domain.Base64Image, error)
 			return domain.Base64Image(img), nil
 		}
 	}
-	return "", domain.ErrMediaNotFound
+	return "", database.ErrMediaNotFound
 }
 
 func (m *restoreMediaDouble) SetImage(_ string, img domain.Base64Image) (domain.ImageKey, error) {

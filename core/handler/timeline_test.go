@@ -6,6 +6,7 @@ import (
 	"math/big"
 	"testing"
 
+	"github.com/Warp-net/warpnet/core/voice"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/stretchr/testify/assert"
@@ -210,7 +211,7 @@ func TestStreamTimelineNewTweetHandler_AcceptsTeaser(t *testing.T) {
 			stubFollowChecker{following: true}),
 		userRepo,
 		stubPeersRatings{},
-		&stubImageHashes{},
+		&stubImageHashes{}, &voice.Voices{},
 	)
 	_, err := h(marshal(t, event.NewTweetEvent{Id: "t1", UserId: "author-1", Price: &domain.Price{Amount: "1.5", Units: big.NewInt(1500000)}}), s)
 	if err != nil {
@@ -230,7 +231,7 @@ func TestStreamTimelineNewTweetHandler_KeepsTheTeasersImageHashes(t *testing.T) 
 			stubFollowChecker{following: true}),
 		userRepo,
 		stubPeersRatings{},
-		hashes,
+		hashes, &voice.Voices{},
 	)
 	teaser := event.NewTweetEvent{Id: "t1", UserId: "author-1", ImageHashes: []string{"d854389628e79c33"}, Price: &domain.Price{Amount: "1.5", Units: big.NewInt(1500000)}}
 	if _, err := h(marshal(t, teaser), s); err != nil {

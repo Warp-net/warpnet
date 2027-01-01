@@ -33,7 +33,6 @@ import (
 	"testing"
 
 	"github.com/Warp-net/warpnet/database/local-store"
-	"github.com/Warp-net/warpnet/domain"
 	"github.com/oklog/ulid/v2"
 	"github.com/stretchr/testify/suite"
 )
@@ -96,7 +95,7 @@ func (s *PollRepoTestSuite) TestVote_IsFinal() {
 	// A second vote — a replay, or the same event arriving through the
 	// author's node — must not move any counter.
 	err := s.repo.Vote(tweetId, userId, 1, true)
-	s.EqualError(err, domain.ErrPollAlreadyVoted.Error())
+	s.EqualError(err, ErrPollAlreadyVoted.Error())
 
 	votes, err := s.repo.Results(tweetId, 2)
 	s.Require().NoError(err)

@@ -42,6 +42,8 @@ const (
 	orderPayersRepoName = "/ORDERPAYERS"
 )
 
+var ErrOrderNotFound = local_store.DBError("order not found")
+
 type OrderStorer interface {
 	NewTxn() (local_store.WarpTransactioner, error)
 }
@@ -118,7 +120,7 @@ func (repo *OrderRepo) Get(tweetId, buyerId string) (domain.Order, error) {
 
 	value, err := txn.Get(orderKey(tweetId, buyerId))
 	if local_store.IsNotFoundError(err) {
-		return domain.Order{}, domain.ErrOrderNotFound
+		return domain.Order{}, ErrOrderNotFound
 	}
 	if err != nil {
 		return domain.Order{}, err

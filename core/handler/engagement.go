@@ -32,6 +32,7 @@ import (
 
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -142,7 +143,7 @@ func forwardToOwner(
 		return event.UsersResponse{}, false, nil
 	}
 	owner, err := userRepo.Get(ownerUserId)
-	if errors.Is(err, domain.ErrUserNotFound) {
+	if errors.Is(err, database.ErrUserNotFound) {
 		// Owner is not yet known locally — fall through to the local index.
 		return event.UsersResponse{}, false, nil
 	}

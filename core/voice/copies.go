@@ -28,7 +28,6 @@ resulting from the use or misuse of this software.
 package voice
 
 import (
-	"errors"
 	"sync"
 
 	"github.com/Warp-net/warpnet/core/warpnet"
@@ -154,9 +153,6 @@ func (c *copiedVoices) isWaiting(audioKey string) bool {
 func (c *copiedVoices) finish(audioKey string, audio []byte) (isStored bool, err error) {
 	c.resume(audioKey)
 	own, err := c.repo.FindVoiceByAudio(c.ownerId, audioKey)
-	if errors.Is(err, domain.ErrVoiceNotFound) {
-		return false, nil
-	}
 	if err != nil || !own.IsCopying {
 		return false, err
 	}

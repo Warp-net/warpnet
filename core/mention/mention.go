@@ -29,7 +29,6 @@ resulting from the use or misuse of this software.
 package mention
 
 import (
-	"errors"
 	"regexp"
 	"strings"
 
@@ -42,6 +41,9 @@ import (
 
 // The last group tells a bridged handle (@name@host) from a Warpnet mention.
 var mentionRe = regexp.MustCompile(`(?:^|[^\p{L}\p{N}_@/])@([\p{L}\p{N}_-]+)(@?)`)
+
+// what the storage says
+const userNotFound = "user not found"
 
 type UsersReader interface {
 	Get(userId string) (user domain.User, err error)
@@ -113,7 +115,7 @@ func findMentioned(userRepo UsersReader, name string) ([]domain.User, error) {
 	if err == nil {
 		return []domain.User{user}, nil
 	}
-	if !errors.Is(err, domain.ErrUserNotFound) {
+	if err.Error() != userNotFound {
 		return nil, err
 	}
 

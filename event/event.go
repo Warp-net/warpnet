@@ -32,6 +32,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"strconv"
 	"time"
 
@@ -886,7 +887,7 @@ func (e ReportEvent) ReportID() string {
 
 const ModerationReasonUnavailable = "content unavailable for review"
 
-const ErrVerdictSignatureInvalid domain.DomainError = "moderation verdict signature invalid"
+var ErrVerdictSignatureInvalid = errors.New("moderation verdict signature invalid")
 
 type ModerationVerdictEvent struct {
 	Type     domain.ModerationObjectType `json:"type"`
@@ -991,7 +992,7 @@ func verifySignature(pubKey ed25519.PublicKey, msg []byte, signature string) err
 // before a member applies it.
 const VerdictQuorum = 3
 
-const ErrVerdictNoQuorum domain.DomainError = "moderation verdict lacks a quorum of signed votes"
+var ErrVerdictNoQuorum = errors.New("moderation verdict lacks a quorum of signed votes")
 
 // VerdictVote is one voter's signed result on the verdict's subject.
 type VerdictVote struct {

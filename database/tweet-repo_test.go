@@ -504,7 +504,7 @@ func (s *TweetRepoTestSuite) TestRecordView_InvalidParams() {
 func (s *TweetRepoTestSuite) TestGetViewsCount_NotFound() {
 	tweetId := ulid.Make().String()
 	_, err := s.repo.GetViewsCount(tweetId)
-	s.EqualError(err, domain.ErrViewsNotFound.Error())
+	s.EqualError(err, ErrViewsNotFound.Error())
 }
 
 func (s *TweetRepoTestSuite) TestGetViewsCount_EmptyId() {
@@ -590,7 +590,7 @@ func (s *TweetRepoTestSuite) TestUpdateReply() {
 	_, err := s.repo.AddReply(reply, true)
 	s.Require().NoError(err)
 
-	s.ErrorIs(s.repo.Update(domain.Tweet{Id: reply.Id, UserId: reply.UserId, Text: "after"}), domain.ErrTweetNotFound,
+	s.ErrorIs(s.repo.Update(domain.Tweet{Id: reply.Id, UserId: reply.UserId, Text: "after"}), ErrTweetNotFound,
 		"a reply is not among its author's tweets")
 	s.Require().NoError(s.repo.UpdateReply(parentID, domain.Tweet{Id: reply.Id, UserId: reply.UserId, Text: "after"}))
 
@@ -824,9 +824,9 @@ func (s *TweetRepoTestSuite) TestCountsOfAnUnknownTweetAreNotFound() {
 	tweetID := ulid.Make().String()
 
 	_, err := repo.RetweetsCount(tweetID)
-	s.ErrorIs(err, domain.ErrTweetNotFound)
+	s.ErrorIs(err, ErrTweetNotFound)
 	_, err = repo.GetViewsCount(tweetID)
-	s.ErrorIs(err, domain.ErrViewsNotFound)
+	s.ErrorIs(err, ErrViewsNotFound)
 	replies, err := repo.RepliesCount(tweetID)
 	s.Require().NoError(err)
 	s.Zero(replies)
@@ -1240,7 +1240,7 @@ func (s *TweetRepoLifecycleTestSuite) TestUnRetweetOfNeverRetweetedTweetIsReject
 	s.Error(s.repo.UnRetweet(ulid.Make().String(), tweet.Id, false))
 
 	_, err := s.repo.RetweetsCount(tweet.Id)
-	s.ErrorIs(err, domain.ErrTweetNotFound, "a never-retweeted tweet has no counter at all")
+	s.ErrorIs(err, ErrTweetNotFound, "a never-retweeted tweet has no counter at all")
 }
 
 func (s *TweetRepoLifecycleTestSuite) TestUnRetweetOfOwnTweetKeepsTheOriginal() {
@@ -1259,7 +1259,7 @@ func (s *TweetRepoLifecycleTestSuite) TestUnRetweetOfOwnTweetKeepsTheOriginal() 
 		_, err = s.repo.Get(author, tweet.Id)
 		s.Require().NoError(err, "unretweet by %q must keep the original", unretweetId)
 		_, err = s.repo.Get(author, retweet.Id)
-		s.ErrorIs(err, domain.ErrTweetNotFound)
+		s.ErrorIs(err, ErrTweetNotFound)
 
 		count, err := s.repo.RetweetsCount(tweet.Id)
 		s.Require().NoError(err)
@@ -1324,7 +1324,7 @@ func (s *TweetRepoLifecycleTestSuite) TestUnRetweetOfForeignTweetAcceptsEitherId
 		s.Require().NoError(s.repo.UnRetweet(booster, unretweetId, false))
 
 		_, err = s.repo.Get(booster, tweet.Id)
-		s.ErrorIs(err, domain.ErrTweetNotFound, "unretweet by %q must drop the booster's copy", unretweetId)
+		s.ErrorIs(err, ErrTweetNotFound, "unretweet by %q must drop the booster's copy", unretweetId)
 		_, err = s.repo.Get(author, tweet.Id)
 		s.NoError(err, "the original must stay")
 		count, err := s.repo.RetweetsCount(tweet.Id)
@@ -1338,7 +1338,7 @@ func (s *TweetRepoLifecycleTestSuite) TestRetweetsCountRejectsEmptyIDAndUnknownT
 	s.Error(err)
 
 	_, err = s.repo.RetweetsCount(ulid.Make().String())
-	s.ErrorIs(err, domain.ErrTweetNotFound)
+	s.ErrorIs(err, ErrTweetNotFound)
 }
 
 func (s *TweetRepoLifecycleTestSuite) TestRetweetersRejectsEmptyIDAndListsDistinctBoosters() {
@@ -1449,7 +1449,7 @@ func (s *TweetRepoLifecycleTestSuite) TestUnRetweetOfSelfRetweetAfterSourceIsDel
 	s.Require().NoError(s.repo.UnRetweet(author, tweet.Id, false))
 
 	_, err = s.repo.Get(author, domain.RetweetPrefix+tweet.Id)
-	s.ErrorIs(err, domain.ErrTweetNotFound)
+	s.ErrorIs(err, ErrTweetNotFound)
 	count, err := s.repo.RetweetsCount(tweet.Id)
 	s.Require().NoError(err)
 	s.Equal(uint64(0), count)
@@ -1552,7 +1552,7 @@ func (s *TweetRepoLifecycleTestSuite) TestOneTweetDeletedSimultaneouslyCountsOnc
 			deleted++
 			continue
 		}
-		s.ErrorIs(err, domain.ErrTweetNotFound)
+		s.ErrorIs(err, ErrTweetNotFound)
 	}
 	s.Equal(1, deleted)
 
@@ -1715,12 +1715,12 @@ func (s *TweetRepoLifecycleTestSuite) TestDeleteRemovesTweetAndReportsSecondAtte
 	s.Require().NoError(s.repo.Delete(userId, tweet.Id))
 
 	_, err := s.repo.Get(userId, tweet.Id)
-	s.ErrorIs(err, domain.ErrTweetNotFound)
+	s.ErrorIs(err, ErrTweetNotFound)
 
 	s.Error(s.repo.Delete(userId, tweet.Id))
 
 	_, err = s.repo.Get(userId, tweet.Id)
-	s.ErrorIs(err, domain.ErrTweetNotFound)
+	s.ErrorIs(err, ErrTweetNotFound)
 }
 
 func (s *TweetRepoLifecycleTestSuite) TestGetRejectsEmptyIdentifiers() {

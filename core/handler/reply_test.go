@@ -10,7 +10,9 @@ import (
 	"time"
 
 	"github.com/Warp-net/warpnet/core/stream"
+	"github.com/Warp-net/warpnet/core/voice"
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -116,7 +118,7 @@ func TestStreamNewReplyHandler(t *testing.T) {
 			stubFollowChecker{},
 			userRepo,
 			notifier,
-			streamer, nil)
+			streamer, nil, &voice.Voices{})
 	}
 
 	t.Run("invalid payload", func(t *testing.T) {
@@ -150,7 +152,7 @@ func TestStreamNewReplyHandler(t *testing.T) {
 
 	t.Run("parent user not found", func(t *testing.T) {
 		h := build(stubTweetRepo{}, stubReplyUserRepo{getFn: func(userId string) (domain.User, error) {
-			return domain.User{}, domain.ErrUserNotFound
+			return domain.User{}, database.ErrUserNotFound
 		}}, stubModerationNotifier{}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}})
 		resp, err := h(marshal(t, makeEvent()), nil)
 		if err != nil {
@@ -269,7 +271,7 @@ func TestStreamNewReplyHandler(t *testing.T) {
 			reply.Id = "reply-1"
 			return reply, nil
 		}}, stubReplyUserRepo{getFn: func(userId string) (domain.User, error) {
-			return domain.User{}, domain.ErrUserNotFound
+			return domain.User{}, database.ErrUserNotFound
 		}}, stubModerationNotifier{}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner}})
 		ev := makeEvent()
 		ev.RootId = domain.RetweetPrefix + rootId
@@ -471,7 +473,7 @@ func TestStreamNewReplyHandler_Public(t *testing.T) {
 			userRepo,
 			notifier,
 			stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner, ID: nodeID}},
-			stubPeersRatings{},
+			stubPeersRatings{}, &voice.Voices{},
 		)
 	}
 
@@ -548,7 +550,7 @@ func TestStreamNewReplyHandler_Public(t *testing.T) {
 			if userId == "stranger" {
 				return domain.User{Id: userId, NodeId: nodeID.String()}, nil
 			}
-			return domain.User{}, domain.ErrUserNotFound
+			return domain.User{}, database.ErrUserNotFound
 		}}, stubModerationNotifier{})
 		if _, err := h(marshal(t, makeReply()), conn); !errors.Is(err, ErrForeignThread) {
 			t.Fatalf("expected ErrForeignThread, got %v", err)
@@ -582,7 +584,7 @@ func TestStreamNewReplyHandler_Public(t *testing.T) {
 			localParent,
 			stubModerationNotifier{},
 			stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner, ID: nodeID}},
-			stubPeersRatings{floored: nodeID},
+			stubPeersRatings{floored: nodeID}, &voice.Voices{},
 		)
 		video := "video-1"
 		ev := makeReply()
@@ -602,7 +604,7 @@ func TestStreamNewReplyHandler_Public(t *testing.T) {
 			localParent,
 			stubModerationNotifier{},
 			stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner, ID: nodeID}},
-			stubPeersRatings{floored: nodeID},
+			stubPeersRatings{floored: nodeID}, &voice.Voices{},
 		)
 		ev := makeReply()
 		ev.Text = ""
@@ -623,7 +625,7 @@ func TestStreamNewReplyHandler_Public(t *testing.T) {
 			localParent,
 			stubModerationNotifier{},
 			stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: owner, ID: nodeID}},
-			stubPeersRatings{floored: "another-node"},
+			stubPeersRatings{floored: "another-node"}, &voice.Voices{},
 		)
 		video := "video-1"
 		ev := makeReply()
@@ -663,7 +665,7 @@ func TestHandleNewReply_ForwardRoute(t *testing.T) {
 			stubFollowChecker{},
 			stubReplyUserRepo{},
 			stubModerationNotifier{},
-			streamer, nil)
+			streamer, nil, &voice.Voices{})
 	}
 
 	t.Run("uses the public reply route", func(t *testing.T) {
