@@ -511,6 +511,28 @@ func TestVoice_CopyGoesOnWithEveryCall(t *testing.T) {
 	require.Equal(t, data, stored)
 }
 
+func TestVoice_ListeningFinishesTheCopy(t *testing.T) {
+	repo, network := newVoiceTestRepo(t), newVoiceNetwork()
+	data := bytes.Repeat([]byte("sound"), 500)
+	theirs := newForeignVoice("friend", data)
+	copied, err := repo.AddVoice(domain.Voice{UserId: "me", AudioKey: theirs.AudioKey, Title: "x", SourceUserId: "friend"}, nil)
+	require.NoError(t, err)
+	network.nodes["friend"] = answerWithAudio(data)
+	getAudio := StreamGetVoiceAudioHandler(newVoiceLibrary(repo, network), repo, network)
+	var heard []byte
+	for len(heard) < len(data) {
+		ev := event.GetVoiceAudioEvent{UserId: "me", AudioKey: theirs.AudioKey, Offset: int64(len(heard))}
+		chunk, err := getAudio(marshal(t, ev), newOwnStream())
+		require.NoError(t, err)
+		heard = append(heard, chunk.(event.VoiceAudioResponse).Data...)
+	}
+	require.Equal(t, data, heard)
+	require.Len(t, network.asked, 3) // no chunk is taken twice
+	stored, err := repo.GetVoice("me", copied.Id)
+	require.NoError(t, err)
+	require.False(t, stored.IsCopying)
+}
+
 func TestVoice_ReplacedAudioIsNotCopied(t *testing.T) {
 	repo, network := newVoiceTestRepo(t), newVoiceNetwork()
 	data := bytes.Repeat([]byte("sound"), 500)

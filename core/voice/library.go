@@ -66,7 +66,6 @@ const (
 
 type Storer interface {
 	AddVoice(voice domain.Voice, audio []byte) (domain.Voice, error)
-	GetVoice(userId, voiceId string) (domain.Voice, error)
 	FindVoiceByAudio(userId, audioKey string) (domain.Voice, error)
 	SetWaiting(userId, voiceId string, isWaiting bool) error
 	FinishCopying(userId, voiceId string, audio []byte) (domain.Voice, error)
@@ -301,27 +300,29 @@ func (l *Library) StartCopying(voiceId string) (isStarted bool) {
 	return true
 }
 
-// FinishCopying stores the audio of the copy once all of it is downloaded.
-func (l *Library) FinishCopying(copied domain.Voice) (isFinished bool, err error) {
-	current, err := l.repo.GetVoice(copied.UserId, copied.Id)
+// AddChunk takes the chunk the node has answered the request with. If the owner copies this voice, the
+// copy is ready with the last chunk.
+func (l *Library) AddChunk(nodeId string, request event.GetVoiceAudioEvent, answer []byte) error {
+	isAdded, whole, err := l.addChunk(nodeId, request, answer)
+	if err != nil || !isAdded {
+		return err
+	}
+	own, err := l.repo.FindVoiceByAudio(l.ownerId, request.AudioKey)
+	if errors.Is(err, database.ErrVoiceNotFound) {
+		return nil
+	}
 	if err != nil {
-		return false, err
+		return err
 	}
-	if !current.IsCopying {
-		return true, nil // the owner has uploaded the same audio meanwhile
+	if own.IsCopying && whole != nil {
+		l.remove(request.AudioKey)
+		_, err = l.repo.FinishCopying(l.ownerId, own.Id, whole)
+		return err
 	}
-	data, isWhole, isGoingOn := l.getWhole(copied.AudioKey)
-	if isWhole {
-		if _, err := l.repo.FinishCopying(copied.UserId, copied.Id, data); err != nil {
-			return false, err
-		}
-		l.remove(copied.AudioKey)
-		return true, nil
+	if own.IsWaiting {
+		return l.repo.SetWaiting(l.ownerId, own.Id, false)
 	}
-	if current.IsWaiting && isGoingOn {
-		return false, l.repo.SetWaiting(copied.UserId, copied.Id, false)
-	}
-	return false, nil
+	return nil
 }
 
 // StopCopying lets the copy be started again. After a failure it waits for somebody who has the audio.

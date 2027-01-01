@@ -73,6 +73,19 @@ func marshal(t *testing.T, answer any) []byte {
 	return bt
 }
 
+// downloadWith takes what is left of the audio from the node of the friend.
+func downloadWith(t *testing.T, l *Library, audioKey string, data []byte) {
+	t.Helper()
+	for offset := int64(0); offset < int64(len(data)); {
+		nodeId, request, err := l.ChooseSource(friend, audioKey)
+		require.NoError(t, err)
+		chunk, err := readAudioChunk(data, request.Offset)
+		require.NoError(t, err)
+		require.NoError(t, l.AddChunk(nodeId, request, marshal(t, chunk)))
+		offset = request.Offset + int64(len(chunk.Data))
+	}
+}
+
 func newLibrary(t *testing.T) (*Library, *database.VoiceRepo) {
 	t.Helper()
 	db, err := local_store.New(t.TempDir(), local_store.DefaultOptions())
@@ -127,9 +140,6 @@ func TestLibrary_Copy(t *testing.T) {
 
 	require.True(t, l.StartCopying(copied.Id))
 	require.False(t, l.StartCopying(copied.Id))
-	isFinished, err := l.FinishCopying(copied)
-	require.NoError(t, err)
-	require.False(t, isFinished)
 	l.StopCopying(copied, ErrOwnerOffline)
 	waiting, err := repo.GetVoice(me, copied.Id)
 	require.NoError(t, err)
@@ -140,11 +150,7 @@ func TestLibrary_Copy(t *testing.T) {
 	require.ErrorIs(t, err, ErrLowDiskSpace)
 
 	l.downloads = newTestDownloads(friend)
-	_, err = requestAll(t, l.downloads, source.AudioKey, map[string][]byte{friend: data})
-	require.NoError(t, err)
-	isFinished, err = l.FinishCopying(copied)
-	require.NoError(t, err)
-	require.True(t, isFinished)
+	downloadWith(t, l, source.AudioKey, data)
 	require.Zero(t, l.active.Len())
 	again, isDuplicate, err := l.Copy(source)
 	require.NoError(t, err)
@@ -223,17 +229,22 @@ func TestLibrary_CopyIsNotWaitingWhileTheNodesAnswer(t *testing.T) {
 	l.StopCopying(copied, ErrOwnerOffline)
 	first, err := readAudioChunk(data, 0)
 	require.NoError(t, err)
-	require.NoError(t, l.AddChunk(friend, event.GetVoiceAudioEvent{AudioKey: copied.AudioKey}, marshal(t, first)))
-	_, err = l.FinishCopying(copied)
+	request := event.GetVoiceAudioEvent{AudioKey: copied.AudioKey}
+	busy := event.ResponseError{Code: event.RateLimitErrorCode, Message: "slow down"}
+	require.NoError(t, l.AddChunk(friend, request, marshal(t, busy)))
+	waiting, err := repo.GetVoice(me, copied.Id)
 	require.NoError(t, err)
+	require.True(t, waiting.IsWaiting)
+	require.NoError(t, l.AddChunk(friend, request, marshal(t, first)))
 	current, err := repo.GetVoice(me, copied.Id)
 	require.NoError(t, err)
 	require.False(t, current.IsWaiting)
 
 	require.NoError(t, repo.DeleteVoice(me, copied.Id))
-	_, err = l.FinishCopying(copied)
-	require.ErrorIs(t, err, database.ErrVoiceNotFound)
-	l.StopCopying(copied, err)
+	downloadWith(t, l, copied.AudioKey, data)
+	_, err = repo.GetAudio(copied.AudioKey)
+	require.ErrorIs(t, err, database.ErrAudioNotFound)
+	l.StopCopying(copied, database.ErrVoiceNotFound)
 }
 
 func TestLibrary_ForeignAnswersAreChecked(t *testing.T) {

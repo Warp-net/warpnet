@@ -75,7 +75,6 @@ type VoiceLibrary interface {
 	GetStoredAudio(audioKey string, offset int64) (event.VoiceAudioResponse, error)
 	Copy(source domain.Voice) (voice domain.Voice, isDuplicate bool, err error)
 	StartCopying(voiceId string) (isStarted bool)
-	FinishCopying(copied domain.Voice) (isFinished bool, err error)
 	StopCopying(copied domain.Voice, reason error)
 	AddUpdate(authorId string, voices []domain.Voice) error
 	ListUpdates(limit *uint64, cursor *string) (event.VoicesResponse, error)
@@ -205,16 +204,16 @@ func StreamCopyVoiceHandler(
 			return response, nil
 		}
 		go func() {
-			isFinished, err := library.FinishCopying(copied)
-			for err == nil && !isFinished {
+			current, err := repo.GetVoice(copied.UserId, copied.Id)
+			for err == nil && current.IsCopying {
 				err = requestVoiceAudio(library, streamer, copied.SourceUserId, copied.AudioKey)
 				if err == nil || errors.Is(err, voice.ErrReplaced) {
 					time.Sleep(voiceChunksPause)
-					isFinished, err = library.FinishCopying(copied)
+					current, err = repo.GetVoice(copied.UserId, copied.Id)
 				}
 			}
 			library.StopCopying(copied, err)
-			if isFinished {
+			if err == nil {
 				announceVoice(repo, broadcaster, copied)
 			}
 		}()
@@ -324,27 +323,28 @@ func StreamGetVoiceAudioHandler(
 			return nil, ErrEmptyVoiceAudio
 		}
 		ownNodeInfo := streamer.NodeInfo()
-		own, err := repo.FindVoiceByAudio(ownNodeInfo.OwnerId, ev.AudioKey)
-		if err != nil && !errors.Is(err, database.ErrVoiceNotFound) {
-			return nil, err
-		}
-		if err == nil && !own.IsCopying {
-			return library.GetStoredAudio(ev.AudioKey, ev.Offset)
-		}
-		if warpnet.VerifyAuthorship(s, ownNodeInfo.ID.String()) != nil {
-			return nil, database.ErrVoiceNotFound
-		}
-		userId := ev.UserId
-		if userId == ownNodeInfo.OwnerId {
-			userId = own.SourceUserId
-		}
+		isOwner := warpnet.VerifyAuthorship(s, ownNodeInfo.ID.String()) == nil
 		for {
+			own, err := repo.FindVoiceByAudio(ownNodeInfo.OwnerId, ev.AudioKey)
+			if err != nil && !errors.Is(err, database.ErrVoiceNotFound) {
+				return nil, err
+			}
+			if err == nil && !own.IsCopying {
+				return library.GetStoredAudio(ev.AudioKey, ev.Offset)
+			}
+			if !isOwner {
+				return nil, database.ErrVoiceNotFound
+			}
 			chunk, isReady, err := library.ReadAudio(ev.AudioKey, ev.Offset)
 			if err != nil {
 				return nil, err
 			}
 			if isReady {
 				return chunk, nil
+			}
+			userId := ev.UserId
+			if userId == ownNodeInfo.OwnerId {
+				userId = own.SourceUserId
 			}
 			if err := requestVoiceAudio(library, streamer, userId, ev.AudioKey); err != nil {
 				return nil, err

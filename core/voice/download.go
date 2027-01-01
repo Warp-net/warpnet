@@ -167,25 +167,25 @@ func (ds *downloads) SkipSource(nodeId, audioKey string, reason error) {
 	ds.skip(nodeId, audioKey, reason)
 }
 
-// AddChunk takes the chunk the node has answered the request with. Only a replaced audio is an error:
-// a node with a wrong answer is skipped.
-func (ds *downloads) AddChunk(nodeId string, request event.GetVoiceAudioEvent, answer []byte) error {
+// addChunk takes the chunk the node has answered the request with, and gives the audio once it is whole.
+// Only a replaced audio is an error: a node with a wrong answer is skipped.
+func (ds *downloads) addChunk(nodeId string, request event.GetVoiceAudioEvent, answer []byte) (isAdded bool, whole []byte, err error) {
 	var chunk event.VoiceAudioResponse
-	err := readAnswer(answer, &chunk)
+	err = readAnswer(answer, &chunk)
 
 	ds.mx.Lock()
 	defer ds.mx.Unlock()
 
 	d := ds.get(request.AudioKey)
 	if err == nil && request.Offset != int64(len(d.data)) {
-		return nil // another request has changed the download meanwhile
+		return false, nil, nil // another request has changed the download meanwhile
 	}
 	if err == nil && (chunk.Offset != request.Offset || !d.isFitting(chunk)) {
 		err = errBadAudioChunk
 	}
 	if err != nil {
 		ds.skip(nodeId, request.AudioKey, err)
-		return nil
+		return false, nil, nil
 	}
 	d.data, d.size, d.lastSource, d.lastErr = append(d.data, chunk.Data...), chunk.Size, nodeId, nil
 	if !d.isFromOneNode {
@@ -194,8 +194,11 @@ func (ds *downloads) AddChunk(nodeId string, request event.GetVoiceAudioEvent, a
 	if !slices.Contains(d.sources, nodeId) {
 		d.sources = append(d.sources, nodeId)
 	}
-	if int64(len(d.data)) < d.size || audio.HashData(d.data) == request.AudioKey {
-		return nil
+	if int64(len(d.data)) < d.size {
+		return true, nil, nil
+	}
+	if audio.HashData(d.data) == request.AudioKey {
+		return true, d.data, nil
 	}
 	log.Warnf("voices: a replaced audio from %v is dropped", d.sources)
 	if len(d.sources) == 1 {
@@ -204,21 +207,7 @@ func (ds *downloads) AddChunk(nodeId string, request event.GetVoiceAudioEvent, a
 	}
 	d.isFromOneNode = true
 	d.reset()
-	return ErrReplaced
-}
-
-// getWhole gives the audio once all of it is here. It is going on while the nodes answer.
-func (ds *downloads) getWhole(audioKey string) (data []byte, isWhole, isGoingOn bool) {
-	ds.mx.Lock()
-	defer ds.mx.Unlock()
-
-	d := ds.get(audioKey)
-	isGoingOn = len(d.data) > 0 && d.lastErr == nil
-	isWhole = d.size > 0 && int64(len(d.data)) == d.size
-	if !isWhole {
-		return nil, false, isGoingOn
-	}
-	return d.data, true, isGoingOn
+	return false, nil, ErrReplaced
 }
 
 func (ds *downloads) remove(audioKey string) {
