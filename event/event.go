@@ -863,6 +863,9 @@ type ReportEvent struct {
 	// the moderator can return the verdict to it.
 	ReporterID     domain.ID `json:"reporter_id,omitempty"`
 	ReporterNodeID domain.ID `json:"reporter_node_id,omitempty"`
+	// SignedRecord is the reported object as the reporter's node keeps it,
+	// signed by its author's node.
+	SignedRecord *domain.SignedRecord `json:"signed_record,omitempty"`
 }
 
 // ReportID derives a stable identifier of this report from its content, so
@@ -882,6 +885,7 @@ func (e ReportEvent) ReportID() string {
 		e.Reason,
 		string(e.ReporterID),
 		string(e.ReporterNodeID),
+		e.SignedRecord.Hash(),
 	} {
 		// Length prefix keeps adjacent fields from ever aliasing each other.
 		h.Write([]byte(strconv.Itoa(len(p))))
@@ -910,8 +914,11 @@ type ModerationVerdictEvent struct {
 	// Votes are the round's countdown votes, each signed by its voter,
 	// so a receiver recounts the round instead of trusting the chair.
 	// The chair signature leaves them out: every vote carries its own.
-	Votes  []VerdictVote `json:"votes,omitempty"`
-	TimeAt time.Time     `json:"time_at,omitzero"`
+	Votes []VerdictVote `json:"votes,omitempty"`
+	// SignedRecord is the text the votes judged, signed by its author's
+	// node: a receiver checks that the author wrote it.
+	SignedRecord *domain.SignedRecord `json:"signed_record,omitempty"`
+	TimeAt       time.Time            `json:"time_at,omitzero"`
 	// Signature is base64(ed25519) over SigningBytes, produced with the
 	// chair moderator's node key. The verifying pubkey is recovered from
 	// ModeratorID, so a verdict is only valid for the peer that claims it.
@@ -931,7 +938,7 @@ func (e ModerationVerdictEvent) signingBytes() []byte {
 	if e.ObjectID != nil {
 		objectID = string(*e.ObjectID)
 	}
-	parts := make([]string, 0, 9)
+	parts := make([]string, 0, 10)
 	parts = append(parts,
 		e.Type.String(),
 		strconv.FormatBool(bool(e.Verdict)),
@@ -942,6 +949,7 @@ func (e ModerationVerdictEvent) signingBytes() []byte {
 		string(e.ModeratorID),
 		string(e.ReporterID),
 		strconv.FormatInt(e.TimeAt.UnixNano(), 10),
+		e.SignedRecord.Hash(),
 	)
 	return lengthPrefixed(parts)
 }
@@ -1006,8 +1014,8 @@ func MajorityResult(failCount, total int) domain.ModerationResult {
 	return domain.OK
 }
 
-// voteSigningBytes binds a vote to the verdict's subject, not to the
-// round id: that id hashes the reporter, whom the followers broadcast hides.
+// voteSigningBytes binds a vote to the verdict's subject and the text that was
+// judged, not to the round id: that id hashes the reporter, whom the followers broadcast hides.
 func (e ModerationVerdictEvent) voteSigningBytes(moderatorID domain.ID, result domain.ModerationResult) []byte {
 	objectID := ""
 	if e.ObjectID != nil {
@@ -1020,11 +1028,12 @@ func (e ModerationVerdictEvent) voteSigningBytes(moderatorID domain.ID, result d
 		objectID,
 		string(moderatorID),
 		strconv.FormatBool(bool(result)),
+		e.SignedRecord.Hash(),
 	})
 }
 
 // SignVote signs moderatorID's result on the subject (Type, UserID,
-// ObjectID) of e.
+// ObjectID, SignedRecord) of e.
 func (e ModerationVerdictEvent) SignVote(
 	privKey ed25519.PrivateKey, moderatorID domain.ID, result domain.ModerationResult,
 ) string {

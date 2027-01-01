@@ -39,7 +39,8 @@ func testKey(t *testing.T) ed25519.PrivateKey {
 
 func TestIsolateTweet(t *testing.T) {
 	reason := "spam"
-	tweet := &domain.Tweet{Id: "tweet-1", UserId: "author-1"}
+	signedRecord := &domain.SignedRecord{Body: "text"}
+	tweet := &domain.Tweet{Id: "tweet-1", UserId: "author-1", SignedRecord: signedRecord}
 	moderation := &domain.TweetModeration{
 		ModeratorID: "moderator-1",
 		Model:       "llama-guard",
@@ -63,6 +64,7 @@ func TestIsolateTweet(t *testing.T) {
 		require.NotNil(t, got.ObjectID)
 		require.Equal(t, domain.ID("tweet-1"), *got.ObjectID)
 		require.Equal(t, votes, got.Votes)
+		require.Equal(t, signedRecord, got.SignedRecord)
 		require.NotEmpty(t, got.Signature, "the verdict must carry the moderator's signature")
 	})
 
@@ -83,7 +85,8 @@ func TestIsolateTweet(t *testing.T) {
 
 func TestIsolateUser(t *testing.T) {
 	reason := "abuse"
-	user := &domain.User{Id: "user-1"}
+	signedRecord := &domain.SignedRecord{Body: "profile"}
+	user := &domain.User{Id: "user-1", SignedRecord: signedRecord}
 	moderation := &domain.UserModeration{
 		Model:  "llama-guard",
 		IsOk:   false,
@@ -104,6 +107,7 @@ func TestIsolateUser(t *testing.T) {
 		require.Equal(t, domain.ID("user-1"), got.UserID)
 		require.Equal(t, domain.ID("moderator-1"), got.ModeratorID)
 		require.Nil(t, got.ObjectID, "a user verdict names no object")
+		require.Equal(t, signedRecord, got.SignedRecord)
 		require.NotEmpty(t, got.Signature)
 	})
 

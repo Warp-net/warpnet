@@ -13,6 +13,7 @@ import (
 	modpubsub "github.com/Warp-net/warpnet/cmd/node/moderator/pubsub"
 	"github.com/Warp-net/warpnet/cmd/node/moderator/round"
 	"github.com/Warp-net/warpnet/cmd/node/moderator/vote"
+	"github.com/Warp-net/warpnet/core/identity"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/domain"
@@ -29,6 +30,7 @@ import (
 type troikaConnector struct {
 	host    warpnet.P2PNode
 	ownerId string
+	tweet   domain.Tweet
 
 	mu          sync.Mutex
 	deliveries  []event.ModerationVerdictEvent
@@ -46,7 +48,7 @@ func (c *troikaConnector) SelfStream(warpnet.WarpPeerID, warpnet.WarpPeerID, str
 func (c *troikaConnector) GenericStream(nodeIdStr string, path stream.WarpRoute, data any) ([]byte, error) {
 	switch path {
 	case event.PUBLIC_GET_TWEET:
-		return json.Marshal(domain.Tweet{Id: "tweet-1", Text: "hello world", UserId: "offender"})
+		return json.Marshal(c.tweet)
 	case event.PUBLIC_POST_MODERATION_RESULT:
 		if r, ok := data.(event.ModerationVerdictEvent); ok {
 			c.mu.Lock()
@@ -101,12 +103,16 @@ func TestTroikaIntegration(t *testing.T) {
 
 	const window = 6 * time.Second
 
+	_, offenderNodeId := targetNodeKey()
+	offender := domain.User{Id: "offender", NodeId: offenderNodeId}
+	tweet := signTweet(t, domain.Tweet{Id: "tweet-1", Text: "hello world", UserId: offender.Id})
+
 	moderators := make([]*Moderator, 0, 3)
 	connectors := make([]*troikaConnector, 0, 3)
 	hosts := make([]warpnet.P2PNode, 0, 5)
 	for i := 0; i < 3; i++ {
 		h := newTroikaHost(t)
-		conn := &troikaConnector{host: h}
+		conn := &troikaConnector{host: h, tweet: tweet}
 		ps := modpubsub.NewPubSub(ctx, rating.NewPeersRatings())
 		require.NoError(t, ps.Run(conn))
 		t.Cleanup(func() { _ = ps.Close() })
@@ -186,7 +192,7 @@ func TestTroikaIntegration(t *testing.T) {
 	require.NoError(t, reporterPS.PublishReport(event.ReportEvent{
 		Type:         domain.ModerationTweetType,
 		TargetUserID: "offender",
-		TargetNodeID: reporterHost.ID().String(),
+		TargetNodeID: offender.NodeId,
 		ObjectID:     func() *domain.ID { id := domain.ID("tweet-1"); return &id }(),
 		Reason:       "Hate",
 	}))
@@ -238,6 +244,9 @@ func TestTroikaIntegration(t *testing.T) {
 	require.Equal(t, reporterPS.OwnerID(), got.ReporterID, "the reporter identity must be the one the member node stamped")
 	require.Len(t, got.Votes, 3, "all three moderators must have voted")
 	require.NoError(t, got.VerifyQuorum(), "members must be able to recount the verdict")
+	judgedTweet, err := identity.NewVerifier(offender.NodeId).VerifyTweet(got.SignedRecord)
+	require.NoError(t, err, "members must see that the author wrote it")
+	require.Equal(t, "hello world", judgedTweet.Text)
 
 	// The signature must verify against the pubkey recovered from the
 	// chair's peer id — the exact check member nodes run.

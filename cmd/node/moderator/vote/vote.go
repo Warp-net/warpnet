@@ -54,6 +54,9 @@ type Event struct {
 	Reason   *string                     `json:"reason,omitempty"`
 	UserID   domain.ID                   `json:"user_id"`
 	ObjectID *domain.ID                  `json:"object_id,omitempty"`
+	// SignedRecord is the text this moderator judged, signed by its author's
+	// node. Empty when there was nothing to judge.
+	SignedRecord *domain.SignedRecord `json:"signed_record,omitempty"`
 	// ModeratorID is overwritten by the subscriber from the verified
 	// envelope NodeId; the payload value is never trusted.
 	ModeratorID domain.ID `json:"moderator_id,omitempty"`

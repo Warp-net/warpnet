@@ -59,7 +59,23 @@ type ReportOwnerStorer interface {
 	GetOwner() domain.Owner
 }
 
-func StreamReportHandler(publisher ReportPublisher, authRepo ReportOwnerStorer) warpnet.WarpHandlerFunc {
+type ReportTweetStorer interface {
+	Get(userId, tweetId string) (domain.Tweet, error)
+}
+
+type ReportUserStorer interface {
+	Get(userId string) (domain.User, error)
+}
+
+// StreamReportHandler sends the reported object along as its author's node signed
+// it, so that node can't show the moderators something else. Without a signed copy
+// here the moderators ask that node.
+func StreamReportHandler(
+	publisher ReportPublisher,
+	authRepo ReportOwnerStorer,
+	tweetRepo ReportTweetStorer,
+	userRepo ReportUserStorer,
+) warpnet.WarpHandlerFunc {
 	pool := warpnet.NewObjectPool[event.ReportEvent]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
 		ev := pool.Get()
@@ -79,6 +95,21 @@ func StreamReportHandler(publisher ReportPublisher, authRepo ReportOwnerStorer) 
 
 		if err := validateReport(*ev); err != nil {
 			return nil, err
+		}
+
+		switch ev.Type {
+		case domain.ModerationTweetType:
+			tweet, err := tweetRepo.Get(ev.TargetUserID, *ev.ObjectID)
+			if err != nil {
+				log.Debugf("report: no copy of tweet %s: %v", *ev.ObjectID, err)
+			}
+			ev.SignedRecord = tweet.SignedRecord
+		case domain.ModerationUserType:
+			user, err := userRepo.Get(ev.TargetUserID)
+			if err != nil {
+				log.Debugf("report: no copy of user %s: %v", ev.TargetUserID, err)
+			}
+			ev.SignedRecord = user.SignedRecord
 		}
 
 		if err := publisher.PublishReport(*ev); err != nil {

@@ -41,6 +41,7 @@ func TestModerationResultSigningBytes_CoversEveryField(t *testing.T) {
 		"object":   func(e *ModerationVerdictEvent) { o := domain.ID("tweet-2"); e.ObjectID = &o },
 		"moder":    func(e *ModerationVerdictEvent) { e.ModeratorID = "moderator-x" },
 		"reporter": func(e *ModerationVerdictEvent) { e.ReporterID = "reporter-x" },
+		"text":     func(e *ModerationVerdictEvent) { e.SignedRecord = &domain.SignedRecord{Body: "other"} },
 		"time":     func(e *ModerationVerdictEvent) { e.TimeAt = e.TimeAt.Add(time.Nanosecond) },
 	}
 	for name, mutate := range mutations {
@@ -95,6 +96,12 @@ func TestReportID_StableAndDistinct(t *testing.T) {
 	reReport.ReporterID = "reporter-2"
 	if rep.ReportID() == reReport.ReportID() {
 		t.Fatal("a different reporter opens its own round")
+	}
+
+	otherText := rep
+	otherText.SignedRecord = &domain.SignedRecord{Body: "other"}
+	if rep.ReportID() == otherText.ReportID() {
+		t.Fatal("a different text opens its own round")
 	}
 
 	// Field-boundary aliasing: shifting a byte across two adjacent fields

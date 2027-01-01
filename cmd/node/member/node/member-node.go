@@ -595,7 +595,7 @@ func (m *MemberNode) adminHandlers(
 		},
 		{
 			event.PUBLIC_POST_REPORT,
-			handler.StreamReportHandler(m.pubsubService, authRepo),
+			handler.StreamReportHandler(m.pubsubService, authRepo, r.tweetRepo, m.userRepo),
 		},
 	}
 }

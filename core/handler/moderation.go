@@ -33,6 +33,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Warp-net/warpnet/core/identity"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
@@ -46,6 +47,7 @@ const (
 	ErrNoUserID              warpnet.WarpError = "no user id found"
 	ErrNoModeratorID         warpnet.WarpError = "moderation result without valid moderator id"
 	ErrBadModeratorSignature warpnet.WarpError = "moderation result signature invalid"
+	ErrNotWrittenByAuthor    warpnet.WarpError = "moderated text is not signed by its author's node"
 )
 
 const reporterVerdictWindow = 5 * time.Minute
@@ -132,10 +134,51 @@ func StreamModerationResultHandler(
 		}
 		moderatorId := ev.ModeratorID
 
+		if ev.UserID == "" {
+			reportMalformedVerdict(events, moderatorId)
+			return nil, ErrNoUserID
+		}
+		if ev.Type == domain.ModerationTweetType && ev.ObjectID == nil {
+			reportMalformedVerdict(events, moderatorId)
+			return nil, ErrNoObjectID
+		}
+
+		// A quorum of free keys may still lie, and honest moderators may be
+		// shown a fake, so a FAIL needs the text its author's node signed.
+		var author domain.User
+		if !bool(ev.Verdict) {
+			var err error
+			author, err = userRepo.Get(ev.UserID)
+			if errors.Is(err, database.ErrUserNotFound) {
+				// Without the author's NodeId there is nothing to check by.
+				return event.Accepted, nil
+			}
+			if err != nil {
+				log.Errorf("moderation: failed to fetch user: %v", err)
+				return nil, err
+			}
+			verifier := identity.NewVerifier(author.ListNodeIds()...)
+			var isWrittenByAuthor bool
+			switch ev.Type {
+			case domain.ModerationTweetType:
+				tweet, err := verifier.VerifyTweet(ev.SignedRecord)
+				isWrittenByAuthor = err == nil && tweet.Id == *ev.ObjectID && tweet.UserId == ev.UserID
+			case domain.ModerationUserType:
+				profile, err := verifier.VerifyProfile(ev.SignedRecord)
+				isWrittenByAuthor = err == nil && profile.Id == ev.UserID
+			default:
+				log.Errorf("moderation handler: unknown event type %s", ev.Type.String())
+				return event.Accepted, nil
+			}
+			if !isWrittenByAuthor {
+				log.Warnf("moderation: dropping verdict from %s: the text is not signed by %s", ev.ModeratorID, ev.UserID)
+				return nil, ErrNotWrittenByAuthor
+			}
+		}
+
 		log.Infof("moderation: result type=%s user=%s result=%t reporter=%s",
 			ev.Type.String(), ev.UserID, bool(ev.Verdict), ev.ReporterID)
 
-		// Before the switch, which early-returns for users not cached locally.
 		if ev.ReporterID != "" {
 			objectID := ""
 			if ev.ObjectID != nil {
@@ -171,15 +214,6 @@ func StreamModerationResultHandler(
 
 		switch ev.Type {
 		case domain.ModerationTweetType:
-			if ev.ObjectID == nil {
-				reportMalformedVerdict(events, moderatorId)
-				return nil, ErrNoObjectID
-			}
-			if ev.UserID == "" {
-				reportMalformedVerdict(events, moderatorId)
-				return nil, ErrNoUserID
-			}
-
 			tweet := domain.Tweet{
 				Id:     *ev.ObjectID,
 				UserId: ev.UserID,
@@ -204,39 +238,16 @@ func StreamModerationResultHandler(
 			}
 
 		case domain.ModerationUserType:
-			if ev.UserID == "" {
-				reportMalformedVerdict(events, moderatorId)
-				return nil, ErrNoUserID
-			}
-			if userRepo == nil {
-				log.Warn("moderation: no user repo wired")
-				return event.Accepted, nil
-			}
-
-			user, err := userRepo.Get(ev.UserID)
-			if errors.Is(err, database.ErrUserNotFound) {
-				// Nothing local to mark; observers without the user
-				// cached can drop the verdict silently.
-				return event.Accepted, nil
-			}
-			if err != nil {
-				log.Errorf("moderation: failed to fetch user: %v", err)
-				return event.Accepted, nil
-			}
-			user.Moderation = &domain.UserModeration{
+			author.Moderation = &domain.UserModeration{
 				IsModerated: true,
 				Model:       ev.Model,
 				IsOk:        bool(ev.Verdict),
 				Reason:      ev.Reason,
 				TimeAt:      time.Now(),
 			}
-			if _, err := userRepo.Update(ev.UserID, user); err != nil {
+			if _, err := userRepo.Update(ev.UserID, author); err != nil {
 				log.Errorf("moderation: failed to update user: %v", err)
 			}
-
-		default:
-			log.Errorf("moderation handler: unknown event type %s", ev.Type.String())
-			return event.Accepted, nil
 		}
 
 		return event.Accepted, nil
