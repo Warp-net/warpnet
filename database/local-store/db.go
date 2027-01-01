@@ -671,13 +671,8 @@ func (t *warpTxn) IterateKeys(prefix DatabaseKey, handler IterKeysFunc) (err err
 	opts.PrefetchValues = false
 	opts.Prefix = p
 	defer func() { // badger panics when a logout has closed the store
-		r := recover()
-		if r == badger.ErrDBClosed { //nolint:errorlint,err113
-			err = ErrNotRunning
-			return
-		}
-		if r != nil {
-			panic(r)
+		if r := recover(); r != nil {
+			err = fmt.Errorf("%w: %v", ErrNotRunning, r)
 		}
 	}()
 	it := t.txn.NewIterator(opts)
@@ -707,13 +702,8 @@ func (t *warpTxn) ReverseIterateKeys(prefix DatabaseKey, handler IterKeysFunc) (
 	opts.Reverse = true
 	opts.Prefix = p
 	defer func() { // badger panics when a logout has closed the store
-		r := recover()
-		if r == badger.ErrDBClosed { //nolint:errorlint,err113
-			err = ErrNotRunning
-			return
-		}
-		if r != nil {
-			panic(r)
+		if r := recover(); r != nil {
+			err = fmt.Errorf("%w: %v", ErrNotRunning, r)
 		}
 	}()
 	it := t.txn.NewIterator(opts)
@@ -836,13 +826,8 @@ func iterate(
 	opts.Prefix = prefixBytes
 
 	defer func() { // badger panics when a logout has closed the store
-		r := recover()
-		if r == badger.ErrDBClosed { //nolint:errorlint,err113
-			err = ErrNotRunning
-			return
-		}
-		if r != nil {
-			panic(r)
+		if r := recover(); r != nil {
+			err = fmt.Errorf("%w: %v", ErrNotRunning, r)
 		}
 	}()
 	it := txn.NewIterator(opts)
