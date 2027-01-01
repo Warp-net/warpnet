@@ -33,7 +33,6 @@ import (
 	"encoding/base32"
 	"errors"
 	"fmt"
-	"github.com/ipfs/go-datastore"
 	"github.com/libp2p/go-libp2p/x/rate"
 	gonet "net"
 	"net/netip"
@@ -44,6 +43,7 @@ import (
 	"time"
 
 	"github.com/Masterminds/semver/v3"
+	"github.com/Warp-net/warpnet/database/datastore"
 	"github.com/Warp-net/warpnet/json"
 	"github.com/docker/go-units"
 	"github.com/ipfs/boxo/bitswap"
