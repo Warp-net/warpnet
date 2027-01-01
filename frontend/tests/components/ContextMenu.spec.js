@@ -7,10 +7,12 @@ vi.mock('@/lib/clipboard', () => ({ copyText: vi.fn(async () => true) }));
 vi.mock('@/lib/transport', () => ({
   CanReadClipboard: () => clipboard.canRead,
   ReadClipboard: vi.fn(async () => clipboard.text),
+  SaveFile: vi.fn(async () => true),
 }));
 
 import ContextMenu from '@/components/ContextMenu.vue';
 import { copyText } from '@/lib/clipboard';
+import { SaveFile } from '@/lib/transport';
 
 const labels = () => screen.queryAllByRole('menuitem').map((el) => el.textContent);
 const add = (html) => {
@@ -134,6 +136,21 @@ describe('ContextMenu', () => {
     expect(labels()).toEqual(['Open']);
     await fireEvent.click(screen.getByText('Open'));
     expect(onClick).toHaveBeenCalledOnce();
+  });
+
+  it('saves a posted picture, but not the app artwork', async () => {
+    await fireEvent.contextMenu(add('<img src="/default_profile.png">'));
+    expect(screen.queryByRole('menu')).toBeNull();
+
+    await fireEvent.contextMenu(add('<img src="data:image/jpeg;base64,aGk=">'));
+    expect(labels()).toEqual(['Save image']);
+    await fireEvent.click(screen.getByText('Save image'));
+
+    await waitFor(() => expect(SaveFile).toHaveBeenCalledOnce());
+    const [name, blob] = SaveFile.mock.calls[0];
+    expect(name).toMatch(/^warpnet-\d+\.jpg$/);
+    expect(blob.type).toBe('image/jpeg');
+    expect(await blob.text()).toBe('hi');
   });
 
   it('shows what a component offers and yields to one that handled the event', async () => {

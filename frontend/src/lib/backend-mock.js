@@ -79,6 +79,7 @@ if (process.env.NODE_ENV === 'development') {
                 IsFirstRun: () => Promise.resolve(true),
                 DataLocation: () => Promise.resolve("/home/user/.warpdata/warpnet/storage/v0"),
                 ExportData: () => Promise.resolve(""),
+                SaveFile: () => Promise.resolve(true),
                 ImportData: () => Promise.resolve(),
                 DeleteData: () => Promise.resolve(),
                 ConsumePendingDeepLink: () => Promise.resolve(""),

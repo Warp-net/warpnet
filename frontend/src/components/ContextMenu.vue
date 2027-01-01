@@ -44,12 +44,13 @@
 
 <script>
 import {copyText} from "@/lib/clipboard";
-import {CanReadClipboard, ReadClipboard} from "@/lib/transport";
+import {CanReadClipboard, ReadClipboard, SaveFile} from "@/lib/transport";
 import {toast} from "@/lib/toast";
 import {t} from "@/i18n";
 
 const TEXT_FIELD = "textarea, input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):not([type=color]):not([type=button]):not([type=submit])";
 const EDGE_GAP = 8;
+const EXTENSIONS = { jpeg: "jpg", quicktime: "mov", "x-m4v": "m4v", "svg+xml": "svg" };
 
 const stopEvent = (event) => event.stopPropagation();
 
@@ -115,6 +116,26 @@ function linkItems(link) {
   return items;
 }
 
+async function saveMedia(src) {
+  try {
+    const blob = await (await fetch(src)).blob();
+    const subtype = blob.type.split("/")[1];
+    const isSaved = await SaveFile(`warpnet-${Date.now()}.${EXTENSIONS[subtype] || subtype}`, blob);
+    if (isSaved) toast.success(t("Saved"));
+  } catch (err) {
+    console.error("failed to save media:", err);
+    toast.error(t("Couldn't save the file"));
+  }
+}
+
+// Pictures and videos people post come as data: and blob: URLs, unlike the
+// app's own artwork.
+function mediaItems(media) {
+  const src = media.currentSrc || media.src;
+  if (!/^(data|blob):/.test(src)) return [];
+  return [{ label: media.tagName === "VIDEO" ? t("Save video") : t("Save image"), run: () => saveMedia(src) }];
+}
+
 // A component adds its own items by setting event.menuItems while the
 // contextmenu event bubbles up, and opts out by preventing its default.
 function sectionsFor(event) {
@@ -125,8 +146,10 @@ function sectionsFor(event) {
   if (selected) sections.push([{ label: t("Copy"), run: () => copy(selected) }]);
   const link = event.target.closest("a[href]");
   if (link) sections.push(linkItems(link));
+  const media = event.target.closest("img, video");
+  if (media) sections.push(mediaItems(media));
   if (event.menuItems?.length) sections.push(event.menuItems);
-  return sections;
+  return sections.filter((section) => section.length);
 }
 
 export default {

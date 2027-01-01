@@ -34,6 +34,10 @@ export function NotifyDeepLink(arg1) {
   return window['go']['main']['App']['NotifyDeepLink'](arg1);
 }
 
+export function SaveFile(arg1, arg2) {
+  return window['go']['main']['App']['SaveFile'](arg1, arg2);
+}
+
 export function SetPendingDeepLink(arg1) {
   return window['go']['main']['App']['SetPendingDeepLink'](arg1);
 }
