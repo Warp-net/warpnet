@@ -417,6 +417,43 @@ func TestTweetsRefreshBackground(t *testing.T) {
 		require.Equal(t, []string{"ok"}, cached)
 	})
 
+	t.Run("an unsigned copy replaces a signed one only as a later edit", func(t *testing.T) {
+		before, after := time.Unix(100, 0).UTC(), time.Unix(200, 0).UTC()
+		oldRecord, newRecord := &domain.SignedRecord{NodeId: "old"}, &domain.SignedRecord{NodeId: "new"}
+		for name, tc := range map[string]struct {
+			stored, fresh domain.Tweet
+			isFreshKept   bool
+		}{
+			"same tweet unsigned":    {domain.Tweet{SignedRecord: oldRecord}, domain.Tweet{}, false},
+			"same edit unsigned":     {domain.Tweet{SignedRecord: oldRecord, UpdatedAt: &before}, domain.Tweet{UpdatedAt: &before}, false},
+			"older version unsigned": {domain.Tweet{SignedRecord: oldRecord, UpdatedAt: &after}, domain.Tweet{UpdatedAt: &before}, false},
+			"first edit unsigned":    {domain.Tweet{SignedRecord: oldRecord}, domain.Tweet{UpdatedAt: &after}, true},
+			"later edit unsigned":    {domain.Tweet{SignedRecord: oldRecord, UpdatedAt: &before}, domain.Tweet{UpdatedAt: &after}, true},
+			"signed again":           {domain.Tweet{SignedRecord: oldRecord}, domain.Tweet{SignedRecord: newRecord}, true},
+			"never signed":           {domain.Tweet{}, domain.Tweet{}, true},
+		} {
+			tc.stored.Id, tc.stored.Text = "t", "stored"
+			tc.fresh.Id, tc.fresh.Text = "t", "fresh"
+			var cached []string
+			repo := stubTweetRepo{
+				getFn: func(string, string) (domain.Tweet, error) { return tc.stored, nil },
+				createWithTTLFn: func(_ string, tw domain.Tweet, _ time.Duration) (domain.Tweet, error) {
+					cached = append(cached, tw.Text)
+					return tw, nil
+				},
+			}
+			streamer := stubStreamer{nodeInfo: selfInfo, genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
+				return json.Marshal(event.TweetsResponse{Tweets: []domain.Tweet{tc.fresh}})
+			}}
+			refreshTweetsBackground(repo, otherNodeRepo, ev, streamer, &stubImageHashes{})
+			want := "stored"
+			if tc.isFreshKept {
+				want = "fresh"
+			}
+			require.Equal(t, []string{want}, cached, name)
+		}
+	})
+
 	t.Run("caches a retweet under the profile owner, not the source author", func(t *testing.T) {
 		var namespaces []string
 		repo := stubTweetRepo{createWithTTLFn: func(ns string, tw domain.Tweet, _ time.Duration) (domain.Tweet, error) {

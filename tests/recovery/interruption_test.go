@@ -56,10 +56,6 @@ const (
 	friendDir = "friend"
 )
 
-// A peer that looks at the profile during a restore takes the tweets unsigned, so the
-// next restore needs the user's word for them.
-var userAllowsUnsigned = event.RestoreEvent{IsUnsignedAllowed: true}
-
 var errFault = errors.New("the disk failed")
 
 // interruption is an operation that a crash or a failing disk may stop anywhere.
@@ -152,8 +148,7 @@ func tryRestoreFromPeers(d, friend *device) error {
 	if len(found.Candidates) == 0 {
 		return errors.New("no peer knows the account")
 	}
-	pick := userAllowsUnsigned
-	pick.UserId = found.Candidates[0].User.Id
+	pick := event.RestoreEvent{UserId: found.Candidates[0].User.Id}
 	return d.call(event.PRIVATE_POST_RESTORE, pick, &restored)
 }
 
@@ -289,7 +284,7 @@ func (w world) requireNotLost(t *testing.T, i interruption) {
 
 		// now the device is lost for good
 		require.False(t, recovery.IsOnlyForThisDevice, "THE ACCOUNT IS LOST: another device does not find it by the phrase")
-		d = recoverOnNewDevice(t, n, friend, w.acc, current.toPairRestore(), userAllowsUnsigned)
+		d = recoverOnNewDevice(t, n, friend, w.acc, current.toPairRestore(), event.RestoreEvent{})
 		d.shutdown()
 	})
 }

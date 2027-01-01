@@ -33,6 +33,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
@@ -225,6 +226,37 @@ func TestWhatOneFriendMissedComesFromAnotherLater(t *testing.T) {
 		require.NoError(t, d.call(event.PRIVATE_POST_RESTORE, event.RestoreEvent{UserId: acc.userId}, &resp))
 		require.Equal(t, 1, resp.TweetsCount)
 		requireAccount(t, d, acc)
+	})
+}
+
+// A node that is being restored does not know its owner yet, so it gives the tweets
+// it already has unsigned.
+func TestAFriendWhoLooksDuringARestoreKeepsTheSignedTweets(t *testing.T) {
+	t.Parallel()
+	runOnNetwork(t, func(t *testing.T, n *network) {
+		d, friend, acc, _ := startFriends(t, n, t.TempDir())
+		d.shutdown()
+
+		d = startDevice(t, n, t.TempDir())
+		_, err := d.login(firstPair.toPairRestore())
+		require.NoError(t, err)
+
+		// the restore asks about the followers once it has the tweets
+		answer, hasLooked := friend.handlers[event.PUBLIC_POST_IS_FOLLOWING], false
+		friend.handlers[event.PUBLIC_POST_IS_FOLLOWING] = func(buf []byte, s warpnet.WarpStream) (any, error) {
+			require.Empty(t, d.repo.GetOwner().UserId)
+			_, err := d.tweets.Get(acc.userId, acc.tweetIds[0])
+			require.NoError(t, err)
+			viewTweets(t, friend, acc)
+			hasLooked = true
+			return answer(buf, s)
+		}
+		restoreFromPeers(t, d, friend, acc, event.RestoreEvent{})
+		require.True(t, hasLooked)
+		friend.handlers[event.PUBLIC_POST_IS_FOLLOWING] = answer
+		d.shutdown() // and this device is lost too
+
+		recoverOnNewDevice(t, n, friend, acc, firstPair.toPairRestore(), event.RestoreEvent{})
 	})
 }
 
