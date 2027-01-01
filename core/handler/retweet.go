@@ -153,7 +153,7 @@ func StreamNewReTweetHandler(
 				retweetEvent.Voices = source.Voices
 			}
 		}
-		voice.NewAttachments(retweetEvent).Clean()
+		retweetEvent.Voices = voice.CleanAttached(retweetEvent.UserId, retweetEvent.Voices)
 		if isQuote {
 			retweetEvent.Voices = nil
 		}

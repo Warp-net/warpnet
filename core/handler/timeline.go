@@ -156,7 +156,7 @@ func StreamTimelineNewTweetHandler(
 			return nil, err
 		}
 
-		voice.NewAttachments(ev).Clean()
+		ev.Voices = voice.CleanAttached(ev.UserId, ev.Voices)
 		tweet, isAdded, err := timeline.AddTweet(*ev, ratings.IsMediaAllowed(s.Conn().RemotePeer()))
 		if err != nil {
 			return nil, err

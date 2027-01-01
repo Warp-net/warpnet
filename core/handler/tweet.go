@@ -167,8 +167,12 @@ func StreamNewTweetHandler(
 			return nil, warpnet.WarpError("tweet: a priced tweet goes through the sponsored route")
 		}
 
-		if err := voice.NewAttachments(ev).Attach(); err != nil {
+		if err := voice.CheckAttached(*ev); err != nil {
 			return nil, err
+		}
+		ev.Voices = voice.CleanAttached(ev.UserId, ev.Voices)
+		if len(ev.Voices) > 0 && strings.TrimSpace(ev.Text) == "" {
+			ev.Text = voice.JoinNames(ev.Voices)
 		}
 		if err := validateTweetEvent(*ev); err != nil {
 			return nil, err
@@ -410,8 +414,12 @@ func StreamNewReplyHandler(
 		if ev.Moderation != nil && !ev.Moderation.IsOk {
 			return nil, tweetRepo.Blocklist(ev.Id)
 		}
-		if err := voice.NewAttachments(ev).Attach(); err != nil {
+		if err := voice.CheckAttached(*ev); err != nil {
 			return nil, err
+		}
+		ev.Voices = voice.CleanAttached(ev.UserId, ev.Voices)
+		if len(ev.Voices) > 0 && strings.TrimSpace(ev.Text) == "" {
+			ev.Text = voice.JoinNames(ev.Voices)
 		}
 		if err := validateTweetEvent(*ev); err != nil {
 			return nil, err

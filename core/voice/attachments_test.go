@@ -36,36 +36,35 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestAttach(t *testing.T) {
+func TestCleanAttached(t *testing.T) {
 	good := newTestVoice(newTestAudio(10))
 	broken, copied, nameless := good, good, good
 	broken.AudioKey, copied.IsCopying, nameless.Speaker = "x", true, ""
+	attached := []domain.Voice{broken, copied, good, nameless}
 
-	tweet := domain.Tweet{UserId: "author", Voices: []domain.Voice{broken, copied, good, nameless}}
-	require.NoError(t, NewAttachments(&tweet).Attach())
-	require.Len(t, tweet.Voices, 2)
-	require.Equal(t, "author", tweet.Voices[0].UserId)
-	require.Equal(t, "Артист — Запись\nЗапись", tweet.Text)
+	clean := CleanAttached("author", attached)
+	require.Len(t, clean, 2)
+	require.Equal(t, "author", clean[0].UserId)
+	require.Equal(t, "Артист — Запись\nЗапись", JoinNames(clean))
+	require.True(t, attached[1].IsCopying)
+	require.Nil(t, CleanAttached("author", nil))
+}
 
-	tweet.Text = "С днём рождения!"
-	require.NoError(t, NewAttachments(&tweet).Attach())
-	require.Equal(t, "С днём рождения!", tweet.Text)
-
-	many := make([]domain.Voice, maxAttachments)
-	for i := range many {
-		many[i] = good
-		many[i].Speaker = strings.Repeat("я", 200)
+func TestJoinNames_FitsATweet(t *testing.T) {
+	voices := make([]domain.Voice, maxAttachments)
+	for i := range voices {
+		voices[i].Speaker = strings.Repeat("я", 200)
 	}
-	full := domain.Tweet{UserId: "author", Voices: many}
-	require.NoError(t, NewAttachments(&full).Attach())
-	require.Len(t, full.Voices, maxAttachments)
-	require.LessOrEqual(t, len(full.Text), maxNamesLength)
-	require.ErrorIs(t, NewAttachments(&domain.Tweet{UserId: "author", Voices: append(many, good)}).Attach(), ErrTooManyAttached)
+	names := JoinNames(voices)
+	require.NotEmpty(t, names)
+	require.LessOrEqual(t, len(names), maxNamesLength)
+	require.Empty(t, JoinNames(nil))
+}
 
-	quoted := "q"
-	require.ErrorIs(t, NewAttachments(&domain.Tweet{Voices: many, QuotedTweetId: &quoted}).Attach(), ErrAttachedQuote)
-	require.ErrorIs(t, NewAttachments(&domain.Tweet{Voices: many, Price: &domain.Price{}}).Attach(), ErrAttachedSponsored)
-	silent := domain.Tweet{}
-	require.NoError(t, NewAttachments(&silent).Attach())
-	require.Empty(t, silent.Text)
+func TestCheckAttached(t *testing.T) {
+	quoted, voices := "q", make([]domain.Voice, maxAttachments+1)
+	require.NoError(t, CheckAttached(domain.Tweet{Voices: voices[:maxAttachments]}))
+	require.NoError(t, CheckAttached(domain.Tweet{QuotedTweetId: &quoted}))
+	require.ErrorIs(t, CheckAttached(domain.Tweet{Voices: voices}), ErrTooManyAttached)
+	require.ErrorIs(t, CheckAttached(domain.Tweet{Voices: voices[:1], QuotedTweetId: &quoted}), ErrAttachedQuote)
 }

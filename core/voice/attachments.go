@@ -44,50 +44,32 @@ const (
 	ErrAttachedQuote     warpnet.WarpError = "voices: not allowed in a quote"
 )
 
-// Attachments are the voices attached to a tweet.
-type Attachments struct {
-	tweet *domain.Tweet
-}
-
-func NewAttachments(tweet *domain.Tweet) *Attachments {
-	return &Attachments{tweet: tweet}
-}
-
-// Attach checks the voices of a new tweet. A tweet with no text of its own gets their names as the text.
-func (a *Attachments) Attach() error {
-	if len(a.tweet.Voices) == 0 {
-		return nil
-	}
-	if a.tweet.IsSponsored() {
-		return ErrAttachedSponsored
-	}
-	if a.tweet.QuotedTweetId != nil && *a.tweet.QuotedTweetId != "" {
-		return ErrAttachedQuote
-	}
-	if len(a.tweet.Voices) > maxAttachments {
+// CheckAttached tells whether the tweet may carry its voices.
+func CheckAttached(tweet domain.Tweet) error {
+	if len(tweet.Voices) > maxAttachments {
 		return ErrTooManyAttached
 	}
-	a.Clean()
-	if strings.TrimSpace(a.tweet.Text) == "" {
-		a.tweet.Text = a.joinNames()
+	isQuote := tweet.QuotedTweetId != nil && *tweet.QuotedTweetId != ""
+	if isQuote && len(tweet.Voices) > 0 {
+		return ErrAttachedQuote
 	}
 	return nil
 }
 
-// Clean leaves only the voices that can be played, as the author's.
-func (a *Attachments) Clean() {
-	if len(a.tweet.Voices) == 0 {
-		a.tweet.Voices = nil
-		return
+// CleanAttached leaves only the voices that can be played, as the author's.
+func CleanAttached(authorId string, voices []domain.Voice) []domain.Voice {
+	if len(voices) == 0 {
+		return nil
 	}
-	voices := slices.Clone(a.tweet.Voices)
-	ready := slices.DeleteFunc(voices, func(voice domain.Voice) bool { return voice.IsCopying })
-	a.tweet.Voices = cleanVoices(a.tweet.UserId, ready, maxAttachments)
+	ready := slices.Clone(voices)
+	ready = slices.DeleteFunc(ready, func(voice domain.Voice) bool { return voice.IsCopying })
+	return cleanVoices(authorId, ready, maxAttachments)
 }
 
-func (a *Attachments) joinNames() string {
+// JoinNames gives a text to a tweet that has nothing but voices.
+func JoinNames(voices []domain.Voice) string {
 	names := ""
-	for _, voice := range a.tweet.Voices {
+	for _, voice := range voices {
 		name := voice.Title
 		if voice.Speaker != "" {
 			name = voice.Speaker + " — " + voice.Title
