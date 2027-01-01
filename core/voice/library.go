@@ -61,7 +61,7 @@ const (
 	ErrUnsupportedVoice warpnet.WarpError = "voices: not an mp3 file"
 	ErrTooLargeVoice    warpnet.WarpError = "voices: audio is too large: 36 MB is the maximum"
 	ErrBadOffset        warpnet.WarpError = "voices: no audio at this offset"
-	ErrWrongVoice       warpnet.WarpError = "voices: another voice in the answer"
+	ErrWrongVoice       warpnet.WarpError = "voices: another voice in the response"
 )
 
 type Storer interface {
@@ -147,10 +147,10 @@ func (l *Library) ListVoices(userId string, limit *uint64, cursor *string) (even
 	return event.VoicesResponse{UserId: userId, Voices: l.markAdded(voices), Total: total, Cursor: next}, nil
 }
 
-// KeepForeignVoices checks a page that the user's node has answered with, and remembers it for the time the node is away.
-func (l *Library) KeepForeignVoices(userId string, cursor *string, answer []byte) (event.VoicesResponse, error) {
+// KeepForeignVoices checks a page from the response of the user's node, and remembers it for the time the node is away.
+func (l *Library) KeepForeignVoices(userId string, cursor *string, resp []byte) (event.VoicesResponse, error) {
 	var page event.VoicesResponse
-	if err := readAnswer(answer, &page); err != nil {
+	if err := readResponse(resp, &page); err != nil {
 		return event.VoicesResponse{}, err
 	}
 	offset := 0
@@ -173,10 +173,10 @@ func (l *Library) KeepForeignVoices(userId string, cursor *string, answer []byte
 	return event.VoicesResponse{UserId: userId, Voices: l.markAdded(voices), Total: total, Cursor: next}, nil
 }
 
-// ReadForeignVoice checks a voice the user's node has answered with, and tells whether the owner has it too.
-func (l *Library) ReadForeignVoice(userId, voiceId string, answer []byte) (domain.Voice, error) {
+// ReadForeignVoice checks a voice from the response of the user's node, and tells whether the owner has it too.
+func (l *Library) ReadForeignVoice(userId, voiceId string, resp []byte) (domain.Voice, error) {
 	var voice domain.Voice
-	if err := readAnswer(answer, &voice); err != nil {
+	if err := readResponse(resp, &voice); err != nil {
 		return domain.Voice{}, err
 	}
 	if voice.Id != voiceId {
@@ -185,10 +185,10 @@ func (l *Library) ReadForeignVoice(userId, voiceId string, answer []byte) (domai
 	return l.checkVoice(userId, voice)
 }
 
-// ReadForeignStatus checks what the user listens to, as the user's node has answered.
-func (l *Library) ReadForeignStatus(userId string, answer []byte) (event.VoiceStatusResponse, error) {
+// ReadForeignStatus checks what the user listens to, from the response of the user's node.
+func (l *Library) ReadForeignStatus(userId string, resp []byte) (event.VoiceStatusResponse, error) {
 	var status event.VoiceStatusResponse
-	if err := readAnswer(answer, &status); err != nil {
+	if err := readResponse(resp, &status); err != nil {
 		return event.VoiceStatusResponse{}, err
 	}
 	if status.Voice == nil {
@@ -337,10 +337,10 @@ func (l *Library) ChooseCopySource(voiceId string) (nodeId string, request event
 	return "", request, false
 }
 
-// AddChunk takes the chunk the node has answered the request with. If the owner copies this voice, the
+// AddChunk takes the chunk from the response of the node. If the owner copies this voice, the
 // copy is ready with the last chunk.
-func (l *Library) AddChunk(nodeId string, request event.GetVoiceAudioEvent, answer []byte) (isCopied bool, err error) {
-	isAdded, whole, err := l.addChunk(nodeId, request, answer)
+func (l *Library) AddChunk(nodeId string, request event.GetVoiceAudioEvent, resp []byte) (isCopied bool, err error) {
+	isAdded, whole, err := l.addChunk(nodeId, request, resp)
 	if err != nil || !isAdded {
 		return false, err
 	}

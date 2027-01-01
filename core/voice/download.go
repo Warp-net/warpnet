@@ -168,11 +168,11 @@ func (ds *downloads) SkipSource(nodeId, audioKey string, reason error) {
 	ds.skip(nodeId, audioKey, reason)
 }
 
-// addChunk takes the chunk the node has answered the request with, and gives the audio once it is whole.
-// Only a replaced audio is an error: a node with a wrong answer is skipped.
-func (ds *downloads) addChunk(nodeId string, request event.GetVoiceAudioEvent, answer []byte) (isAdded bool, whole []byte, err error) {
+// addChunk takes the chunk from the response of the node, and gives the audio once it is whole.
+// Only a replaced audio is an error: a node with a wrong response is skipped.
+func (ds *downloads) addChunk(nodeId string, request event.GetVoiceAudioEvent, resp []byte) (isAdded bool, whole []byte, err error) {
 	var chunk event.VoiceAudioResponse
-	err = readAnswer(answer, &chunk)
+	err = readResponse(resp, &chunk)
 
 	ds.mx.Lock()
 	defer ds.mx.Unlock()

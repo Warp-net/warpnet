@@ -57,17 +57,17 @@ const (
 	ErrNodeBusy        warpnet.WarpError = "voices: node is busy"
 )
 
-// readAnswer takes what another node has answered with, unless it is an error.
-func readAnswer(answer []byte, response any) error {
+// readResponse unpacks the response of another node, unless it is an error.
+func readResponse(resp []byte, target any) error {
 	var possibleError event.ResponseError
-	_ = json.Unmarshal(answer, &possibleError)
+	_ = json.Unmarshal(resp, &possibleError)
 	if possibleError.Code == event.RateLimitErrorCode {
 		return ErrNodeBusy
 	}
 	if possibleError.Message != "" {
 		return possibleError
 	}
-	return json.Unmarshal(answer, response)
+	return json.Unmarshal(resp, target)
 }
 
 // ValidateAttached tells whether the tweet may carry its voices.

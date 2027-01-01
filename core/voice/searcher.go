@@ -41,12 +41,12 @@ import (
 )
 
 const (
-	maxAskedUsers   = 50
-	maxAnswerVoices = 50
-	maxFoundVoices  = 200
-	maxKeptVoices   = 2000
-	keptVoicesTTL   = 10 * time.Minute
-	indexTTL        = 15 * time.Second
+	maxAskedUsers     = 50
+	maxResponseVoices = 50
+	maxFoundVoices    = 200
+	maxKeptVoices     = 2000
+	keptVoicesTTL     = 10 * time.Minute
+	indexTTL          = 15 * time.Second
 
 	ownSearchesBurst = 10
 	ownSearchPause   = 6 * time.Second
@@ -128,19 +128,19 @@ func (s *searcher) ChooseUsers(query string) (users []domain.User, isLimited boo
 	return users[:min(len(users), maxAskedUsers)], false
 }
 
-// AddFound remembers what the user's node has answered with, for this search and those that follow.
-func (s *searcher) AddFound(userId string, answer []byte) {
+// AddFound remembers what from the response of the user's node, for this search and those that follow.
+func (s *searcher) AddFound(userId string, resp []byte) {
 	var found event.SearchVoicesResponse
-	if err := readAnswer(answer, &found); err != nil {
+	if err := readResponse(resp, &found); err != nil {
 		log.Debugf("voices: searching at the node of %s: %v", userId, err)
 		return
 	}
-	for _, voice := range cleanVoices(userId, found.Voices, maxAnswerVoices) {
+	for _, voice := range cleanVoices(userId, found.Voices, maxResponseVoices) {
 		s.found.Add(voice.UserId+voice.Id, voice)
 	}
 }
 
-// SearchOwn answers another node: only the voices of the owner are searched.
+// SearchOwn responds to another node: only the voices of the owner are searched.
 func (s *searcher) SearchOwn(query string) (event.SearchVoicesResponse, error) {
 	indexed, err := s.loadIndex()
 	if err != nil {
@@ -155,7 +155,7 @@ func (s *searcher) SearchOwn(query string) (event.SearchVoicesResponse, error) {
 		}
 	}
 	ranked := mergeAndRank(tags, matching, s.isFriend)
-	voices := cleanVoices(s.ownerId, ranked, maxAnswerVoices)
+	voices := cleanVoices(s.ownerId, ranked, maxResponseVoices)
 	return event.SearchVoicesResponse{Voices: voices}, nil
 }
 

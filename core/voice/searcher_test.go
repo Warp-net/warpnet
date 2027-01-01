@@ -231,9 +231,9 @@ func TestSearcher_FoundOnOtherNodesIsCheckedAndRemembered(t *testing.T) {
 	other := newNamedVoice("liar", "Ветер", "Старый маяк")
 	copied := mine
 	copied.Id = ulid.Make().String()
-	answer, err := json.Marshal(event.SearchVoicesResponse{Voices: []domain.Voice{other, {Id: "../x", Title: "Маяк"}, copied}})
+	resp, err := json.Marshal(event.SearchVoicesResponse{Voices: []domain.Voice{other, {Id: "../x", Title: "Маяк"}, copied}})
 	require.NoError(t, err)
-	s.AddFound("stranger", answer)
+	s.AddFound("stranger", resp)
 	s.AddFound("stranger", []byte(`{"message":"no"}`))
 	for range 2 {
 		found, err := s.SearchLocal("маяк")

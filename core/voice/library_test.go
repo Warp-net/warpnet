@@ -67,9 +67,9 @@ func newTestVoice(data []byte) domain.Voice {
 	}
 }
 
-func marshal(t *testing.T, answer any) []byte {
+func marshal(t *testing.T, resp any) []byte {
 	t.Helper()
-	bt, err := json.Marshal(answer)
+	bt, err := json.Marshal(resp)
 	require.NoError(t, err)
 	return bt
 }
@@ -116,8 +116,8 @@ func TestLibrary_ForeignVoicesAreCheckedAndRemembered(t *testing.T) {
 	l, _ := newLibrary(t)
 	good := newTestVoice(newTestAudio(10))
 	good.IsCopying, good.UserId = true, "liar"
-	answer := marshal(t, event.VoicesResponse{Voices: []domain.Voice{good, {Id: "../x"}}, Total: 5, Cursor: "2"})
-	page, err := l.KeepForeignVoices(friend, nil, answer)
+	resp := marshal(t, event.VoicesResponse{Voices: []domain.Voice{good, {Id: "../x"}}, Total: 5, Cursor: "2"})
+	page, err := l.KeepForeignVoices(friend, nil, resp)
 	require.NoError(t, err)
 	require.Len(t, page.Voices, 1)
 	require.Equal(t, friend, page.Voices[0].UserId)
@@ -133,7 +133,7 @@ func TestLibrary_ForeignVoicesAreCheckedAndRemembered(t *testing.T) {
 	page, err = l.KeepForeignVoices(friend, &last, marshal(t, event.VoicesResponse{Total: 2, Cursor: event.EndCursor}))
 	require.NoError(t, err)
 	require.Equal(t, event.EndCursor, page.Cursor)
-	_, err = l.KeepForeignVoices(friend, &broken, answer)
+	_, err = l.KeepForeignVoices(friend, &broken, resp)
 	require.Error(t, err)
 }
 
@@ -248,7 +248,7 @@ func TestLibrary_Status(t *testing.T) {
 	require.Nil(t, l.GetOwnStatus())
 }
 
-func TestLibrary_CopyIsNotWaitingWhileTheNodesAnswer(t *testing.T) {
+func TestLibrary_CopyIsNotWaitingWhileTheNodesRespond(t *testing.T) {
 	l, repo := newLibrary(t)
 	data := newTestAudio(units.MiB)
 	copied, _, err := l.Copy(newTestVoice(data))
@@ -278,7 +278,7 @@ func TestLibrary_CopyIsNotWaitingWhileTheNodesAnswer(t *testing.T) {
 	require.ErrorIs(t, err, database.ErrAudioNotFound)
 }
 
-func TestLibrary_ForeignAnswersAreChecked(t *testing.T) {
+func TestLibrary_ForeignResponsesAreChecked(t *testing.T) {
 	l, _ := newLibrary(t)
 	theirs := newTestVoice(newTestAudio(10))
 	_, err := l.ReadForeignVoice(friend, "other", marshal(t, theirs))

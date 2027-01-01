@@ -55,7 +55,7 @@ class VoicesTest {
     }
 
     @Test
-    fun `sound is read from an answer with other fields`() {
+    fun `sound is read from a response with other fields`() {
         val sound = ByteArray(300) { it.toByte() }
         val base64 = sound.toByteString().base64()
         assertArrayEquals(sound, readData("""{"offset":3,"extra":{"a":[1]},"data":"$base64"}""".toByteArray()))

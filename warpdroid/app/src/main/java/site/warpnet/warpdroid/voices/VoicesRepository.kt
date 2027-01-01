@@ -137,7 +137,7 @@ class VoicesRepository @Inject constructor(
 
     private suspend fun fetchSound(userId: String, audioKey: String, size: Long, part: SoundPart): ByteArray {
         withTimeoutOrNull(CONNECTION_WAIT_MS) { client.state.first { it is ConnectionState.Connected } }
-        val answer = try {
+        val response = try {
             client.requestBytes(
                 ProtocolIds.PUBLIC_GET_VOICE_AUDIO,
                 moshi.adapter<GetVoiceSoundEvent>().toJson(GetVoiceSoundEvent(userId, audioKey, part.offset)),
@@ -146,7 +146,7 @@ class VoicesRepository @Inject constructor(
             if (e.isFromNode(SOUND_REPLACED)) store.drop(audioKey)
             throw e
         }
-        val sound = readData(answer)
+        val sound = readData(response)
         if (sound?.size != part.size) throw IOException("a part of $audioKey ($size) at ${part.offset} is damaged")
         return sound
     }
@@ -165,7 +165,7 @@ class VoicesRepository @Inject constructor(
 
     private suspend inline fun <reified E, reified R : Any> ask(path: String, event: E): R =
         moshi.adapter<R>().fromJson(client.request(path, moshi.adapter<E>().toJson(event)))
-            ?: throw IOException("empty answer to $path")
+            ?: throw IOException("empty response to $path")
 }
 
 internal fun VoicesResponse.toPage() = VoicesPage(

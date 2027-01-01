@@ -158,12 +158,12 @@ public actor VoicesRepository {
   }
 
   private func page(_ route: String, _ event: some Encodable & Sendable) async throws -> VoicesPage {
-    let answer: VoicesResponse = try await repository.call(route, event)
+    let response: VoicesResponse = try await repository.call(route, event)
     var page = VoicesPage()
-    page.voices = answer.voices.map(Voice.init)
-    page.total = answer.total
-    page.hasMore = !answer.cursor.isEmpty && answer.cursor != WarpnetRepository.endCursor
-    page.isOffline = answer.isOffline
+    page.voices = response.voices.map(Voice.init)
+    page.total = response.total
+    page.hasMore = !response.cursor.isEmpty && response.cursor != WarpnetRepository.endCursor
+    page.isOffline = response.isOffline
     return page
   }
 
