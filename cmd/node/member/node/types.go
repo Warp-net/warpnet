@@ -355,14 +355,14 @@ type VoiceProvider interface {
 	RenameAlbum(userId, speaker, album, title string) error
 	SetWaiting(userId, voiceId string, isWaiting bool) error
 	FinishCopying(userId, voiceId string, audio []byte) (domain.Voice, error)
-	ListVoices(userId string, limit *uint64, cursor *string) (voices []domain.Voice, total int, next string, err error)
-	ListReadyVoices(userId string, limit *uint64, cursor *string) (voices []domain.Voice, total int, next string, err error)
+	ListVoices(userId string, limit *uint64, cursor *string) (domain.VoicesPage, error)
+	ListReadyVoices(userId string, limit *uint64, cursor *string) (domain.VoicesPage, error)
 	ListKnownVoices() ([]domain.Voice, error)
 	SetForeignVoices(userId string, offset int, voices []domain.Voice) error
 	ListVoiceOwners(audioKey string) (userIds []string, err error)
 	GetAudio(audioKey string) ([]byte, error)
 	AddUpdates(authorId string, voices []domain.Voice) error
-	ListUpdates(isFollowed func(authorId string) bool, limit *uint64, cursor *string) (voices []domain.Voice, total int, next string, err error)
+	ListUpdates(isFollowed func(authorId string) bool, limit *uint64, cursor *string) (domain.VoicesPage, error)
 }
 
 type MutesProvider interface {

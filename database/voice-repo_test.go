@@ -61,9 +61,9 @@ func addVoice(t *testing.T, repo *VoiceRepo, voice domain.Voice) {
 
 func listVoiceIds(t *testing.T, repo *VoiceRepo) (ids []string) {
 	t.Helper()
-	voices, _, _, err := repo.ListVoices(voiceOwner, nil, nil)
+	page, err := repo.ListVoices(voiceOwner, nil, nil)
 	require.NoError(t, err)
-	for _, v := range voices {
+	for _, v := range page.Voices {
 		ids = append(ids, v.Id)
 	}
 	return ids
@@ -104,26 +104,24 @@ func TestVoiceRepo_Pages(t *testing.T) {
 	limit, cursor := uint64(3), ""
 	var got []string
 	for range 5 {
-		voices, total, next, err := repo.ListVoices(voiceOwner, &limit, &cursor)
+		page, err := repo.ListVoices(voiceOwner, &limit, &cursor)
 		require.NoError(t, err)
-		require.Equal(t, 7, total)
-		for _, v := range voices {
+		require.Equal(t, 7, page.Total)
+		for _, v := range page.Voices {
 			got = append(got, v.Id)
 		}
-		if cursor = next; next == local_store.EndCursor {
+		if cursor = page.Cursor; cursor == local_store.EndCursor {
 			break
 		}
 	}
 	require.Equal(t, []string{"v0", "v1", "v2", "v3", "v4", "v5", "v6"}, got)
 
 	cursor = "-5"
-	_, _, _, err := repo.ListVoices(voiceOwner, &limit, &cursor)
+	_, err := repo.ListVoices(voiceOwner, &limit, &cursor)
 	require.Error(t, err)
-	voices, total, next, err := repo.ListVoices("nobody", nil, nil)
+	page, err := repo.ListVoices("nobody", nil, nil)
 	require.NoError(t, err)
-	require.Empty(t, voices)
-	require.Zero(t, total)
-	require.Equal(t, local_store.EndCursor, next)
+	require.Equal(t, domain.VoicesPage{Voices: []domain.Voice{}, Cursor: local_store.EndCursor}, page)
 }
 
 func TestVoiceRepo_AudioIsDeletedWithItsVoice(t *testing.T) {
@@ -175,9 +173,9 @@ func TestVoiceRepo_Copying(t *testing.T) {
 	voice, err = repo.GetVoice(voiceOwner, "copy")
 	require.NoError(t, err)
 	require.True(t, voice.IsCopying && voice.IsWaiting)
-	_, total, _, err := repo.ListReadyVoices(voiceOwner, nil, nil)
+	ready, err := repo.ListReadyVoices(voiceOwner, nil, nil)
 	require.NoError(t, err)
-	require.Equal(t, 1, total)
+	require.Equal(t, 1, ready.Total)
 
 	_, err = repo.FinishCopying(voiceOwner, "copy", nil)
 	require.ErrorIs(t, err, ErrAudioNotFound)
@@ -197,9 +195,9 @@ func TestVoiceRepo_ForeignVoicesAndOwners(t *testing.T) {
 		return voices
 	}
 	stored := func() (ids []string) {
-		voices, _, _, err := repo.ListVoices("friend", nil, nil)
+		page, err := repo.ListVoices("friend", nil, nil)
 		require.NoError(t, err)
-		for _, v := range voices {
+		for _, v := range page.Voices {
 			ids = append(ids, v.Id)
 		}
 		return ids
@@ -225,14 +223,14 @@ func TestVoiceRepo_Updates(t *testing.T) {
 	require.NoError(t, repo.AddUpdates("anna", []domain.Voice{{Id: "a1", UserId: "anna", Title: "new", CreatedAt: now.Add(time.Minute)}}))
 	require.NoError(t, repo.AddUpdates("boris", []domain.Voice{{Id: "b1", UserId: "boris", CreatedAt: now.Add(time.Hour)}}))
 
-	voices, total, _, err := repo.ListUpdates(func(string) bool { return true }, nil, nil)
+	page, err := repo.ListUpdates(func(string) bool { return true }, nil, nil)
 	require.NoError(t, err)
-	require.Equal(t, 2, total)
-	require.Equal(t, "b1", voices[0].Id)
-	require.Equal(t, "new", voices[1].Title)
-	voices, _, _, err = repo.ListUpdates(func(authorId string) bool { return authorId == "anna" }, nil, nil)
+	require.Equal(t, 2, page.Total)
+	require.Equal(t, "b1", page.Voices[0].Id)
+	require.Equal(t, "new", page.Voices[1].Title)
+	page, err = repo.ListUpdates(func(authorId string) bool { return authorId == "anna" }, nil, nil)
 	require.NoError(t, err)
-	require.Len(t, voices, 1)
+	require.Len(t, page.Voices, 1)
 }
 
 func TestVoiceRepo_KnownVoices(t *testing.T) {

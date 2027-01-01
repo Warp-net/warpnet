@@ -641,6 +641,12 @@ type WalletAddress struct {
 	UserId    string    `json:"user_id"`
 }
 
+type VoicesPage struct {
+	Voices []Voice `json:"voices"`
+	Total  int     `json:"total"`
+	Cursor string  `json:"cursor"`
+}
+
 type Voice struct {
 	Id           ID        `json:"id"`
 	UserId       ID        `json:"user_id"`

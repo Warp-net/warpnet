@@ -370,24 +370,22 @@ func (repo *VoiceRepo) DeleteVoice(userId, voiceId string) error {
 	return txn.Commit()
 }
 
-func (repo *VoiceRepo) ListVoices(userId string, limit *uint64, cursor *string) (voices []domain.Voice, total int, next string, err error) {
-	voices, err = repo.listBySpeaker(userId)
+func (repo *VoiceRepo) ListVoices(userId string, limit *uint64, cursor *string) (domain.VoicesPage, error) {
+	voices, err := repo.listBySpeaker(userId)
 	if err != nil {
-		return nil, 0, "", err
+		return domain.VoicesPage{}, err
 	}
-	page, next, err := cutVoicesPage(voices, limit, cursor)
-	return page, len(voices), next, err
+	return cutVoicesPage(voices, limit, cursor)
 }
 
 // ListReadyVoices leaves out the voices that are still being copied.
-func (repo *VoiceRepo) ListReadyVoices(userId string, limit *uint64, cursor *string) (voices []domain.Voice, total int, next string, err error) {
-	voices, err = repo.listBySpeaker(userId)
+func (repo *VoiceRepo) ListReadyVoices(userId string, limit *uint64, cursor *string) (domain.VoicesPage, error) {
+	voices, err := repo.listBySpeaker(userId)
 	if err != nil {
-		return nil, 0, "", err
+		return domain.VoicesPage{}, err
 	}
 	voices = slices.DeleteFunc(voices, func(voice domain.Voice) bool { return voice.IsCopying })
-	page, next, err := cutVoicesPage(voices, limit, cursor)
-	return page, len(voices), next, err
+	return cutVoicesPage(voices, limit, cursor)
 }
 
 // ListKnownVoices returns the voices of the owner and of everybody whose voices have been seen lately.
@@ -543,21 +541,20 @@ func (repo *VoiceRepo) AddUpdates(authorId string, voices []domain.Voice) error 
 	return txn.Commit()
 }
 
-func (repo *VoiceRepo) ListUpdates(isFollowed func(authorId string) bool, limit *uint64, cursor *string) (voices []domain.Voice, total int, next string, err error) {
+func (repo *VoiceRepo) ListUpdates(isFollowed func(authorId string) bool, limit *uint64, cursor *string) (domain.VoicesPage, error) {
 	txn, err := repo.db.NewReadTxn()
 	if err != nil {
-		return nil, 0, "", err
+		return domain.VoicesPage{}, err
 	}
 	defer txn.Rollback()
 
-	voices, err = repo.listUpdates(txn)
+	voices, err := repo.listUpdates(txn)
 	if err != nil {
-		return nil, 0, "", err
+		return domain.VoicesPage{}, err
 	}
 	voices = slices.DeleteFunc(voices, func(voice domain.Voice) bool { return !isFollowed(voice.UserId) })
 	slices.SortStableFunc(voices, func(a, b domain.Voice) int { return b.CreatedAt.Compare(a.CreatedAt) })
-	page, next, err := cutVoicesPage(voices, limit, cursor)
-	return page, len(voices), next, err
+	return cutVoicesPage(voices, limit, cursor)
 }
 
 func (repo *VoiceRepo) getVoice(txn local_store.WarpTransactioner, userId, voiceId string) (voice domain.Voice, err error) {
@@ -695,25 +692,27 @@ func compareNames(a, b string) int {
 }
 
 // cutVoicesPage pages a list that is sorted in memory, so its cursor is a position and not a database key.
-func cutVoicesPage(voices []domain.Voice, limit *uint64, cursor *string) (page []domain.Voice, next string, err error) {
+func cutVoicesPage(voices []domain.Voice, limit *uint64, cursor *string) (domain.VoicesPage, error) {
+	page := domain.VoicesPage{Voices: []domain.Voice{}, Total: len(voices), Cursor: local_store.EndCursor}
+	if cursor != nil && *cursor == local_store.EndCursor {
+		return page, nil
+	}
+	from := 0
+	if cursor != nil && *cursor != "" {
+		offset, err := strconv.ParseUint(*cursor, 10, 31)
+		if err != nil {
+			return domain.VoicesPage{}, local_store.DBError("malformed cursor")
+		}
+		from = min(int(offset), len(voices)) //#nosec
+	}
 	size := defaultVoicesPage
 	if limit != nil && *limit > 0 {
 		size = int(min(*limit, maxVoicesPage)) //#nosec
 	}
-	from := 0
-	if cursor != nil && *cursor == local_store.EndCursor {
-		return []domain.Voice{}, local_store.EndCursor, nil
-	}
-	if cursor != nil && *cursor != "" {
-		from, err = strconv.Atoi(*cursor)
-	}
-	if err != nil || from < 0 {
-		return nil, "", local_store.DBError("malformed cursor")
-	}
-	from = min(from, len(voices))
 	to := min(from+size, len(voices))
-	if to == len(voices) {
-		return voices[from:to], local_store.EndCursor, nil
+	page.Voices = voices[from:to]
+	if to < len(voices) {
+		page.Cursor = strconv.Itoa(to)
 	}
-	return voices[from:to], strconv.Itoa(to), nil
+	return page, nil
 }

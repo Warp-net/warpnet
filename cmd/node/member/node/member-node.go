@@ -1139,13 +1139,13 @@ func (m *MemberNode) mediaHandlers(
 func (m *MemberNode) voiceHandlers(
 	authRepo AuthProvider, userRepo UserProvider, followRepo FollowStorer, db Storer, r *memberRepos,
 ) []warpnet.WarpStreamHandler {
-	library := voice.NewLibrary(
+	voices := voice.NewVoices(
 		m.ownerId, r.voiceRepo, userRepo, followRepo, r.blocksRepo, m.node.Node().Network(), db.Path(),
 	)
 	return []warpnet.WarpStreamHandler{
 		{
 			event.PRIVATE_POST_UPLOAD_VOICE,
-			handler.StreamUploadVoiceHandler(library, r.voiceRepo, m.pubsubService),
+			handler.StreamUploadVoiceHandler(voices.Library, r.voiceRepo, m.pubsubService),
 		},
 		{
 			event.PRIVATE_POST_VOICE_EDIT,
@@ -1161,19 +1161,19 @@ func (m *MemberNode) voiceHandlers(
 		},
 		{
 			event.PRIVATE_POST_VOICE_COPY,
-			handler.StreamCopyVoiceHandler(library, r.voiceRepo, m, m.pubsubService),
+			handler.StreamCopyVoiceHandler(voices.Library, voices.Copies, r.voiceRepo, m, m.pubsubService),
 		},
 		{
 			event.PUBLIC_GET_VOICES,
-			handler.StreamGetVoicesHandler(library, r.voiceRepo, userRepo, m),
+			handler.StreamGetVoicesHandler(voices.Foreign, r.voiceRepo, userRepo, m),
 		},
 		{
 			event.PUBLIC_GET_VOICE,
-			handler.StreamGetVoiceHandler(library, r.voiceRepo, userRepo, m),
+			handler.StreamGetVoiceHandler(voices.Library, voices.Foreign, r.voiceRepo, userRepo, m),
 		},
 		{
 			event.PUBLIC_GET_VOICE_AUDIO,
-			handler.StreamGetVoiceAudioHandler(library, m),
+			handler.StreamGetVoiceAudioHandler(voices.Audio, voices.Downloads, m),
 		},
 		{
 			event.PRIVATE_POST_VOICE_ALBUM,
@@ -1185,27 +1185,27 @@ func (m *MemberNode) voiceHandlers(
 		},
 		{
 			event.PUBLIC_POST_VOICE_UPDATE,
-			handler.StreamVoiceUpdateHandler(userRepo, library),
+			handler.StreamVoiceUpdateHandler(userRepo, voices.Updates),
 		},
 		{
 			event.PRIVATE_GET_VOICE_UPDATES,
-			handler.StreamGetVoiceUpdatesHandler(library),
+			handler.StreamGetVoiceUpdatesHandler(voices.Updates),
 		},
 		{
 			event.PRIVATE_POST_VOICE_STATUS,
-			handler.StreamSetVoiceStatusHandler(library),
+			handler.StreamSetVoiceStatusHandler(voices.Status),
 		},
 		{
 			event.PRIVATE_GET_VOICE_SEARCH,
-			handler.StreamSearchVoicesHandler(library, m),
+			handler.StreamSearchVoicesHandler(voices.Searcher, voices.Peers, m),
 		},
 		{
 			event.PUBLIC_GET_VOICE_SEARCH,
-			handler.StreamSearchOwnVoicesHandler(library),
+			handler.StreamSearchOwnVoicesHandler(voices.Searcher),
 		},
 		{
 			event.PUBLIC_GET_VOICE_STATUS,
-			handler.StreamGetVoiceStatusHandler(library, userRepo, m),
+			handler.StreamGetVoiceStatusHandler(voices.Status, voices.Foreign, userRepo, m),
 		},
 	}
 }
