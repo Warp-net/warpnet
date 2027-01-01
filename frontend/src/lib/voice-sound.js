@@ -29,7 +29,7 @@ import {voiceCache} from "@/lib/voice-cache";
 
 const RETRY_MS = 2000;
 const MAX_RESTARTS = 3;
-const REPLACED = "voices: the audio was replaced, start over";
+const REPLACED = "voices: audio was replaced, start over";
 
 export class VoiceSound {
   constructor(voice) {

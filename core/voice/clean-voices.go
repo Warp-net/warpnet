@@ -46,8 +46,8 @@ const (
 	audioKeyLen = 64
 
 	ErrMalformedVoice warpnet.WarpError = "voices: malformed voice"
-	ErrOwnerOffline   warpnet.WarpError = "The owner of this voice message is offline, please try again later"
-	ErrNodeBusy       warpnet.WarpError = "voices: the peer asks to slow down"
+	ErrOwnerOffline   warpnet.WarpError = "voices: owner is offline"
+	ErrNodeBusy       warpnet.WarpError = "voices: node is busy"
 )
 
 // readAnswer takes what another node has answered with, unless it is an error.

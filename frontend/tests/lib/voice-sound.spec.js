@@ -54,7 +54,7 @@ describe('voice sound', () => {
   it('starts over when the sound turned out to be replaced', async () => {
     let asked = 0;
     warpnetService.getVoiceSound.mockImplementation((q) => {
-      if (++asked === 3) return Promise.reject(new Error('voices: the audio was replaced, start over'));
+      if (++asked === 3) return Promise.reject(new Error('voices: audio was replaced, start over'));
       return serve(q);
     });
     const sound = new VoiceSound(voice);

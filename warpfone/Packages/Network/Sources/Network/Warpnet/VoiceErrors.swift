@@ -11,14 +11,14 @@ public enum VoiceFailure: Equatable, Sendable {
   case explained(String)
   case unknown
 
-  private static let nodeTexts: Set<String> = [
-    "This voice message is already in your voices",
-    "Less than 1 GB of free disk space is left, the voice message was not added",
-    "The voice message is too large: 36 MB is the maximum",
-    "Only mp3 files can be added",
-    "The voice message needs a title",
-    "The album needs a name",
-    "The search text is too long",
+  private static let nodeTexts: [String: String] = [
+    "voices: already added": "This voice message is already in your voices",
+    "voices: less than 1 GB of free disk space is left": "Less than 1 GB of free disk space is left, the voice message was not added",
+    "voices: audio is too large: 36 MB is the maximum": "The voice message is too large: 36 MB is the maximum",
+    "voices: not an mp3 file": "Only mp3 files can be added",
+    "voices: empty title": "The voice message needs a title",
+    "voices: empty album name": "The album needs a name",
+    "voices: search query is too long": "The search text is too long",
   ]
 
   public init(_ error: Error) {
@@ -27,8 +27,8 @@ public enum VoiceFailure: Equatable, Sendable {
       self = .tooLarge
     case WarpnetError.notConnected, WarpnetError.notInitialised, WarpnetError.transportFailure:
       self = .noNode
-    case let WarpnetError.protocolError(_, message) where Self.nodeTexts.contains(message):
-      self = .explained(message)
+    case let WarpnetError.protocolError(_, message):
+      self = Self.nodeTexts[message].map(Self.explained) ?? .unknown
     default:
       self = .unknown
     }

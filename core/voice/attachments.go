@@ -39,9 +39,9 @@ const (
 	maxAttachments = 10
 	maxNamesLength = 2048
 
-	ErrTooManyAttached   warpnet.WarpError = "No more than 10 voice messages can be attached"
-	ErrAttachedSponsored warpnet.WarpError = "sponsored tweet: voices are not allowed"
-	ErrAttachedQuote     warpnet.WarpError = "quote: voices are not allowed"
+	ErrTooManyAttached   warpnet.WarpError = "voices: too many attached: 10 is the maximum"
+	ErrAttachedSponsored warpnet.WarpError = "voices: not allowed in a sponsored tweet"
+	ErrAttachedQuote     warpnet.WarpError = "voices: not allowed in a quote"
 )
 
 // Attachments are the voices attached to a tweet.

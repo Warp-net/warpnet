@@ -31,6 +31,7 @@ import {isOwnTweetEcho} from "@/lib/network";
 import {resetScreenLock} from "@/lib/screen-lock";
 import {isWalletHidden, storeWalletHidden} from "@/lib/wallet";
 import {voiceCache} from "@/lib/voice-cache";
+import {explainVoiceError} from "@/lib/voice-errors";
 import {t} from "@/i18n";
 
 export const PUBLIC_GET_TWEET = "/public/get/tweet/0.0.0"
@@ -1024,7 +1025,7 @@ export const warpnetService = {
     async sendVoiceRequest(path, body) {
         const result = await this.sendToNode({path, body});
         if (result?.code && result.message) {
-            throw new Error(t(result.message));
+            throw new Error(explainVoiceError(result.message));
         }
         return result || {};
     },
@@ -2203,7 +2204,7 @@ export const warpnetService = {
             throw new Error(t("Your node can't publish sponsored tweets yet."));
         }
         if (voices?.length && !resp?.id) {
-            throw new Error(resp?.message ? t(resp.message) : t("Couldn't send the voice messages"));
+            throw new Error(resp?.message ? explainVoiceError(resp.message) : t("Couldn't send the voice messages"));
         }
         return resp;
     },
@@ -2478,7 +2479,7 @@ export const warpnetService = {
         }
         const created = await this.sendToNode(request);
         if (voices?.length && !created?.id) {
-            throw new Error(created?.message ? t(created.message) : t("Couldn't send the voice messages"));
+            throw new Error(created?.message ? explainVoiceError(created.message) : t("Couldn't send the voice messages"));
         }
         tweetStatsReads.delete(parentId)
         tweetStatsReads.delete(rootId)

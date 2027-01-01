@@ -56,10 +56,10 @@ const (
 	maxUpdateVoices  = 20
 	statusTTL        = 150 * time.Second
 
-	ErrAlreadyOwn       warpnet.WarpError = "This voice message is already in your voices"
-	ErrLowDiskSpace     warpnet.WarpError = "Less than 1 GB of free disk space is left, the voice message was not added"
-	ErrUnsupportedVoice warpnet.WarpError = "Only mp3 files can be added"
-	ErrTooLargeVoice    warpnet.WarpError = "The voice message is too large: 36 MB is the maximum"
+	ErrAlreadyOwn       warpnet.WarpError = "voices: already added"
+	ErrLowDiskSpace     warpnet.WarpError = "voices: less than 1 GB of free disk space is left"
+	ErrUnsupportedVoice warpnet.WarpError = "voices: not an mp3 file"
+	ErrTooLargeVoice    warpnet.WarpError = "voices: audio is too large: 36 MB is the maximum"
 	ErrBadOffset        warpnet.WarpError = "voices: no audio at this offset"
 	ErrWrongVoice       warpnet.WarpError = "voices: another voice in the answer"
 )

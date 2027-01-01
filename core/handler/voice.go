@@ -48,10 +48,9 @@ const (
 	voiceAnnounceDelay = time.Minute
 	voiceChunksPause   = 100 * time.Millisecond
 
-	ErrEmptyVoiceTitle warpnet.WarpError = "The voice message needs a title"
-	ErrEmptyAlbumTitle warpnet.WarpError = "The album needs a name"
-	ErrLongSearchQuery warpnet.WarpError = "The search text is too long"
-
+	ErrEmptyVoiceTitle warpnet.WarpError = "voices: empty title"
+	ErrEmptyAlbumTitle warpnet.WarpError = "voices: empty album name"
+	ErrLongSearchQuery warpnet.WarpError = "voices: search query is too long"
 	ErrEmptyVoiceId    warpnet.WarpError = "voices: empty voice id"
 	ErrEmptyVoiceOwner warpnet.WarpError = "voices: empty voice owner"
 	ErrEmptyVoiceAudio warpnet.WarpError = "voices: empty audio key"

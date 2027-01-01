@@ -635,8 +635,8 @@ func TestVoicesInTweets(t *testing.T) {
 	_, err = h(marshal(t, event.NewTweetEvent{UserId: "me", Voices: []domain.Voice{{Id: "x"}}}), nil)
 	require.EqualError(t, err, "empty tweet text")
 	paid := event.NewTweetEvent{UserId: "me", Text: "x", Price: sponsoredPrice(), Voices: tweet.Voices}
-	require.EqualError(t, validateTweetEvent(paid), "sponsored tweet: voices are not allowed")
-	require.EqualError(t, validateTimelineTweet(paid), "sponsored tweet: voices are not allowed")
+	require.EqualError(t, validateTweetEvent(paid), "voices: not allowed in a sponsored tweet")
+	require.EqualError(t, validateTimelineTweet(paid), "voices: not allowed in a sponsored tweet")
 	require.Empty(t, paid.Teaser().Voices)
 
 	userRepo, author := authorStream(t)

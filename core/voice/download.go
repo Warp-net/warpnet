@@ -47,9 +47,9 @@ const (
 	maxDistrusted = 1024
 	distrustTTL   = 24 * time.Hour
 
-	ErrReplaced      warpnet.WarpError = "voices: the audio was replaced, start over"
-	ErrNoHolders     warpnet.WarpError = "voices: nobody has this audio"
-	errBadAudioChunk warpnet.WarpError = "voices: malformed chunk of an audio"
+	ErrReplaced      warpnet.WarpError = "voices: audio was replaced, start over"
+	ErrNoHolders     warpnet.WarpError = "voices: no node has this audio"
+	errBadAudioChunk warpnet.WarpError = "voices: malformed audio chunk"
 )
 
 type HoldersReader interface {
