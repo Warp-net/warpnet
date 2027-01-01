@@ -46,8 +46,8 @@ const (
 type CopyStorer interface {
 	GetVoice(userId, voiceId string) (domain.Voice, error)
 	FindVoiceByAudio(userId, audioKey string) (domain.Voice, error)
-	SetWaiting(userId, voiceId string, isWaiting bool) error
-	FinishCopying(userId, voiceId string, audio []byte) (domain.Voice, error)
+	SetWaitingForSource(userId, voiceId string, isWaiting bool) error
+	SetAudio(userId, voiceId string, audio []byte) (domain.Voice, error)
 }
 
 // Copies downloads the audio of the voices the owner has copied, each of them once at a time.
@@ -96,7 +96,7 @@ func (c *Copies) NextRequest(voiceId string) (AudioRequest, error) {
 		return request, nil
 	}
 	log.Warnf("voices: copying %s from %s: %v", voiceId, copied.SourceUserId, err)
-	if err := c.repo.SetWaiting(c.ownerId, voiceId, true); err != nil {
+	if err := c.repo.SetWaitingForSource(c.ownerId, voiceId, true); err != nil {
 		log.Errorf("voices: marking %s as waiting: %v", voiceId, err)
 	}
 	return AudioRequest{}, err
@@ -131,7 +131,7 @@ func (c *copiedVoices) resume(audioKey string) error {
 	if err != nil || !own.IsWaiting {
 		return err
 	}
-	return c.repo.SetWaiting(c.ownerId, own.Id, false)
+	return c.repo.SetWaitingForSource(c.ownerId, own.Id, false)
 }
 
 // finish stores the audio, if the owner copies it.
@@ -143,6 +143,6 @@ func (c *copiedVoices) finish(audioKey string, audio []byte) (isStored bool, err
 	if err != nil || !own.IsCopying {
 		return false, err
 	}
-	_, err = c.repo.FinishCopying(c.ownerId, own.Id, audio)
+	_, err = c.repo.SetAudio(c.ownerId, own.Id, audio)
 	return err == nil, err
 }

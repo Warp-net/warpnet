@@ -353,8 +353,8 @@ type VoiceProvider interface {
 	MoveVoice(userId, voiceId, beforeId string) error
 	DeleteVoice(userId, voiceId string) error
 	RenameAlbum(userId, speaker, album, title string) error
-	SetWaiting(userId, voiceId string, isWaiting bool) error
-	FinishCopying(userId, voiceId string, audio []byte) (domain.Voice, error)
+	SetWaitingForSource(userId, voiceId string, isWaiting bool) error
+	SetAudio(userId, voiceId string, audio []byte) (domain.Voice, error)
 	ListVoices(userId string, limit *uint64, cursor *string) (domain.VoicesPage, error)
 	ListReadyVoices(userId string, limit *uint64, cursor *string) (domain.VoicesPage, error)
 	ListKnownVoices() ([]domain.Voice, error)

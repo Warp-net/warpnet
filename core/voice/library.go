@@ -50,7 +50,7 @@ type LibraryStorer interface {
 	AddVoice(voice domain.Voice, audio []byte) (domain.Voice, error)
 	GetVoice(userId, voiceId string) (domain.Voice, error)
 	FindVoiceByAudio(userId, audioKey string) (domain.Voice, error)
-	FinishCopying(userId, voiceId string, audio []byte) (domain.Voice, error)
+	SetAudio(userId, voiceId string, audio []byte) (domain.Voice, error)
 }
 
 // Library adds voices to those of the owner.
@@ -95,7 +95,7 @@ func (l *Library) Upload(fileName string, data []byte) (event.UploadVoiceRespons
 	if err := l.space.check(); err != nil {
 		return event.UploadVoiceResponse{}, err
 	}
-	finished, err := l.repo.FinishCopying(l.ownerId, existing.Id, track.Data())
+	finished, err := l.repo.SetAudio(l.ownerId, existing.Id, track.Data())
 	return event.UploadVoiceResponse{Voice: finished, IsDuplicate: true}, err
 }
 

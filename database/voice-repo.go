@@ -204,8 +204,8 @@ func (repo *VoiceRepo) EditVoice(edited domain.Voice) (domain.Voice, error) {
 	return voice, txn.Commit()
 }
 
-// SetWaiting tells whether the copying waits for a node that has the audio.
-func (repo *VoiceRepo) SetWaiting(userId, voiceId string, isWaiting bool) error {
+// SetWaitingForSource marks a voice without audio that nobody can give the audio now.
+func (repo *VoiceRepo) SetWaitingForSource(userId, voiceId string, isWaiting bool) error {
 	repo.mx.Lock()
 	defer repo.mx.Unlock()
 
@@ -226,7 +226,8 @@ func (repo *VoiceRepo) SetWaiting(userId, voiceId string, isWaiting bool) error 
 	return txn.Commit()
 }
 
-func (repo *VoiceRepo) FinishCopying(userId, voiceId string, audio []byte) (domain.Voice, error) {
+// SetAudio stores the audio of a voice that was added without it.
+func (repo *VoiceRepo) SetAudio(userId, voiceId string, audio []byte) (domain.Voice, error) {
 	if len(audio) == 0 {
 		return domain.Voice{}, ErrAudioNotFound
 	}

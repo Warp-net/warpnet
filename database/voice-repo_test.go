@@ -169,7 +169,7 @@ func TestVoiceRepo_Copying(t *testing.T) {
 	voice, err := repo.AddVoice(domain.Voice{Id: "copy", UserId: voiceOwner, AudioKey: "foreign"}, nil)
 	require.NoError(t, err)
 	require.True(t, voice.IsCopying)
-	require.NoError(t, repo.SetWaiting(voiceOwner, "copy", true))
+	require.NoError(t, repo.SetWaitingForSource(voiceOwner, "copy", true))
 	voice, err = repo.GetVoice(voiceOwner, "copy")
 	require.NoError(t, err)
 	require.True(t, voice.IsCopying && voice.IsWaiting)
@@ -177,12 +177,12 @@ func TestVoiceRepo_Copying(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 1, ready.Total)
 
-	_, err = repo.FinishCopying(voiceOwner, "copy", nil)
+	_, err = repo.SetAudio(voiceOwner, "copy", nil)
 	require.ErrorIs(t, err, ErrAudioNotFound)
-	voice, err = repo.FinishCopying(voiceOwner, "copy", []byte("one"))
+	voice, err = repo.SetAudio(voiceOwner, "copy", []byte("one"))
 	require.NoError(t, err)
 	require.False(t, voice.IsCopying || voice.IsWaiting)
-	_, err = repo.FinishCopying(voiceOwner, "x", []byte("one"))
+	_, err = repo.SetAudio(voiceOwner, "x", []byte("one"))
 	require.ErrorIs(t, err, ErrVoiceNotFound)
 }
 
