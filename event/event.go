@@ -35,9 +35,9 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/domain"
 	json "github.com/json-iterator/go"
+	"github.com/libp2p/go-libp2p/core/peer"
 )
 
 const (
@@ -886,7 +886,7 @@ func (e ReportEvent) ReportID() string {
 
 const ModerationReasonUnavailable = "content unavailable for review"
 
-const ErrVerdictSignatureInvalid warpnet.WarpError = "moderation verdict signature invalid"
+const ErrVerdictSignatureInvalid domain.DomainError = "moderation verdict signature invalid"
 
 type ModerationVerdictEvent struct {
 	Type     domain.ModerationObjectType `json:"type"`
@@ -991,7 +991,7 @@ func verifySignature(pubKey ed25519.PublicKey, msg []byte, signature string) err
 // before a member applies it.
 const VerdictQuorum = 3
 
-const ErrVerdictNoQuorum warpnet.WarpError = "moderation verdict lacks a quorum of signed votes"
+const ErrVerdictNoQuorum domain.DomainError = "moderation verdict lacks a quorum of signed votes"
 
 // VerdictVote is one voter's signed result on the verdict's subject.
 type VerdictVote struct {
@@ -1049,12 +1049,12 @@ func (e ModerationVerdictEvent) VerifyQuorum() error {
 		if _, dup := counted[b.ModeratorID]; dup {
 			continue
 		}
-		voter := warpnet.FromStringToPeerID(b.ModeratorID)
-		if voter == "" {
+		voterKey, err := readPublicKey(b.ModeratorID)
+		if err != nil {
 			continue
 		}
 		msg := e.voteSigningBytes(b.ModeratorID, b.Result)
-		if verifySignature(warpnet.FromIDToPubKey(voter), msg, b.Signature) != nil {
+		if verifySignature(voterKey, msg, b.Signature) != nil {
 			continue
 		}
 		counted[b.ModeratorID] = struct{}{}
@@ -1066,6 +1066,19 @@ func (e ModerationVerdictEvent) VerifyQuorum() error {
 		return ErrVerdictNoQuorum
 	}
 	return nil
+}
+
+// readPublicKey takes the key out of a node id, which carries it.
+func readPublicKey(nodeId domain.ID) (ed25519.PublicKey, error) {
+	id, err := peer.Decode(nodeId)
+	if err != nil {
+		return nil, err
+	}
+	key, err := id.ExtractPublicKey()
+	if err != nil {
+		return nil, err
+	}
+	return key.Raw()
 }
 
 type GetNotificationsEvent struct {
