@@ -119,13 +119,14 @@ func TestForeignVoices_AreCheckedAndRemembered(t *testing.T) {
 }
 
 func TestCopies_AudioComesInChunks(t *testing.T) {
-	voices, repo := newTestVoices(t)
+	voices, _ := newTestVoices(t)
 	data := newTestAudio(units.MiB)
 	source := newTestVoice(data)
 	copied, err := voices.Library.Copy(source)
 	require.NoError(t, err)
 	require.False(t, copied.IsDuplicate)
 	require.True(t, copied.Voice.IsCopying)
+	require.Equal(t, []domain.Voice{copied.Voice}, voices.Copies.ListUnfinished([]domain.Voice{source, copied.Voice}))
 	require.Equal(t, me, copied.Voice.UserId)
 	require.Equal(t, friend, copied.Voice.SourceUserId)
 	require.NotEqual(t, source.Id, copied.Voice.Id)
@@ -147,7 +148,7 @@ func TestCopies_AudioComesInChunks(t *testing.T) {
 	voices.Copies.Fail(request, warpnet.ErrNodeIsOffline)
 	_, err = voices.Copies.NextRequest(copied.Voice.Id)
 	require.ErrorIs(t, err, ErrOwnerOffline)
-	waiting, err := repo.GetVoice(me, copied.Voice.Id)
+	waiting, err := voices.Library.GetVoice(copied.Voice.Id)
 	require.NoError(t, err)
 	require.True(t, waiting.IsWaiting)
 
@@ -156,7 +157,7 @@ func TestCopies_AudioComesInChunks(t *testing.T) {
 	busy := event.ResponseError{Code: event.RateLimitErrorCode, Message: "slow down"}
 	_, err = voices.Copies.AddResponse(request, marshal(t, busy))
 	require.NoError(t, err)
-	waiting, err = repo.GetVoice(me, copied.Voice.Id)
+	waiting, err = voices.Library.GetVoice(copied.Voice.Id)
 	require.NoError(t, err)
 	require.True(t, waiting.IsWaiting)
 	_, err = voices.Copies.NextRequest(copied.Voice.Id)
@@ -167,7 +168,7 @@ func TestCopies_AudioComesInChunks(t *testing.T) {
 		require.NoError(t, err)
 		isWhole, err = voices.Copies.AddResponse(request, respondWith(t, request, data))
 		require.NoError(t, err)
-		current, err := repo.GetVoice(me, copied.Voice.Id)
+		current, err := voices.Library.GetVoice(copied.Voice.Id)
 		require.NoError(t, err)
 		require.False(t, current.IsWaiting)
 	}

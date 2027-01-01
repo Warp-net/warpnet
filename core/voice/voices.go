@@ -65,12 +65,13 @@ func NewVoices(
 	dbPath string,
 ) *Voices {
 	space := newDiskSpace(dbPath)
-	marks := newOwnMarks(ownerId, repo)
+	copied := newCopiedVoices(ownerId, repo)
+	marks := newOwnMarks(ownerId, repo, copied)
 	circle := newCircle(ownerId, follows, blocks)
-	downloads := newDownloads(newHolders(ownerId, repo, users), newCopiedVoices(ownerId, repo))
+	downloads := newDownloads(newHolders(ownerId, repo, users), copied)
 	return &Voices{
-		Library:   newLibrary(ownerId, repo, space),
-		Copies:    newCopies(ownerId, repo, space, downloads),
+		Library:   newLibrary(ownerId, repo, space, marks),
+		Copies:    newCopies(ownerId, repo, space, downloads, copied),
 		Downloads: downloads,
 		Audio:     newAudioReader(ownerId, repo, downloads),
 		Foreign:   newForeignVoices(repo, marks),

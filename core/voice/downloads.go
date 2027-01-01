@@ -151,7 +151,8 @@ func (ds *Downloads) AddResponse(request AudioRequest, resp []byte) (isWhole boo
 	}
 	d.sources.use(request.NodeId)
 	if !d.isWhole() {
-		return false, ds.copied.resume(audioKey)
+		ds.copied.resume(audioKey)
+		return false, nil
 	}
 	if audio.HashData(d.data) != audioKey {
 		ds.drop(d)

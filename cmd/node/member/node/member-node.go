@@ -1165,11 +1165,13 @@ func (m *MemberNode) voiceHandlers(
 		},
 		{
 			event.PUBLIC_GET_VOICES,
-			handler.StreamGetVoicesHandler(voices.Foreign, r.voiceRepo, userRepo, m),
+			handler.StreamGetVoicesHandler(
+				voices.Library, voices.Copies, voices.Foreign, r.voiceRepo, userRepo, m, m.pubsubService,
+			),
 		},
 		{
 			event.PUBLIC_GET_VOICE,
-			handler.StreamGetVoiceHandler(voices.Library, voices.Foreign, r.voiceRepo, userRepo, m),
+			handler.StreamGetVoiceHandler(voices.Library, voices.Foreign, userRepo, m),
 		},
 		{
 			event.PUBLIC_GET_VOICE_AUDIO,

@@ -35,23 +35,24 @@ type OwnVoiceFinder interface {
 	FindVoiceByAudio(userId, audioKey string) (domain.Voice, error)
 }
 
-// ownMarks tells which voices of others the owner has too.
+// ownMarks tells which voices the owner has, and how far the copying of the others is.
 type ownMarks struct {
 	ownerId string
 	repo    OwnVoiceFinder
+	copied  *copiedVoices
 }
 
-func newOwnMarks(ownerId string, repo OwnVoiceFinder) *ownMarks {
-	return &ownMarks{ownerId: ownerId, repo: repo}
+func newOwnMarks(ownerId string, repo OwnVoiceFinder, copied *copiedVoices) *ownMarks {
+	return &ownMarks{ownerId: ownerId, repo: repo, copied: copied}
 }
 
 func (m *ownMarks) mark(voice domain.Voice) domain.Voice {
-	if voice.UserId == m.ownerId {
-		return voice
+	if voice.UserId != m.ownerId {
+		own, err := m.repo.FindVoiceByAudio(m.ownerId, voice.AudioKey)
+		voice.IsCopying = own.IsCopying
+		voice.IsAdded = err == nil && !own.IsCopying
 	}
-	own, err := m.repo.FindVoiceByAudio(m.ownerId, voice.AudioKey)
-	voice.IsAdded = err == nil && !own.IsCopying
-	voice.IsCopying, voice.IsWaiting = own.IsCopying, own.IsWaiting
+	voice.IsWaiting = voice.IsCopying && m.copied.isWaiting(voice.AudioKey)
 	return voice
 }
 

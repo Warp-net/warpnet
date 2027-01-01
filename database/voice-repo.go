@@ -204,28 +204,6 @@ func (repo *VoiceRepo) EditVoice(edited domain.Voice) (domain.Voice, error) {
 	return voice, txn.Commit()
 }
 
-// SetWaitingForSource marks a voice without audio that nobody can give the audio now.
-func (repo *VoiceRepo) SetWaitingForSource(userId, voiceId string, isWaiting bool) error {
-	repo.mx.Lock()
-	defer repo.mx.Unlock()
-
-	txn, err := repo.db.NewTxn()
-	if err != nil {
-		return err
-	}
-	defer txn.Rollback()
-
-	voice, err := repo.getVoice(txn, userId, voiceId)
-	if err != nil {
-		return err
-	}
-	voice.IsWaiting = isWaiting
-	if err := repo.setVoice(txn, voice, local_store.PermanentTTL); err != nil {
-		return err
-	}
-	return txn.Commit()
-}
-
 // SetAudio stores the audio of a voice that was added without it.
 func (repo *VoiceRepo) SetAudio(userId, voiceId string, audio []byte) (domain.Voice, error) {
 	if len(audio) == 0 {
@@ -251,7 +229,7 @@ func (repo *VoiceRepo) SetAudio(userId, voiceId string, audio []byte) (domain.Vo
 	if err := txn.Set(audioKey, audio); err != nil {
 		return domain.Voice{}, err
 	}
-	voice.IsCopying, voice.IsWaiting = false, false
+	voice.IsCopying = false
 	if err := repo.setVoice(txn, voice, local_store.PermanentTTL); err != nil {
 		return domain.Voice{}, err
 	}

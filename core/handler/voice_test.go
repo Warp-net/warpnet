@@ -184,7 +184,7 @@ func TestVoice_UploadListPlayEditDelete(t *testing.T) {
 	require.True(t, again.IsDuplicate)
 	require.Equal(t, added.Voice.Id, again.Voice.Id)
 
-	getVoices := StreamGetVoicesHandler(voices.Foreign, repo, network, network)
+	getVoices := StreamGetVoicesHandler(voices.Library, voices.Copies, voices.Foreign, repo, network, network, network)
 	list, err := getVoices(marshal(t, event.GetVoicesEvent{UserId: "me"}), newOwnStream())
 	require.NoError(t, err)
 	require.Equal(t, 1, list.(event.VoicesResponse).Total)
@@ -267,7 +267,7 @@ func TestVoice_EmptyIdsAreRefused(t *testing.T) {
 		ErrEmptyVoiceId: {
 			StreamEditVoiceHandler(owner, repo), StreamMoveVoiceHandler(owner, repo), StreamDeleteVoiceHandler(owner, repo),
 		},
-		ErrEmptyVoiceOwner: {StreamGetVoicesHandler(voices.Foreign, repo, network, network)},
+		ErrEmptyVoiceOwner: {StreamGetVoicesHandler(voices.Library, voices.Copies, voices.Foreign, repo, network, network, network)},
 		ErrEmptyVoiceAudio: {StreamGetVoiceAudioHandler(voices.Audio, voices.Downloads, network)},
 	} {
 		for _, handle := range h {
@@ -290,7 +290,7 @@ func TestVoice_StrangersSeeOnlyReadyOwnVoices(t *testing.T) {
 	require.NoError(t, repo.SetForeignVoices("friend", 0, []domain.Voice{{Id: "f", UserId: "friend", AudioKey: "listened", Title: "secret"}}))
 
 	list := func(userId string, s warpnet.WarpStream) []domain.Voice {
-		out, err := StreamGetVoicesHandler(voices.Foreign, repo, network, network)(marshal(t, event.GetVoicesEvent{UserId: userId}), s)
+		out, err := StreamGetVoicesHandler(voices.Library, voices.Copies, voices.Foreign, repo, network, network, network)(marshal(t, event.GetVoicesEvent{UserId: userId}), s)
 		require.NoError(t, err)
 		return out.(event.VoicesResponse).Voices
 	}
@@ -299,7 +299,7 @@ func TestVoice_StrangersSeeOnlyReadyOwnVoices(t *testing.T) {
 	require.Equal(t, "mine", list("me", newStrangerStream())[0].Title)
 	require.Empty(t, list("friend", newStrangerStream()))
 
-	getVoice := StreamGetVoiceHandler(voices.Library, voices.Foreign, repo, network, network)
+	getVoice := StreamGetVoiceHandler(voices.Library, voices.Foreign, network, network)
 	mine, err := getVoice(marshal(t, event.GetVoiceEvent{UserId: "me", VoiceId: list("me", newOwnStream())[0].Id}), newOwnStream())
 	require.NoError(t, err)
 	require.Equal(t, "me", mine.(domain.Voice).UserId)
@@ -434,7 +434,7 @@ func TestVoice_ForeignListVoiceAndStatus(t *testing.T) {
 	network.nodes["friend"] = func([]byte, warpnet.WarpStream) (any, error) {
 		return event.VoicesResponse{Voices: []domain.Voice{theirs}, Total: 1, Cursor: event.EndCursor}, nil
 	}
-	getVoices := StreamGetVoicesHandler(voices.Foreign, repo, network, network)
+	getVoices := StreamGetVoicesHandler(voices.Library, voices.Copies, voices.Foreign, repo, network, network, network)
 	for _, isOffline := range []bool{false, true} {
 		list, err := getVoices(marshal(t, event.GetVoicesEvent{UserId: "friend"}), newOwnStream())
 		require.NoError(t, err)
@@ -443,7 +443,7 @@ func TestVoice_ForeignListVoiceAndStatus(t *testing.T) {
 		delete(network.nodes, "friend")
 	}
 
-	getVoice := StreamGetVoiceHandler(voices.Library, voices.Foreign, repo, network, network)
+	getVoice := StreamGetVoiceHandler(voices.Library, voices.Foreign, network, network)
 	getStatus := StreamGetVoiceStatusHandler(voices.Status, voices.Foreign, network, network)
 	_, err := getVoice(marshal(t, event.GetVoiceEvent{UserId: "friend", VoiceId: theirs.Id}), newOwnStream())
 	require.ErrorIs(t, err, voice.ErrOwnerOffline)
@@ -510,6 +510,25 @@ func TestVoice_CopyGoesOnWithEveryCall(t *testing.T) {
 	stored, err := repo.GetAudio(theirs.AudioKey)
 	require.NoError(t, err)
 	require.Equal(t, data, stored)
+}
+
+func TestVoice_UnfinishedCopyGoesOnWhenTheOwnerListsTheirVoices(t *testing.T) {
+	repo, network := newVoiceTestRepo(t), newVoiceNetwork()
+	data := bytes.Repeat([]byte("sound"), 500)
+	theirs := newForeignVoice("friend", data)
+	_, err := repo.AddVoice(domain.Voice{UserId: "me", AudioKey: theirs.AudioKey, Title: "x", SourceUserId: "friend"}, nil)
+	require.NoError(t, err)
+	voices := newTestVoices(repo, network) // as after a restart of the node
+	h := StreamGetVoicesHandler(voices.Library, voices.Copies, voices.Foreign, repo, network, network, network)
+	list := func() domain.Voice {
+		listed, err := h(marshal(t, event.GetVoicesEvent{UserId: "me"}), newOwnStream())
+		require.NoError(t, err)
+		return listed.(event.VoicesResponse).Voices[0]
+	}
+	require.Eventually(t, func() bool { return list().IsWaiting }, 5*time.Second, 10*time.Millisecond)
+	network.connect("friend", respondWithAudio(data))
+	require.Eventually(t, func() bool { return !list().IsCopying }, 5*time.Second, 10*time.Millisecond)
+	require.False(t, list().IsWaiting)
 }
 
 func TestVoice_ListeningFinishesTheCopy(t *testing.T) {

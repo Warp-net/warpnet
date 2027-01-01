@@ -46,7 +46,6 @@ const (
 type CopyStorer interface {
 	GetVoice(userId, voiceId string) (domain.Voice, error)
 	FindVoiceByAudio(userId, audioKey string) (domain.Voice, error)
-	SetWaitingForSource(userId, voiceId string, isWaiting bool) error
 	SetAudio(userId, voiceId string, audio []byte) (domain.Voice, error)
 }
 
@@ -56,19 +55,31 @@ type Copies struct {
 	repo      CopyStorer
 	space     *diskSpace
 	downloads *Downloads
+	copied    *copiedVoices
 
 	mx        sync.Mutex
 	requested *expirable.LRU[string, struct{}]
 }
 
-func newCopies(ownerId string, repo CopyStorer, space *diskSpace, downloads *Downloads) *Copies {
+func newCopies(ownerId string, repo CopyStorer, space *diskSpace, downloads *Downloads, copied *copiedVoices) *Copies {
 	return &Copies{
 		ownerId:   ownerId,
 		repo:      repo,
 		space:     space,
 		downloads: downloads,
+		copied:    copied,
 		requested: expirable.NewLRU[string, struct{}](0, nil, downloadTTL),
 	}
+}
+
+// ListUnfinished leaves the voices whose audio is still to be downloaded.
+func (c *Copies) ListUnfinished(voices []domain.Voice) (unfinished []domain.Voice) {
+	for _, voice := range voices {
+		if voice.UserId == c.ownerId && voice.IsCopying {
+			unfinished = append(unfinished, voice)
+		}
+	}
+	return unfinished
 }
 
 // NextRequest tells what to ask for next. It fails if there is nothing to ask for now. When nobody can give
@@ -96,9 +107,7 @@ func (c *Copies) NextRequest(voiceId string) (AudioRequest, error) {
 		return request, nil
 	}
 	log.Warnf("voices: copying %s from %s: %v", voiceId, copied.SourceUserId, err)
-	if err := c.repo.SetWaitingForSource(c.ownerId, voiceId, true); err != nil {
-		log.Errorf("voices: marking %s as waiting: %v", voiceId, err)
-	}
+	c.copied.wait(copied.AudioKey)
 	return AudioRequest{}, err
 }
 
@@ -112,30 +121,36 @@ func (c *Copies) Fail(request AudioRequest, reason error) {
 	c.downloads.Fail(request, reason)
 }
 
-// copiedVoices changes the stored state of a copy as its audio comes.
+// copiedVoices knows which copies wait for somebody who can give their audio, and stores the audio that has come.
 type copiedVoices struct {
 	ownerId string
 	repo    CopyStorer
+	waiting *expirable.LRU[string, struct{}]
 }
 
 func newCopiedVoices(ownerId string, repo CopyStorer) *copiedVoices {
-	return &copiedVoices{ownerId: ownerId, repo: repo}
+	return &copiedVoices{
+		ownerId: ownerId,
+		repo:    repo,
+		waiting: expirable.NewLRU[string, struct{}](0, nil, downloadTTL),
+	}
 }
 
-// resume marks that the audio has begun to come, if the owner copies it.
-func (c *copiedVoices) resume(audioKey string) error {
-	own, err := c.repo.FindVoiceByAudio(c.ownerId, audioKey)
-	if errors.Is(err, database.ErrVoiceNotFound) {
-		return nil
-	}
-	if err != nil || !own.IsWaiting {
-		return err
-	}
-	return c.repo.SetWaitingForSource(c.ownerId, own.Id, false)
+func (c *copiedVoices) wait(audioKey string) {
+	c.waiting.Add(audioKey, struct{}{})
+}
+
+func (c *copiedVoices) resume(audioKey string) {
+	c.waiting.Remove(audioKey)
+}
+
+func (c *copiedVoices) isWaiting(audioKey string) bool {
+	return c.waiting.Contains(audioKey)
 }
 
 // finish stores the audio, if the owner copies it.
 func (c *copiedVoices) finish(audioKey string, audio []byte) (isStored bool, err error) {
+	c.resume(audioKey)
 	own, err := c.repo.FindVoiceByAudio(c.ownerId, audioKey)
 	if errors.Is(err, database.ErrVoiceNotFound) {
 		return false, nil

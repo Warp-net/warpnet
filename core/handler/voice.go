@@ -70,9 +70,9 @@ type VoiceGetter interface {
 	GetVoice(userId, voiceId string) (domain.Voice, error)
 }
 
-type VoicesLister interface {
-	ListVoices(userId string, limit *uint64, cursor *string) (domain.VoicesPage, error)
-	ListReadyVoices(userId string, limit *uint64, cursor *string) (domain.VoicesPage, error)
+type OwnVoicesLister interface {
+	List(limit *uint64, cursor *string) (event.VoicesResponse, error)
+	ListReady(limit *uint64, cursor *string) (event.VoicesResponse, error)
 }
 
 type VoiceUploader interface {
@@ -83,7 +83,8 @@ type VoiceCopier interface {
 	Copy(source domain.Voice) (event.CopyVoiceResponse, error)
 }
 
-type ReadyVoiceGetter interface {
+type OwnVoiceGetter interface {
+	GetVoice(voiceId string) (domain.Voice, error)
 	GetReadyVoice(voiceId string) (domain.Voice, error)
 }
 
@@ -104,6 +105,7 @@ type VoiceDownloader interface {
 
 type VoiceCopyDownloader interface {
 	VoiceAudioReceiver
+	ListUnfinished(voices []domain.Voice) []domain.Voice
 	NextRequest(voiceId string) (voice.AudioRequest, error)
 }
 
@@ -235,8 +237,7 @@ func StreamDeleteVoiceHandler(ownerFetcher VoiceOwnerFetcher, repo VoiceEditor) 
 	}
 }
 
-// StreamCopyVoiceHandler adds a voice of another user to the own ones. The clients repeat the call
-// until the copy is ready, so every call goes on with the download if it has stopped.
+// StreamCopyVoiceHandler adds a voice of another user to the own ones.
 func StreamCopyVoiceHandler(
 	library VoiceCopier,
 	copies VoiceCopyDownloader,
@@ -253,31 +254,19 @@ func StreamCopyVoiceHandler(
 		if err != nil {
 			return nil, err
 		}
-		go func() {
-			for {
-				request, err := copies.NextRequest(copied.Voice.Id)
-				if err != nil {
-					log.Debugf("voices: nothing to ask for %s: %v", copied.Voice.Id, err)
-					return
-				}
-				isWhole, err := requestVoiceAudio(copies, streamer, request)
-				if err != nil {
-					log.Warnf("voices: copying %s: %v", copied.Voice.Id, err)
-					return
-				}
-				if isWhole {
-					announceVoice(repo, broadcaster, copied.Voice)
-					return
-				}
-				time.Sleep(voiceChunksPause)
-			}
-		}()
+		go downloadCopy(copies, repo, streamer, broadcaster, copied.Voice)
 		return copied, nil
 	}
 }
 
 func StreamGetVoicesHandler(
-	foreign ForeignVoicesReader, repo VoicesLister, userRepo VoiceUserFetcher, streamer VoiceStreamer,
+	library OwnVoicesLister,
+	copies VoiceCopyDownloader,
+	foreign ForeignVoicesReader,
+	repo VoiceGetter,
+	userRepo VoiceUserFetcher,
+	streamer VoiceStreamer,
+	broadcaster VoiceBroadcaster,
 ) warpnet.WarpHandlerFunc {
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
 		var ev event.GetVoicesEvent
@@ -292,16 +281,18 @@ func StreamGetVoicesHandler(
 		if !isOwner && ev.UserId != ownNodeInfo.OwnerId {
 			return event.VoicesResponse{UserId: ev.UserId, Voices: []domain.Voice{}, Cursor: event.EndCursor}, nil
 		}
+		if !isOwner {
+			return library.ListReady(ev.Limit, ev.Cursor)
+		}
 		if ev.UserId == ownNodeInfo.OwnerId {
-			list := repo.ListReadyVoices
-			if isOwner {
-				list = repo.ListVoices
-			}
-			page, err := list(ev.UserId, ev.Limit, ev.Cursor)
+			own, err := library.List(ev.Limit, ev.Cursor)
 			if err != nil {
 				return nil, err
 			}
-			return event.VoicesResponse{UserId: ev.UserId, Voices: page.Voices, Total: page.Total, Cursor: page.Cursor}, nil
+			for _, copied := range copies.ListUnfinished(own.Voices) {
+				go downloadCopy(copies, repo, streamer, broadcaster, copied)
+			}
+			return own, nil
 		}
 
 		user, err := userRepo.Get(ev.UserId)
@@ -322,9 +313,8 @@ func StreamGetVoicesHandler(
 }
 
 func StreamGetVoiceHandler(
-	library ReadyVoiceGetter,
+	library OwnVoiceGetter,
 	foreign ForeignVoiceReader,
-	repo VoiceGetter,
 	userRepo VoiceUserFetcher,
 	streamer VoiceStreamer,
 ) warpnet.WarpHandlerFunc {
@@ -348,7 +338,7 @@ func StreamGetVoiceHandler(
 			return library.GetReadyVoice(ev.VoiceId)
 		}
 		if ev.UserId == ownNodeInfo.OwnerId {
-			return repo.GetVoice(ev.UserId, ev.VoiceId)
+			return library.GetVoice(ev.VoiceId)
 		}
 
 		user, err := userRepo.Get(ev.UserId)
@@ -563,6 +553,30 @@ func StreamGetVoiceStatusHandler(
 			return nil, err
 		}
 		return foreign.ReadStatus(ev.UserId, resp)
+	}
+}
+
+// downloadCopy goes on until the copy is ready or nobody can give its audio now. The clients repeat the
+// requests that start it while they show an unfinished copy.
+func downloadCopy(
+	copies VoiceCopyDownloader, repo VoiceGetter, streamer VoiceStreamer, broadcaster VoiceBroadcaster, copied domain.Voice,
+) {
+	for {
+		request, err := copies.NextRequest(copied.Id)
+		if err != nil {
+			log.Debugf("voices: nothing to ask for %s: %v", copied.Id, err)
+			return
+		}
+		isWhole, err := requestVoiceAudio(copies, streamer, request)
+		if err != nil {
+			log.Warnf("voices: copying %s: %v", copied.Id, err)
+			return
+		}
+		if isWhole {
+			announceVoice(repo, broadcaster, copied)
+			return
+		}
+		time.Sleep(voiceChunksPause)
 	}
 }
 

@@ -51,18 +51,21 @@ type LibraryStorer interface {
 	GetVoice(userId, voiceId string) (domain.Voice, error)
 	FindVoiceByAudio(userId, audioKey string) (domain.Voice, error)
 	SetAudio(userId, voiceId string, audio []byte) (domain.Voice, error)
+	ListVoices(userId string, limit *uint64, cursor *string) (domain.VoicesPage, error)
+	ListReadyVoices(userId string, limit *uint64, cursor *string) (domain.VoicesPage, error)
 }
 
-// Library adds voices to those of the owner.
+// Library is the voices of the owner.
 type Library struct {
 	ownerId string
 	repo    LibraryStorer
 	space   *diskSpace
+	marks   *ownMarks
 	mx      sync.Mutex
 }
 
-func newLibrary(ownerId string, repo LibraryStorer, space *diskSpace) *Library {
-	return &Library{ownerId: ownerId, repo: repo, space: space}
+func newLibrary(ownerId string, repo LibraryStorer, space *diskSpace, marks *ownMarks) *Library {
+	return &Library{ownerId: ownerId, repo: repo, space: space, marks: marks}
 }
 
 func (l *Library) Upload(fileName string, data []byte) (event.UploadVoiceResponse, error) {
@@ -114,7 +117,7 @@ func (l *Library) Copy(source domain.Voice) (event.CopyVoiceResponse, error) {
 
 	existing, err := l.repo.FindVoiceByAudio(l.ownerId, voice.AudioKey)
 	if err == nil {
-		return event.CopyVoiceResponse{Voice: existing, IsDuplicate: true}, nil
+		return event.CopyVoiceResponse{Voice: l.marks.mark(existing), IsDuplicate: true}, nil
 	}
 	if !errors.Is(err, database.ErrVoiceNotFound) {
 		return event.CopyVoiceResponse{}, err
@@ -125,6 +128,32 @@ func (l *Library) Copy(source domain.Voice) (event.CopyVoiceResponse, error) {
 	voice.CreatedAt = time.Now()
 	voice, err = l.add(voice, nil)
 	return event.CopyVoiceResponse{Voice: voice}, err
+}
+
+func (l *Library) List(limit *uint64, cursor *string) (event.VoicesResponse, error) {
+	page, err := l.repo.ListVoices(l.ownerId, limit, cursor)
+	if err != nil {
+		return event.VoicesResponse{}, err
+	}
+	voices := l.marks.markAll(page.Voices)
+	return event.VoicesResponse{UserId: l.ownerId, Voices: voices, Total: page.Total, Cursor: page.Cursor}, nil
+}
+
+// ListReady gives the voices others may see: those with the audio in place.
+func (l *Library) ListReady(limit *uint64, cursor *string) (event.VoicesResponse, error) {
+	page, err := l.repo.ListReadyVoices(l.ownerId, limit, cursor)
+	if err != nil {
+		return event.VoicesResponse{}, err
+	}
+	return event.VoicesResponse{UserId: l.ownerId, Voices: page.Voices, Total: page.Total, Cursor: page.Cursor}, nil
+}
+
+func (l *Library) GetVoice(voiceId string) (domain.Voice, error) {
+	own, err := l.repo.GetVoice(l.ownerId, voiceId)
+	if err != nil {
+		return domain.Voice{}, err
+	}
+	return l.marks.mark(own), nil
 }
 
 // GetReadyVoice gives an own voice others may see: one with the audio in place.

@@ -197,7 +197,7 @@ func (testCircle) IsBlocked(_, userId string) (bool, error) {
 
 func newTestSearcher(voices ...domain.Voice) *Searcher {
 	repo := &memoryStore{voices: voices}
-	return newSearcher("me", repo, newCircle("me", testCircle{}, testCircle{}), newOwnMarks("me", repo))
+	return newSearcher("me", repo, newCircle("me", testCircle{}, testCircle{}), newOwnMarks("me", repo, newCopiedVoices("me", nil)))
 }
 
 func newTestPeers(connected ...string) *SearchPeers {
