@@ -359,12 +359,12 @@ public struct VoiceList {
     }
   }
 
-  private func stayAwake(_ isNeeded: Bool) {
+  private func stayAwake(_ isAwake: Bool) {
     if awakeId != .invalid {
       UIApplication.shared.endBackgroundTask(awakeId)
       awakeId = .invalid
     }
-    guard isNeeded else { return }
+    guard isAwake else { return }
     awakeId = UIApplication.shared.beginBackgroundTask { [weak self] in
       self?.stayAwake(false)
     }
