@@ -523,7 +523,9 @@ func (m *MemberNode) setupHandlers(
 		voiceRepo:        database.NewVoiceRepo(db),
 	}
 	m.timeline = timeline.NewTimeline(m.ownerId, r.timelineRepo, r.tweetRepo, followRepo, r.mutesRepo, userRepo, m, m.pubsubService)
-	m.voiceSearcher = voice.NewSearcher(m.ownerId, r.voiceRepo, followRepo, r.blocksRepo)
+	m.voiceSearcher = voice.NewSearcher(
+		m.ownerId, r.voiceRepo, followRepo, r.blocksRepo, userRepo, m.node.Node().Network(),
+	)
 
 	hs := make([]warpnet.WarpStreamHandler, 0, 80)
 	hs = append(hs, m.adminHandlers(authRepo, db, r)...)
@@ -1141,8 +1143,8 @@ func (m *MemberNode) mediaHandlers(
 func (m *MemberNode) voiceHandlers(
 	authRepo AuthProvider, userRepo UserProvider, followRepo FollowStorer, db Storer, r *memberRepos,
 ) []warpnet.WarpStreamHandler {
-	library := voice.NewLibrary(m.ownerId, r.voiceRepo, followRepo, db.Path())
-	downloads := voice.NewDownloads()
+	downloads := voice.NewDownloads(m.ownerId, r.voiceRepo, userRepo)
+	library := voice.NewLibrary(m.ownerId, r.voiceRepo, followRepo, downloads, db.Path())
 	return []warpnet.WarpStreamHandler{
 		{
 			event.PRIVATE_POST_UPLOAD_VOICE,
@@ -1162,7 +1164,7 @@ func (m *MemberNode) voiceHandlers(
 		},
 		{
 			event.PRIVATE_POST_VOICE_COPY,
-			handler.StreamCopyVoiceHandler(library, r.voiceRepo, userRepo, downloads, m, m.pubsubService),
+			handler.StreamCopyVoiceHandler(library, r.voiceRepo, downloads, m, m.pubsubService),
 		},
 		{
 			event.PUBLIC_GET_VOICES,
@@ -1174,7 +1176,7 @@ func (m *MemberNode) voiceHandlers(
 		},
 		{
 			event.PUBLIC_GET_VOICE_AUDIO,
-			handler.StreamGetVoiceAudioHandler(library, r.voiceRepo, userRepo, downloads, m),
+			handler.StreamGetVoiceAudioHandler(library, r.voiceRepo, downloads, m),
 		},
 		{
 			event.PRIVATE_POST_VOICE_ALBUM,
@@ -1198,9 +1200,7 @@ func (m *MemberNode) voiceHandlers(
 		},
 		{
 			event.PRIVATE_GET_VOICE_SEARCH,
-			handler.StreamSearchVoicesHandler(
-				m.voiceSearcher, userRepo, followRepo, r.blocksRepo, m.node.Node().Network(), m,
-			),
+			handler.StreamSearchVoicesHandler(m.voiceSearcher, m),
 		},
 		{
 			event.PUBLIC_GET_VOICE_SEARCH,

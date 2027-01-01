@@ -28,11 +28,13 @@ resulting from the use or misuse of this software.
 package voice
 
 import (
+	"math/rand/v2"
 	"slices"
 	"sync"
 	"time"
 
 	"github.com/Warp-net/warpnet/core/ratelimit"
+	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/hashicorp/golang-lru/v2/expirable"
@@ -40,6 +42,7 @@ import (
 )
 
 const (
+	maxAskedUsers   = 50
 	maxAnswerVoices = 50
 	maxFoundVoices  = 200
 	maxKeptVoices   = 2000
@@ -59,6 +62,14 @@ type BlocksReader interface {
 	IsBlocked(blockerId, blockeeId string) (bool, error)
 }
 
+type NodeUsersReader interface {
+	GetByNodeID(nodeId string) (domain.User, error)
+}
+
+type PeersLister interface {
+	Peers() []warpnet.WarpPeerID
+}
+
 type indexedVoice struct {
 	voice     domain.Voice
 	titleTags []audioTag
@@ -71,6 +82,8 @@ type Searcher struct {
 	repo    SearchStorer
 	follows FollowsReader
 	blocks  BlocksReader
+	users   NodeUsersReader
+	peers   PeersLister
 
 	mx        sync.Mutex
 	indexed   []indexedVoice
@@ -85,12 +98,16 @@ func NewSearcher(
 	repo SearchStorer,
 	follows FollowsReader,
 	blocks BlocksReader,
+	users NodeUsersReader,
+	peers PeersLister,
 ) *Searcher {
 	return &Searcher{
 		ownerId:         ownerId,
 		repo:            repo,
 		follows:         follows,
 		blocks:          blocks,
+		users:           users,
+		peers:           peers,
 		found:           expirable.NewLRU[string, domain.Voice](maxKeptVoices, nil, keptVoicesTTL),
 		ownSearchLimits: ratelimit.NewBuckets(1, time.Hour),
 	}
@@ -109,19 +126,41 @@ func (s *Searcher) SearchLocal(query string) (event.FoundVoicesResponse, error) 
 	return s.mergeWithIndexed(tags, s.found.Values())
 }
 
-// IsNetworkAsked tells whether the query is worth asking the other nodes.
-func (s *Searcher) IsNetworkAsked(query string) bool {
-	return isLongEnough(query) && len(newQueryTags(query)) > 0
+// ChooseUsers tells whose connected nodes to ask, the followed users first. It is limited after too many
+// searches in a row: the other nodes would refuse them anyway.
+func (s *Searcher) ChooseUsers(query string) (users []domain.User, isLimited bool) {
+	if !isLongEnough(query) || len(newQueryTags(query)) == 0 {
+		return nil, false
+	}
+	if !s.ownSearchLimits.Allow(ownSearchesKey, ownSearches) {
+		return nil, true
+	}
+	var followed, others []domain.User
+	for _, peerId := range s.peers.Peers() {
+		user, err := s.users.GetByNodeID(peerId.String())
+		if err != nil || user.Id == s.ownerId || s.isBlocked(user.Id) {
+			continue // a relay or a moderator has no user
+		}
+		if s.isFriend(user.Id) {
+			followed = append(followed, user)
+			continue
+		}
+		others = append(others, user)
+	}
+	rand.Shuffle(len(followed), func(i, j int) { followed[i], followed[j] = followed[j], followed[i] }) //nolint:gosec
+	rand.Shuffle(len(others), func(i, j int) { others[i], others[j] = others[j], others[i] })           //nolint:gosec
+	users = slices.Concat(followed, others)
+	return users[:min(len(users), maxAskedUsers)], false
 }
 
-// IsAskingAllowed is false after too many searches in a row: the other nodes would refuse them anyway.
-func (s *Searcher) IsAskingAllowed() bool {
-	return s.ownSearchLimits.Allow(ownSearchesKey, ownSearches)
-}
-
-// AddFound remembers what the user's node has answered with, for the searches that follow.
-func (s *Searcher) AddFound(userId string, voices []domain.Voice) {
-	for _, voice := range cleanVoices(userId, voices, maxAnswerVoices) {
+// AddAnswer remembers what the user's node has answered with, for this search and those that follow.
+func (s *Searcher) AddAnswer(userId string, answer []byte) {
+	var found event.SearchVoicesResponse
+	if err := readAnswer(answer, &found); err != nil {
+		log.Debugf("voices: searching at the node of %s: %v", userId, err)
+		return
+	}
+	for _, voice := range cleanVoices(userId, found.Voices, maxAnswerVoices) {
 		s.found.Add(voice.UserId+voice.Id, voice)
 	}
 }

@@ -367,9 +367,8 @@ type VoiceProvider interface {
 
 type VoiceSearcher interface {
 	SearchLocal(query string) (event.FoundVoicesResponse, error)
-	IsNetworkAsked(query string) bool
-	IsAskingAllowed() bool
-	AddFound(userId string, voices []domain.Voice)
+	ChooseUsers(query string) (users []domain.User, isLimited bool)
+	AddAnswer(userId string, answer []byte)
 	SearchOwn(query string) (event.SearchVoicesResponse, error)
 	Close()
 }

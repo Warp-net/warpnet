@@ -40,6 +40,7 @@ import (
 	"github.com/Warp-net/warpnet/database/local-store"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
+	"github.com/Warp-net/warpnet/json"
 	"github.com/docker/go-units"
 	"github.com/oklog/ulid/v2"
 	"github.com/stretchr/testify/require"
@@ -65,6 +66,13 @@ func newTestVoice(data []byte) domain.Voice {
 	}
 }
 
+func marshal(t *testing.T, answer any) []byte {
+	t.Helper()
+	bt, err := json.Marshal(answer)
+	require.NoError(t, err)
+	return bt
+}
+
 func newLibrary(t *testing.T) (*Library, *database.VoiceRepo) {
 	t.Helper()
 	db, err := local_store.New(t.TempDir(), local_store.DefaultOptions())
@@ -72,7 +80,7 @@ func newLibrary(t *testing.T) (*Library, *database.VoiceRepo) {
 	t.Cleanup(db.Close)
 	require.NoError(t, database.NewAuthRepo(db, "test").Authenticate("test", "test"))
 	repo := database.NewVoiceRepo(db)
-	l := NewLibrary(me, repo, onlyFriend{}, db.Path())
+	l := NewLibrary(me, repo, onlyFriend{}, NewDownloads(me, repo, holders{}), db.Path())
 	l.minFree = 0
 	return l, repo
 }
@@ -81,7 +89,7 @@ func TestLibrary_ForeignVoicesAreCheckedAndRemembered(t *testing.T) {
 	l, _ := newLibrary(t)
 	good := newTestVoice(newTestAudio(10))
 	good.IsCopying, good.UserId = true, "liar"
-	answer := event.VoicesResponse{Voices: []domain.Voice{good, {Id: "../x"}}, Total: 5, Cursor: "2"}
+	answer := marshal(t, event.VoicesResponse{Voices: []domain.Voice{good, {Id: "../x"}}, Total: 5, Cursor: "2"})
 	page, err := l.KeepForeignVoices(friend, nil, answer)
 	require.NoError(t, err)
 	require.Len(t, page.Voices, 1)
@@ -95,7 +103,7 @@ func TestLibrary_ForeignVoicesAreCheckedAndRemembered(t *testing.T) {
 	require.Len(t, stored.Voices, 1)
 
 	last, broken := "2", "x"
-	page, err = l.KeepForeignVoices(friend, &last, event.VoicesResponse{Total: 2, Cursor: event.EndCursor})
+	page, err = l.KeepForeignVoices(friend, &last, marshal(t, event.VoicesResponse{Total: 2, Cursor: event.EndCursor}))
 	require.NoError(t, err)
 	require.Equal(t, event.EndCursor, page.Cursor)
 	_, err = l.KeepForeignVoices(friend, &broken, answer)
@@ -113,26 +121,37 @@ func TestLibrary_Copy(t *testing.T) {
 	require.Equal(t, me, copied.UserId)
 	require.Equal(t, friend, copied.SourceUserId)
 	require.NotEqual(t, source.Id, copied.Id)
-	checked, err := l.CheckVoice(friend, source)
+	checked, err := l.ReadForeignVoice(friend, source.Id, marshal(t, source))
 	require.NoError(t, err)
 	require.True(t, checked.IsCopying)
 
 	require.True(t, l.StartCopying(copied.Id))
 	require.False(t, l.StartCopying(copied.Id))
-	l.StopCopying(copied.Id)
+	isFinished, err := l.FinishCopying(copied)
+	require.NoError(t, err)
+	require.False(t, isFinished)
+	l.StopCopying(copied, ErrOwnerOffline)
+	waiting, err := repo.GetVoice(me, copied.Id)
+	require.NoError(t, err)
+	require.True(t, waiting.IsWaiting)
 	l.minFree = math.MaxUint64
 	require.False(t, l.StartCopying(copied.Id))
 	_, _, err = l.Copy(newTestVoice(newTestAudio(20)))
 	require.ErrorIs(t, err, ErrLowDiskSpace)
 
-	_, err = repo.FinishCopying(me, copied.Id, data)
+	l.downloads = newTestDownloads(friend)
+	_, err = requestAll(t, l.downloads, source.AudioKey, map[string][]byte{friend: data})
 	require.NoError(t, err)
+	isFinished, err = l.FinishCopying(copied)
+	require.NoError(t, err)
+	require.True(t, isFinished)
+	require.Zero(t, l.downloads.active.Len())
 	again, isDuplicate, err := l.Copy(source)
 	require.NoError(t, err)
 	require.True(t, isDuplicate)
 	require.Equal(t, copied.Id, again.Id)
 	require.False(t, again.IsCopying)
-	checked, err = l.CheckVoice(friend, source)
+	checked, err = l.ReadForeignVoice(friend, source.Id, marshal(t, source))
 	require.NoError(t, err)
 	require.True(t, checked.IsAdded)
 
@@ -194,4 +213,42 @@ func TestLibrary_Status(t *testing.T) {
 	require.NoError(t, l.SetStatus(&voice))
 	require.NoError(t, l.SetStatus(nil))
 	require.Nil(t, l.GetOwnStatus())
+}
+
+func TestLibrary_CopyIsNotWaitingWhileTheNodesAnswer(t *testing.T) {
+	l, repo := newLibrary(t)
+	data := newTestAudio(units.MiB)
+	copied, _, err := l.Copy(newTestVoice(data))
+	require.NoError(t, err)
+	l.StopCopying(copied, ErrOwnerOffline)
+	first, err := readAudioChunk(data, 0)
+	require.NoError(t, err)
+	require.NoError(t, l.downloads.AddAnswer(friend, event.GetVoiceAudioEvent{AudioKey: copied.AudioKey}, marshal(t, first)))
+	_, err = l.FinishCopying(copied)
+	require.NoError(t, err)
+	current, err := repo.GetVoice(me, copied.Id)
+	require.NoError(t, err)
+	require.False(t, current.IsWaiting)
+
+	require.NoError(t, repo.DeleteVoice(me, copied.Id))
+	_, err = l.FinishCopying(copied)
+	require.ErrorIs(t, err, database.ErrVoiceNotFound)
+	l.StopCopying(copied, err)
+}
+
+func TestLibrary_ForeignAnswersAreChecked(t *testing.T) {
+	l, _ := newLibrary(t)
+	theirs := newTestVoice(newTestAudio(10))
+	_, err := l.ReadForeignVoice(friend, "other", marshal(t, theirs))
+	require.ErrorIs(t, err, ErrWrongVoice)
+	_, err = l.ReadForeignVoice(friend, theirs.Id, marshal(t, event.ResponseError{Code: event.RateLimitErrorCode, Message: "x"}))
+	require.ErrorIs(t, err, ErrNodeBusy)
+	status, err := l.ReadForeignStatus(friend, marshal(t, event.VoiceStatusResponse{Voice: &theirs}))
+	require.NoError(t, err)
+	require.Equal(t, theirs.Id, status.Voice.Id)
+	status, err = l.ReadForeignStatus(friend, marshal(t, event.VoiceStatusResponse{}))
+	require.NoError(t, err)
+	require.Equal(t, event.VoiceStatusResponse{UserId: friend}, status)
+	_, err = l.ReadForeignStatus(friend, marshal(t, event.VoiceStatusResponse{Voice: &domain.Voice{Id: "x"}}))
+	require.ErrorIs(t, err, ErrMalformedVoice)
 }

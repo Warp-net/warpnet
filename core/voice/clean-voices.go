@@ -35,6 +35,8 @@ import (
 	"github.com/Warp-net/warpnet/core/audio"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/domain"
+	"github.com/Warp-net/warpnet/event"
+	"github.com/Warp-net/warpnet/json"
 	"github.com/oklog/ulid/v2"
 	log "github.com/sirupsen/logrus"
 )
@@ -44,7 +46,22 @@ const (
 	audioKeyLen = 64
 
 	ErrMalformedVoice warpnet.WarpError = "voices: malformed voice"
+	ErrOwnerOffline   warpnet.WarpError = "The owner of this voice message is offline, please try again later"
+	ErrNodeBusy       warpnet.WarpError = "voices: the peer asks to slow down"
 )
+
+// readAnswer takes what another node has answered with, unless it is an error.
+func readAnswer(answer []byte, response any) error {
+	var possibleError event.ResponseError
+	_ = json.Unmarshal(answer, &possibleError)
+	if possibleError.Code == event.RateLimitErrorCode {
+		return ErrNodeBusy
+	}
+	if possibleError.Message != "" {
+		return possibleError
+	}
+	return json.Unmarshal(answer, response)
+}
 
 // cleanVoice checks a voice another node described and keeps only what its owner may tell.
 func cleanVoice(ownerId string, voice domain.Voice) (domain.Voice, error) {

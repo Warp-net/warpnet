@@ -35,8 +35,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
+	"github.com/Warp-net/warpnet/event"
+	"github.com/Warp-net/warpnet/json"
 	"github.com/oklog/ulid/v2"
 	"github.com/stretchr/testify/require"
 )
@@ -163,6 +166,25 @@ func (r *memoryStore) FindVoiceByAudio(userId, audioKey string) (domain.Voice, e
 
 type circle struct{}
 
+// peersOf gives the connected nodes, those of users have the names of the users.
+type peersOf []string
+
+func (p peersOf) Peers() (ids []warpnet.WarpPeerID) {
+	for _, name := range p {
+		ids = append(ids, warpnet.WarpPeerID(name))
+	}
+	return ids
+}
+
+func (p peersOf) GetByNodeID(nodeId string) (domain.User, error) {
+	for _, name := range p {
+		if name != "relay" && warpnet.WarpPeerID(name).String() == nodeId {
+			return domain.User{Id: name, NodeId: nodeId}, nil
+		}
+	}
+	return domain.User{}, database.ErrUserNotFound
+}
+
 func (circle) IsFollowing(_, userId string) bool { return strings.HasPrefix(userId, "friend") }
 
 func (circle) isFriend(userId string) bool { return strings.HasPrefix(userId, "friend") }
@@ -173,7 +195,7 @@ func (circle) IsBlocked(_, userId string) (bool, error) {
 
 func newSearcher(t *testing.T, voices ...domain.Voice) *Searcher {
 	t.Helper()
-	s := NewSearcher("me", &memoryStore{voices: voices}, circle{}, circle{})
+	s := NewSearcher("me", &memoryStore{voices: voices}, circle{}, circle{}, peersOf{}, peersOf{})
 	t.Cleanup(s.Close)
 	return s
 }
@@ -209,7 +231,10 @@ func TestSearcher_FoundOnOtherNodesIsCheckedAndRemembered(t *testing.T) {
 	other := newNamedVoice("liar", "Ветер", "Старый маяк")
 	copied := mine
 	copied.Id = ulid.Make().String()
-	s.AddFound("stranger", []domain.Voice{other, {Id: "../x", Title: "Маяк"}, copied})
+	answer, err := json.Marshal(event.SearchVoicesResponse{Voices: []domain.Voice{other, {Id: "../x", Title: "Маяк"}, copied}})
+	require.NoError(t, err)
+	s.AddAnswer("stranger", answer)
+	s.AddAnswer("stranger", []byte(`{"message":"no"}`))
 	for range 2 {
 		found, err := s.SearchLocal("маяк")
 		require.NoError(t, err)
@@ -231,15 +256,42 @@ func TestSearcher_OthersFindOnlyReadyOwnVoices(t *testing.T) {
 	require.Equal(t, []string{"me: Маяк"}, listNames(found.Voices))
 }
 
+func TestSearcher_ConnectedUsersAreAskedTheFollowedFirst(t *testing.T) {
+	s := newSearcher(t)
+	connected := peersOf{"me", "relay", "blocked"}
+	for i := range maxAskedUsers {
+		connected = append(connected, fmt.Sprintf("stranger%d", i))
+	}
+	connected = append(connected, "friend1", "friend2", "friend3")
+	s.peers, s.users = connected, connected
+	users, isLimited := s.ChooseUsers("маяк")
+	require.False(t, isLimited)
+	require.Len(t, users, maxAskedUsers)
+	for i, user := range users {
+		prefix := "stranger"
+		if i < 3 {
+			prefix = "friend"
+		}
+		require.True(t, strings.HasPrefix(user.Id, prefix), user.Id)
+	}
+}
+
 func TestSearcher_AskingIsLimited(t *testing.T) {
 	s := newSearcher(t)
-	require.True(t, s.IsNetworkAsked("маяк"))
-	require.False(t, s.IsNetworkAsked("ма"))
-	require.False(t, s.IsNetworkAsked("на из"))
-	for range 10 {
-		require.True(t, s.IsAskingAllowed())
+	s.peers, s.users = peersOf{"friend"}, peersOf{"friend"}
+	for _, query := range []string{"ма", "на из"} {
+		users, isLimited := s.ChooseUsers(query)
+		require.Empty(t, users)
+		require.False(t, isLimited)
 	}
-	require.False(t, s.IsAskingAllowed())
+	for range 10 {
+		users, isLimited := s.ChooseUsers("маяк")
+		require.Len(t, users, 1)
+		require.False(t, isLimited)
+	}
+	users, isLimited := s.ChooseUsers("маяк")
+	require.Empty(t, users)
+	require.True(t, isLimited)
 }
 
 func TestSearcher_TenThousandVoices(t *testing.T) {

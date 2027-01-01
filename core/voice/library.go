@@ -61,11 +61,14 @@ const (
 	ErrUnsupportedVoice warpnet.WarpError = "Only mp3 files can be added"
 	ErrTooLargeVoice    warpnet.WarpError = "The voice message is too large: 36 MB is the maximum"
 	ErrBadOffset        warpnet.WarpError = "voices: no audio at this offset"
+	ErrWrongVoice       warpnet.WarpError = "voices: another voice in the answer"
 )
 
 type Storer interface {
 	AddVoice(voice domain.Voice, audio []byte) (domain.Voice, error)
+	GetVoice(userId, voiceId string) (domain.Voice, error)
 	FindVoiceByAudio(userId, audioKey string) (domain.Voice, error)
+	SetWaiting(userId, voiceId string, isWaiting bool) error
 	FinishCopying(userId, voiceId string, audio []byte) (domain.Voice, error)
 	ListVoices(userId string, limit *uint64, cursor *string) (voices []domain.Voice, total int, next string, err error)
 	SetForeignVoices(userId string, offset int, voices []domain.Voice) error
@@ -83,6 +86,7 @@ type Library struct {
 	ownerId   string
 	repo      Storer
 	follows   FollowsReader
+	downloads *Downloads
 	dbPath    string
 	minFree   uint64
 	openAudio *expirable.LRU[string, []byte]
@@ -96,11 +100,12 @@ type Library struct {
 	ownStatusUntil time.Time
 }
 
-func NewLibrary(ownerId string, repo Storer, follows FollowsReader, dbPath string) *Library {
+func NewLibrary(ownerId string, repo Storer, follows FollowsReader, downloads *Downloads, dbPath string) *Library {
 	return &Library{
 		ownerId:       ownerId,
 		repo:          repo,
 		follows:       follows,
+		downloads:     downloads,
 		dbPath:        dbPath,
 		minFree:       minFreeDisk,
 		openAudio:     expirable.NewLRU[string, []byte](maxOpenAudio, nil, openAudioTTL),
@@ -118,7 +123,11 @@ func (l *Library) ListVoices(userId string, limit *uint64, cursor *string) (even
 }
 
 // KeepForeignVoices checks a page that the user's node has answered with, and remembers it for the time the node is away.
-func (l *Library) KeepForeignVoices(userId string, cursor *string, page event.VoicesResponse) (event.VoicesResponse, error) {
+func (l *Library) KeepForeignVoices(userId string, cursor *string, answer []byte) (event.VoicesResponse, error) {
+	var page event.VoicesResponse
+	if err := readAnswer(answer, &page); err != nil {
+		return event.VoicesResponse{}, err
+	}
 	offset := 0
 	if cursor != nil && *cursor != "" {
 		parsed, err := strconv.ParseUint(*cursor, 10, 31)
@@ -139,14 +148,32 @@ func (l *Library) KeepForeignVoices(userId string, cursor *string, page event.Vo
 	return event.VoicesResponse{UserId: userId, Voices: l.markAdded(voices), Total: total, Cursor: next}, nil
 }
 
-// CheckVoice checks a voice another node has answered with, and tells whether the owner has it too.
-func (l *Library) CheckVoice(userId string, voice domain.Voice) (domain.Voice, error) {
-	voice, err := cleanVoice(userId, voice)
-	if err != nil {
+// ReadForeignVoice checks a voice the user's node has answered with, and tells whether the owner has it too.
+func (l *Library) ReadForeignVoice(userId, voiceId string, answer []byte) (domain.Voice, error) {
+	var voice domain.Voice
+	if err := readAnswer(answer, &voice); err != nil {
 		return domain.Voice{}, err
 	}
-	marked := l.markAdded([]domain.Voice{voice})
-	return marked[0], nil
+	if voice.Id != voiceId {
+		return domain.Voice{}, ErrWrongVoice
+	}
+	return l.checkVoice(userId, voice)
+}
+
+// ReadForeignStatus checks what the user listens to, as the user's node has answered.
+func (l *Library) ReadForeignStatus(userId string, answer []byte) (event.VoiceStatusResponse, error) {
+	var status event.VoiceStatusResponse
+	if err := readAnswer(answer, &status); err != nil {
+		return event.VoiceStatusResponse{}, err
+	}
+	if status.Voice == nil {
+		return event.VoiceStatusResponse{UserId: userId}, nil
+	}
+	voice, err := l.checkVoice(status.Voice.UserId, *status.Voice)
+	if err != nil {
+		return event.VoiceStatusResponse{}, err
+	}
+	return event.VoiceStatusResponse{UserId: userId, Voice: &voice}, nil
 }
 
 func (l *Library) Upload(fileName string, data []byte) (_ domain.Voice, isDuplicate bool, err error) {
@@ -247,10 +274,42 @@ func (l *Library) StartCopying(voiceId string) (isStarted bool) {
 	return true
 }
 
-func (l *Library) StopCopying(voiceId string) {
+// FinishCopying stores the audio of the copy once all of it is downloaded.
+func (l *Library) FinishCopying(copied domain.Voice) (isFinished bool, err error) {
+	current, err := l.repo.GetVoice(copied.UserId, copied.Id)
+	if err != nil {
+		return false, err
+	}
+	if !current.IsCopying {
+		return true, nil // the owner has uploaded the same audio meanwhile
+	}
+	data, isWhole, isGoingOn := l.downloads.getWhole(copied.AudioKey)
+	if isWhole {
+		if _, err := l.repo.FinishCopying(copied.UserId, copied.Id, data); err != nil {
+			return false, err
+		}
+		l.downloads.remove(copied.AudioKey)
+		return true, nil
+	}
+	if current.IsWaiting && isGoingOn {
+		return false, l.repo.SetWaiting(copied.UserId, copied.Id, false)
+	}
+	return false, nil
+}
+
+// StopCopying lets the copy be started again. After a failure it waits for somebody who has the audio.
+func (l *Library) StopCopying(copied domain.Voice, reason error) {
 	l.mx.Lock()
-	defer l.mx.Unlock()
-	delete(l.isBeingCopied, voiceId)
+	delete(l.isBeingCopied, copied.Id)
+	l.mx.Unlock()
+
+	if reason == nil || errors.Is(reason, database.ErrVoiceNotFound) {
+		return
+	}
+	log.Warnf("voices: copying %s from %s: %v", copied.Id, copied.SourceUserId, reason)
+	if err := l.repo.SetWaiting(copied.UserId, copied.Id, true); err != nil {
+		log.Errorf("voices: marking %s as waiting: %v", copied.Id, err)
+	}
 }
 
 func (l *Library) AddUpdate(authorId string, voices []domain.Voice) error {
@@ -299,6 +358,15 @@ func (l *Library) GetOwnStatus() *domain.Voice {
 	}
 	voice := *l.ownStatus
 	return &voice
+}
+
+func (l *Library) checkVoice(userId string, voice domain.Voice) (domain.Voice, error) {
+	voice, err := cleanVoice(userId, voice)
+	if err != nil {
+		return domain.Voice{}, err
+	}
+	marked := l.markAdded([]domain.Voice{voice})
+	return marked[0], nil
 }
 
 func (l *Library) checkFreeSpace() error {

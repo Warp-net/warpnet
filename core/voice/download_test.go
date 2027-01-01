@@ -30,100 +30,197 @@ package voice
 
 import (
 	"bytes"
+	"errors"
 	"testing"
 
 	"github.com/Warp-net/warpnet/core/audio"
+	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/database"
+	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
+	"github.com/Warp-net/warpnet/json"
 	"github.com/docker/go-units"
 	"github.com/stretchr/testify/require"
 )
 
-func addAll(ds *Downloads, key, nodeId string, data []byte) error {
-	for {
-		offset := ds.GetNextOffset(key, nodeId)
-		chunk, err := readAudioChunk(data, offset)
-		if err != nil {
-			return err
-		}
-		if err := ds.Add(key, nodeId, chunk); err != nil {
-			return err
-		}
-		if offset+int64(len(chunk.Data)) == int64(len(data)) {
-			return nil
-		}
+// holders are the users who have the audio, each with a node of the same name.
+type holders []string
+
+func (h holders) ListVoiceOwners(string) ([]string, error) { return h, nil }
+
+func (h holders) Get(userId string) (domain.User, error) {
+	if userId == "unknown" {
+		return domain.User{}, database.ErrUserNotFound
 	}
+	return domain.User{Id: userId, NodeId: userId}, nil
 }
 
-func readAll(t *testing.T, ds *Downloads, key string) (data []byte) {
+func newTestDownloads(userIds ...string) *Downloads {
+	return NewDownloads(me, holders(userIds), holders(userIds))
+}
+
+func answerWithChunk(t *testing.T, chunk event.VoiceAudioResponse) []byte {
+	t.Helper()
+	answer, err := json.Marshal(chunk)
+	require.NoError(t, err)
+	return answer
+}
+
+// requestAll asks the nodes for the audio they have until it is whole or an error comes.
+func requestAll(t *testing.T, ds *Downloads, key string, nodes map[string][]byte) (asked []string, err error) {
 	t.Helper()
 	for {
-		chunk, isReady, err := ds.Read(key, int64(len(data)))
-		require.NoError(t, err)
-		require.True(t, isReady)
-		data = append(data, chunk.Data...)
-		if int64(len(data)) == chunk.Size {
-			return data
+		if _, isWhole, _ := ds.getWhole(key); isWhole {
+			return asked, nil
+		}
+		nodeId, request, err := ds.ChooseSource("unknown", key)
+		if err != nil {
+			return asked, err
+		}
+		asked = append(asked, nodeId)
+		chunk, err := readAudioChunk(nodes[nodeId], request.Offset)
+		if err != nil {
+			ds.SkipSource(nodeId, key, warpnet.ErrNodeIsOffline)
+			continue
+		}
+		if err := ds.AddAnswer(nodeId, request, answerWithChunk(t, chunk)); err != nil {
+			return asked, err
 		}
 	}
 }
 
 func TestDownloads_PutsTogetherAndForgets(t *testing.T) {
-	ds, data := NewDownloads(), newTestAudio(5*units.MiB)
+	ds, data := newTestDownloads(me, "away", "b"), newTestAudio(5*units.MiB)
 	key := audio.HashData(data)
 	_, isReady, err := ds.Read(key, 0)
 	require.NoError(t, err)
 	require.False(t, isReady)
 
-	first, err := readAudioChunk(data, 0)
+	asked, err := requestAll(t, ds, key, map[string][]byte{"b": data})
 	require.NoError(t, err)
-	require.NoError(t, ds.Add(key, "a", first))
-	require.NoError(t, ds.Add(key, "b", first))
-	require.Equal(t, int64(firstChunkSize), ds.GetNextOffset(key, "b"))
-	require.Equal(t, []string{"a", "b"}, ds.OrderSources(key, []string{"", "b", "a", "b"}))
-	require.NoError(t, addAll(ds, key, "b", data))
-	require.Equal(t, data, readAll(t, ds, key))
+	require.Equal(t, []string{"away", "b", "b", "b", "b"}, asked)
+	var heard []byte
+	for len(heard) < len(data) {
+		chunk, isReady, err := ds.Read(key, int64(len(heard)))
+		require.NoError(t, err)
+		require.True(t, isReady)
+		heard = append(heard, chunk.Data...)
+	}
+	require.Equal(t, data, heard)
 	require.Zero(t, ds.active.Len())
 }
 
-func TestDownloads_RefusesMalformedChunks(t *testing.T) {
-	ds := NewDownloads()
+func TestDownloads_WhyNobodyGaveTheAudio(t *testing.T) {
+	_, _, err := newTestDownloads(me).ChooseSource(me, "key")
+	require.ErrorIs(t, err, ErrNoHolders)
+	_, _, err = newTestDownloads().ChooseSource("unknown", "key")
+	require.ErrorIs(t, err, database.ErrUserNotFound)
+
+	ds := newTestDownloads("busy", "away")
+	busy, err := json.Marshal(event.ResponseError{Code: event.RateLimitErrorCode, Message: "slow down"})
+	require.NoError(t, err)
+	for range 2 {
+		nodeId, request, err := ds.ChooseSource("unknown", "key")
+		require.NoError(t, err)
+		require.Equal(t, "busy", nodeId)
+		require.NoError(t, ds.AddAnswer(nodeId, request, busy))
+		nodeId, _, err = ds.ChooseSource("unknown", "key")
+		require.NoError(t, err)
+		require.Equal(t, "away", nodeId)
+		ds.SkipSource(nodeId, "key", warpnet.ErrNodeIsOffline)
+		_, _, err = ds.ChooseSource("unknown", "key")
+		require.ErrorIs(t, err, ErrNodeBusy)
+	}
+	_, err = requestAll(t, newTestDownloads("away"), "key", nil)
+	require.ErrorIs(t, err, ErrOwnerOffline)
+}
+
+func TestDownloads_MalformedChunksAreSkipped(t *testing.T) {
 	for name, chunk := range map[string]event.VoiceAudioResponse{
 		"empty":     {Size: 10},
 		"gap":       {Size: 10, Offset: 5, Data: []byte("x")},
 		"too long":  {Size: 1, Data: []byte("xx")},
 		"too large": {Size: audio.MaxSize + 1, Data: []byte("x")},
 	} {
-		require.ErrorIs(t, ds.Add("key", "a", chunk), errBadAudioChunk, name)
+		ds := newTestDownloads("a")
+		nodeId, request, err := ds.ChooseSource(me, "key")
+		require.NoError(t, err)
+		require.NoError(t, ds.AddAnswer(nodeId, request, answerWithChunk(t, chunk)))
+		_, _, err = ds.ChooseSource(me, "key")
+		require.ErrorIs(t, err, errBadAudioChunk, name)
 	}
-	_, _, err := ds.Read("key", -1)
+	_, _, err := newTestDownloads().Read("key", -1)
 	require.ErrorIs(t, err, ErrBadOffset)
 }
 
-func TestDownloads_ReplacedAudioIsTakenFromAnotherNode(t *testing.T) {
-	ds, data := NewDownloads(), newTestAudio(units.MiB)
+func TestDownloads_NodeRepeatingAnOldChunkIsSkipped(t *testing.T) {
+	ds, data := newTestDownloads("a"), newTestAudio(units.MiB)
+	first, err := readAudioChunk(data, 0)
+	require.NoError(t, err)
+	for range 2 {
+		nodeId, request, err := ds.ChooseSource(me, "key")
+		require.NoError(t, err)
+		require.NoError(t, ds.AddAnswer(nodeId, request, answerWithChunk(t, first)))
+	}
+	_, _, err = ds.ChooseSource(me, "key")
+	require.ErrorIs(t, err, errBadAudioChunk)
+}
+
+func TestDownloads_LiarIsBannedAndTrustedLast(t *testing.T) {
+	ds, data := newTestDownloads("liar", "honest"), newTestAudio(units.MiB)
 	forged := bytes.Clone(data)
 	forged[0] ^= 1
 	key := audio.HashData(data)
-	require.ErrorIs(t, addAll(ds, key, "liar", forged), ErrReplaced)
-	require.Equal(t, []string{"honest"}, ds.OrderSources(key, []string{"liar", "honest"}))
-	require.Equal(t, []string{"honest", "liar"}, ds.OrderSources("other", []string{"liar", "honest"}))
-	require.NoError(t, addAll(ds, key, "honest", data))
-	require.Equal(t, data, readAll(t, ds, key))
+	nodes := map[string][]byte{"liar": forged, "honest": data}
+	_, err := requestAll(t, ds, key, nodes)
+	require.ErrorIs(t, err, ErrReplaced)
+	asked, err := requestAll(t, ds, key, nodes)
+	require.NoError(t, err)
+	require.NotContains(t, asked, "liar")
+	nodeId, _, err := ds.ChooseSource(me, "other")
+	require.NoError(t, err)
+	require.Equal(t, "honest", nodeId)
 }
 
 func TestDownloads_AfterAMixedReplacementOneNodeIsAsked(t *testing.T) {
-	ds, data := NewDownloads(), newTestAudio(units.MiB)
+	ds, data := newTestDownloads("liar", "honest"), newTestAudio(units.MiB)
 	forged := bytes.Clone(data)
 	forged[0] ^= 1
 	key := audio.HashData(data)
+	nodes := map[string][]byte{"liar": forged[:firstChunkSize], "honest": data}
 	first, err := readAudioChunk(forged, 0)
 	require.NoError(t, err)
-	require.NoError(t, ds.Add(key, "liar", first))
-	require.ErrorIs(t, addAll(ds, key, "honest", data), ErrReplaced)
-	require.Len(t, ds.OrderSources(key, []string{"liar", "honest"}), 2)
+	_, request, err := ds.ChooseSource(me, key)
+	require.NoError(t, err)
+	require.NoError(t, ds.AddAnswer("liar", request, answerWithChunk(t, first)))
+	_, err = requestAll(t, ds, key, nodes)
+	require.ErrorIs(t, err, ErrReplaced)
 
-	require.NoError(t, ds.Add(key, "liar", first))
-	require.Zero(t, ds.GetNextOffset(key, "honest"))
-	require.NoError(t, addAll(ds, key, "honest", data))
-	require.Equal(t, data, readAll(t, ds, key))
+	for err != nil {
+		require.True(t, errors.Is(err, ErrReplaced))
+		_, err = requestAll(t, ds, key, nodes)
+	}
+	whole, isWhole, _ := ds.getWhole(key)
+	require.True(t, isWhole)
+	require.Equal(t, data, whole)
+}
+
+func TestDownloads_TwoBrokenNodesDoNotKeepItGoing(t *testing.T) {
+	ds, data := newTestDownloads("a", "b"), newTestAudio(units.MiB)
+	first, err := readAudioChunk(data, 0)
+	require.NoError(t, err)
+	ds.get("key").isFromOneNode = true
+	for range 10 {
+		nodeId, request, err := ds.ChooseSource(me, "key")
+		if err != nil {
+			require.ErrorIs(t, err, ErrOwnerOffline)
+			return
+		}
+		if request.Offset == 0 {
+			require.NoError(t, ds.AddAnswer(nodeId, request, answerWithChunk(t, first)))
+			continue
+		}
+		ds.SkipSource(nodeId, "key", warpnet.ErrNodeIsOffline)
+	}
+	t.Fatal("the nodes are asked in circles")
 }
