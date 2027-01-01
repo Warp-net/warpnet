@@ -33,9 +33,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The packages of core and the clients read these texts.
+// Other nodes and the clients read these texts.
 func TestErrorTexts(t *testing.T) {
 	require.EqualError(t, ErrUserNotFound, "user not found")
-	require.EqualError(t, ErrUserAlreadyExists, "user already exists")
 	require.EqualError(t, ErrVoiceNotFound, "voice not found")
 }

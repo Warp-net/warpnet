@@ -32,18 +32,15 @@ resulting from the use or misuse of this software.
 package authorship
 
 import (
+	"errors"
+
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
 	log "github.com/sirupsen/logrus"
-)
-
-// what the storage says
-const (
-	userNotFound      = "user not found"
-	userAlreadyExists = "user already exists"
 )
 
 type UserStorer interface {
@@ -62,7 +59,7 @@ func FetchActor(
 	if err == nil {
 		return actor, nil
 	}
-	if err.Error() != userNotFound {
+	if !errors.Is(err, database.ErrUserNotFound) {
 		return domain.User{}, err
 	}
 	if s == nil || s.Conn() == nil {
@@ -81,12 +78,12 @@ func FetchActor(
 		return domain.User{}, err
 	}
 	if actor.Id == "" {
-		return domain.User{}, warpnet.WarpError(userNotFound)
+		return domain.User{}, database.ErrUserNotFound
 	}
 	if actor.NodeId != senderNodeId {
 		actor.NodeIdChangeKey = nil // only the user's own node tells it
 	}
-	if _, err := userRepo.Create(actor); err != nil && err.Error() != userAlreadyExists {
+	if _, err := userRepo.Create(actor); err != nil && !errors.Is(err, database.ErrUserAlreadyExists) {
 		return domain.User{}, err
 	}
 	return actor, nil

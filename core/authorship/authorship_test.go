@@ -9,6 +9,7 @@ import (
 
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/json"
 	"github.com/stretchr/testify/require"
@@ -24,7 +25,7 @@ func (s *stubUserStore) Get(userId string) (domain.User, error) {
 	if s.getFn != nil {
 		return s.getFn(userId)
 	}
-	return domain.User{}, errors.New("user not found")
+	return domain.User{}, database.ErrUserNotFound
 }
 
 func (s *stubUserStore) Create(user domain.User) (domain.User, error) {
@@ -82,7 +83,7 @@ func TestFetchActor(t *testing.T) {
 
 	t.Run("no stream means no remote lookup", func(t *testing.T) {
 		_, err := FetchActor(&stubUserStore{}, stubStreamer{}, nil, actorId)
-		require.EqualError(t, err, "user not found")
+		require.ErrorIs(t, err, database.ErrUserNotFound)
 	})
 
 	t.Run("stream failure surfaces", func(t *testing.T) {
@@ -107,7 +108,7 @@ func TestFetchActor(t *testing.T) {
 			return json.Marshal(domain.User{})
 		}}
 		_, err := FetchActor(&stubUserStore{}, streamer, s, actorId)
-		require.EqualError(t, err, "user not found")
+		require.ErrorIs(t, err, database.ErrUserNotFound)
 	})
 
 	t.Run("a fetched actor is cached locally", func(t *testing.T) {
@@ -136,7 +137,7 @@ func TestFetchActor(t *testing.T) {
 
 	t.Run("an already-existing cache entry is not an error", func(t *testing.T) {
 		repo := &stubUserStore{createFn: func(domain.User) (domain.User, error) {
-			return domain.User{}, errors.New("user already exists")
+			return domain.User{}, database.ErrUserAlreadyExists
 		}}
 		streamer := stubStreamer{fn: func(string, stream.WarpRoute, any) ([]byte, error) {
 			return json.Marshal(domain.User{Id: actorId, NodeId: nodeId.String()})

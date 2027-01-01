@@ -41,6 +41,7 @@ import (
 	"github.com/Warp-net/warpnet/core/identity"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -97,10 +98,6 @@ const (
 	sourceMDNS       = discoverySource("mdns")
 	sourceDHT        = discoverySource("dht")
 	sourceMeshtastic = discoverySource("meshtastic")
-
-	// what the storage says
-	userNotFound      = "user not found"
-	userAlreadyExists = "user already exists"
 )
 
 type discoveredPeer struct {
@@ -379,8 +376,7 @@ func (s *discoveryService) handleAsMember(peer discoveredPeer) {
 	}
 
 	existedUser, err := s.userRepo.GetByNodeID(pi.ID.String())
-	isUnknown := err != nil && err.Error() == userNotFound
-	if !isUnknown && !existedUser.IsOffline {
+	if !errors.Is(err, database.ErrUserNotFound) && !existedUser.IsOffline {
 		return
 	}
 
@@ -391,7 +387,7 @@ func (s *discoveryService) handleAsMember(peer discoveredPeer) {
 	}
 	newUser, err := s.userRepo.Create(user)
 	switch {
-	case err != nil && err.Error() == userAlreadyExists:
+	case errors.Is(err, database.ErrUserAlreadyExists):
 		if _, err := s.identity.UpdateNodeId(user); err != nil {
 			log.Warnf("discovery: source '%s': user %s of node %s: %v", peer.Source, user.Id, pi.ID.String(), err)
 			return

@@ -42,6 +42,7 @@ import (
 	"github.com/Warp-net/warpnet/core/ratelimit"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
@@ -194,7 +195,7 @@ type fakeUserRepo struct {
 }
 
 func newFakeUserRepo() *fakeUserRepo {
-	return &fakeUserRepo{existing: map[string]domain.User{}, users: map[string]domain.User{}, getErr: errors.New("user not found")}
+	return &fakeUserRepo{existing: map[string]domain.User{}, users: map[string]domain.User{}, getErr: database.ErrUserNotFound}
 }
 
 func (f *fakeUserRepo) Create(user domain.User) (domain.User, error) {
@@ -573,7 +574,7 @@ func TestHandleAsMember_ExistingUserIsUpdatedNotDuplicated(t *testing.T) {
 
 	node.infoResp = infoJSON(t, warpnet.NodeInfo{OwnerId: "remote-owner"})
 	node.userResp = []byte(`{"id":"remote-owner","username":"remote"}`)
-	users.createErr = errors.New("user already exists")
+	users.createErr = database.ErrUserAlreadyExists
 
 	s.handleAsMember(discovered(peerID))
 
@@ -618,7 +619,7 @@ func TestHandleAsMember_NotifiesOwnerOfNewUser(t *testing.T) {
 		},
 		"known user": {
 			userResp:  `{"id":"remote-owner","username":"remote"}`,
-			createErr: errors.New("user already exists"),
+			createErr: database.ErrUserAlreadyExists,
 		},
 		"failed create": {
 			userResp:  `{"id":"remote-owner","username":"remote"}`,
@@ -822,7 +823,7 @@ func TestHandleAsMember_KeepsABlockedUserBlockedOnItsNewNode(t *testing.T) {
 			userJSON, err := json.Marshal(moved)
 			require.NoError(t, err)
 			node.userResp = userJSON
-			users.createErr = errors.New("user already exists")
+			users.createErr = database.ErrUserAlreadyExists
 			users.users["remote-owner"] = domain.User{Id: "remote-owner", NodeId: from}
 
 			s.handleAsMember(discovered(to))
@@ -858,7 +859,7 @@ func TestHandleAsMember_NeverFollowsAnUnsignedNodeIdChange(t *testing.T) {
 	userJSON, err := json.Marshal(moved)
 	require.NoError(t, err)
 	node.userResp = userJSON
-	users.createErr = errors.New("user already exists")
+	users.createErr = database.ErrUserAlreadyExists
 	users.users["remote-owner"] = domain.User{Id: "remote-owner", NodeId: from}
 
 	s.handleAsMember(discovered(to))
@@ -877,7 +878,7 @@ func TestHandleAsMember_AnotherNodeNeverChangesTheOwnersNodeId(t *testing.T) {
 	userJSON, err := json.Marshal(moved)
 	require.NoError(t, err)
 	node.userResp = userJSON
-	users.createErr = errors.New("user already exists")
+	users.createErr = database.ErrUserAlreadyExists
 
 	s.handleAsMember(discovered(peerID))
 
