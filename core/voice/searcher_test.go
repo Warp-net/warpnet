@@ -195,12 +195,12 @@ func (testCircle) IsBlocked(_, userId string) (bool, error) {
 	return strings.HasPrefix(userId, "blocked"), nil
 }
 
-func newTestSearcher(voices ...domain.Voice) *Searcher {
+func newTestSearcher(voices ...domain.Voice) *searcher {
 	repo := &memoryStore{voices: voices}
 	return newSearcher("me", repo, newCircle("me", testCircle{}, testCircle{}), newOwnMarks("me", repo, newCopiedVoices("me", nil)))
 }
 
-func newTestPeers(connected ...string) *SearchPeers {
+func newTestPeers(connected ...string) *searchPeers {
 	peers := peersOf(connected)
 	return newSearchPeers(peers, peers, newCircle("me", testCircle{}, testCircle{}))
 }
@@ -267,7 +267,7 @@ func TestSearchPeers_FollowedUsersGoFirst(t *testing.T) {
 		connected = append(connected, fmt.Sprintf("stranger%d", i))
 	}
 	connected = append(connected, "friend1", "friend2", "friend3")
-	users, err := newTestPeers(connected...).Choose("маяк")
+	users, err := newTestPeers(connected...).ChooseSearchPeers("маяк")
 	require.NoError(t, err)
 	require.Len(t, users, maxAskedUsers)
 	for i, user := range users {
@@ -282,15 +282,15 @@ func TestSearchPeers_FollowedUsersGoFirst(t *testing.T) {
 func TestSearchPeers_AskingIsLimited(t *testing.T) {
 	peers := newTestPeers("friend")
 	for _, query := range []string{"ма", "на из"} {
-		_, err := peers.Choose(query)
+		_, err := peers.ChooseSearchPeers(query)
 		require.ErrorIs(t, err, ErrShortQuery)
 	}
 	for range ownSearchesBurst {
-		users, err := peers.Choose("маяк")
+		users, err := peers.ChooseSearchPeers("маяк")
 		require.NoError(t, err)
 		require.Len(t, users, 1)
 	}
-	_, err := peers.Choose("маяк")
+	_, err := peers.ChooseSearchPeers("маяк")
 	require.ErrorIs(t, err, ErrTooManySearches)
 }
 

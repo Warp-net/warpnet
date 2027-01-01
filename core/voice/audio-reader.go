@@ -54,18 +54,18 @@ type AudioStorer interface {
 	GetAudio(audioKey string) ([]byte, error)
 }
 
-// AudioReader gives audio in chunks.
-type AudioReader struct {
+// audioReader gives audio in chunks.
+type audioReader struct {
 	ownerId   string
 	repo      AudioStorer
-	downloads *Downloads
+	downloads *downloads
 
 	mx   sync.Mutex
 	open *expirable.LRU[string, []byte]
 }
 
-func newAudioReader(ownerId string, repo AudioStorer, downloads *Downloads) *AudioReader {
-	return &AudioReader{
+func newAudioReader(ownerId string, repo AudioStorer, downloads *downloads) *audioReader {
+	return &audioReader{
 		ownerId:   ownerId,
 		repo:      repo,
 		downloads: downloads,
@@ -73,8 +73,8 @@ func newAudioReader(ownerId string, repo AudioStorer, downloads *Downloads) *Aud
 	}
 }
 
-// ReadOwn gives a chunk of an own voice.
-func (r *AudioReader) ReadOwn(audioKey string, offset int64) (event.VoiceAudioResponse, error) {
+// ReadOwnAudio gives a chunk of an own voice.
+func (r *audioReader) ReadOwnAudio(audioKey string, offset int64) (event.VoiceAudioResponse, error) {
 	own, err := r.repo.FindVoiceByAudio(r.ownerId, audioKey)
 	if err != nil {
 		return event.VoiceAudioResponse{}, err
@@ -89,17 +89,17 @@ func (r *AudioReader) ReadOwn(audioKey string, offset int64) (event.VoiceAudioRe
 	return readAudioChunk(data, offset)
 }
 
-// Read gives a chunk of an own voice or of a downloaded one. It fails with ErrNotDownloaded while more has to
+// ReadAudio gives a chunk of an own voice or of a downloaded one. It fails with ErrNotDownloaded while more has to
 // be downloaded.
-func (r *AudioReader) Read(audioKey string, offset int64) (event.VoiceAudioResponse, error) {
-	chunk, err := r.ReadOwn(audioKey, offset)
+func (r *audioReader) ReadAudio(audioKey string, offset int64) (event.VoiceAudioResponse, error) {
+	chunk, err := r.ReadOwnAudio(audioKey, offset)
 	if errors.Is(err, database.ErrVoiceNotFound) {
 		return r.downloads.read(audioKey, offset)
 	}
 	return chunk, err
 }
 
-func (r *AudioReader) load(audioKey string) ([]byte, error) {
+func (r *audioReader) load(audioKey string) ([]byte, error) {
 	r.mx.Lock()
 	defer r.mx.Unlock()
 	if data, ok := r.open.Get(audioKey); ok {

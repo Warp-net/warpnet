@@ -54,16 +54,16 @@ type PeersLister interface {
 	Peers() []warpnet.WarpPeerID
 }
 
-// SearchPeers chooses whom to ask when the owner searches.
-type SearchPeers struct {
+// searchPeers chooses whom to ask when the owner searches.
+type searchPeers struct {
 	peers   PeersLister
 	users   NodeUserFetcher
 	circle  *circle
 	limiter *rate.Limiter
 }
 
-func newSearchPeers(peers PeersLister, users NodeUserFetcher, circle *circle) *SearchPeers {
-	return &SearchPeers{
+func newSearchPeers(peers PeersLister, users NodeUserFetcher, circle *circle) *searchPeers {
+	return &searchPeers{
 		peers:   peers,
 		users:   users,
 		circle:  circle,
@@ -71,9 +71,9 @@ func newSearchPeers(peers PeersLister, users NodeUserFetcher, circle *circle) *S
 	}
 }
 
-// Choose returns the users with connected nodes, the followed ones first. It fails after too many searches in
+// ChooseSearchPeers returns the users with connected nodes, the followed ones first. It fails after too many searches in
 // a row: the other nodes would refuse them anyway.
-func (p *SearchPeers) Choose(query string) ([]domain.User, error) {
+func (p *searchPeers) ChooseSearchPeers(query string) ([]domain.User, error) {
 	if !isLongEnough(query) || len(newQueryTags(query)) == 0 {
 		return nil, ErrShortQuery
 	}

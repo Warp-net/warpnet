@@ -62,13 +62,13 @@ func (h haveAudio) Get(userId string) (domain.User, error) {
 
 func (h haveAudio) GetByNodeID(nodeId string) (domain.User, error) { return h.Get(nodeId) }
 
-func newTestDownloads(userIds ...string) *Downloads {
+func newTestDownloads(userIds ...string) *downloads {
 	users := haveAudio{userIds: userIds}
 	return newDownloads(newHolders(me, users, users), newCopiedVoices(me, users))
 }
 
 // requestAll asks the nodes for the audio they have until it is whole or an error comes.
-func requestAll(t *testing.T, ds *Downloads, key string, nodes map[string][]byte) (asked []string, err error) {
+func requestAll(t *testing.T, ds *downloads, key string, nodes map[string][]byte) (asked []string, err error) {
 	t.Helper()
 	for {
 		request, err := ds.NextRequest("unknown", key)
@@ -78,7 +78,7 @@ func requestAll(t *testing.T, ds *Downloads, key string, nodes map[string][]byte
 		asked = append(asked, request.NodeId)
 		chunk, err := readAudioChunk(nodes[request.NodeId], request.Event.Offset)
 		if err != nil {
-			ds.Fail(request, warpnet.ErrNodeIsOffline)
+			ds.FailRequest(request, warpnet.ErrNodeIsOffline)
 			continue
 		}
 		isWhole, err := ds.AddResponse(request, marshal(t, chunk))
@@ -88,7 +88,7 @@ func requestAll(t *testing.T, ds *Downloads, key string, nodes map[string][]byte
 	}
 }
 
-func readAll(t *testing.T, ds *Downloads, key string) (data []byte) {
+func readAll(t *testing.T, ds *downloads, key string) (data []byte) {
 	t.Helper()
 	for {
 		chunk, err := ds.read(key, int64(len(data)))
@@ -132,7 +132,7 @@ func TestDownloads_WhyNobodyGaveTheAudio(t *testing.T) {
 		request, err = ds.NextRequest("unknown", "key")
 		require.NoError(t, err)
 		require.Equal(t, "away", request.NodeId)
-		ds.Fail(request, warpnet.ErrNodeIsOffline)
+		ds.FailRequest(request, warpnet.ErrNodeIsOffline)
 		_, err = ds.NextRequest("unknown", "key")
 		require.ErrorIs(t, err, ErrNodeBusy)
 	}
@@ -220,7 +220,7 @@ func TestDownloads_TwoBrokenNodesDoNotKeepItGoing(t *testing.T) {
 			require.NoError(t, err)
 			continue
 		}
-		ds.Fail(request, warpnet.ErrNodeIsOffline)
+		ds.FailRequest(request, warpnet.ErrNodeIsOffline)
 	}
 	t.Fatal("the nodes are asked in circles")
 }

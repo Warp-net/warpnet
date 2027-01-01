@@ -36,14 +36,14 @@ import (
 
 const statusTTL = 150 * time.Second
 
-// Status is the voice the owner listens to now and lets others see.
-type Status struct {
+// status is the voice the owner listens to now and lets others see.
+type status struct {
 	mx    sync.Mutex
 	voice *domain.Voice
 	until time.Time
 }
 
-func (s *Status) Set(voice *domain.Voice) error {
+func (s *status) SetStatus(voice *domain.Voice) error {
 	s.mx.Lock()
 	defer s.mx.Unlock()
 	if voice == nil {
@@ -58,7 +58,7 @@ func (s *Status) Set(voice *domain.Voice) error {
 	return nil
 }
 
-func (s *Status) Get() *domain.Voice {
+func (s *status) GetStatus() *domain.Voice {
 	s.mx.Lock()
 	defer s.mx.Unlock()
 	if s.voice == nil || time.Now().After(s.until) {

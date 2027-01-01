@@ -44,8 +44,8 @@ const (
 	keptVoicesTTL     = 10 * time.Minute
 )
 
-// Searcher looks for voices among those of the owner and those seen or found on other nodes.
-type Searcher struct {
+// searcher looks for voices among those of the owner and those seen or found on other nodes.
+type searcher struct {
 	ownerId string
 	index   *searchIndex
 	circle  *circle
@@ -53,8 +53,8 @@ type Searcher struct {
 	found   *expirable.LRU[string, domain.Voice]
 }
 
-func newSearcher(ownerId string, repo SearchStorer, circle *circle, marks *ownMarks) *Searcher {
-	return &Searcher{
+func newSearcher(ownerId string, repo SearchStorer, circle *circle, marks *ownMarks) *searcher {
+	return &searcher{
 		ownerId: ownerId,
 		index:   newSearchIndex(repo),
 		circle:  circle,
@@ -65,7 +65,7 @@ func newSearcher(ownerId string, repo SearchStorer, circle *circle, marks *ownMa
 
 // SearchKnown looks among the voices this node has seen or found, and tells those of the owner and the
 // followed users from those of strangers.
-func (s *Searcher) SearchKnown(query string) (event.FoundVoicesResponse, error) {
+func (s *searcher) SearchKnown(query string) (event.FoundVoicesResponse, error) {
 	known, err := s.index.list()
 	if err != nil {
 		return event.FoundVoicesResponse{}, err
@@ -96,7 +96,7 @@ func (s *Searcher) SearchKnown(query string) (event.FoundVoicesResponse, error) 
 }
 
 // SearchOwn responds to another node: only the voices of the owner are searched.
-func (s *Searcher) SearchOwn(query string) (event.SearchVoicesResponse, error) {
+func (s *searcher) SearchOwn(query string) (event.SearchVoicesResponse, error) {
 	known, err := s.index.list()
 	if err != nil {
 		return event.SearchVoicesResponse{}, err
@@ -111,7 +111,7 @@ func (s *Searcher) SearchOwn(query string) (event.SearchVoicesResponse, error) {
 }
 
 // AddFound remembers the voices from the response of the user's node, for this search and those that follow.
-func (s *Searcher) AddFound(userId string, resp []byte) {
+func (s *searcher) AddFound(userId string, resp []byte) {
 	var found event.SearchVoicesResponse
 	if err := readResponse(resp, &found); err != nil {
 		log.Debugf("voices: searching at the node of %s: %v", userId, err)
@@ -122,7 +122,7 @@ func (s *Searcher) AddFound(userId string, resp []byte) {
 	}
 }
 
-func (s *Searcher) rank(tags []audioTag, voices []indexedVoice) []domain.Voice {
+func (s *searcher) rank(tags []audioTag, voices []indexedVoice) []domain.Voice {
 	ranked := mergeAndRank(tags, voices, s.circle.isNear)
 	return s.marks.markAll(ranked)
 }

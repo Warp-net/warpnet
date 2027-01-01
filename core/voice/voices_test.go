@@ -82,7 +82,7 @@ func newTestVoices(t *testing.T) (*Voices, *database.VoiceRepo) {
 	require.NoError(t, database.NewAuthRepo(db, "test").Authenticate("test", "test"))
 	repo := database.NewVoiceRepo(db)
 	voices := NewVoices(me, repo, haveAudio{}, onlyFriend{}, nil, nil, db.Path())
-	voices.Library.space.minFree = 0
+	voices.library.space.minFree = 0
 	return voices, repo
 }
 
@@ -98,7 +98,7 @@ func TestForeignVoices_AreCheckedAndRemembered(t *testing.T) {
 	good := newTestVoice(newTestAudio(10))
 	good.IsCopying, good.UserId = true, "liar"
 	resp := marshal(t, event.VoicesResponse{Voices: []domain.Voice{good, {Id: "../x"}}, Total: 5, Cursor: "2"})
-	page, err := voices.Foreign.ReadPage(friend, nil, resp)
+	page, err := voices.ReadVoicesPage(friend, nil, resp)
 	require.NoError(t, err)
 	require.Len(t, page.Voices, 1)
 	require.Equal(t, friend, page.Voices[0].UserId)
@@ -106,15 +106,15 @@ func TestForeignVoices_AreCheckedAndRemembered(t *testing.T) {
 	require.Equal(t, "2", page.Cursor)
 	require.Equal(t, 5, page.Total)
 
-	stored, err := voices.Foreign.List(friend, nil, nil)
+	stored, err := voices.ListForeignVoices(friend, nil, nil)
 	require.NoError(t, err)
 	require.Len(t, stored.Voices, 1)
 
 	last, broken := "2", "x"
-	page, err = voices.Foreign.ReadPage(friend, &last, marshal(t, event.VoicesResponse{Total: 2, Cursor: event.EndCursor}))
+	page, err = voices.ReadVoicesPage(friend, &last, marshal(t, event.VoicesResponse{Total: 2, Cursor: event.EndCursor}))
 	require.NoError(t, err)
 	require.Equal(t, event.EndCursor, page.Cursor)
-	_, err = voices.Foreign.ReadPage(friend, &broken, resp)
+	_, err = voices.ReadVoicesPage(friend, &broken, resp)
 	require.Error(t, err)
 }
 
@@ -122,98 +122,98 @@ func TestCopies_AudioComesInChunks(t *testing.T) {
 	voices, _ := newTestVoices(t)
 	data := newTestAudio(units.MiB)
 	source := newTestVoice(data)
-	copied, err := voices.Library.Copy(source)
+	copied, err := voices.Copy(source)
 	require.NoError(t, err)
 	require.False(t, copied.IsDuplicate)
 	require.True(t, copied.Voice.IsCopying)
-	require.Equal(t, []domain.Voice{copied.Voice}, voices.Copies.ListUnfinished([]domain.Voice{source, copied.Voice}))
+	require.Equal(t, []domain.Voice{copied.Voice}, voices.ListUnfinished([]domain.Voice{source, copied.Voice}))
 	require.Equal(t, me, copied.Voice.UserId)
 	require.Equal(t, friend, copied.Voice.SourceUserId)
 	require.NotEqual(t, source.Id, copied.Voice.Id)
-	seen, err := voices.Foreign.ReadVoice(friend, source.Id, marshal(t, source))
+	seen, err := voices.ReadVoice(friend, source.Id, marshal(t, source))
 	require.NoError(t, err)
 	require.True(t, seen.IsCopying)
-	_, err = voices.Library.GetReadyVoice(copied.Voice.Id)
+	_, err = voices.GetReadyVoice(copied.Voice.Id)
 	require.ErrorIs(t, err, database.ErrVoiceNotFound)
-	_, err = voices.Audio.ReadOwn(source.AudioKey, 0)
+	_, err = voices.ReadOwnAudio(source.AudioKey, 0)
 	require.ErrorIs(t, err, database.ErrVoiceNotFound)
-	_, err = voices.Audio.Read(source.AudioKey, 0)
+	_, err = voices.ReadAudio(source.AudioKey, 0)
 	require.ErrorIs(t, err, ErrNotDownloaded)
 
-	request, err := voices.Copies.NextRequest(copied.Voice.Id)
+	request, err := voices.NextCopyRequest(copied.Voice.Id)
 	require.NoError(t, err)
 	require.Equal(t, friend, request.NodeId)
-	_, err = voices.Copies.NextRequest(copied.Voice.Id)
+	_, err = voices.NextCopyRequest(copied.Voice.Id)
 	require.ErrorIs(t, err, ErrCopyBusy)
-	voices.Copies.Fail(request, warpnet.ErrNodeIsOffline)
-	_, err = voices.Copies.NextRequest(copied.Voice.Id)
+	voices.FailRequest(request, warpnet.ErrNodeIsOffline)
+	_, err = voices.NextCopyRequest(copied.Voice.Id)
 	require.ErrorIs(t, err, ErrOwnerOffline)
-	waiting, err := voices.Library.GetVoice(copied.Voice.Id)
+	waiting, err := voices.GetOwnVoice(copied.Voice.Id)
 	require.NoError(t, err)
 	require.True(t, waiting.IsWaiting)
 
-	request, err = voices.Copies.NextRequest(copied.Voice.Id)
+	request, err = voices.NextCopyRequest(copied.Voice.Id)
 	require.NoError(t, err)
 	busy := event.ResponseError{Code: event.RateLimitErrorCode, Message: "slow down"}
-	_, err = voices.Copies.AddResponse(request, marshal(t, busy))
+	_, err = voices.AddResponse(request, marshal(t, busy))
 	require.NoError(t, err)
-	waiting, err = voices.Library.GetVoice(copied.Voice.Id)
+	waiting, err = voices.GetOwnVoice(copied.Voice.Id)
 	require.NoError(t, err)
 	require.True(t, waiting.IsWaiting)
-	_, err = voices.Copies.NextRequest(copied.Voice.Id)
+	_, err = voices.NextCopyRequest(copied.Voice.Id)
 	require.ErrorIs(t, err, ErrNodeBusy)
 
 	for isWhole := false; !isWhole; {
-		request, err = voices.Copies.NextRequest(copied.Voice.Id)
+		request, err = voices.NextCopyRequest(copied.Voice.Id)
 		require.NoError(t, err)
-		isWhole, err = voices.Copies.AddResponse(request, respondWith(t, request, data))
+		isWhole, err = voices.AddResponse(request, respondWith(t, request, data))
 		require.NoError(t, err)
-		current, err := voices.Library.GetVoice(copied.Voice.Id)
+		current, err := voices.GetOwnVoice(copied.Voice.Id)
 		require.NoError(t, err)
 		require.False(t, current.IsWaiting)
 	}
-	require.Zero(t, voices.Downloads.active.Len())
-	_, err = voices.Copies.NextRequest(copied.Voice.Id)
+	require.Zero(t, voices.active.Len())
+	_, err = voices.NextCopyRequest(copied.Voice.Id)
 	require.ErrorIs(t, err, ErrCopyReady)
-	again, err := voices.Library.Copy(source)
+	again, err := voices.Copy(source)
 	require.NoError(t, err)
 	require.True(t, again.IsDuplicate)
 	require.Equal(t, copied.Voice.Id, again.Voice.Id)
 	require.False(t, again.Voice.IsCopying)
-	seen, err = voices.Foreign.ReadVoice(friend, source.Id, marshal(t, source))
+	seen, err = voices.ReadVoice(friend, source.Id, marshal(t, source))
 	require.NoError(t, err)
 	require.True(t, seen.IsAdded)
 
-	first, err := voices.Audio.Read(source.AudioKey, 0)
+	first, err := voices.ReadAudio(source.AudioKey, 0)
 	require.NoError(t, err)
-	rest, err := voices.Audio.ReadOwn(source.AudioKey, int64(len(first.Data)))
+	rest, err := voices.ReadOwnAudio(source.AudioKey, int64(len(first.Data)))
 	require.NoError(t, err)
 	require.Equal(t, data, append(bytes.Clone(first.Data), rest.Data...))
-	_, err = voices.Audio.Read(source.AudioKey, units.MiB)
+	_, err = voices.ReadAudio(source.AudioKey, units.MiB)
 	require.ErrorIs(t, err, ErrBadOffset)
 }
 
 func TestCopies_StopWhenTheVoiceIsDeletedOrTheDiskIsFull(t *testing.T) {
 	voices, repo := newTestVoices(t)
 	data := newTestAudio(10)
-	copied, err := voices.Library.Copy(newTestVoice(data))
+	copied, err := voices.Copy(newTestVoice(data))
 	require.NoError(t, err)
-	request, err := voices.Copies.NextRequest(copied.Voice.Id)
+	request, err := voices.NextCopyRequest(copied.Voice.Id)
 	require.NoError(t, err)
 	require.NoError(t, repo.DeleteVoice(me, copied.Voice.Id))
-	_, err = voices.Copies.AddResponse(request, respondWith(t, request, data))
+	_, err = voices.AddResponse(request, respondWith(t, request, data))
 	require.NoError(t, err)
 	_, err = repo.GetAudio(copied.Voice.AudioKey)
 	require.ErrorIs(t, err, database.ErrAudioNotFound)
-	_, err = voices.Copies.NextRequest(copied.Voice.Id)
+	_, err = voices.NextCopyRequest(copied.Voice.Id)
 	require.ErrorIs(t, err, database.ErrVoiceNotFound)
 
-	copied, err = voices.Library.Copy(newTestVoice(newTestAudio(20)))
+	copied, err = voices.Copy(newTestVoice(newTestAudio(20)))
 	require.NoError(t, err)
-	voices.Library.space.minFree = math.MaxUint64
-	_, err = voices.Copies.NextRequest(copied.Voice.Id)
+	voices.library.space.minFree = math.MaxUint64
+	_, err = voices.NextCopyRequest(copied.Voice.Id)
 	require.ErrorIs(t, err, ErrLowDiskSpace)
-	_, err = voices.Library.Copy(newTestVoice(newTestAudio(30)))
+	_, err = voices.Copy(newTestVoice(newTestAudio(30)))
 	require.ErrorIs(t, err, ErrLowDiskSpace)
 }
 
@@ -221,7 +221,7 @@ func TestLibrary_CopyRefuses(t *testing.T) {
 	voices, _ := newTestVoices(t)
 	own := newTestVoice(newTestAudio(10))
 	own.UserId = me
-	_, err := voices.Library.Copy(own)
+	_, err := voices.Copy(own)
 	require.ErrorIs(t, err, ErrAlreadyOwn)
 	for name, change := range map[string]func(v *domain.Voice){
 		"id":       func(v *domain.Voice) { v.Id = "../" },
@@ -233,7 +233,7 @@ func TestLibrary_CopyRefuses(t *testing.T) {
 	} {
 		voice := newTestVoice(newTestAudio(10))
 		change(&voice)
-		_, err := voices.Library.Copy(voice)
+		_, err := voices.Copy(voice)
 		require.ErrorIs(t, err, ErrMalformedVoice, name)
 	}
 }
@@ -242,10 +242,10 @@ func TestUpdates_ComeOnlyFromFollowed(t *testing.T) {
 	voices, _ := newTestVoices(t)
 	voice := newTestVoice(newTestAudio(10))
 	voice.CreatedAt = time.Now().Add(1000 * time.Hour)
-	require.NoError(t, voices.Updates.Add("stranger", []domain.Voice{voice}))
-	require.NoError(t, voices.Updates.Add(friend, []domain.Voice{voice, {Id: "../x"}}))
+	require.NoError(t, voices.AddUpdates("stranger", []domain.Voice{voice}))
+	require.NoError(t, voices.AddUpdates(friend, []domain.Voice{voice, {Id: "../x"}}))
 
-	updates, err := voices.Updates.List(nil, nil)
+	updates, err := voices.ListUpdates(nil, nil)
 	require.NoError(t, err)
 	require.Len(t, updates.Voices, 1)
 	require.Equal(t, friend, updates.Voices[0].UserId)
@@ -254,33 +254,33 @@ func TestUpdates_ComeOnlyFromFollowed(t *testing.T) {
 }
 
 func TestStatus(t *testing.T) {
-	status := &Status{}
+	own := &status{}
 	voice := newTestVoice(newTestAudio(10))
-	require.Error(t, status.Set(&domain.Voice{Id: "x"}))
-	require.Nil(t, status.Get())
+	require.Error(t, own.SetStatus(&domain.Voice{Id: "x"}))
+	require.Nil(t, own.GetStatus())
 
-	require.NoError(t, status.Set(&voice))
-	require.Equal(t, voice.Id, status.Get().Id)
-	status.until = time.Now().Add(-time.Second)
-	require.Nil(t, status.Get())
-	require.NoError(t, status.Set(&voice))
-	require.NoError(t, status.Set(nil))
-	require.Nil(t, status.Get())
+	require.NoError(t, own.SetStatus(&voice))
+	require.Equal(t, voice.Id, own.GetStatus().Id)
+	own.until = time.Now().Add(-time.Second)
+	require.Nil(t, own.GetStatus())
+	require.NoError(t, own.SetStatus(&voice))
+	require.NoError(t, own.SetStatus(nil))
+	require.Nil(t, own.GetStatus())
 }
 
 func TestForeignVoices_ResponsesAreChecked(t *testing.T) {
 	voices, _ := newTestVoices(t)
 	theirs := newTestVoice(newTestAudio(10))
-	_, err := voices.Foreign.ReadVoice(friend, "other", marshal(t, theirs))
+	_, err := voices.ReadVoice(friend, "other", marshal(t, theirs))
 	require.ErrorIs(t, err, ErrWrongVoice)
-	_, err = voices.Foreign.ReadVoice(friend, theirs.Id, marshal(t, event.ResponseError{Code: event.RateLimitErrorCode, Message: "x"}))
+	_, err = voices.ReadVoice(friend, theirs.Id, marshal(t, event.ResponseError{Code: event.RateLimitErrorCode, Message: "x"}))
 	require.ErrorIs(t, err, ErrNodeBusy)
-	status, err := voices.Foreign.ReadStatus(friend, marshal(t, event.VoiceStatusResponse{Voice: &theirs}))
+	status, err := voices.ReadStatus(friend, marshal(t, event.VoiceStatusResponse{Voice: &theirs}))
 	require.NoError(t, err)
 	require.Equal(t, theirs.Id, status.Voice.Id)
-	status, err = voices.Foreign.ReadStatus(friend, marshal(t, event.VoiceStatusResponse{}))
+	status, err = voices.ReadStatus(friend, marshal(t, event.VoiceStatusResponse{}))
 	require.NoError(t, err)
 	require.Equal(t, event.VoiceStatusResponse{UserId: friend}, status)
-	_, err = voices.Foreign.ReadStatus(friend, marshal(t, event.VoiceStatusResponse{Voice: &domain.Voice{Id: "x"}}))
+	_, err = voices.ReadStatus(friend, marshal(t, event.VoiceStatusResponse{Voice: &domain.Voice{Id: "x"}}))
 	require.ErrorIs(t, err, ErrMalformedVoice)
 }

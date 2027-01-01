@@ -49,19 +49,19 @@ type ForeignStorer interface {
 	SetForeignVoices(userId string, offset int, voices []domain.Voice) error
 }
 
-// ForeignVoices reads what the nodes of other users tell about their voices, and remembers it for the time
+// foreignVoices reads what the nodes of other users tell about their voices, and remembers it for the time
 // they are away.
-type ForeignVoices struct {
+type foreignVoices struct {
 	repo  ForeignStorer
 	marks *ownMarks
 }
 
-func newForeignVoices(repo ForeignStorer, marks *ownMarks) *ForeignVoices {
-	return &ForeignVoices{repo: repo, marks: marks}
+func newForeignVoices(repo ForeignStorer, marks *ownMarks) *foreignVoices {
+	return &foreignVoices{repo: repo, marks: marks}
 }
 
-// List returns the voices of the user that have been seen lately.
-func (f *ForeignVoices) List(userId string, limit *uint64, cursor *string) (event.VoicesResponse, error) {
+// ListForeignVoices returns the voices of the user that have been seen lately.
+func (f *foreignVoices) ListForeignVoices(userId string, limit *uint64, cursor *string) (event.VoicesResponse, error) {
 	page, err := f.repo.ListVoices(userId, limit, cursor)
 	if err != nil {
 		return event.VoicesResponse{}, err
@@ -70,8 +70,8 @@ func (f *ForeignVoices) List(userId string, limit *uint64, cursor *string) (even
 	return event.VoicesResponse{UserId: userId, Voices: voices, Total: page.Total, Cursor: page.Cursor}, nil
 }
 
-// ReadPage checks a page of the user's list and remembers it.
-func (f *ForeignVoices) ReadPage(userId string, cursor *string, resp []byte) (event.VoicesResponse, error) {
+// ReadVoicesPage checks a page of the user's list and remembers it.
+func (f *foreignVoices) ReadVoicesPage(userId string, cursor *string, resp []byte) (event.VoicesResponse, error) {
 	var page event.VoicesResponse
 	if err := readResponse(resp, &page); err != nil {
 		return event.VoicesResponse{}, err
@@ -92,7 +92,7 @@ func (f *ForeignVoices) ReadPage(userId string, cursor *string, resp []byte) (ev
 	return event.VoicesResponse{UserId: userId, Voices: f.marks.markAll(voices), Total: total, Cursor: next}, nil
 }
 
-func (f *ForeignVoices) ReadVoice(userId, voiceId string, resp []byte) (domain.Voice, error) {
+func (f *foreignVoices) ReadVoice(userId, voiceId string, resp []byte) (domain.Voice, error) {
 	var voice domain.Voice
 	if err := readResponse(resp, &voice); err != nil {
 		return domain.Voice{}, err
@@ -108,7 +108,7 @@ func (f *ForeignVoices) ReadVoice(userId, voiceId string, resp []byte) (domain.V
 }
 
 // ReadStatus checks what the user listens to: it may be a voice of somebody else.
-func (f *ForeignVoices) ReadStatus(userId string, resp []byte) (event.VoiceStatusResponse, error) {
+func (f *foreignVoices) ReadStatus(userId string, resp []byte) (event.VoiceStatusResponse, error) {
 	var status event.VoiceStatusResponse
 	if err := readResponse(resp, &status); err != nil {
 		return event.VoiceStatusResponse{}, err

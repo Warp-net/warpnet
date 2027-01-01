@@ -41,19 +41,19 @@ type UpdatesStorer interface {
 	ListUpdates(isFollowed func(authorId string) bool, limit *uint64, cursor *string) (domain.VoicesPage, error)
 }
 
-// Updates are the new voices of the followed users.
-type Updates struct {
+// updates are the new voices of the followed users.
+type updates struct {
 	ownerId string
 	repo    UpdatesStorer
 	circle  *circle
 	marks   *ownMarks
 }
 
-func newUpdates(ownerId string, repo UpdatesStorer, circle *circle, marks *ownMarks) *Updates {
-	return &Updates{ownerId: ownerId, repo: repo, circle: circle, marks: marks}
+func newUpdates(ownerId string, repo UpdatesStorer, circle *circle, marks *ownMarks) *updates {
+	return &updates{ownerId: ownerId, repo: repo, circle: circle, marks: marks}
 }
 
-func (u *Updates) Add(authorId string, voices []domain.Voice) error {
+func (u *updates) AddUpdates(authorId string, voices []domain.Voice) error {
 	if !u.circle.isFollowed(authorId) {
 		return nil
 	}
@@ -68,7 +68,7 @@ func (u *Updates) Add(authorId string, voices []domain.Voice) error {
 	return u.repo.AddUpdates(authorId, voices)
 }
 
-func (u *Updates) List(limit *uint64, cursor *string) (event.VoicesResponse, error) {
+func (u *updates) ListUpdates(limit *uint64, cursor *string) (event.VoicesResponse, error) {
 	page, err := u.repo.ListUpdates(u.circle.isFollowed, limit, cursor)
 	if err != nil {
 		return event.VoicesResponse{}, err

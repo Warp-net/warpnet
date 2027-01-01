@@ -55,8 +55,8 @@ type LibraryStorer interface {
 	ListReadyVoices(userId string, limit *uint64, cursor *string) (domain.VoicesPage, error)
 }
 
-// Library is the voices of the owner.
-type Library struct {
+// library is the voices of the owner.
+type library struct {
 	ownerId string
 	repo    LibraryStorer
 	space   *diskSpace
@@ -64,11 +64,11 @@ type Library struct {
 	mx      sync.Mutex
 }
 
-func newLibrary(ownerId string, repo LibraryStorer, space *diskSpace, marks *ownMarks) *Library {
-	return &Library{ownerId: ownerId, repo: repo, space: space, marks: marks}
+func newLibrary(ownerId string, repo LibraryStorer, space *diskSpace, marks *ownMarks) *library {
+	return &library{ownerId: ownerId, repo: repo, space: space, marks: marks}
 }
 
-func (l *Library) Upload(fileName string, data []byte) (event.UploadVoiceResponse, error) {
+func (l *library) Upload(fileName string, data []byte) (event.UploadVoiceResponse, error) {
 	if len(data) > audio.MaxSize {
 		return event.UploadVoiceResponse{}, ErrTooLargeVoice
 	}
@@ -103,7 +103,7 @@ func (l *Library) Upload(fileName string, data []byte) (event.UploadVoiceRespons
 }
 
 // Copy adds a voice of another user to the own ones. Its audio is still to be downloaded.
-func (l *Library) Copy(source domain.Voice) (event.CopyVoiceResponse, error) {
+func (l *library) Copy(source domain.Voice) (event.CopyVoiceResponse, error) {
 	if source.UserId == l.ownerId {
 		return event.CopyVoiceResponse{}, ErrAlreadyOwn
 	}
@@ -130,7 +130,7 @@ func (l *Library) Copy(source domain.Voice) (event.CopyVoiceResponse, error) {
 	return event.CopyVoiceResponse{Voice: voice}, err
 }
 
-func (l *Library) List(limit *uint64, cursor *string) (event.VoicesResponse, error) {
+func (l *library) ListOwnVoices(limit *uint64, cursor *string) (event.VoicesResponse, error) {
 	page, err := l.repo.ListVoices(l.ownerId, limit, cursor)
 	if err != nil {
 		return event.VoicesResponse{}, err
@@ -139,8 +139,8 @@ func (l *Library) List(limit *uint64, cursor *string) (event.VoicesResponse, err
 	return event.VoicesResponse{UserId: l.ownerId, Voices: voices, Total: page.Total, Cursor: page.Cursor}, nil
 }
 
-// ListReady gives the voices others may see: those with the audio in place.
-func (l *Library) ListReady(limit *uint64, cursor *string) (event.VoicesResponse, error) {
+// ListReadyVoices gives the voices others may see: those with the audio in place.
+func (l *library) ListReadyVoices(limit *uint64, cursor *string) (event.VoicesResponse, error) {
 	page, err := l.repo.ListReadyVoices(l.ownerId, limit, cursor)
 	if err != nil {
 		return event.VoicesResponse{}, err
@@ -148,7 +148,7 @@ func (l *Library) ListReady(limit *uint64, cursor *string) (event.VoicesResponse
 	return event.VoicesResponse{UserId: l.ownerId, Voices: page.Voices, Total: page.Total, Cursor: page.Cursor}, nil
 }
 
-func (l *Library) GetVoice(voiceId string) (domain.Voice, error) {
+func (l *library) GetOwnVoice(voiceId string) (domain.Voice, error) {
 	own, err := l.repo.GetVoice(l.ownerId, voiceId)
 	if err != nil {
 		return domain.Voice{}, err
@@ -157,7 +157,7 @@ func (l *Library) GetVoice(voiceId string) (domain.Voice, error) {
 }
 
 // GetReadyVoice gives an own voice others may see: one with the audio in place.
-func (l *Library) GetReadyVoice(voiceId string) (domain.Voice, error) {
+func (l *library) GetReadyVoice(voiceId string) (domain.Voice, error) {
 	own, err := l.repo.GetVoice(l.ownerId, voiceId)
 	if err == nil && own.IsCopying {
 		return domain.Voice{}, database.ErrVoiceNotFound
@@ -165,7 +165,7 @@ func (l *Library) GetReadyVoice(voiceId string) (domain.Voice, error) {
 	return own, err
 }
 
-func (l *Library) add(voice domain.Voice, data []byte) (domain.Voice, error) {
+func (l *library) add(voice domain.Voice, data []byte) (domain.Voice, error) {
 	if err := l.space.check(); err != nil {
 		return domain.Voice{}, err
 	}

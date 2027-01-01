@@ -49,31 +49,28 @@ type CopyStorer interface {
 	SetAudio(userId, voiceId string, audio []byte) (domain.Voice, error)
 }
 
-// Copies downloads the audio of the voices the owner has copied, each of them once at a time.
-type Copies struct {
+// copies downloads the audio of the voices the owner has copied, each of them once at a time.
+type copies struct {
 	ownerId   string
 	repo      CopyStorer
 	space     *diskSpace
-	downloads *Downloads
+	downloads *downloads
 	copied    *copiedVoices
-
 	mx        sync.Mutex
-	requested *expirable.LRU[string, struct{}]
 }
 
-func newCopies(ownerId string, repo CopyStorer, space *diskSpace, downloads *Downloads, copied *copiedVoices) *Copies {
-	return &Copies{
+func newCopies(ownerId string, repo CopyStorer, space *diskSpace, downloads *downloads, copied *copiedVoices) *copies {
+	return &copies{
 		ownerId:   ownerId,
 		repo:      repo,
 		space:     space,
 		downloads: downloads,
 		copied:    copied,
-		requested: expirable.NewLRU[string, struct{}](0, nil, downloadTTL),
 	}
 }
 
 // ListUnfinished leaves the voices whose audio is still to be downloaded.
-func (c *Copies) ListUnfinished(voices []domain.Voice) (unfinished []domain.Voice) {
+func (c *copies) ListUnfinished(voices []domain.Voice) (unfinished []domain.Voice) {
 	for _, voice := range voices {
 		if voice.UserId == c.ownerId && voice.IsCopying {
 			unfinished = append(unfinished, voice)
@@ -82,9 +79,9 @@ func (c *Copies) ListUnfinished(voices []domain.Voice) (unfinished []domain.Voic
 	return unfinished
 }
 
-// NextRequest tells what to ask for next. It fails if there is nothing to ask for now. When nobody can give
+// NextCopyRequest tells what to ask for next. It fails if there is nothing to ask for now. When nobody can give
 // the audio, the copy waits.
-func (c *Copies) NextRequest(voiceId string) (AudioRequest, error) {
+func (c *copies) NextCopyRequest(voiceId string) (AudioRequest, error) {
 	copied, err := c.repo.GetVoice(c.ownerId, voiceId)
 	if err != nil {
 		return AudioRequest{}, err
@@ -98,12 +95,12 @@ func (c *Copies) NextRequest(voiceId string) (AudioRequest, error) {
 
 	c.mx.Lock()
 	defer c.mx.Unlock()
-	if c.requested.Contains(copied.AudioKey) {
+	if c.copied.isRequested(copied.AudioKey) {
 		return AudioRequest{}, ErrCopyBusy
 	}
 	request, err := c.downloads.NextRequest(copied.SourceUserId, copied.AudioKey)
 	if err == nil {
-		c.requested.Add(copied.AudioKey, struct{}{})
+		c.copied.request(copied.AudioKey)
 		return request, nil
 	}
 	log.Warnf("voices: copying %s from %s: %v", voiceId, copied.SourceUserId, err)
@@ -111,21 +108,13 @@ func (c *Copies) NextRequest(voiceId string) (AudioRequest, error) {
 	return AudioRequest{}, err
 }
 
-func (c *Copies) AddResponse(request AudioRequest, resp []byte) (isWhole bool, err error) {
-	defer c.requested.Remove(request.Event.AudioKey)
-	return c.downloads.AddResponse(request, resp)
-}
-
-func (c *Copies) Fail(request AudioRequest, reason error) {
-	defer c.requested.Remove(request.Event.AudioKey)
-	c.downloads.Fail(request, reason)
-}
-
-// copiedVoices knows which copies wait for somebody who can give their audio, and stores the audio that has come.
+// copiedVoices knows which copies are being asked for or wait for somebody who can give their audio, and stores
+// the audio that has come.
 type copiedVoices struct {
 	ownerId string
 	repo    CopyStorer
 	waiting *expirable.LRU[string, struct{}]
+	pending *expirable.LRU[string, struct{}]
 }
 
 func newCopiedVoices(ownerId string, repo CopyStorer) *copiedVoices {
@@ -133,7 +122,21 @@ func newCopiedVoices(ownerId string, repo CopyStorer) *copiedVoices {
 		ownerId: ownerId,
 		repo:    repo,
 		waiting: expirable.NewLRU[string, struct{}](0, nil, downloadTTL),
+		pending: expirable.NewLRU[string, struct{}](0, nil, downloadTTL),
 	}
+}
+
+func (c *copiedVoices) request(audioKey string) {
+	c.pending.Add(audioKey, struct{}{})
+}
+
+func (c *copiedVoices) isRequested(audioKey string) bool {
+	return c.pending.Contains(audioKey)
+}
+
+// endRequest lets the next chunk be asked for.
+func (c *copiedVoices) endRequest(audioKey string) {
+	c.pending.Remove(audioKey)
 }
 
 func (c *copiedVoices) wait(audioKey string) {

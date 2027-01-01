@@ -83,9 +83,9 @@ func (d *download) isWhole() bool {
 	return d.size > 0 && int64(len(d.data)) == d.size
 }
 
-// Downloads puts together the audio that comes in chunks, maybe from several nodes, and
+// downloads puts together the audio that comes in chunks, maybe from several nodes, and
 // checks that nobody has replaced it.
-type Downloads struct {
+type downloads struct {
 	holders *holders
 	copied  *copiedVoices
 
@@ -94,8 +94,8 @@ type Downloads struct {
 	distrusted *expirable.LRU[string, struct{}]
 }
 
-func newDownloads(holders *holders, copied *copiedVoices) *Downloads {
-	return &Downloads{
+func newDownloads(holders *holders, copied *copiedVoices) *downloads {
+	return &downloads{
 		holders:    holders,
 		copied:     copied,
 		active:     expirable.NewLRU[string, *download](maxDownloads, nil, downloadTTL),
@@ -105,7 +105,7 @@ func newDownloads(holders *holders, copied *copiedVoices) *Downloads {
 
 // NextRequest tells which node to ask for the next chunk. Once every node that has the audio has failed
 // it returns the reason, and the next call starts over.
-func (ds *Downloads) NextRequest(userId, audioKey string) (AudioRequest, error) {
+func (ds *downloads) NextRequest(userId, audioKey string) (AudioRequest, error) {
 	nodeIds, err := ds.holders.listNodes(userId, audioKey)
 	if err != nil {
 		return AudioRequest{}, err
@@ -130,10 +130,11 @@ func (ds *Downloads) NextRequest(userId, audioKey string) (AudioRequest, error) 
 
 // AddResponse takes the chunk from the response of the node. Only a replaced audio is an error:
 // a node with a wrong response is skipped.
-func (ds *Downloads) AddResponse(request AudioRequest, resp []byte) (isWhole bool, err error) {
+func (ds *downloads) AddResponse(request AudioRequest, resp []byte) (isWhole bool, err error) {
+	defer ds.copied.endRequest(request.Event.AudioKey)
 	var chunk event.VoiceAudioResponse
 	if err := readResponse(resp, &chunk); err != nil {
-		ds.Fail(request, err)
+		ds.FailRequest(request, err)
 		return false, nil
 	}
 
@@ -165,8 +166,9 @@ func (ds *Downloads) AddResponse(request AudioRequest, resp []byte) (isWhole boo
 	return true, err
 }
 
-// Fail leaves the node out until the others have been asked.
-func (ds *Downloads) Fail(request AudioRequest, reason error) {
+// FailRequest leaves the node out until the others have been asked.
+func (ds *downloads) FailRequest(request AudioRequest, reason error) {
+	defer ds.copied.endRequest(request.Event.AudioKey)
 	log.Debugf("voices: a chunk of an audio from %s: %v", request.NodeId, reason)
 	ds.mx.Lock()
 	defer ds.mx.Unlock()
@@ -174,7 +176,7 @@ func (ds *Downloads) Fail(request AudioRequest, reason error) {
 }
 
 // read fails with ErrNotDownloaded while more has to be downloaded.
-func (ds *Downloads) read(audioKey string, offset int64) (event.VoiceAudioResponse, error) {
+func (ds *downloads) read(audioKey string, offset int64) (event.VoiceAudioResponse, error) {
 	ds.mx.Lock()
 	defer ds.mx.Unlock()
 
@@ -197,7 +199,7 @@ func (ds *Downloads) read(audioKey string, offset int64) (event.VoiceAudioRespon
 	return chunk, nil
 }
 
-func (ds *Downloads) drop(d *download) {
+func (ds *downloads) drop(d *download) {
 	log.Warnf("voices: a replaced audio from %v is dropped", d.sources.used)
 	if liar := d.sources.banLiar(); liar != "" {
 		ds.distrusted.Add(liar, struct{}{})
@@ -205,7 +207,7 @@ func (ds *Downloads) drop(d *download) {
 	d.restart()
 }
 
-func (ds *Downloads) get(audioKey string) *download {
+func (ds *downloads) get(audioKey string) *download {
 	if d, ok := ds.active.Get(audioKey); ok {
 		return d
 	}

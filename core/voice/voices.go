@@ -27,17 +27,17 @@ resulting from the use or misuse of this software.
 
 package voice
 
-// Voices are the parts that work with voices over the same storage. Each of them does one thing.
+// Voices is all that a node can do with voices. Inside each part does one thing and has a state of its own.
 type Voices struct {
-	Library   *Library
-	Copies    *Copies
-	Downloads *Downloads
-	Audio     *AudioReader
-	Foreign   *ForeignVoices
-	Searcher  *Searcher
-	Peers     *SearchPeers
-	Updates   *Updates
-	Status    *Status
+	*library
+	*copies
+	*downloads
+	*audioReader
+	*foreignVoices
+	*searcher
+	*searchPeers
+	*updates
+	*status
 }
 
 type Storer interface {
@@ -70,14 +70,14 @@ func NewVoices(
 	circle := newCircle(ownerId, follows, blocks)
 	downloads := newDownloads(newHolders(ownerId, repo, users), copied)
 	return &Voices{
-		Library:   newLibrary(ownerId, repo, space, marks),
-		Copies:    newCopies(ownerId, repo, space, downloads, copied),
-		Downloads: downloads,
-		Audio:     newAudioReader(ownerId, repo, downloads),
-		Foreign:   newForeignVoices(repo, marks),
-		Searcher:  newSearcher(ownerId, repo, circle, marks),
-		Peers:     newSearchPeers(peers, users, circle),
-		Updates:   newUpdates(ownerId, repo, circle, marks),
-		Status:    &Status{},
+		library:       newLibrary(ownerId, repo, space, marks),
+		copies:        newCopies(ownerId, repo, space, downloads, copied),
+		downloads:     downloads,
+		audioReader:   newAudioReader(ownerId, repo, downloads),
+		foreignVoices: newForeignVoices(repo, marks),
+		searcher:      newSearcher(ownerId, repo, circle, marks),
+		searchPeers:   newSearchPeers(peers, users, circle),
+		updates:       newUpdates(ownerId, repo, circle, marks),
+		status:        &status{},
 	}
 }
