@@ -53,12 +53,3 @@ extension [WarpnetVoice] {
       }
   }
 }
-
-extension String {
-  func withoutNames(of voices: [WarpnetVoice]) -> String {
-    guard !voices.isEmpty else { return self }
-    let names = voices.map { Voice($0).name }
-    let lines = components(separatedBy: "\n")
-    return lines.count <= names.count && zip(lines, names).allSatisfy(==) ? "" : self
-  }
-}

@@ -509,7 +509,7 @@ import {hasWalletNetwork, walletOn} from "@/lib/wallet";
 import {extractYoutubeId} from "@/lib/youtube";
 import {createVideoURL, revokeVideoURL} from "@/lib/video";
 import {DEFAULT_REACTION} from "@/lib/emoji";
-import {attachedVoices, textWithoutNames} from "@/lib/attached-voices";
+import {attachedVoices} from "@/lib/attached-voices";
 import {dateLocale, t, tn} from "@/i18n";
 import {acceptsReplies, bridgedInstance, decodeHtmlEntities, isBridgedTweet, tweetNetwork, shortHandle} from "@/lib/network";
 import NetworkIcon from "@/components/NetworkIcon.vue";
@@ -724,7 +724,7 @@ export default {
       return !!this.quote && bigUnits(this.quote.trx) < bigUnits(this.quote.network_fee);
     },
     displayText() {
-      const text = textWithoutNames(this.tweet);
+      const text = (this.tweet && this.tweet.text) || '';
       return this.isBridged ? decodeHtmlEntities(text) : text;
     },
     youtubeId() {

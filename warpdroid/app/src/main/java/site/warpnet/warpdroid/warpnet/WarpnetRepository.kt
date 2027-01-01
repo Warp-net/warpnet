@@ -850,7 +850,7 @@ class WarpnetRepository @Inject constructor(
             WarpnetTweet(
                 id = tweetId,
                 rootId = "",
-                text = sourceText.ifEmpty { sourceVoices.names() },
+                text = sourceText,
                 userId = sourceAuthorId ?: retweeterId,
                 username = sourceUsername.ifBlank { retweeterUsername },
                 parentId = sourceParentId,

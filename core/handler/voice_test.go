@@ -549,11 +549,9 @@ func TestVoice_FollowersLearnTheCorrectedName(t *testing.T) {
 	require.Equal(t, "new", network.published[0].Voices[0].Title)
 }
 
-const voiceLine = "Артист — Запись"
-
-func newAttachableVoice() domain.Voice {
+func newAttachedVoice(userId string) domain.Voice {
 	return domain.Voice{
-		Id: ulid.Make().String(), UserId: "liar", AudioKey: strings.Repeat("a", 64), Speaker: "Артист", Title: "Запись",
+		Id: ulid.Make().String(), UserId: userId, AudioKey: strings.Repeat("a", 64), Speaker: "Артист", Title: "Запись",
 		DurationMs: 1000, Size: 10,
 	}
 }
@@ -595,7 +593,7 @@ func TestVoice_AlbumIsRenamedAndDeletedAsAWhole(t *testing.T) {
 
 func TestVoice_StatusIsSeenByStrangers(t *testing.T) {
 	library := newVoiceLibrary(newVoiceTestRepo(t), newVoiceNetwork())
-	voice := newAttachableVoice()
+	voice := newAttachedVoice("me")
 	get := func(userId string) *domain.Voice {
 		out, err := StreamGetVoiceStatusHandler(library, newVoiceNetwork(), newVoiceNetwork())(marshal(t, event.GetVoiceStatusEvent{UserId: userId}), newStrangerStream())
 		require.NoError(t, err)
@@ -616,11 +614,33 @@ func TestVoice_UpdateIsTakenOnlyFromItsAuthor(t *testing.T) {
 	userRepo, author := authorStream(t)
 	library := newVoiceLibrary(newVoiceTestRepo(t), newVoiceNetwork())
 	h := StreamVoiceUpdateHandler(userRepo, library)
-	update := marshal(t, event.VoiceUpdateEvent{UserId: "author-1", Voices: []domain.Voice{newAttachableVoice()}})
+	update := marshal(t, event.VoiceUpdateEvent{UserId: "author-1", Voices: []domain.Voice{newAttachedVoice("author-1")}})
 	_, err := h(update, author)
 	require.NoError(t, err)
 	_, err = h(update, newStrangerStream())
 	require.ErrorIs(t, err, warpnet.ErrForeignAuthor)
+}
+
+func TestValidateVoices(t *testing.T) {
+	good, quoted := newAttachedVoice("me"), "q"
+	broken, copied := good, good
+	broken.AudioKey, copied.IsCopying = "x", true
+	many := make([]domain.Voice, maxTweetVoices+1)
+	for i := range many {
+		many[i] = newAttachedVoice("me")
+	}
+	require.NoError(t, validateVoices(domain.Tweet{UserId: "me", QuotedTweetId: &quoted}))
+	require.NoError(t, validateVoices(domain.Tweet{UserId: "me", Voices: many[1:]}))
+	for want, tweet := range map[error]domain.Tweet{
+		ErrTooManyVoices:        {UserId: "me", Voices: many},
+		ErrQuoteVoices:          {UserId: "me", Voices: many[:1], QuotedTweetId: &quoted},
+		ErrSponsoredVoices:      {UserId: "me", Voices: many[:1], Price: sponsoredPrice()},
+		ErrForeignVoice:         {UserId: "liar", Voices: many[:1]},
+		ErrUnfinishedVoice:      {UserId: "me", Voices: []domain.Voice{good, copied}},
+		voice.ErrMalformedVoice: {UserId: "me", Voices: []domain.Voice{good, broken}},
+	} {
+		require.ErrorIs(t, validateVoices(tweet), want)
+	}
 }
 
 func TestVoicesInTweets(t *testing.T) {
@@ -632,35 +652,38 @@ func TestVoicesInTweets(t *testing.T) {
 		return tweet, nil
 	}}
 	h := StreamNewTweetHandler(followers, auth, repo, stubTimelineRepo{}, stubFollowChecker{}, stubTweetUserRepo{}, stubModerationNotifier{}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: "me"}}, nil)
-	out, err := h(marshal(t, event.NewTweetEvent{UserId: "me", Voices: []domain.Voice{newAttachableVoice(), {Id: "x"}}}), nil)
+	out, err := h(marshal(t, event.NewTweetEvent{UserId: "me", Voices: []domain.Voice{newAttachedVoice("me")}}), nil)
 	require.NoError(t, err)
 	tweet := out.(domain.Tweet)
-	require.Equal(t, voiceLine, tweet.Text)
+	require.Empty(t, tweet.Text)
 	require.Len(t, tweet.Voices, 1)
 	require.Equal(t, "me", tweet.Voices[0].UserId)
 	require.Equal(t, tweet.Voices[0].Id, sent.Voices[0].Id)
-	require.Equal(t, voiceLine, sent.Text)
+	require.Empty(t, sent.Text)
 
 	_, err = h(marshal(t, event.NewTweetEvent{UserId: "me", Voices: []domain.Voice{{Id: "x"}}}), nil)
-	require.EqualError(t, err, "empty tweet text")
+	require.ErrorIs(t, err, ErrForeignVoice)
 	paid := event.NewTweetEvent{UserId: "me", Text: "x", Price: sponsoredPrice(), Voices: tweet.Voices}
 	require.EqualError(t, validateTweetEvent(paid), "voices: not allowed in a sponsored tweet")
 	require.EqualError(t, validateTimelineTweet(paid), "voices: not allowed in a sponsored tweet")
 	require.Empty(t, paid.Teaser().Voices)
 
 	userRepo, author := authorStream(t)
-	tweet.UserId = "author-1"
-	tweet.Voices[0].UserId = "me"
-	out, err = StreamTimelineNewTweetHandler(
+	h = StreamTimelineNewTweetHandler(
 		newTimeline(repo, stubTimelineRepo{}, stubFollowChecker{following: true}), userRepo, stubPeersRatings{}, &stubImageHashes{},
-	)(marshal(t, tweet), author)
+	)
+	tweet.UserId = "author-1"
+	_, err = h(marshal(t, tweet), author)
+	require.ErrorIs(t, err, ErrForeignVoice)
+	tweet.Voices[0].UserId = "author-1"
+	out, err = h(marshal(t, tweet), author)
 	require.NoError(t, err)
 	require.Equal(t, "author-1", out.(domain.Tweet).Voices[0].UserId)
 }
 
 func TestRetweetKeepsTheVoices(t *testing.T) {
 	f := newOwnRetweetFixture(t)
-	source, err := f.tweetRepo.Create("bob", domain.Tweet{UserId: "bob", Text: voiceLine, Voices: []domain.Voice{newAttachableVoice()}, CreatedAt: time.Now()})
+	source, err := f.tweetRepo.Create("bob", domain.Tweet{UserId: "bob", Voices: []domain.Voice{newAttachedVoice("bob")}, CreatedAt: time.Now()})
 	require.NoError(t, err)
 	by, later := f.owner, time.Now().Add(time.Minute) // the clock of Windows is too coarse to put it on top
 	h := StreamNewReTweetHandler(f.users, f.tweetRepo, f.timeline, stubModerationNotifier{}, f.streamer)
@@ -677,7 +700,7 @@ func TestReplyWithVoicesOnly(t *testing.T) {
 	f := newOwnRetweetFixture(t)
 	parentId, parentUserId := "parent", "bob"
 	reply := event.NewTweetEvent{
-		Id: "r", RootId: parentId, ParentId: &parentId, ParentUserId: &parentUserId, UserId: f.owner, Voices: []domain.Voice{newAttachableVoice()},
+		Id: "r", RootId: parentId, ParentId: &parentId, ParentUserId: &parentUserId, UserId: f.owner, Voices: []domain.Voice{newAttachedVoice(f.owner)},
 	}
 	stored, err := handleNewReply(reply, f.tweetRepo, f.users, stubModerationNotifier{}, f.streamer)
 	require.NoError(t, err)

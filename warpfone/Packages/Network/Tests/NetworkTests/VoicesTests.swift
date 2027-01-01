@@ -32,17 +32,10 @@ final class VoicesTests: XCTestCase {
     XCTAssertEqual(Array(repeating: wire("a"), count: 20).attached(by: "anna").count, WarpnetLimits.maxAttachedVoices)
   }
 
-  func testTextMadeOnlyOfVoiceNamesIsHidden() {
-    let voices = [wire("a", title: "one"), wire("b", title: "two")]
-    XCTAssertEqual("one\ntwo".withoutNames(of: voices), "")
-    XCTAssertEqual("hello\ntwo".withoutNames(of: voices), "hello\ntwo")
-    XCTAssertEqual("one".withoutNames(of: []), "one")
-  }
-
-  func testPostShowsItsVoicesInsteadOfTheirNames() throws {
+  func testPostShowsItsTextAndVoices() throws {
     let tweet = WarpnetTweet(id: "T", text: "note", userId: "anna", username: "Anna", voices: [wire("a", userId: "x")])
     let shown = try decoded(WarpnetMapper.status(tweet, author: nil, viewer: .init()))
-    XCTAssertEqual(shown.content.asRawText, "")
+    XCTAssertEqual(shown.content.asRawText, "note")
     XCTAssertEqual(shown.voices?.map(\.key), ["anna/a"])
 
     var hidden = tweet

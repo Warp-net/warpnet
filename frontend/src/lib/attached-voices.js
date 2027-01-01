@@ -23,8 +23,6 @@ resulting from the use or misuse of this software.
 */
 
 
-import {nameOf} from "@/lib/player";
-
 export const maxAttachedVoices = 10;
 
 export function attachedVoices(tweet) {
@@ -32,12 +30,4 @@ export function attachedVoices(tweet) {
     .filter((v) => v?.id && v.title && v.audio_key)
     .slice(0, maxAttachedVoices)
     .map((v) => ({...v, user_id: tweet.user_id}));
-}
-
-export function textWithoutNames(tweet) {
-  const text = tweet?.text || "";
-  const voices = tweet?.voices || [];
-  const lines = text.split("\n");
-  const isOnlyNames = voices.length > 0 && lines.every((line, i) => voices[i] && line === nameOf(voices[i]));
-  return isOnlyNames ? "" : text;
 }

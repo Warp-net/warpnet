@@ -32,7 +32,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/Warp-net/warpnet/core/voice"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
@@ -156,7 +155,6 @@ func StreamTimelineNewTweetHandler(
 			return nil, err
 		}
 
-		ev.Voices = voice.CleanAttached(ev.UserId, ev.Voices)
 		tweet, isAdded, err := timeline.AddTweet(*ev, ratings.IsMediaAllowed(s.Conn().RemotePeer()))
 		if err != nil {
 			return nil, err
@@ -228,7 +226,7 @@ func validateTimelineTweet(ev event.NewTweetEvent) error {
 	if ev.UserId == "" {
 		return warpnet.WarpError("empty user id")
 	}
-	if ev.Text == "" && !ev.IsSponsored() {
+	if ev.Text == "" && !ev.IsSponsored() && len(ev.Voices) == 0 {
 		return warpnet.WarpError("empty tweet text")
 	}
 	if len(ev.Text) > timelineTweetByteLimit {
@@ -244,9 +242,9 @@ func validateTimelineTweet(ev event.NewTweetEvent) error {
 		if ev.Poll != nil {
 			return warpnet.WarpError("sponsored tweet: poll is not allowed")
 		}
-		if len(ev.Voices) > 0 {
-			return voice.ErrAttachedSponsored
-		}
+	}
+	if err := validateVoices(ev); err != nil {
+		return err
 	}
 	return validateTimelinePoll(ev.Poll)
 }

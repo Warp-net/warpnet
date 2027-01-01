@@ -63,36 +63,49 @@ func readAnswer(answer []byte, response any) error {
 	return json.Unmarshal(answer, response)
 }
 
-// cleanVoice checks a voice another node described and keeps only what its owner may tell.
-func cleanVoice(ownerId string, voice domain.Voice) (domain.Voice, error) {
+// Validate tells whether a voice has all that is needed to show and to play it.
+func Validate(voice domain.Voice) error {
 	if _, err := ulid.ParseStrict(voice.Id); err != nil {
-		return domain.Voice{}, fmt.Errorf("%w: id: %w", ErrMalformedVoice, err)
+		return fmt.Errorf("%w: id: %w", ErrMalformedVoice, err)
 	}
-	title := audio.CleanName(voice.Title)
-	if title == "" || ownerId == "" || !isAudioKey(voice.AudioKey) {
-		return domain.Voice{}, fmt.Errorf("%w: no title, owner or audio", ErrMalformedVoice)
+	if voice.Title == "" || voice.UserId == "" || !isAudioKey(voice.AudioKey) {
+		return fmt.Errorf("%w: no title, owner or audio", ErrMalformedVoice)
+	}
+	for _, name := range []string{voice.Title, voice.Speaker, voice.Album} {
+		if name != audio.CleanName(name) {
+			return fmt.Errorf("%w: name", ErrMalformedVoice)
+		}
 	}
 	if voice.Size <= 0 || voice.Size > audio.MaxSize {
-		return domain.Voice{}, fmt.Errorf("%w: size", ErrMalformedVoice)
+		return fmt.Errorf("%w: size", ErrMalformedVoice)
 	}
 	if voice.DurationMs <= 0 || voice.DurationMs > maxDuration.Milliseconds() {
-		return domain.Voice{}, fmt.Errorf("%w: duration", ErrMalformedVoice)
+		return fmt.Errorf("%w: duration", ErrMalformedVoice)
 	}
+	return nil
+}
+
+// cleanVoice checks a voice another node described and keeps only what its owner may tell.
+func cleanVoice(ownerId string, voice domain.Voice) (domain.Voice, error) {
 	if _, err := ulid.ParseStrict(voice.SourceUserId); err != nil {
 		voice.SourceUserId = ""
 	}
-	return domain.Voice{
+	clean := domain.Voice{
 		Id:           voice.Id,
 		UserId:       ownerId,
 		AudioKey:     voice.AudioKey,
 		Speaker:      audio.CleanName(voice.Speaker),
-		Title:        title,
+		Title:        audio.CleanName(voice.Title),
 		Album:        audio.CleanName(voice.Album),
 		DurationMs:   voice.DurationMs,
 		Size:         voice.Size,
 		SourceUserId: voice.SourceUserId,
 		CreatedAt:    voice.CreatedAt,
-	}, nil
+	}
+	if err := Validate(clean); err != nil {
+		return domain.Voice{}, err
+	}
+	return clean, nil
 }
 
 func isAudioKey(key string) bool {

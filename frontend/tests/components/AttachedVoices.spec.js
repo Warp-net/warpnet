@@ -11,7 +11,7 @@ vi.mock('@/lib/player', async (original) => ({ ...(await original()), playVoice:
 
 import { warpnetService } from '@/service/service';
 import { playVoice } from '@/lib/player';
-import { attachedVoices, textWithoutNames } from '@/lib/attached-voices';
+import { attachedVoices } from '@/lib/attached-voices';
 import AttachedVoices from '@/components/AttachedVoices.vue';
 import VoiceAttachButton from '@/components/VoiceAttachButton.vue';
 import VoiceStatus from '@/components/VoiceStatus.vue';
@@ -24,14 +24,6 @@ beforeEach(() => {
 });
 
 describe('attached voices', () => {
-  it('hides the names the node put instead of an empty text', () => {
-    const voices = [voice('1'), voice('2', { speaker: '' })];
-    expect(textWithoutNames({ text: 'Анна — title 1\ntitle 2', voices })).toBe('');
-    expect(textWithoutNames({ text: 'Анна — title 1', voices })).toBe('');
-    expect(textWithoutNames({ text: 'С днём рождения!', voices })).toBe('С днём рождения!');
-    expect(textWithoutNames({ text: 'Анна — title 1' })).toBe('Анна — title 1');
-  });
-
   it('takes ten well-formed voices of the author', () => {
     const voices = [{ id: 'x' }, ...Array.from({ length: 12 }, (_, i) => voice(String(i), { user_id: 'liar' }))];
     const shown = attachedVoices({ user_id: 'friend', voices });

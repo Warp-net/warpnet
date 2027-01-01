@@ -68,7 +68,6 @@ import {toast} from "@/lib/toast";
 import {t} from "@/i18n";
 import {defineAsyncComponent} from "vue";
 import {dismissable} from "@/lib/modal.mixin";
-import {textWithoutNames} from "@/lib/attached-voices";
 import {byteLength, clampBytes, focusCaret, insertEmoji} from "@/lib/emoji";
 
 const tweetByteLimit = 2048;
@@ -102,7 +101,7 @@ export default {
     show: {
       immediate: true,
       handler(v) {
-        if (v) this.text = textWithoutNames(this.tweet);
+        if (v) this.text = this.tweet?.text || '';
       },
     },
   },

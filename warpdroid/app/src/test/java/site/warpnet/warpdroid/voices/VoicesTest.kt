@@ -41,15 +41,6 @@ class VoicesTest {
     }
 
     @Test
-    fun `text made only of voice names is hidden`() {
-        val voices = listOf(voice("a", "Anna"), voice("b"))
-        assertEquals("Anna — title a\ntitle b", voices.names())
-        assertEquals("", voices.names().withoutVoiceNames(voices))
-        assertEquals("hello\ntitle b", "hello\ntitle b".withoutVoiceNames(voices))
-        assertEquals("title a", "title a".withoutVoiceNames(null))
-    }
-
-    @Test
     fun `the parts cover the sound without gaps`() {
         val size = FIRST_SOUND_PART_BYTES + NEXT_SOUND_PART_BYTES * 2L + 5
         val parts = partsOf(size).toList()

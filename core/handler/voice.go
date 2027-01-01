@@ -44,6 +44,7 @@ import (
 
 const (
 	maxQueryLetters    = 200
+	maxTweetVoices     = 10
 	voiceSearchTimeout = 4 * time.Second
 	voiceAnnounceDelay = time.Minute
 	voiceChunksPause   = 100 * time.Millisecond
@@ -51,6 +52,11 @@ const (
 	ErrEmptyVoiceTitle warpnet.WarpError = "voices: empty title"
 	ErrEmptyAlbumTitle warpnet.WarpError = "voices: empty album name"
 	ErrLongSearchQuery warpnet.WarpError = "voices: search query is too long"
+	ErrTooManyVoices   warpnet.WarpError = "voices: too many attached: 10 is the maximum"
+	ErrSponsoredVoices warpnet.WarpError = "voices: not allowed in a sponsored tweet"
+	ErrQuoteVoices     warpnet.WarpError = "voices: not allowed in a quote"
+	ErrForeignVoice    warpnet.WarpError = "voices: attached voice belongs to another user"
+	ErrUnfinishedVoice warpnet.WarpError = "voices: attached voice is still being copied"
 	ErrEmptyVoiceId    warpnet.WarpError = "voices: empty voice id"
 	ErrEmptyVoiceOwner warpnet.WarpError = "voices: empty voice owner"
 	ErrEmptyVoiceAudio warpnet.WarpError = "voices: empty audio key"
@@ -517,6 +523,33 @@ func StreamGetVoiceStatusHandler(
 		}
 		return library.ReadForeignStatus(ev.UserId, answer)
 	}
+}
+
+func validateVoices(tweet domain.Tweet) error {
+	if len(tweet.Voices) == 0 {
+		return nil
+	}
+	if tweet.IsSponsored() {
+		return ErrSponsoredVoices
+	}
+	if tweet.QuotedTweetId != nil && *tweet.QuotedTweetId != "" {
+		return ErrQuoteVoices
+	}
+	if len(tweet.Voices) > maxTweetVoices {
+		return ErrTooManyVoices
+	}
+	for _, attached := range tweet.Voices {
+		if attached.UserId != tweet.UserId {
+			return ErrForeignVoice
+		}
+		if attached.IsCopying {
+			return ErrUnfinishedVoice
+		}
+		if err := voice.Validate(attached); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // requestVoiceAudio asks one of the nodes that have the audio for its next chunk.

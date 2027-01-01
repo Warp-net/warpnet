@@ -117,6 +117,9 @@ func (tl *Timeline) AddTweet(tweet domain.Tweet, isMediaAllowed bool) (domain.Tw
 	if tweet.UserId == tl.ownerId || !tl.follows.IsFollowing(tl.ownerId, tweet.UserId) {
 		return domain.Tweet{}, false, nil
 	}
+	if !isMediaAllowed && isOnlyVoices(tweet) {
+		return domain.Tweet{}, false, nil
+	}
 	if !isMediaAllowed {
 		tweet.ImageKeys = nil
 		tweet.VideoKey = nil
@@ -202,6 +205,9 @@ func (tl *Timeline) IngestTweet(recommenderId string, ref domain.Tweet, isMediaA
 	if !ok {
 		return nil
 	}
+	if !isMediaAllowed && isOnlyVoices(tweet) {
+		return nil
+	}
 	if !isMediaAllowed {
 		tweet.ImageKeys = nil
 		tweet.VideoKey = nil
@@ -280,4 +286,8 @@ func (tl *Timeline) isRecommendable(tweet domain.Tweet) bool {
 	}
 	age := time.Since(tweet.CreatedAt)
 	return age >= -time.Minute && age <= tl.limiter.quotas.maxAge
+}
+
+func isOnlyVoices(tweet domain.Tweet) bool {
+	return tweet.Text == "" && len(tweet.Voices) > 0
 }

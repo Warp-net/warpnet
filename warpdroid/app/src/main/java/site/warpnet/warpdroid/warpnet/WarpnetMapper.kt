@@ -24,7 +24,6 @@ import site.warpnet.transport.dto.WarpnetPoll
 import site.warpnet.transport.dto.WarpnetTweet
 import site.warpnet.transport.dto.WarpnetUser
 import site.warpnet.warpdroid.voices.attachedBy
-import site.warpnet.warpdroid.voices.withoutVoiceNames
 
 /**
  * Maps Warpnet wire DTOs onto Warpdroid's pre-existing Warpnet-shaped entities.
@@ -154,7 +153,7 @@ object WarpnetMapper {
             inReplyToId = parentId,
             inReplyToAccountId = null,
             retweet = null,
-            content = if (hiddenReason == null) text.withoutVoiceNames(voices) else "",
+            content = if (hiddenReason == null) text else "",
             createdAt = parseDate(createdAt.orEmpty()),
             editedAt = updatedAt?.let(::parseDate),
             emojis = emptyList(),

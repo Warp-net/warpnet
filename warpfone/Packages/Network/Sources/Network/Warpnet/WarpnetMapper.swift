@@ -75,7 +75,7 @@ enum WarpnetMapper {
     let hiddenNotice = notice(tweet)
     let tweetNetwork = Self.network(tag: tweet.network, userId: tweet.userId)
     let voices = tweet.voices ?? []
-    let text = tweetNetwork.isEmpty ? tweet.text.withoutNames(of: voices) : WarpnetFormat.decodeHTMLEntities(tweet.text)
+    let text = tweetNetwork.isEmpty ? tweet.text : WarpnetFormat.decodeHTMLEntities(tweet.text)
     var content = WarpnetFormat.html(fromPlainText: hiddenNotice ?? text)
     if let quote, hiddenNotice == nil {
       content += "<a href=\"\(quote)\"></a>"

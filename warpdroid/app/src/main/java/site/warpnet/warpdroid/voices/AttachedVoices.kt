@@ -12,11 +12,3 @@ fun List<WarpnetVoice>?.attachedBy(authorId: String): List<WarpnetVoice> = orEmp
     .filter { it.id.isNotEmpty() && it.title.isNotEmpty() && it.audioKey.isNotEmpty() }
     .take(MAX_ATTACHED_VOICES)
     .map { it.copy(userId = authorId) }
-
-fun List<WarpnetVoice>.names(): String = joinToString("\n") { it.name }
-
-fun String.withoutVoiceNames(voices: List<WarpnetVoice>?): String {
-    if (voices.isNullOrEmpty()) return this
-    val isOnlyNames = split("\n").withIndex().all { (index, line) -> line == voices.getOrNull(index)?.name }
-    return if (isOnlyNames) "" else this
-}

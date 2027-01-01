@@ -41,7 +41,6 @@ import (
 	"github.com/Warp-net/warpnet/core/identity"
 	"github.com/Warp-net/warpnet/core/media-meta"
 	"github.com/Warp-net/warpnet/core/stream"
-	"github.com/Warp-net/warpnet/core/voice"
 	"github.com/Warp-net/warpnet/core/wallet"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
@@ -167,13 +166,6 @@ func StreamNewTweetHandler(
 			return nil, warpnet.WarpError("tweet: a priced tweet goes through the sponsored route")
 		}
 
-		if err := voice.CheckAttached(*ev); err != nil {
-			return nil, err
-		}
-		ev.Voices = voice.CleanAttached(ev.UserId, ev.Voices)
-		if len(ev.Voices) > 0 && strings.TrimSpace(ev.Text) == "" {
-			ev.Text = voice.JoinNames(ev.Voices)
-		}
 		if err := validateTweetEvent(*ev); err != nil {
 			return nil, err
 		}
@@ -333,7 +325,7 @@ func validateTweetEvent(ev event.NewTweetEvent) error {
 	if ev.UserId == "" {
 		return warpnet.WarpError("empty user id")
 	}
-	if ev.Text == "" && !ev.IsSponsored() {
+	if ev.Text == "" && !ev.IsSponsored() && len(ev.Voices) == 0 {
 		return warpnet.WarpError("empty tweet text")
 	}
 	if len(ev.Text) > tweetByteLimit {
@@ -349,9 +341,9 @@ func validateTweetEvent(ev event.NewTweetEvent) error {
 		if ev.Poll != nil {
 			return warpnet.WarpError("sponsored tweet: poll is not allowed")
 		}
-		if len(ev.Voices) > 0 {
-			return voice.ErrAttachedSponsored
-		}
+	}
+	if err := validateVoices(ev); err != nil {
+		return err
 	}
 	return validatePoll(ev.Poll)
 }
@@ -414,13 +406,6 @@ func StreamNewReplyHandler(
 		if ev.Moderation != nil && !ev.Moderation.IsOk {
 			return nil, tweetRepo.Blocklist(ev.Id)
 		}
-		if err := voice.CheckAttached(*ev); err != nil {
-			return nil, err
-		}
-		ev.Voices = voice.CleanAttached(ev.UserId, ev.Voices)
-		if len(ev.Voices) > 0 && strings.TrimSpace(ev.Text) == "" {
-			ev.Text = voice.JoinNames(ev.Voices)
-		}
 		if err := validateTweetEvent(*ev); err != nil {
 			return nil, err
 		}
@@ -447,6 +432,9 @@ func StreamNewReplyHandler(
 		if !ratings.IsMediaAllowed(s.Conn().RemotePeer()) {
 			ev.ImageKeys = nil
 			ev.VideoKey = nil
+			if ev.Text == "" && len(ev.Voices) > 0 {
+				return nil, warpnet.WarpError("reply: voices are not accepted from this node")
+			}
 			ev.Voices = nil
 		}
 
