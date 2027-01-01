@@ -670,7 +670,10 @@ func (t *warpTxn) IterateKeys(prefix DatabaseKey, handler IterKeysFunc) error {
 	opts := badger.DefaultIteratorOptions
 	opts.PrefetchValues = false
 	opts.Prefix = p
-	it := t.txn.NewIterator(opts)
+	it, err := newIterator(t.txn, opts)
+	if err != nil {
+		return err
+	}
 	defer it.Close()
 
 	for it.Seek(p); it.ValidForPrefix(p); it.Next() {
@@ -696,7 +699,10 @@ func (t *warpTxn) ReverseIterateKeys(prefix DatabaseKey, handler IterKeysFunc) e
 	opts.PrefetchValues = false
 	opts.Reverse = true
 	opts.Prefix = p
-	it := t.txn.NewIterator(opts)
+	it, err := newIterator(t.txn, opts)
+	if err != nil {
+		return err
+	}
 	defer it.Close()
 	seek := append(append([]byte{}, p...), 0xFF)
 
@@ -794,6 +800,22 @@ func (t *warpTxn) ListKeys(prefix DatabaseKey, limit *uint64, cursor *string) ([
 
 type iterKeysValuesFunc func(key string, val []byte) error
 
+// newIterator fails where badger panics: a logout may close the store under a
+// request that still runs.
+func newIterator(txn *badger.Txn, opts badger.IteratorOptions) (it *badger.Iterator, err error) {
+	defer func() {
+		r := recover()
+		if r == badger.ErrDBClosed { //nolint:errorlint,err113 // badger panics with this very value
+			err = ErrNotRunning
+			return
+		}
+		if r != nil {
+			panic(r)
+		}
+	}()
+	return txn.NewIterator(opts), nil
+}
+
 func iterate(
 	txn *badger.Txn,
 	prefix DatabaseKey,
@@ -815,7 +837,10 @@ func iterate(
 	opts.Reverse = reverse
 	opts.Prefix = prefixBytes
 
-	it := txn.NewIterator(opts)
+	it, err := newIterator(txn, opts)
+	if err != nil {
+		return "", err
+	}
 	defer it.Close()
 
 	p := prefixBytes
