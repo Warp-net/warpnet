@@ -829,6 +829,7 @@
     <string name="voice_error_no_title">У голосового должно быть название</string>
     <string name="voice_error_no_album_name">У альбома должно быть название</string>
     <string name="voice_error_long_search">Слишком длинный запрос</string>
+    <string name="voice_error_demo">Недоступно в демо</string>
     <string name="pref_title_voice_cache">Место для прослушанных голосовых на телефоне</string>
     <string name="pref_title_voice_cache_clear">Очистить</string>
     <string name="pref_summary_voice_cache_used">Занято: %1$s</string>

@@ -18,6 +18,7 @@ private val NODE_TEXTS = mapOf(
     "voices: empty title" to R.string.voice_error_no_title,
     "voices: empty album name" to R.string.voice_error_no_album_name,
     "voices: search query is too long" to R.string.voice_error_long_search,
+    "not available in the demo" to R.string.voice_error_demo,
 )
 
 fun Throwable.voiceText(context: Context, @StringRes fallback: Int): String {

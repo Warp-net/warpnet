@@ -19,6 +19,7 @@ public enum VoiceFailure: Equatable, Sendable {
     "voices: empty title": "The voice message needs a title",
     "voices: empty album name": "The album needs a name",
     "voices: search query is too long": "The search text is too long",
+    "not available in the demo": "Not available in the demo",
   ]
 
   public init(_ error: Error) {

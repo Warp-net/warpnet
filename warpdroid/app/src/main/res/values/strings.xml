@@ -1137,6 +1137,7 @@
     <string name="voice_error_no_title">The voice message needs a title</string>
     <string name="voice_error_no_album_name">The album needs a name</string>
     <string name="voice_error_long_search">The search text is too long</string>
+    <string name="voice_error_demo">Not available in the demo</string>
     <string name="pref_title_voice_cache">Space for listened voice messages on the phone</string>
     <string name="pref_title_voice_cache_clear">Clear</string>
     <string name="pref_summary_voice_cache_used">Used: %1$s</string>
