@@ -528,15 +528,23 @@ func TestVoice_ReplacedAudioIsNotCopied(t *testing.T) {
 	require.ErrorIs(t, err, database.ErrAudioNotFound)
 }
 
+// currentVoice is a storage with no database: its goroutines do not get along with synctest.
+type currentVoice struct {
+	VoiceStorer
+	voice domain.Voice
+	err   error
+}
+
+func (c currentVoice) GetVoice(_, _ string) (domain.Voice, error) { return c.voice, c.err }
+
 func TestVoice_FollowersLearnTheCorrectedName(t *testing.T) {
-	repo, network := newVoiceTestRepo(t), newVoiceNetwork()
-	added, err := repo.AddVoice(domain.Voice{UserId: "me", AudioKey: "k", Title: "old"}, []byte("x"))
-	require.NoError(t, err)
-	_, err = repo.EditVoice(domain.Voice{Id: added.Id, UserId: "me", Title: "new"})
-	require.NoError(t, err)
-	synctest.Test(t, func(*testing.T) { announceVoice(repo, network, added) })
-	require.NoError(t, repo.DeleteVoice("me", added.Id))
-	synctest.Test(t, func(*testing.T) { announceVoice(repo, network, added) })
+	network := newVoiceNetwork()
+	added := domain.Voice{Id: "v", UserId: "me", Title: "old"}
+	corrected := domain.Voice{Id: "v", UserId: "me", Title: "new"}
+	synctest.Test(t, func(*testing.T) {
+		announceVoice(currentVoice{voice: corrected}, network, added)
+		announceVoice(currentVoice{err: database.ErrVoiceNotFound}, network, added)
+	})
 	require.Len(t, network.published, 1)
 	require.Equal(t, "new", network.published[0].Voices[0].Title)
 }
