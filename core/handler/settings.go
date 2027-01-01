@@ -60,8 +60,8 @@ type SponsoredSettingsStorer interface {
 }
 
 type RateLimitSettingsStorer interface {
-	GetRateLimitSettings() (ratelimit.Settings, error)
-	SetRateLimitSettings(s ratelimit.Settings) error
+	GetRateLimitSettings() (domain.RateLimitSettings, error)
+	SetRateLimitSettings(s domain.RateLimitSettings) error
 }
 
 type NetworkSettingsStorer interface {
@@ -210,21 +210,21 @@ func StreamGetRateLimitSettingsHandler(
 		if err != nil {
 			return nil, err
 		}
-		return settings.WithDefaults(), nil
+		return ratelimit.ApplyDefaults(settings), nil
 	}
 }
 
 func StreamUpdateRateLimitSettingsHandler(
 	repo RateLimitSettingsStorer,
 ) warpnet.WarpHandlerFunc {
-	pool := warpnet.NewObjectPool[ratelimit.Settings]()
+	pool := warpnet.NewObjectPool[domain.RateLimitSettings]()
 	return func(buf []byte, s warpnet.WarpStream) (any, error) {
 		ev := pool.Get()
 		defer pool.Release(ev)
 		if err := json.Unmarshal(buf, ev); err != nil {
 			return nil, err
 		}
-		settings := ev.WithDefaults()
+		settings := ratelimit.ApplyDefaults(*ev)
 		if settings.NetworkLowWater >= settings.NetworkHighWater {
 			return nil, warpnet.WarpError("update rate limit settings: network low water must be below high water")
 		}

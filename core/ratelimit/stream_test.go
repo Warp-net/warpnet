@@ -37,6 +37,7 @@ import (
 	"github.com/Warp-net/warpnet/core/bridge"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/libp2p/go-libp2p"
 	"github.com/libp2p/go-libp2p/core/network"
@@ -47,7 +48,7 @@ import (
 )
 
 func TestStreamLimiterRoutes(t *testing.T) {
-	limiter := NewStreamLimiter(Settings{}, nil)
+	limiter := NewStreamLimiter(domain.RateLimitSettings{}, nil)
 	t.Cleanup(limiter.Close)
 	peer := warpnet.WarpPeerID("member-peer")
 
@@ -68,7 +69,7 @@ func TestStreamLimiterRoutes(t *testing.T) {
 }
 
 func TestStreamLimiterCarriesTheOwnersBudgets(t *testing.T) {
-	limiter := NewStreamLimiter(Settings{
+	limiter := NewStreamLimiter(domain.RateLimitSettings{
 		StreamReadBurst: 7, StreamReadPerMinute: 70,
 		StreamWriteBurst: 3, StreamWritePerMinute: 30,
 	}, nil)
@@ -87,7 +88,7 @@ func TestStreamLimiterCarriesTheOwnersBudgets(t *testing.T) {
 }
 
 func TestStreamLimiterFallsBackToTheDefaults(t *testing.T) {
-	limiter := NewStreamLimiter(Settings{}, nil)
+	limiter := NewStreamLimiter(domain.RateLimitSettings{}, nil)
 	t.Cleanup(limiter.Close)
 
 	assert.Equal(t, PerMinute(int64(Defaults.StreamReadBurst), int64(Defaults.StreamReadPerMinute)), limiter.read)
@@ -95,7 +96,7 @@ func TestStreamLimiterFallsBackToTheDefaults(t *testing.T) {
 }
 
 func TestStreamLimiterGivesTheGatewayItsOwnBudget(t *testing.T) {
-	limiter := NewStreamLimiter(Settings{}, nil)
+	limiter := NewStreamLimiter(domain.RateLimitSettings{}, nil)
 	t.Cleanup(limiter.Close)
 
 	gatewayPeer := warpnet.FromStringToPeerID(bridge.GatewayNodeID())
@@ -111,7 +112,7 @@ func TestStreamLimiterGivesTheGatewayItsOwnBudget(t *testing.T) {
 }
 
 func TestStreamLimiterSpendsAndRefuses(t *testing.T) {
-	limiter := NewStreamLimiter(Settings{StreamWriteBurst: 2, StreamWritePerMinute: 2}, nil)
+	limiter := NewStreamLimiter(domain.RateLimitSettings{StreamWriteBurst: 2, StreamWritePerMinute: 2}, nil)
 	t.Cleanup(limiter.Close)
 	peer := warpnet.WarpPeerID("member-peer")
 	other := warpnet.WarpPeerID("another-peer")
@@ -127,7 +128,7 @@ func TestStreamLimiterSpendsAndRefuses(t *testing.T) {
 
 func TestStreamLimiterFollowsTheRating(t *testing.T) {
 	ratings := rating{}
-	limiter := NewStreamLimiter(Settings{StreamWriteBurst: 4, StreamWritePerMinute: 4}, ratings)
+	limiter := NewStreamLimiter(domain.RateLimitSettings{StreamWriteBurst: 4, StreamWritePerMinute: 4}, ratings)
 	t.Cleanup(limiter.Close)
 	peer := warpnet.WarpPeerID("member-peer")
 	route := stream.WarpRoute(event.PUBLIC_POST_REACT)
@@ -226,7 +227,7 @@ func TestNewConfigurableLimiter_HoldsVideoAnswersUntilWritten(t *testing.T) {
 }
 
 func TestStreamLimiter_VoiceSearchFloodIsCutOff(t *testing.T) {
-	l := NewStreamLimiter(Settings{}, nil)
+	l := NewStreamLimiter(domain.RateLimitSettings{}, nil)
 	t.Cleanup(l.Close)
 	allowed := 0
 	for range 100 {

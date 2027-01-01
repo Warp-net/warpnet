@@ -34,7 +34,6 @@ import (
 	"github.com/Warp-net/warpnet/core/holepunch"
 	"github.com/Warp-net/warpnet/core/mdns"
 	"github.com/Warp-net/warpnet/core/meshrelay"
-	"github.com/Warp-net/warpnet/core/ratelimit"
 	"github.com/Warp-net/warpnet/core/rating"
 	"github.com/Warp-net/warpnet/core/video"
 	"github.com/Warp-net/warpnet/core/wallet"
@@ -391,14 +390,14 @@ type SettingsProvider interface {
 	GetMeshtasticSettings() (domain.MeshtasticSettings, error)
 	GetNetworkSettings() (domain.NetworkSettings, error)
 	GetNotificationSettings(userId string) (domain.NotificationSettings, error)
-	GetRateLimitSettings() (ratelimit.Settings, error)
+	GetRateLimitSettings() (domain.RateLimitSettings, error)
 	GetSponsoredSettings() (domain.SponsoredSettings, error)
 	GetWalletSettings() (domain.WalletSettings, error)
 	SetGatewaySettings(s domain.GatewaySettings) error
 	SetMeshtasticSettings(s domain.MeshtasticSettings) error
 	SetNetworkSettings(s domain.NetworkSettings) error
 	SetNotificationSettings(userId string, s domain.NotificationSettings) error
-	SetRateLimitSettings(s ratelimit.Settings) error
+	SetRateLimitSettings(s domain.RateLimitSettings) error
 	SetSponsoredSettings(s domain.SponsoredSettings) error
 	SetWalletSettings(s domain.WalletSettings) error
 }

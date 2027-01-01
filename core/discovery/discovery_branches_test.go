@@ -9,6 +9,7 @@ import (
 	"github.com/Warp-net/warpnet/core/bridge"
 	"github.com/Warp-net/warpnet/core/ratelimit"
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/json"
 	"github.com/multiformats/go-multiaddr"
@@ -32,7 +33,7 @@ func TestRunRoutesByNodeRole(t *testing.T) {
 			node.info = tt.info
 			node.infoResp = infoJSON(t, warpnet.NodeInfo{ID: warpnet.FromStringToPeerID(peerID)})
 
-			s := NewDiscoveryService(ctx, newFakeUserRepo(), newFakeNodeRepo(), &fakeNotifier{}, ratelimit.NewIPLimiter(ratelimit.Settings{}))
+			s := NewDiscoveryService(ctx, newFakeUserRepo(), newFakeNodeRepo(), &fakeNotifier{}, ratelimit.NewIPLimiter(domain.RateLimitSettings{}))
 			t.Cleanup(s.Close)
 			require.NoError(t, s.Run(node))
 
@@ -51,7 +52,7 @@ func TestRunRefusesWithoutAChannel(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 
-	s := NewDiscoveryService(ctx, newFakeUserRepo(), newFakeNodeRepo(), &fakeNotifier{}, ratelimit.NewIPLimiter(ratelimit.Settings{}))
+	s := NewDiscoveryService(ctx, newFakeUserRepo(), newFakeNodeRepo(), &fakeNotifier{}, ratelimit.NewIPLimiter(domain.RateLimitSettings{}))
 	s.discoveryChan = nil
 	require.Error(t, s.Run(newFakeNode()))
 }
@@ -60,7 +61,7 @@ func TestRunLoopStopsOnClose(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 
-	s := NewDiscoveryService(ctx, newFakeUserRepo(), newFakeNodeRepo(), &fakeNotifier{}, ratelimit.NewIPLimiter(ratelimit.Settings{}))
+	s := NewDiscoveryService(ctx, newFakeUserRepo(), newFakeNodeRepo(), &fakeNotifier{}, ratelimit.NewIPLimiter(domain.RateLimitSettings{}))
 	require.NoError(t, s.Run(newFakeNode()))
 	s.Close()
 	// closing twice must stay safe
@@ -70,7 +71,7 @@ func TestRunLoopStopsOnClose(t *testing.T) {
 func TestRunLoopStopsWithContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 
-	s := NewDiscoveryService(ctx, newFakeUserRepo(), newFakeNodeRepo(), &fakeNotifier{}, ratelimit.NewIPLimiter(ratelimit.Settings{}))
+	s := NewDiscoveryService(ctx, newFakeUserRepo(), newFakeNodeRepo(), &fakeNotifier{}, ratelimit.NewIPLimiter(domain.RateLimitSettings{}))
 	t.Cleanup(s.Close)
 	require.NoError(t, s.Run(newFakeNode()))
 
@@ -98,7 +99,7 @@ func TestEnqueueDropsOldestOnOverflow(t *testing.T) {
 
 	// The limiter allows a burst; fill the channel past its capacity so the
 	// overflow branch has to make room.
-	s.limiter = ratelimit.NewIPLimiter(ratelimit.Settings{DiscoveryBurst: 10_000, DiscoveryPerTenSec: 10_000})
+	s.limiter = ratelimit.NewIPLimiter(domain.RateLimitSettings{DiscoveryBurst: 10_000, DiscoveryPerTenSec: 10_000})
 	peer := warpnet.FromStringToPeerID(peerID)
 	for range cap(s.discoveryChan) + 5 {
 		s.enqueue(warpnet.WarpAddrInfo{ID: peer}, sourceGossip)

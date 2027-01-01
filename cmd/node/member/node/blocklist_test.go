@@ -15,7 +15,6 @@ import (
 
 	"github.com/Masterminds/semver/v3"
 	corenode "github.com/Warp-net/warpnet/core/node"
-	"github.com/Warp-net/warpnet/core/ratelimit"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
@@ -195,7 +194,7 @@ func TestAMemberStopsRelayingAPeerTheDestinationBlocked(t *testing.T) {
 		return h
 	}
 	blocked, allowed := newHost(), newHost()
-	dest, err := corenode.NewWarpNode(t.Context(), nil, ratelimit.Settings{},
+	dest, err := corenode.NewWarpNode(t.Context(), nil, domain.RateLimitSettings{},
 		append(opts, corenode.NewBlocklistOption(refusedPeer(blocked.ID())))...)
 	require.NoError(t, err)
 	t.Cleanup(dest.StopNode)

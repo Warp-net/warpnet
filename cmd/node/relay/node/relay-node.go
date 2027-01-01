@@ -141,7 +141,7 @@ func NewRelayNode(
 	}
 
 	ratings := rating.NewPeersRatings()
-	discService := discovery.NewRelayDiscoveryService(ctx, ratelimit.NewIPLimiter(ratelimit.Settings{}))
+	discService := discovery.NewRelayDiscoveryService(ctx, ratelimit.NewIPLimiter(domain.RateLimitSettings{}))
 
 	pubsubService := pubsub.NewPubSubRelay(
 		ctx,
@@ -231,7 +231,7 @@ func (rn *RelayNode) Start() (err error) {
 	rn.node, err = node.NewWarpNode(
 		rn.ctx,
 		rn.ratings,
-		ratelimit.Settings{},
+		domain.RateLimitSettings{},
 		rn.opts...,
 	)
 	if err != nil {
@@ -291,7 +291,7 @@ func (rn *RelayNode) setupHandlers() {
 	}
 
 	rn.mw = middleware.NewWarpMiddleware(
-		rn.node.Node().ID(), nil, ratelimit.NewStreamLimiter(ratelimit.Settings{}, rn.ratings),
+		rn.node.Node().ID(), nil, ratelimit.NewStreamLimiter(domain.RateLimitSettings{}, rn.ratings),
 	)
 	rn.node.SetStreamMiddlewares(
 		rn.mw.LoggingMiddleware,

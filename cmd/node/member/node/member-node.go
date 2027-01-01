@@ -97,7 +97,7 @@ type MemberNode struct {
 	walletRepo       WalletAddressProvider
 	videoEditor      VideoEditor
 	ownerId, network string
-	rateLimits       ratelimit.Settings
+	rateLimits       domain.RateLimitSettings
 }
 
 func NewMemberNode(

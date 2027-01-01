@@ -35,6 +35,7 @@ import (
 	"github.com/Warp-net/warpnet/core/bridge"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	rcmgr "github.com/libp2p/go-libp2p/p2p/host/resource-manager"
 	log "github.com/sirupsen/logrus"
@@ -103,8 +104,8 @@ type StreamLimiter struct {
 	ratings     PeersRatings
 }
 
-func NewStreamLimiter(s Settings, ratings PeersRatings) *StreamLimiter {
-	s = s.WithDefaults()
+func NewStreamLimiter(s domain.RateLimitSettings, ratings PeersRatings) *StreamLimiter {
+	s = ApplyDefaults(s)
 	read := PerMinute(int64(s.StreamReadBurst), int64(s.StreamReadPerMinute))
 	write := PerMinute(int64(s.StreamWriteBurst), int64(s.StreamWritePerMinute))
 

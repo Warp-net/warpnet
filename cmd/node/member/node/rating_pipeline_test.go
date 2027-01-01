@@ -85,7 +85,7 @@ type ratingStack struct {
 	served  int
 }
 
-func newRatingStack(t *testing.T, db *local_store.DB, priv ed25519.PrivateKey, limits ratelimit.Settings) *ratingStack {
+func newRatingStack(t *testing.T, db *local_store.DB, priv ed25519.PrivateKey, limits domain.RateLimitSettings) *ratingStack {
 	t.Helper()
 	self, err := warpnet.IDFromPublicKey(priv.Public().(ed25519.PublicKey))
 	require.NoError(t, err)
@@ -170,7 +170,7 @@ const writeRoute = "/public/post/tweet/0.0.0"
 // bucket the test measures.
 const forgeRoute = "/public/post/reply/0.0.0"
 
-var pipelineLimits = ratelimit.Settings{StreamWriteBurst: 40, StreamWritePerMinute: 40}
+var pipelineLimits = domain.RateLimitSettings{StreamWriteBurst: 40, StreamWritePerMinute: 40}
 
 // What the auth middleware refuses reaches the engine, what the engine
 // concludes reaches the rate limiter, and a peer that forges its

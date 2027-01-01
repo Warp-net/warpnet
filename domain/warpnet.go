@@ -552,6 +552,17 @@ type MeshtasticSettings struct {
 	Channel uint32 `json:"channel"`
 }
 
+type RateLimitSettings struct {
+	NetworkLowWater      int `json:"network_low_water"`
+	NetworkHighWater     int `json:"network_high_water"`
+	DiscoveryBurst       int `json:"discovery_burst"`
+	DiscoveryPerTenSec   int `json:"discovery_per_ten_sec"`
+	StreamReadBurst      int `json:"stream_read_burst"`
+	StreamReadPerMinute  int `json:"stream_read_per_minute"`
+	StreamWriteBurst     int `json:"stream_write_burst"`
+	StreamWritePerMinute int `json:"stream_write_per_minute"`
+}
+
 type SponsoredSettings struct {
 	MinStakeTRX         uint64    `json:"min_stake_trx"`
 	PreviousMinStakeTRX uint64    `json:"previous_min_stake_trx,omitempty"`

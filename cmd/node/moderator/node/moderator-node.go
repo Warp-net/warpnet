@@ -195,13 +195,13 @@ func (mn *ModeratorNode) Start() (err error) {
 		panic("moderator: nil node")
 	}
 
-	mn.node, err = node.NewWarpNode(mn.ctx, mn.ratings, ratelimit.Settings{}, mn.options...)
+	mn.node, err = node.NewWarpNode(mn.ctx, mn.ratings, domain.RateLimitSettings{}, mn.options...)
 	if err != nil {
 		return fmt.Errorf("node: failed to init node: %w", err)
 	}
 
 	mn.mw = middleware.NewWarpMiddleware(
-		mn.node.Node().ID(), nil, ratelimit.NewStreamLimiter(ratelimit.Settings{}, mn.ratings),
+		mn.node.Node().ID(), nil, ratelimit.NewStreamLimiter(domain.RateLimitSettings{}, mn.ratings),
 	)
 	mn.node.SetStreamMiddlewares(
 		mn.mw.LoggingMiddleware,
