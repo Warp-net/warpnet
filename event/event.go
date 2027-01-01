@@ -819,8 +819,8 @@ const (
 	// from members to moderators. Single source of truth: both
 	// cmd/node/member/pubsub and cmd/node/moderator/pubsub must use this
 	// constant so they cannot drift.
-	ReportsTopic         = "/warpnet/reports/1.0.0"
-	ModerationVotesTopic = "/warpnet/moderation/votes/1.0.0"
+	ReportsTopic         = "/warpnet/reports/0.0.0"
+	ModerationVotesTopic = "/warpnet/moderation/votes/0.0.0"
 )
 
 type SearchVoicesEvent struct {
