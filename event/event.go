@@ -51,6 +51,22 @@ const (
 	EndCursor           string = "end"
 
 	RateLimitErrorCode int = 5001
+
+	// ReportsTopic is the global gossip topic that carries Report events
+	// from members to moderators. Single source of truth: both
+	// cmd/node/member/pubsub and cmd/node/moderator/pubsub must use this
+	// constant so they cannot drift.
+	ReportsTopic         = "/warpnet/reports/0.0.0"
+	ModerationVotesTopic = "/warpnet/moderation/votes/0.0.0"
+
+	// VerdictQuorum is the fewest distinct signed votes a verdict must carry
+	// before a member applies it.
+	VerdictQuorum = 3
+
+	ModerationReasonUnavailable = "content unavailable for review"
+
+	ErrVerdictSignatureInvalid = "moderation verdict signature invalid"
+	ErrVerdictNoQuorum         = "moderation verdict lacks a quorum of signed votes"
 )
 
 // ChatCreatedResponse defines model for ChatCreatedResponse.
@@ -814,15 +830,6 @@ type ModerationEvent struct {
 	ObjectID *domain.ID                  `json:"object_id,omitempty"`
 }
 
-const (
-	// ReportsTopic is the global gossip topic that carries Report events
-	// from members to moderators. Single source of truth: both
-	// cmd/node/member/pubsub and cmd/node/moderator/pubsub must use this
-	// constant so they cannot drift.
-	ReportsTopic         = "/warpnet/reports/0.0.0"
-	ModerationVotesTopic = "/warpnet/moderation/votes/0.0.0"
-)
-
 type SearchVoicesEvent struct {
 	Query     string `json:"query"`
 	IsNetwork bool   `json:"is_network,omitempty"`
@@ -883,10 +890,6 @@ func (e ReportEvent) ReportID() string {
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }
-
-const ModerationReasonUnavailable = "content unavailable for review"
-
-const ErrVerdictSignatureInvalid = "moderation verdict signature invalid"
 
 type ModerationVerdictEvent struct {
 	Type     domain.ModerationObjectType `json:"type"`
@@ -986,12 +989,6 @@ func verifySignature(pubKey ed25519.PublicKey, msg []byte, signature string) err
 	}
 	return nil
 }
-
-// VerdictQuorum is the fewest distinct signed votes a verdict must carry
-// before a member applies it.
-const VerdictQuorum = 3
-
-const ErrVerdictNoQuorum = "moderation verdict lacks a quorum of signed votes"
 
 // VerdictVote is one voter's signed result on the verdict's subject.
 type VerdictVote struct {
