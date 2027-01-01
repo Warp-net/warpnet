@@ -48,7 +48,7 @@ class VoiceDraft(
         private set
     var isSaving by mutableStateOf(false)
         private set
-    var isNew = false
+    var isNew by mutableStateOf(false)
         private set
 
     private var isSpeakerTouched = false
