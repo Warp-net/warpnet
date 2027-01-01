@@ -64,7 +64,6 @@ import site.warpnet.transport.dto.ViewsCountResponse
 import site.warpnet.transport.dto.WarpnetTweet
 import site.warpnet.transport.dto.WarpnetUser
 import site.warpnet.transport.dto.WarpnetVoice
-import site.warpnet.warpdroid.voices.names
 import timber.log.Timber
 
 /**
