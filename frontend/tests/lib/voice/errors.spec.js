@@ -23,7 +23,7 @@ resulting from the use or misuse of this software.
 */
 
 import { describe, expect, it } from 'vitest';
-import { explainVoiceError } from '@/lib/voice-errors';
+import { explainVoiceError } from '@/lib/voice/errors';
 
 describe('explainVoiceError', () => {
   it('shows a readable text instead of an error of the node', () => {

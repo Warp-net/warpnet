@@ -24,7 +24,7 @@
 
 <script>
 import {warpnetService} from "@/service/service";
-import {withoutRepeats} from "@/lib/player";
+import {withoutRepeats} from "@/lib/voice/player";
 import {toast} from "@/lib/toast";
 import {t} from "@/i18n";
 import AddVoiceButton from "@/components/AddVoiceButton.vue";

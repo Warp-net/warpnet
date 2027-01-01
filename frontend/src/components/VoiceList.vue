@@ -123,9 +123,9 @@
 
 <script>
 import {warpnetService} from "@/service/service";
-import {forgetVoice, nameOf, playVoice, relistVoices, updateVoice, withoutRepeats} from "@/lib/player";
-import {forgetCopy} from "@/lib/voice-copies";
-import {groupKey, groupVoices, speakerKey} from "@/lib/voice-groups";
+import {forgetVoice, nameOf, playVoice, relistVoices, updateVoice, withoutRepeats} from "@/lib/voice/player";
+import {forgetCopy} from "@/lib/voice/copies";
+import {groupKey, groupVoices, speakerKey} from "@/lib/voice/groups";
 import {toast} from "@/lib/toast";
 import {t} from "@/i18n";
 import AddVoiceButton from "@/components/AddVoiceButton.vue";

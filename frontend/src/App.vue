@@ -93,8 +93,8 @@ import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import OnboardingTour from "@/components/OnboardingTour.vue";
 import LockScreen from "@/components/LockScreen.vue";
 import VoicePlayer from "@/components/VoicePlayer.vue";
-import {player, stopPlayer} from "@/lib/player";
-import {resetCopies} from "@/lib/voice-copies";
+import {player, stopPlayer} from "@/lib/voice/player";
+import {resetCopies} from "@/lib/voice/copies";
 import {attachScreenLock, screenLock} from "@/lib/screen-lock";
 import {t} from "@/i18n";
 

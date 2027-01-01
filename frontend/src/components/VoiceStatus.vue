@@ -15,8 +15,8 @@
 
 <script>
 import {warpnetService} from "@/service/service";
-import {nameOf, player, playVoice} from "@/lib/player";
-import {isOthers} from "@/lib/voice-copies";
+import {nameOf, player, playVoice} from "@/lib/voice/player";
+import {isOthers} from "@/lib/voice/copies";
 import AddVoiceButton from "@/components/AddVoiceButton.vue";
 
 const REFRESH_MS = 30_000;

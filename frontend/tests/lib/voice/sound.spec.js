@@ -2,13 +2,13 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 vi.mock('@/service/service', () => ({ warpnetService: { getVoiceSound: vi.fn() } }));
 
-vi.mock('@/lib/voice-copies', () => ({ isOthers: (v) => v.user_id !== 'me' }));
-vi.mock('@/lib/voice-cache', () => ({ voiceCache: { read: vi.fn(), write: vi.fn() } }));
+vi.mock('@/lib/voice/copies', () => ({ isOthers: (v) => v.user_id !== 'me' }));
+vi.mock('@/lib/voice/cache', () => ({ voiceCache: { read: vi.fn(), write: vi.fn() } }));
 
 import { warpnetService } from '@/service/service';
-import { voiceCache } from '@/lib/voice-cache';
-import { VoiceSound } from '@/lib/voice-sound';
-import { groupVoices, nameFromFile } from '@/lib/voice-groups';
+import { voiceCache } from '@/lib/voice/cache';
+import { VoiceSound } from '@/lib/voice/sound';
+import { groupVoices, nameFromFile } from '@/lib/voice/groups';
 
 const voice = { id: 'v', user_id: 'u', audio_key: 'k' };
 const whole = Uint8Array.from({ length: 10 }, (_, i) => i);

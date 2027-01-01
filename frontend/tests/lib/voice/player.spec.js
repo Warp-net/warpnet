@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 const h = vi.hoisted(() => ({ sounds: [], sources: [], element: null }));
 
 vi.mock('@/lib/toast', () => ({ toast: { error: vi.fn(), info: vi.fn(), success: vi.fn() } }));
-vi.mock('@/lib/voice-sound', () => ({
+vi.mock('@/lib/voice/sound', () => ({
   VoiceSound: class {
     constructor(voice) {
       Object.assign(this, { voice, isWhole: false, isClosed: false, failingSince: 0, progressAt: Date.now() });
@@ -12,7 +12,7 @@ vi.mock('@/lib/voice-sound', () => ({
     close() { this.isClosed = true; }
   },
 }));
-vi.mock('@/lib/voice-source', () => ({
+vi.mock('@/lib/voice/source', () => ({
   VoiceSource: class {
     constructor(audio, sound) {
       Object.assign(this, { audio, sound, wanted: null, isClosed: false, isStalled: false, seek: vi.fn(), arrive: vi.fn(), open: vi.fn() });
@@ -36,7 +36,7 @@ import { toast } from '@/lib/toast';
 import {
   formatDuration, forgetVoice, player, playNext, playPrevious, playVoice, relistVoices, setVolume, stopPlayer,
   togglePlay, toggleRepeat, toggleShuffle, updateVoice,
-} from '@/lib/player';
+} from '@/lib/voice/player';
 
 const make = (ids) => ids.map((id) => ({ id, audio_key: `key-${id}`, user_id: 'me', title: id, duration_ms: 60000 }));
 const voices = make(['a', 'b', 'c']);

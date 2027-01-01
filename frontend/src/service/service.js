@@ -30,8 +30,8 @@ import {DEFAULT_REACTION} from "@/lib/emoji";
 import {isOwnTweetEcho} from "@/lib/network";
 import {resetScreenLock} from "@/lib/screen-lock";
 import {isWalletHidden, storeWalletHidden} from "@/lib/wallet";
-import {voiceCache} from "@/lib/voice-cache";
-import {explainVoiceError} from "@/lib/voice-errors";
+import {voiceCache} from "@/lib/voice/cache";
+import {explainVoiceError} from "@/lib/voice/errors";
 import {t} from "@/i18n";
 
 export const PUBLIC_GET_TWEET = "/public/get/tweet/0.0.0"

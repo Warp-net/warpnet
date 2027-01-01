@@ -15,7 +15,7 @@
 </template>
 
 <script>
-import {copyState, copyVoice, watchCopy} from "@/lib/voice-copies";
+import {copyState, copyVoice, watchCopy} from "@/lib/voice/copies";
 import {warpnetService} from "@/service/service";
 import {t} from "@/i18n";
 

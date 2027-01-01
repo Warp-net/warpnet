@@ -24,8 +24,8 @@ resulting from the use or misuse of this software.
 
 
 import {reactive} from "vue";
-import {VoiceSound} from "@/lib/voice-sound";
-import {VoiceSource} from "@/lib/voice-source";
+import {VoiceSound} from "@/lib/voice/sound";
+import {VoiceSource} from "@/lib/voice/source";
 import {toast} from "@/lib/toast";
 import {t} from "@/i18n";
 

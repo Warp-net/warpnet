@@ -50,9 +50,9 @@
 
 <script>
 import {warpnetService} from "@/service/service";
-import {maxAttachedVoices} from "@/lib/attached-voices";
+import {maxAttachedVoices} from "@/lib/voice/attached";
 import {dismissable} from "@/lib/modal.mixin";
-import {formatDuration, withoutRepeats} from "@/lib/player";
+import {formatDuration, withoutRepeats} from "@/lib/voice/player";
 import {toast} from "@/lib/toast";
 import {t} from "@/i18n";
 import VoiceOverlay from "@/components/VoiceOverlay.vue";

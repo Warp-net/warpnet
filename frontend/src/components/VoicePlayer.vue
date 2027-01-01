@@ -103,8 +103,8 @@
 <script>
 import {
   formatDuration, nameOf, playNext, playPrevious, player, seek, setVolume, stopPlayer, togglePlay, toggleRepeat, toggleShuffle,
-} from "@/lib/player";
-import {isOthers} from "@/lib/voice-copies";
+} from "@/lib/voice/player";
+import {isOthers} from "@/lib/voice/copies";
 import {t} from "@/i18n";
 import {warpnetService} from "@/service/service";
 import AddVoiceButton from "@/components/AddVoiceButton.vue";

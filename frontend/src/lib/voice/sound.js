@@ -24,8 +24,8 @@ resulting from the use or misuse of this software.
 
 
 import {warpnetService} from "@/service/service";
-import {isOthers} from "@/lib/voice-copies";
-import {voiceCache} from "@/lib/voice-cache";
+import {isOthers} from "@/lib/voice/copies";
+import {voiceCache} from "@/lib/voice/cache";
 
 const RETRY_MS = 2000;
 const MAX_RESTARTS = 3;

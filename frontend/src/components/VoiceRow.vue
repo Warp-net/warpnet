@@ -24,7 +24,7 @@
 </template>
 
 <script>
-import {formatDuration, nameOf, player, playVoice} from "@/lib/player";
+import {formatDuration, nameOf, player, playVoice} from "@/lib/voice/player";
 
 export default {
   name: "VoiceRow",

@@ -62,7 +62,7 @@
 
 <script>
 import {warpnetService} from "@/service/service";
-import {nameFromFile} from "@/lib/voice-groups";
+import {nameFromFile} from "@/lib/voice/groups";
 import {toast} from "@/lib/toast";
 import {t} from "@/i18n";
 import {dismissable} from "@/lib/modal.mixin";

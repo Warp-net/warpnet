@@ -7,11 +7,11 @@ vi.mock('@/service/service', () => ({
   },
 }));
 vi.mock('@/lib/toast', () => ({ toast: { error: vi.fn(), info: vi.fn() } }));
-vi.mock('@/lib/player', async (original) => ({ ...(await original()), playVoice: vi.fn() }));
+vi.mock('@/lib/voice/player', async (original) => ({ ...(await original()), playVoice: vi.fn() }));
 
 import { warpnetService } from '@/service/service';
-import { playVoice } from '@/lib/player';
-import { attachedVoices } from '@/lib/attached-voices';
+import { playVoice } from '@/lib/voice/player';
+import { attachedVoices } from '@/lib/voice/attached';
 import AttachedVoices from '@/components/AttachedVoices.vue';
 import VoiceAttachButton from '@/components/VoiceAttachButton.vue';
 import VoiceStatus from '@/components/VoiceStatus.vue';

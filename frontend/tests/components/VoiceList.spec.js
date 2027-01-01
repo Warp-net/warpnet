@@ -10,12 +10,12 @@ vi.mock('@/service/service', () => ({
   },
 }));
 vi.mock('@/lib/toast', () => ({ toast: { error: vi.fn(), info: vi.fn(), success: vi.fn() } }));
-vi.mock('@/lib/player', async (original) => ({ ...(await original()), playVoice: vi.fn() }));
+vi.mock('@/lib/voice/player', async (original) => ({ ...(await original()), playVoice: vi.fn() }));
 
 import { warpnetService } from '@/service/service';
-import { playVoice } from '@/lib/player';
+import { playVoice } from '@/lib/voice/player';
 import { toast } from '@/lib/toast';
-import { resetCopies } from '@/lib/voice-copies';
+import { resetCopies } from '@/lib/voice/copies';
 import VoicesTab from '@/components/VoicesTab.vue';
 
 const voice = (id, speaker, more = {}) => ({ id, user_id: 'me', speaker, title: `title ${id}`, duration_ms: 61000, audio_key: id, ...more });

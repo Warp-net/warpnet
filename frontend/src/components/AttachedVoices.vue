@@ -24,8 +24,8 @@
 
 <script>
 import {warpnetService} from "@/service/service";
-import {nameOf} from "@/lib/player";
-import {isOthers} from "@/lib/voice-copies";
+import {nameOf} from "@/lib/voice/player";
+import {isOthers} from "@/lib/voice/copies";
 import AddVoiceButton from "@/components/AddVoiceButton.vue";
 import VoiceRow from "@/components/VoiceRow.vue";
 

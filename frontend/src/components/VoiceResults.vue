@@ -21,8 +21,8 @@
 
 <script>
 import {warpnetService} from "@/service/service";
-import {relistVoices} from "@/lib/player";
-import {isOthers} from "@/lib/voice-copies";
+import {relistVoices} from "@/lib/voice/player";
+import {isOthers} from "@/lib/voice/copies";
 import {toast} from "@/lib/toast";
 import {t} from "@/i18n";
 import AddVoiceButton from "@/components/AddVoiceButton.vue";
