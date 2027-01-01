@@ -33,7 +33,6 @@ import (
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/hashicorp/golang-lru/v2/expirable"
-	log "github.com/sirupsen/logrus"
 )
 
 const (
@@ -101,7 +100,6 @@ func (c *copies) NextCopyRequest(voiceId string) (AudioRequest, error) {
 		c.copied.request(copied.AudioKey)
 		return request, nil
 	}
-	log.Warnf("voices: copying %s from %s: %v", voiceId, copied.SourceUserId, err)
 	c.copied.wait(copied.AudioKey)
 	return AudioRequest{}, err
 }
