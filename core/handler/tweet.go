@@ -588,11 +588,16 @@ func StreamGetTweetHandler(
 		if ev.TweetId == "" {
 			return nil, warpnet.WarpError("empty tweet id")
 		}
-		if repo.IsBlocklisted(ev.TweetId) {
-			return nil, warpnet.WarpError("tweet is moderated")
-		}
-
 		owner := authRepo.GetOwner()
+		if repo.IsBlocklisted(ev.TweetId) {
+			// Only the owner may open a hidden tweet, from the copy kept here.
+			tweet, err := localTweet(repo, *ev)
+			isPeer := warpnet.VerifyAuthorship(s, owner.NodeId) != nil
+			if isPeer || err != nil || tweet.Moderation == nil || !tweet.Moderation.IsRevealable() {
+				return nil, warpnet.WarpError("tweet is moderated")
+			}
+			return tweet, nil
+		}
 
 		isMyOwnTweet := ev.UserId == owner.UserId
 		if isMyOwnTweet {

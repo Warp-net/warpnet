@@ -993,9 +993,9 @@ export default {
       const overlay = event.target.closest(".fixed");
       if (overlay && this.$refs.tweetRoot.contains(overlay)) return;
       const items = [];
-      if (this.canReply) items.push({ label: t("Reply"), run: () => this.replyToTweet() });
-      items.push({ label: this.retweeted ? t("Undo retweet") : t("Retweet"), run: () => this.retweet() });
-      if (this.displayText && (!this.tweet.moderation || this.tweet.moderation.is_ok)) {
+      if (this.canReply && !this.isModerated) items.push({ label: t("Reply"), run: () => this.replyToTweet() });
+      if (this.retweeted || !this.isModerated) items.push({ label: this.retweeted ? t("Undo retweet") : t("Retweet"), run: () => this.retweet() });
+      if (this.displayText && !this.isModerated) {
         items.push({ label: t("Copy text"), run: () => this.copyTweetText() });
       }
       if (this.isOwner || this.canDeleteReply) {
@@ -1115,7 +1115,7 @@ export default {
           tweetId: this.tweet.quoted_tweet_id,
           userId: this.tweet.quoted_user_id,
         });
-        if (!src || !src.id) {
+        if (!src || !src.id || src.moderation?.is_ok === false) {
           this.quotedUnavailable = true;
           return;
         }

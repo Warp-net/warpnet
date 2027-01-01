@@ -143,6 +143,52 @@ func (repo *TimelineRepo) DeleteTweetFromTimeline(userID, tweetID string) error 
 	return txn.Commit()
 }
 
+// SetModeration marks a tweet of the timeline as hidden by moderators and leaves it
+// in its place. A tweet that is not in the timeline is skipped.
+func (repo *TimelineRepo) SetModeration(userId, tweetId string, moderation domain.TweetModeration) error {
+	if userId == "" {
+		return local_store.DBError("user ID cannot be blank")
+	}
+
+	fixedKey := local_store.NewPrefixBuilder(TimelineRepoName).
+		AddRootID(userId).
+		AddRange(local_store.FixedRangeKey).
+		AddParentId(tweetId).
+		Build()
+
+	txn, err := repo.db.NewTxn()
+	if err != nil {
+		return fmt.Errorf("creating transaction: %w", err)
+	}
+	defer txn.Rollback()
+
+	sortableKey, err := txn.Get(fixedKey)
+	if local_store.IsNotFoundError(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	data, err := txn.Get(local_store.DatabaseKey(sortableKey))
+	if err != nil {
+		return err
+	}
+
+	var tweet domain.Tweet
+	if err := json.Unmarshal(data, &tweet); err != nil {
+		return fmt.Errorf("timeline unmarshal: %w", err)
+	}
+	tweet.Moderation = &moderation
+	data, err = json.Marshal(tweet)
+	if err != nil {
+		return fmt.Errorf("timeline marshal: %w", err)
+	}
+	if err := txn.Set(local_store.DatabaseKey(sortableKey), data); err != nil {
+		return fmt.Errorf("setting timeline data: %w", err)
+	}
+	return txn.Commit()
+}
+
 func (repo *TimelineRepo) Exists(userID, tweetID string) (bool, error) {
 	if userID == "" {
 		return false, local_store.DBError("user ID cannot be blank")

@@ -603,7 +603,7 @@ export default {
           ? warpnetService.getReply({ parentId, rootId: parentId, replyId: id, userId })
           : warpnetService.getTweet({ userId: userId || this.ownerProfile.user_id, tweetId: id });
         request
-          .then((t) => { if (t && t.id) this.tweets[id] = t; })
+          .then((t) => { if (t && t.id && t.moderation?.is_ok !== false) this.tweets[id] = t; })
           .catch(() => {})
           .finally(() => this.pendingTweets.delete(id));
       });

@@ -50,6 +50,32 @@ func (s *TimelineRepoTestSuite) SetupSuite() {
 	s.repo = NewTimelineRepo(s.db)
 }
 
+func (s *TimelineRepoTestSuite) TestSetModeration_HidesTheTweetInItsPlace() {
+	userId := ulid.Make().String()
+	now := time.Now()
+	for i, id := range []string{"new", "hidden", "old"} {
+		s.Require().NoError(s.repo.AddTweetToTimeline(userId, domain.Tweet{
+			Id: id, UserId: "author", Text: id, CreatedAt: now.Add(-time.Duration(i) * time.Minute),
+		}))
+	}
+	reason := "Hate"
+	moderation := domain.TweetModeration{IsOk: domain.FAIL, Reason: &reason}
+
+	s.Require().NoError(s.repo.SetModeration(userId, "hidden", moderation))
+	s.Require().NoError(s.repo.SetModeration(userId, "absent", moderation))
+	s.Require().Error(s.repo.SetModeration("", "hidden", moderation))
+
+	tweets, _, err := s.repo.GetTimeline(userId, nil, nil)
+	s.Require().NoError(err)
+	s.Require().Len(tweets, 3)
+	s.Equal("hidden", tweets[1].Id)
+	s.Equal("hidden", tweets[1].Text)
+	s.Require().NotNil(tweets[1].Moderation)
+	s.Equal(reason, *tweets[1].Moderation.Reason)
+	s.Nil(tweets[0].Moderation)
+	s.Nil(tweets[2].Moderation)
+}
+
 func (s *TimelineRepoTestSuite) TestAddAndGetTimeline() {
 	userID := ulid.Make().String()
 

@@ -111,4 +111,11 @@ describe('TweetBlock hidden by moderation', () => {
     await waitFor(() => expect(getByText(/Hate/)).toBeInTheDocument());
     expect(queryByRole('button', { name: 'Show' })).toBeNull();
   });
+
+  it('does not quote a hidden tweet', async () => {
+    warpnetService.getTweet.mockResolvedValue({ ...hiddenTweet, id: 'q1' });
+    const { findByText, queryByText } = renderTweet({ ...hiddenTweet, text: 'my quote', moderation: null });
+    await findByText('Quoted tweet unavailable');
+    expect(queryByText(/banned words/)).toBeNull();
+  });
 });

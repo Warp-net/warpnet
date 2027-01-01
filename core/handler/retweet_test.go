@@ -837,7 +837,7 @@ func TestStreamNewReTweetHandler_ModeratedSourceIsRefused(t *testing.T) {
 			return domain.Tweet{}, nil
 		},
 	}
-	h := StreamNewReTweetHandler(users, repo, stubTimelineRepo{}, stubModerationNotifier{}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: retweeter}})
+	h := StreamNewReTweetHandler(users, repo, stubTimelineRepo{}, stubModerationNotifier{}, stubStreamer{nodeInfo: warpnet.NodeInfo{OwnerId: retweeter}}, &voice.Voices{})
 
 	quoted, quotedAuthor := "tweet-1", "author-1"
 	for name, ev := range map[string]event.NewRetweetEvent{

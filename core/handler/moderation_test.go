@@ -153,12 +153,20 @@ func (s stubModerationUserUpdater) Update(userId string, user domain.User) (doma
 }
 
 type stubModerationTimelineDeleter struct {
+	setFn    func(userId, tweetId string, moderation domain.TweetModeration) error
 	deleteFn func(userID, tweetID string) error
 }
 
 func (s stubModerationTimelineDeleter) DeleteTweetFromTimeline(userID, tweetID string) error {
 	if s.deleteFn != nil {
 		return s.deleteFn(userID, tweetID)
+	}
+	return nil
+}
+
+func (s stubModerationTimelineDeleter) SetModeration(userId, tweetId string, moderation domain.TweetModeration) error {
+	if s.setFn != nil {
+		return s.setFn(userId, tweetId, moderation)
 	}
 	return nil
 }
@@ -710,9 +718,9 @@ func TestStreamModerationResultHandler(t *testing.T) {
 		}
 	})
 
-	t.Run("tweet moderation - updates tweet and removes from timeline", func(t *testing.T) {
+	t.Run("tweet moderation - updates tweet and keeps it in the timeline hidden", func(t *testing.T) {
 		tweetUpdated := false
-		timelineDeleted := false
+		hiddenInTimeline := ""
 		h := mkHandler(
 			stubModerationNotifier{},
 			stubModerationTweetUpdater{updateFn: func(tweet domain.Tweet) error {
@@ -723,15 +731,21 @@ func TestStreamModerationResultHandler(t *testing.T) {
 				return nil
 			}},
 			stubModerationUserUpdater{},
-			stubModerationTimelineDeleter{deleteFn: func(userID, tweetID string) error {
-				timelineDeleted = true
-				return nil
-			}},
+			stubModerationTimelineDeleter{
+				deleteFn: func(_, _ string) error {
+					t.Fatal("a tweet the owner may open stays in the timeline")
+					return nil
+				},
+				setFn: func(userId, id string, moderation domain.TweetModeration) error {
+					hiddenInTimeline = userId + "/" + id + ":" + *moderation.Reason
+					return nil
+				},
+			},
 		)
 		resp, err := h(signedResult(t, event.ModerationVerdictEvent{
 			Type:     domain.ModerationTweetType,
 			ObjectID: &tweetId,
-			UserID:   owner,
+			UserID:   "offender",
 			Verdict:  domain.FAIL,
 			Reason:   &hate,
 		}), nil)
@@ -744,8 +758,8 @@ func TestStreamModerationResultHandler(t *testing.T) {
 		if !tweetUpdated {
 			t.Fatal("expected tweet to be updated")
 		}
-		if !timelineDeleted {
-			t.Fatal("expected timeline entry to be deleted")
+		if hiddenInTimeline != owner+"/"+tweetId+":"+hate {
+			t.Fatalf("the row of the local owner's timeline must be hidden, got %q", hiddenInTimeline)
 		}
 	})
 

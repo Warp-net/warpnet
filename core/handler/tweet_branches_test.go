@@ -500,7 +500,7 @@ func TestStreamGetTweetsHandlerServesNoModeratedCopyToPeers(t *testing.T) {
 		},
 	}
 	h := StreamGetTweetsHandler(repo, stubTweetUserRepo{},
-		stubStreamer{nodeInfo: warpnet.NodeInfo{ID: nodeId, OwnerId: owner}}, &stubImageHashes{})
+		stubStreamer{nodeInfo: warpnet.NodeInfo{ID: nodeId, OwnerId: owner}}, &stubImageHashes{}, stubAuth{owner: domain.Owner{UserId: owner}})
 	ids := func(s warpnet.WarpStream) []string {
 		out, err := h(marshal(t, event.GetAllTweetsEvent{UserId: owner}), s)
 		require.NoError(t, err)
@@ -513,6 +513,45 @@ func TestStreamGetTweetsHandlerServesNoModeratedCopyToPeers(t *testing.T) {
 
 	require.Equal(t, []string{"ok"}, ids(nil), "another node gets no moderated copy")
 	require.Equal(t, []string{"ok", "hate"}, ids(ownStream), "the owner gets only a copy marked revealable")
+}
+
+func TestStreamGetTweetHandlerOpensAHiddenTweetToTheOwnerOnly(t *testing.T) {
+	nodeId, ownStream := nodeIdentity(t)
+	_, peerStream := nodeIdentity(t)
+	hate, csam := "Hate", "Child Exploitation"
+	auth := stubAuth{owner: domain.Owner{UserId: "owner-1", NodeId: nodeId.String()}}
+	noNetwork := stubStreamer{genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
+		t.Error("a hidden tweet is never requested")
+		return nil, errors.New("no network")
+	}}
+
+	for name, tc := range map[string]struct {
+		stream     warpnet.WarpStream
+		moderation *domain.TweetModeration
+		isOpened   bool
+	}{
+		"owner":                {ownStream, &domain.TweetModeration{Reason: &hate}, true},
+		"another node":         {peerStream, &domain.TweetModeration{Reason: &hate}, false},
+		"class never opened":   {ownStream, &domain.TweetModeration{Reason: &csam}, false},
+		"copy with no verdict": {ownStream, nil, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo := stubTweetRepo{
+				isBlocklistedFn: func(string) bool { return true },
+				getFn: func(userId, tweetId string) (domain.Tweet, error) {
+					return domain.Tweet{Id: tweetId, UserId: userId, Text: "text", Moderation: tc.moderation}, nil
+				},
+			}
+			h := StreamGetTweetHandler(repo, auth, stubTweetUserRepo{}, noNetwork)
+			out, err := h(marshal(t, event.GetTweetEvent{UserId: "author-1", TweetId: "t1"}), tc.stream)
+			if !tc.isOpened {
+				require.EqualError(t, err, "tweet is moderated")
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, "text", out.(domain.Tweet).Text)
+		})
+	}
 }
 
 func TestStreamGetTweetHandlerFallsBackToLocal(t *testing.T) {

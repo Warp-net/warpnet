@@ -67,8 +67,9 @@ type ModerationUserUpdater interface {
 	Update(userId string, user domain.User) (domain.User, error)
 }
 
-type ModerationTimelelineDeleter interface {
+type ModerationTimelineStorer interface {
 	DeleteTweetFromTimeline(userID, tweetID string) error
+	SetModeration(userId, tweetId string, moderation domain.TweetModeration) error
 }
 
 type ModerationAuthStorer interface {
@@ -92,7 +93,7 @@ func StreamModerationResultHandler(
 	notifier ModerationNotifier,
 	tweetRepo ModerationTweetUpdater,
 	userRepo ModerationUserUpdater,
-	timelineRepo ModerationTimelelineDeleter,
+	timelineRepo ModerationTimelineStorer,
 	authRepo ModerationAuthStorer,
 	events warpnet.PeerEmitter,
 ) warpnet.WarpHandlerFunc {
@@ -230,24 +231,27 @@ func StreamModerationResultHandler(
 
 			// The owner may open a hidden tweet on this device, so its copy is
 			// kept, unless its class must never be opened or even held.
+			ownerId := authRepo.GetOwner().UserId
 			if tweet.Moderation.IsRevealable() {
 				if err := tweetRepo.Update(tweet); err != nil {
 					log.Errorf("moderation: failed to update tweet: %v", err)
 				}
-			} else if err := tweetRepo.Delete(ev.UserID, *ev.ObjectID); err != nil && !errors.Is(err, database.ErrTweetNotFound) {
-				log.Errorf("moderation: failed to delete tweet: %v", err)
+				if err := timelineRepo.SetModeration(ownerId, *ev.ObjectID, *tweet.Moderation); err != nil {
+					log.Errorf("moderation: failed to hide tweet in timeline: %v", err)
+				}
+			}
+			if !tweet.Moderation.IsRevealable() {
+				if err := tweetRepo.Delete(ev.UserID, *ev.ObjectID); err != nil && !errors.Is(err, database.ErrTweetNotFound) {
+					log.Errorf("moderation: failed to delete tweet: %v", err)
+				}
+				if err := timelineRepo.DeleteTweetFromTimeline(ownerId, *ev.ObjectID); err != nil {
+					log.Errorf("moderation: failed to delete timeline: %v", err)
+				}
 			}
 			// The sidecar alone is overwritten by the next refresh of the
 			// author's tweets and stops nothing from passing the tweet on.
 			if err := tweetRepo.Blocklist(*ev.ObjectID); err != nil {
 				log.Errorf("moderation: failed to blocklist tweet: %v", err)
-			}
-			if authRepo != nil {
-				if ownerId := authRepo.GetOwner().UserId; ownerId != "" {
-					if err := timelineRepo.DeleteTweetFromTimeline(ownerId, *ev.ObjectID); err != nil {
-						log.Errorf("moderation: failed to delete timeline: %v", err)
-					}
-				}
 			}
 
 		case domain.ModerationUserType:
