@@ -46,7 +46,7 @@ const (
 type CopyStorer interface {
 	GetVoice(userId, voiceId string) (domain.Voice, error)
 	FindVoiceByAudio(userId, audioKey string) (domain.Voice, error)
-	SetAudio(userId, voiceId string, audio []byte) (domain.Voice, error)
+	SetAudio(userId string, audio []byte) (domain.Voice, error)
 }
 
 // copies downloads the audio of the voices the owner has copied, each of them once at a time.
@@ -161,6 +161,6 @@ func (c *copiedVoices) finish(audioKey string, audio []byte) (isStored bool, err
 	if err != nil || !own.IsCopying {
 		return false, err
 	}
-	_, err = c.repo.SetAudio(c.ownerId, own.Id, audio)
+	_, err = c.repo.SetAudio(c.ownerId, audio)
 	return err == nil, err
 }

@@ -29,6 +29,7 @@ package database
 
 import (
 	"cmp"
+	"encoding/hex"
 	"errors"
 	"slices"
 	"strconv"
@@ -39,6 +40,7 @@ import (
 	"github.com/Warp-net/warpnet/database/local-store"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/json"
+	"github.com/Warp-net/warpnet/security"
 	"github.com/oklog/ulid/v2"
 )
 
@@ -168,19 +170,7 @@ func (repo *VoiceRepo) FindVoiceByAudio(userId, audioKey string) (domain.Voice, 
 	}
 	defer txn.Rollback()
 
-	byAudioKey := local_store.NewPrefixBuilder(VoiceRepoName).
-		AddRootID(voiceByAudioSubNamespace).
-		AddParentId(userId).
-		AddId(audioKey).
-		Build()
-	voiceId, err := txn.Get(byAudioKey)
-	if local_store.IsNotFoundError(err) {
-		return domain.Voice{}, ErrVoiceNotFound
-	}
-	if err != nil {
-		return domain.Voice{}, err
-	}
-	return repo.getVoice(txn, userId, string(voiceId))
+	return repo.findVoiceByAudio(txn, userId, audioKey)
 }
 
 func (repo *VoiceRepo) EditVoice(edited domain.Voice) (domain.Voice, error) {
@@ -205,10 +195,13 @@ func (repo *VoiceRepo) EditVoice(edited domain.Voice) (domain.Voice, error) {
 }
 
 // SetAudio stores the audio of a voice that was added without it.
-func (repo *VoiceRepo) SetAudio(userId, voiceId string, audio []byte) (domain.Voice, error) {
+func (repo *VoiceRepo) SetAudio(userId string, audio []byte) (domain.Voice, error) {
 	if len(audio) == 0 {
 		return domain.Voice{}, ErrAudioNotFound
 	}
+	hash := security.ConvertToSHA256(audio)
+	key := hex.EncodeToString(hash)
+
 	repo.mx.Lock()
 	defer repo.mx.Unlock()
 
@@ -218,13 +211,13 @@ func (repo *VoiceRepo) SetAudio(userId, voiceId string, audio []byte) (domain.Vo
 	}
 	defer txn.Rollback()
 
-	voice, err := repo.getVoice(txn, userId, voiceId)
+	voice, err := repo.findVoiceByAudio(txn, userId, key)
 	if err != nil {
 		return domain.Voice{}, err
 	}
 	audioKey := local_store.NewPrefixBuilder(VoiceRepoName).
 		AddRootID(voiceAudioSubNamespace).
-		AddParentId(voice.AudioKey).
+		AddParentId(key).
 		Build()
 	if err := txn.Set(audioKey, audio); err != nil {
 		return domain.Voice{}, err
@@ -534,6 +527,22 @@ func (repo *VoiceRepo) ListUpdates(isFollowed func(authorId string) bool, limit 
 	voices = slices.DeleteFunc(voices, func(voice domain.Voice) bool { return !isFollowed(voice.UserId) })
 	slices.SortStableFunc(voices, func(a, b domain.Voice) int { return b.CreatedAt.Compare(a.CreatedAt) })
 	return cutVoicesPage(voices, limit, cursor)
+}
+
+func (repo *VoiceRepo) findVoiceByAudio(txn local_store.WarpTransactioner, userId, audioKey string) (domain.Voice, error) {
+	byAudioKey := local_store.NewPrefixBuilder(VoiceRepoName).
+		AddRootID(voiceByAudioSubNamespace).
+		AddParentId(userId).
+		AddId(audioKey).
+		Build()
+	voiceId, err := txn.Get(byAudioKey)
+	if local_store.IsNotFoundError(err) {
+		return domain.Voice{}, ErrVoiceNotFound
+	}
+	if err != nil {
+		return domain.Voice{}, err
+	}
+	return repo.getVoice(txn, userId, string(voiceId))
 }
 
 func (repo *VoiceRepo) getVoice(txn local_store.WarpTransactioner, userId, voiceId string) (voice domain.Voice, err error) {

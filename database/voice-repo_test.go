@@ -29,12 +29,14 @@ resulting from the use or misuse of this software.
 package database
 
 import (
+	"encoding/hex"
 	"fmt"
 	"testing"
 	"time"
 
 	"github.com/Warp-net/warpnet/database/local-store"
 	"github.com/Warp-net/warpnet/domain"
+	"github.com/Warp-net/warpnet/security"
 	"github.com/stretchr/testify/require"
 )
 
@@ -166,7 +168,7 @@ func TestVoiceRepo_Edit(t *testing.T) {
 func TestVoiceRepo_Copying(t *testing.T) {
 	repo := newVoiceRepo(t)
 	addVoice(t, repo, domain.Voice{Id: "own"})
-	voice, err := repo.AddVoice(domain.Voice{Id: "copy", UserId: voiceOwner, AudioKey: "foreign"}, nil)
+	voice, err := repo.AddVoice(domain.Voice{Id: "copy", UserId: voiceOwner, AudioKey: hex.EncodeToString(security.ConvertToSHA256([]byte("one")))}, nil)
 	require.NoError(t, err)
 	require.True(t, voice.IsCopying)
 	voice, err = repo.GetVoice(voiceOwner, "copy")
@@ -176,12 +178,12 @@ func TestVoiceRepo_Copying(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 1, ready.Total)
 
-	_, err = repo.SetAudio(voiceOwner, "copy", nil)
+	_, err = repo.SetAudio(voiceOwner, nil)
 	require.ErrorIs(t, err, ErrAudioNotFound)
-	voice, err = repo.SetAudio(voiceOwner, "copy", []byte("one"))
+	voice, err = repo.SetAudio(voiceOwner, []byte("one"))
 	require.NoError(t, err)
 	require.False(t, voice.IsCopying)
-	_, err = repo.SetAudio(voiceOwner, "x", []byte("one"))
+	_, err = repo.SetAudio(voiceOwner, []byte("another"))
 	require.ErrorIs(t, err, ErrVoiceNotFound)
 }
 
