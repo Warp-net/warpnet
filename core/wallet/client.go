@@ -50,6 +50,7 @@ import (
 	"time"
 
 	paymentengine "github.com/Warp-net/payment-engine-lib"
+	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/json"
 	log "github.com/sirupsen/logrus"
 )
@@ -85,14 +86,14 @@ const (
 
 var tronAddress = regexp.MustCompile(`^T[1-9A-HJ-NP-Za-km-z]{33}$`)
 
-var (
-	ErrUnavailable = errors.New("wallet: payment engine unavailable")
-	ErrNoAnswer    = errors.New("wallet: the payment engine never answered")
-	ErrReverted    = errors.New("wallet: the payment reverted")
-	ErrAlreadyPaid = errors.New("wallet: the order is already paid")
-	ErrTurnedOff   = errors.New("wallet: turned off in Settings")
+const (
+	ErrUnavailable warpnet.WarpError = "wallet: payment engine unavailable"
+	ErrNoAnswer    warpnet.WarpError = "wallet: the payment engine never answered"
+	ErrReverted    warpnet.WarpError = "wallet: the payment reverted"
+	ErrAlreadyPaid warpnet.WarpError = "wallet: the order is already paid"
+	ErrTurnedOff   warpnet.WarpError = "wallet: turned off in Settings"
 	// ErrPeerTurnedOff is what a node says when another one asks for its address.
-	ErrPeerTurnedOff = errors.New("wallet: this user has no wallet turned on and takes no payments")
+	ErrPeerTurnedOff warpnet.WarpError = "wallet: this user has no wallet turned on and takes no payments"
 )
 
 // engineErrors are the engine's error codes a caller acts on rather than shows.
