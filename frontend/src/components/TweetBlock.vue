@@ -225,9 +225,18 @@ resulting from the use or misuse of this software.
         </ConfirmDialog>
       </template>
       <p v-else-if="!tweet.moderation || tweet.moderation?.is_ok" :key="tweet.text" class="pb-2 break-words whitespace-pre-line" v-linkify>{{ displayText }}</p>
-      <p v-else class="pb-2 bg-red-300">
-        {{ $t('Moderated: {reason}.', { reason: tweet.moderation.reason }) }}
-      </p>
+      <div v-else class="pb-2">
+        <p class="bg-red-300">
+          {{ $t('Moderated: {reason}.', { reason: tweet.moderation.reason }) }}
+          <button
+              v-if="isRevealable"
+              @click.stop="isRevealed = !isRevealed"
+              type="button"
+              class="ml-2 underline"
+          >{{ isRevealed ? $t('Hide') : $t('Show') }}</button>
+        </p>
+        <p v-if="isRevealed" class="mt-1 break-words whitespace-pre-line">{{ displayText }}</p>
+      </div>
       <AttachedVoices
           v-if="!tweet.price && (!tweet.moderation || tweet.moderation.is_ok)"
           :voices="attachedVoices(tweet)"
@@ -602,6 +611,7 @@ export default {
       viewsCount: new Map(),
       tweetImages: [],
       isStrangerMedia: false,
+      isRevealed: false,
       videoSrc: '',
       videoLoading: false,
       videoError: '',
@@ -722,6 +732,11 @@ export default {
     },
     isShortOfTrx() {
       return !!this.quote && bigUnits(this.quote.trx) < bigUnits(this.quote.network_fee);
+    },
+    // Child exploitation is never opened, nor is a verdict that names no reason.
+    isRevealable() {
+      const reason = this.tweet.moderation?.reason;
+      return !!this.tweet.text && !!reason && !reason.includes('Child Exploitation');
     },
     displayText() {
       const text = (this.tweet && this.tweet.text) || '';

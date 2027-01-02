@@ -193,6 +193,15 @@ func (r *SignedRecord) Size() int {
 	return len(r.Body) + len(r.NodeId) + len(r.Sig)
 }
 
+// Hash names the signed text and its signer, and is empty without a record.
+func (r *SignedRecord) Hash() string {
+	if r == nil {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(r.NodeId + "\x00" + r.Body))
+	return hex.EncodeToString(sum[:])
+}
+
 type RecommendationReason string
 
 const (

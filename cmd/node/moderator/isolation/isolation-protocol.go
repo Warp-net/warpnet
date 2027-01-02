@@ -58,14 +58,15 @@ func (ip *IsolationProtocol) IsolateTweet(t *domain.Tweet, m *domain.TweetModera
 	}
 
 	verdictEvent := (event.ModerationVerdictEvent{
-		Type:        domain.ModerationTweetType,
-		UserID:      t.UserId,
-		ObjectID:    &t.Id,
-		Reason:      m.Reason,
-		Model:       m.Model,
-		Verdict:     m.IsOk,
-		ModeratorID: m.ModeratorID,
-		Votes:       votes,
+		Type:         domain.ModerationTweetType,
+		UserID:       t.UserId,
+		ObjectID:     &t.Id,
+		Reason:       m.Reason,
+		Model:        m.Model,
+		Verdict:      m.IsOk,
+		ModeratorID:  m.ModeratorID,
+		Votes:        votes,
+		SignedRecord: t.SignedRecord,
 	}).Signed(ip.privKey)
 
 	if err := ip.pub.PublishUpdateToFollowers(
@@ -82,13 +83,14 @@ func (ip *IsolationProtocol) IsolateUser(moderatorID domain.ID, u *domain.User, 
 		return
 	}
 	verdictEvent := (event.ModerationVerdictEvent{
-		Type:        domain.ModerationUserType,
-		UserID:      u.Id,
-		Reason:      m.Reason,
-		Model:       m.Model,
-		Verdict:     domain.ModerationResult(m.IsOk),
-		ModeratorID: moderatorID,
-		Votes:       votes,
+		Type:         domain.ModerationUserType,
+		UserID:       u.Id,
+		Reason:       m.Reason,
+		Model:        m.Model,
+		Verdict:      domain.ModerationResult(m.IsOk),
+		ModeratorID:  moderatorID,
+		Votes:        votes,
+		SignedRecord: u.SignedRecord,
 	}).Signed(ip.privKey)
 
 	if err := ip.pub.PublishUpdateToFollowers(

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Warp-net/warpnet/core/identity"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
@@ -49,12 +50,43 @@ func withVotes(t *testing.T, ev event.ModerationVerdictEvent, voterSeeds ...stri
 func withDissent(t *testing.T, ev event.ModerationVerdictEvent, dissent map[string]bool, voterSeeds ...string) []byte {
 	t.Helper()
 	ev.Votes = nil
+	if ev.SignedRecord == nil && !bool(ev.Verdict) {
+		ev.SignedRecord = signModerated(t, ev, "author")
+	}
 	for _, seed := range voterSeeds {
 		ev.Votes = append(ev.Votes, voteFor(t, ev, seed, ev.Verdict != domain.ModerationResult(dissent[seed])))
 	}
 	priv, id := moderatorTestKey(t, voterSeeds[0])
 	ev.ModeratorID = id
 	return marshal(t, ev.Signed(priv))
+}
+
+// signModerated signs the object ev is about the way the node of signerSeed does.
+func signModerated(t *testing.T, ev event.ModerationVerdictEvent, signerSeed string) *domain.SignedRecord {
+	t.Helper()
+	priv, _ := moderatorTestKey(t, signerSeed)
+	signer := identity.NewSigner(priv)
+	record, err := signer.SignProfile(domain.User{Id: ev.UserID, Username: "troll"})
+	if ev.Type == domain.ModerationTweetType && ev.ObjectID != nil {
+		record, err = signer.SignTweet(domain.Tweet{Id: *ev.ObjectID, UserId: ev.UserID, Text: "moderated text"})
+	}
+	if err != nil {
+		t.Fatalf("sign the moderated object: %v", err)
+	}
+	return record
+}
+
+// newModeratedAuthor is a user on the node that signs in signModerated.
+func newModeratedAuthor(userId string) domain.User {
+	priv, err := security.GenerateKeyFromSeed([]byte("author"))
+	if err != nil {
+		panic(err)
+	}
+	nodeIds, err := identity.ListNodeIds(priv)
+	if err != nil {
+		panic(err)
+	}
+	return domain.User{Id: userId, NodeId: nodeIds[0]}
 }
 
 func voteFor(t *testing.T, ev event.ModerationVerdictEvent, seed string, result domain.ModerationResult) event.VerdictVote {
@@ -94,7 +126,7 @@ func (s stubModerationUserUpdater) Get(userId string) (domain.User, error) {
 	if s.getFn != nil {
 		return s.getFn(userId)
 	}
-	return domain.User{Id: userId}, nil
+	return newModeratedAuthor(userId), nil
 }
 
 func (s stubModerationUserUpdater) Update(userId string, user domain.User) (domain.User, error) {
@@ -362,6 +394,80 @@ func TestStreamModerationResultHandler(t *testing.T) {
 		ev := failVerdict()
 		ev.Verdict = domain.OK
 		expectNoQuorum(t, withVotes(t, ev, "self-appointed"))
+	})
+
+	t.Run("votes on another text are not counted", func(t *testing.T) {
+		ev := failVerdict()
+		ev.SignedRecord = signModerated(t, ev, "author")
+		for _, seed := range []string{"voter-a", "voter-b", "voter-c"} {
+			ev.Votes = append(ev.Votes, voteFor(t, ev, seed, domain.FAIL))
+		}
+		otherText := *ev.SignedRecord
+		otherText.Body += " "
+		ev.SignedRecord = &otherText
+		priv, id := moderatorTestKey(t, "voter-a")
+		ev.ModeratorID = id
+		expectNoQuorum(t, marshal(t, ev.Signed(priv)))
+	})
+
+	expectNotWrittenByAuthor := func(t *testing.T, ev event.ModerationVerdictEvent) {
+		t.Helper()
+		_, err := mustNotTouchState(t)(signedResult(t, ev), nil)
+		if !errors.Is(err, ErrNotWrittenByAuthor) {
+			t.Fatalf("expected ErrNotWrittenByAuthor, got: %v", err)
+		}
+	}
+
+	t.Run("quorum on a tweet another node signed for the user is dropped", func(t *testing.T) {
+		ev := failVerdict()
+		ev.SignedRecord = signModerated(t, ev, "attacker")
+		expectNotWrittenByAuthor(t, ev)
+	})
+
+	t.Run("quorum on a profile another node signed for the user is dropped", func(t *testing.T) {
+		ev := failVerdict()
+		ev.Type, ev.ObjectID = domain.ModerationUserType, nil
+		ev.SignedRecord = signModerated(t, ev, "attacker")
+		expectNotWrittenByAuthor(t, ev)
+	})
+
+	t.Run("quorum on another tweet of the author is dropped", func(t *testing.T) {
+		ev := failVerdict()
+		otherTweet := "tweet-2"
+		signed := ev
+		signed.ObjectID = &otherTweet
+		ev.SignedRecord = signModerated(t, signed, "author")
+		expectNotWrittenByAuthor(t, ev)
+	})
+
+	t.Run("quorum without a signed text is dropped", func(t *testing.T) {
+		ev := failVerdict()
+		ev.SignedRecord = &domain.SignedRecord{}
+		expectNotWrittenByAuthor(t, ev)
+	})
+
+	t.Run("text signed before the author's NodeId changed is applied", func(t *testing.T) {
+		tweetUpdated := false
+		h := mkHandler(
+			stubModerationNotifier{},
+			stubModerationTweetUpdater{updateFn: func(domain.Tweet) error {
+				tweetUpdated = true
+				return nil
+			}},
+			stubModerationUserUpdater{getFn: func(userId string) (domain.User, error) {
+				user := newModeratedAuthor(userId)
+				user.NodeIdChanges = []domain.NodeIdChange{{From: user.NodeId, To: "new-node"}}
+				user.NodeId = "new-node"
+				return user, nil
+			}},
+			stubModerationTimelineDeleter{},
+		)
+		if _, err := h(signedResult(t, failVerdict()), nil); err != nil {
+			t.Fatalf("unexpected err: %v", err)
+		}
+		if !tweetUpdated {
+			t.Fatal("the author signed it with an earlier NodeId")
+		}
 	})
 
 	t.Run("strict majority of signed votes is applied", func(t *testing.T) {
@@ -751,7 +857,9 @@ func TestStreamModerationResultHandler(t *testing.T) {
 			stubModerationTweetUpdater{},
 			stubModerationUserUpdater{
 				getFn: func(userId string) (domain.User, error) {
-					return domain.User{Id: userId, Bio: "old bio"}, nil
+					user := newModeratedAuthor(userId)
+					user.Bio = "old bio"
+					return user, nil
 				},
 				updateFn: func(userId string, user domain.User) (domain.User, error) {
 					updated = user

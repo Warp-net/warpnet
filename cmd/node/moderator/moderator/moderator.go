@@ -43,6 +43,7 @@ import (
 	"github.com/Warp-net/warpnet/cmd/node/moderator/isolation"
 	"github.com/Warp-net/warpnet/cmd/node/moderator/round"
 	"github.com/Warp-net/warpnet/cmd/node/moderator/vote"
+	"github.com/Warp-net/warpnet/core/identity"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/domain"
@@ -306,7 +307,9 @@ func (m *Moderator) Vote(reportID string, rep event.ReportEvent) (vote.Event, bo
 	own.ReportID = reportID
 	own.Type = rep.Type
 	own.ModeratorID = m.selfID()
-	subject := event.ModerationVerdictEvent{Type: rep.Type, UserID: own.UserID, ObjectID: own.ObjectID}
+	subject := event.ModerationVerdictEvent{
+		Type: rep.Type, UserID: own.UserID, ObjectID: own.ObjectID, SignedRecord: own.SignedRecord,
+	}
 	own.Signature = subject.SignVote(m.privKey, own.ModeratorID, own.Result)
 	return own, true, nil
 }
@@ -321,15 +324,16 @@ func (m *Moderator) notifyReporter(rep event.ReportEvent, outcome vote.Event, vo
 		return
 	}
 	verdictEvent := (event.ModerationVerdictEvent{
-		Type:        rep.Type,
-		Verdict:     outcome.Result,
-		Reason:      outcome.Reason,
-		Model:       supportedModel.Model,
-		UserID:      outcome.UserID,
-		ObjectID:    outcome.ObjectID,
-		ModeratorID: m.selfID(),
-		ReporterID:  rep.ReporterID,
-		Votes:       votes,
+		Type:         rep.Type,
+		Verdict:      outcome.Result,
+		Reason:       outcome.Reason,
+		Model:        supportedModel.Model,
+		UserID:       outcome.UserID,
+		ObjectID:     outcome.ObjectID,
+		ModeratorID:  m.selfID(),
+		ReporterID:   rep.ReporterID,
+		Votes:        votes,
+		SignedRecord: outcome.SignedRecord,
 	}).Signed(m.privKey)
 	if _, err := m.node.GenericStream(
 		rep.ReporterNodeID,
@@ -387,52 +391,53 @@ func (m *Moderator) fetch(nodeID string, route stream.WarpRoute, payload any) ([
 	return data, err
 }
 
+// assessTweetReport judges only a text the target node signed: the reporter names
+// that node, so its word about somebody else's tweet is worth nothing. The member
+// that gets the verdict checks that the node is the author's.
 func (m *Moderator) assessTweetReport(ev event.ReportEvent) (assessment, bool, error) {
 	if ev.ObjectID == nil || *ev.ObjectID == "" {
 		log.Warn("moderator: tweet report missing object_id")
 		return assessment{}, false, nil
 	}
 
-	data, err := m.fetch(
-		ev.TargetNodeID,
-		event.PUBLIC_GET_TWEET,
-		event.GetTweetEvent{TweetId: *ev.ObjectID, UserId: ev.TargetUserID},
-	)
+	verifier := identity.NewVerifier(ev.TargetNodeID)
+	signedRecord := ev.SignedRecord
+	tweet, err := verifier.VerifyTweet(signedRecord)
 	if err != nil {
-		log.Warnf("moderator: fetch tweet %s from node %s failed: %v", *ev.ObjectID, ev.TargetNodeID, err)
-		// A node that never answered may well answer another moderator; an
-		// OK vote from one that saw nothing would outvote those that did.
+		data, err := m.fetch(
+			ev.TargetNodeID,
+			event.PUBLIC_GET_TWEET,
+			event.GetTweetEvent{TweetId: *ev.ObjectID, UserId: ev.TargetUserID},
+		)
 		if errors.Is(err, ErrTargetUnreachable) {
+			// A node that never answered may well answer another moderator; an
+			// OK vote from one that saw nothing would outvote those that did.
+			log.Warnf("moderator: fetch tweet %s: %v", *ev.ObjectID, err)
 			return assessment{}, false, nil
 		}
-		return unavailableVote(ev.ObjectID, ev.TargetUserID), true, nil
-	}
+		if err != nil {
+			log.Warnf("moderator: fetch tweet %s from node %s failed: %v", *ev.ObjectID, ev.TargetNodeID, err)
+			return unavailableVote(ev.ObjectID, ev.TargetUserID), true, nil
+		}
 
-	var tweet domain.Tweet
-	if err := json.Unmarshal(data, &tweet); err != nil {
-		return assessment{}, false, fmt.Errorf("moderator: unmarshal tweet: %w", err)
+		var fetchedTweet domain.Tweet
+		if err := json.Unmarshal(data, &fetchedTweet); err != nil {
+			return assessment{}, false, fmt.Errorf("moderator: unmarshal tweet: %w", err)
+		}
+		signedRecord = fetchedTweet.SignedRecord
+		tweet, err = verifier.VerifyTweet(signedRecord)
+		if err != nil {
+			log.Warnf("moderator: tweet %s from node %s: %v", *ev.ObjectID, ev.TargetNodeID, err)
+			return unavailableVote(ev.ObjectID, ev.TargetUserID), true, nil
+		}
 	}
-	if tweet.Id == "" {
-		log.Warnf("moderator: tweet %s not found on node %s", *ev.ObjectID, ev.TargetNodeID)
+	if tweet.Id != *ev.ObjectID || tweet.UserId != ev.TargetUserID {
+		log.Warnf("moderator: node %s signed another tweet than the reported %s", ev.TargetNodeID, *ev.ObjectID)
 		return unavailableVote(ev.ObjectID, ev.TargetUserID), true, nil
 	}
 	if tweet.Text == "" {
 		log.Infof("moderator: tweet %s has no text to moderate", tweet.Id)
 		return unavailableVote(&tweet.Id, tweet.UserId), true, nil
-	}
-
-	if tweet.Moderation != nil {
-		log.Infof("moderator: tweet %s already moderated ok=%t, reusing verdict",
-			tweet.Id, bool(tweet.Moderation.IsOk))
-		return assessment{
-			vote: vote.Event{
-				Result:   tweet.Moderation.IsOk,
-				Reason:   tweet.Moderation.Reason,
-				ObjectID: &tweet.Id,
-				UserID:   tweet.UserId,
-			},
-			text: tweet.Text,
-		}, true, nil
 	}
 
 	ok, reason, err := engine.Moderate(tweet.Text)
@@ -442,35 +447,48 @@ func (m *Moderator) assessTweetReport(ev event.ReportEvent) (assessment, bool, e
 	log.Infof("moderator: tweet verdict tweet=%s ok=%t", tweet.Id, ok)
 	return assessment{
 		vote: vote.Event{
-			Result:   domain.ModerationResult(ok),
-			Reason:   &reason,
-			ObjectID: &tweet.Id,
-			UserID:   tweet.UserId,
+			Result:       domain.ModerationResult(ok),
+			Reason:       &reason,
+			ObjectID:     &tweet.Id,
+			UserID:       tweet.UserId,
+			SignedRecord: signedRecord,
 		},
 		text: tweet.Text,
 	}, true, nil
 }
 
 func (m *Moderator) assessUserReport(ev event.ReportEvent) (assessment, bool, error) {
-	data, err := m.fetch(
-		ev.TargetNodeID,
-		event.PUBLIC_GET_USER,
-		event.GetUserEvent{UserId: ev.TargetUserID},
-	)
+	verifier := identity.NewVerifier(ev.TargetNodeID)
+	signedRecord := ev.SignedRecord
+	user, err := verifier.VerifyProfile(signedRecord)
 	if err != nil {
-		log.Warnf("moderator: fetch user %s from node %s failed: %v", ev.TargetUserID, ev.TargetNodeID, err)
+		data, err := m.fetch(
+			ev.TargetNodeID,
+			event.PUBLIC_GET_USER,
+			event.GetUserEvent{UserId: ev.TargetUserID},
+		)
 		if errors.Is(err, ErrTargetUnreachable) {
+			log.Warnf("moderator: fetch user %s: %v", ev.TargetUserID, err)
 			return assessment{}, false, nil
 		}
-		return unavailableVote(nil, ev.TargetUserID), true, nil
-	}
+		if err != nil {
+			log.Warnf("moderator: fetch user %s from node %s failed: %v", ev.TargetUserID, ev.TargetNodeID, err)
+			return unavailableVote(nil, ev.TargetUserID), true, nil
+		}
 
-	var user domain.User
-	if err := json.Unmarshal(data, &user); err != nil {
-		return assessment{}, false, fmt.Errorf("moderator: unmarshal user: %w", err)
+		var fetchedUser domain.User
+		if err := json.Unmarshal(data, &fetchedUser); err != nil {
+			return assessment{}, false, fmt.Errorf("moderator: unmarshal user: %w", err)
+		}
+		signedRecord = fetchedUser.SignedRecord
+		user, err = verifier.VerifyProfile(signedRecord)
+		if err != nil {
+			log.Warnf("moderator: user %s from node %s: %v", ev.TargetUserID, ev.TargetNodeID, err)
+			return unavailableVote(nil, ev.TargetUserID), true, nil
+		}
 	}
-	if user.Id == "" {
-		log.Warnf("moderator: user %s not found on node %s", ev.TargetUserID, ev.TargetNodeID)
+	if user.Id != ev.TargetUserID {
+		log.Warnf("moderator: node %s signed another user than the reported %s", ev.TargetNodeID, ev.TargetUserID)
 		return unavailableVote(nil, ev.TargetUserID), true, nil
 	}
 
@@ -486,7 +504,9 @@ func (m *Moderator) assessUserReport(ev event.ReportEvent) (assessment, bool, er
 	}
 	log.Infof("moderator: user verdict user=%s ok=%t", user.Id, ok)
 	return assessment{
-		vote: vote.Event{Result: domain.ModerationResult(ok), Reason: &reason, UserID: user.Id},
+		vote: vote.Event{
+			Result: domain.ModerationResult(ok), Reason: &reason, UserID: user.Id, SignedRecord: signedRecord,
+		},
 		text: text,
 	}, true, nil
 }
@@ -518,7 +538,7 @@ func (m *Moderator) Decided(rep event.ReportEvent, outcome vote.Event, votes []e
 			return
 		}
 		m.isolation.IsolateTweet(
-			&domain.Tweet{Id: *outcome.ObjectID, UserId: outcome.UserID},
+			&domain.Tweet{Id: *outcome.ObjectID, UserId: outcome.UserID, SignedRecord: outcome.SignedRecord},
 			&domain.TweetModeration{
 				ModeratorID: m.selfID(),
 				Model:       supportedModel.Model,
@@ -531,7 +551,7 @@ func (m *Moderator) Decided(rep event.ReportEvent, outcome vote.Event, votes []e
 	case domain.ModerationUserType:
 		m.isolation.IsolateUser(
 			m.selfID(),
-			&domain.User{Id: outcome.UserID},
+			&domain.User{Id: outcome.UserID, SignedRecord: outcome.SignedRecord},
 			&domain.UserModeration{
 				IsModerated: true,
 				Model:       supportedModel.Model,

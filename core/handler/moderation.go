@@ -33,6 +33,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Warp-net/warpnet/core/identity"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
@@ -46,6 +47,7 @@ const (
 	ErrNoUserID              warpnet.WarpError = "no user id found"
 	ErrNoModeratorID         warpnet.WarpError = "moderation result without valid moderator id"
 	ErrBadModeratorSignature warpnet.WarpError = "moderation result signature invalid"
+	ErrNotWrittenByAuthor    warpnet.WarpError = "moderated text is not signed by its author's node"
 )
 
 const reporterVerdictWindow = 5 * time.Minute
@@ -93,10 +95,7 @@ func StreamModerationResultHandler(
 	events warpnet.PeerEmitter,
 ) warpnet.WarpHandlerFunc {
 	pool := warpnet.NewObjectPool[event.ModerationVerdictEvent]()
-	var (
-		notifiedMx sync.Mutex
-		notified   = make(map[string]time.Time)
-	)
+	var notified sync.Map
 	return func(buf []byte, _ warpnet.WarpStream) (any, error) {
 		ev := pool.Get()
 		defer pool.Release(ev)
@@ -110,14 +109,9 @@ func StreamModerationResultHandler(
 		// signature has to verify against the pubkey embedded in the
 		// ModeratorID peer id itself, otherwise anyone on the followers
 		// topic could shadow-ban arbitrary users with a forged verdict.
-		moderatorPeer := warpnet.FromStringToPeerID(ev.ModeratorID)
-		if moderatorPeer == "" {
-			log.Warnf("moderation: dropping verdict with malformed moderator id %q", ev.ModeratorID)
-			return nil, ErrNoModeratorID
-		}
-		pubKey := warpnet.FromIDToPubKey(moderatorPeer)
+		pubKey := warpnet.FromIDToPubKey(warpnet.FromStringToPeerID(ev.ModeratorID))
 		if len(pubKey) == 0 {
-			log.Warnf("moderation: dropping verdict: cannot derive pubkey from moderator id %q", ev.ModeratorID)
+			log.Warnf("moderation: dropping verdict with malformed moderator id %q", ev.ModeratorID)
 			return nil, ErrNoModeratorID
 		}
 		if err := ev.Verify(pubKey); err != nil {
@@ -130,115 +124,87 @@ func StreamModerationResultHandler(
 			log.Warnf("moderation: dropping verdict from %s: %v", ev.ModeratorID, err)
 			return nil, err
 		}
-		moderatorId := ev.ModeratorID
+
+		if ev.UserID == "" {
+			reportMalformedVerdict(events, ev.ModeratorID)
+			return nil, ErrNoUserID
+		}
+		if ev.Type == domain.ModerationTweetType && ev.ObjectID == nil {
+			reportMalformedVerdict(events, ev.ModeratorID)
+			return nil, ErrNoObjectID
+		}
 
 		log.Infof("moderation: result type=%s user=%s result=%t reporter=%s",
 			ev.Type.String(), ev.UserID, bool(ev.Verdict), ev.ReporterID)
 
-		// Before the switch, which early-returns for users not cached locally.
-		if ev.ReporterID != "" {
-			objectID := ""
-			if ev.ObjectID != nil {
-				objectID = *ev.ObjectID
-			}
-			key := ev.ReporterID + "|" + ev.Type.String() + "|" + ev.UserID + "|" + objectID
-			now := time.Now()
-			notifiedMx.Lock()
-			for k, at := range notified {
-				if now.Sub(at) > reporterVerdictWindow {
-					delete(notified, k)
-				}
-			}
-			_, isDuplicate := notified[key]
-			if !isDuplicate {
-				notified[key] = now
-			}
-			notifiedMx.Unlock()
-			if !isDuplicate {
-				notifyReporter(notifier, authRepo, *ev)
-			}
-		}
+		owner := authRepo.GetOwner()
 
-		// An OK verdict only ever arrives on the reporter-bound delivery
-		// (the followers broadcast carries FAIL verdicts exclusively) and
-		// must not touch local state: without this guard the reporter's
-		// own copy of the reported tweet would get a moderation sidecar
-		// and fall out of their timeline even though the moderator
-		// cleared it.
+		// An OK verdict only informs the reporter and must not touch local
+		// state: the moderators cleared the tweet, so it stays in place.
 		if bool(ev.Verdict) {
+			notifyReporter(notifier, &notified, owner.UserId, *ev)
 			return event.Accepted, nil
 		}
 
+		author, err := userRepo.Get(ev.UserID)
+		if errors.Is(err, database.ErrUserNotFound) {
+			// Without the author's NodeId there is nothing to check by.
+			return event.Accepted, nil
+		}
+		if err != nil {
+			log.Errorf("moderation: failed to fetch user: %v", err)
+			return nil, err
+		}
+
+		// A quorum of free keys may still lie, and honest moderators may be
+		// shown a fake, so a FAIL needs the text its author's node signed.
+		verifier := identity.NewVerifier(author.ListNodeIds()...)
 		switch ev.Type {
 		case domain.ModerationTweetType:
-			if ev.ObjectID == nil {
-				reportMalformedVerdict(events, moderatorId)
-				return nil, ErrNoObjectID
+			signed, err := verifier.VerifyTweet(ev.SignedRecord)
+			if err != nil || signed.Id != *ev.ObjectID || signed.UserId != ev.UserID {
+				log.Warnf("moderation: dropping verdict from %s: the text is not signed by %s", ev.ModeratorID, ev.UserID)
+				return nil, ErrNotWrittenByAuthor
 			}
-			if ev.UserID == "" {
-				reportMalformedVerdict(events, moderatorId)
-				return nil, ErrNoUserID
-			}
-
 			tweet := domain.Tweet{
 				Id:     *ev.ObjectID,
 				UserId: ev.UserID,
 				Moderation: &domain.TweetModeration{
-					ModeratorID: moderatorId,
+					ModeratorID: ev.ModeratorID,
 					Model:       ev.Model,
 					IsOk:        ev.Verdict,
 					Reason:      ev.Reason,
 					TimeAt:      time.Now(),
 				},
 			}
-
 			if err := tweetRepo.Update(tweet); err != nil {
 				log.Errorf("moderation: failed to update tweet: %v", err)
 			}
-			if authRepo != nil {
-				if ownerId := authRepo.GetOwner().UserId; ownerId != "" {
-					if err := timelineRepo.DeleteTweetFromTimeline(ownerId, *ev.ObjectID); err != nil {
-						log.Errorf("moderation: failed to delete timeline: %v", err)
-					}
-				}
+			if err := timelineRepo.DeleteTweetFromTimeline(owner.UserId, tweet.Id); err != nil {
+				log.Errorf("moderation: failed to delete timeline: %v", err)
 			}
-
 		case domain.ModerationUserType:
-			if ev.UserID == "" {
-				reportMalformedVerdict(events, moderatorId)
-				return nil, ErrNoUserID
+			signed, err := verifier.VerifyProfile(ev.SignedRecord)
+			if err != nil || signed.Id != ev.UserID {
+				log.Warnf("moderation: dropping verdict from %s: the text is not signed by %s", ev.ModeratorID, ev.UserID)
+				return nil, ErrNotWrittenByAuthor
 			}
-			if userRepo == nil {
-				log.Warn("moderation: no user repo wired")
-				return event.Accepted, nil
-			}
-
-			user, err := userRepo.Get(ev.UserID)
-			if errors.Is(err, database.ErrUserNotFound) {
-				// Nothing local to mark; observers without the user
-				// cached can drop the verdict silently.
-				return event.Accepted, nil
-			}
-			if err != nil {
-				log.Errorf("moderation: failed to fetch user: %v", err)
-				return event.Accepted, nil
-			}
-			user.Moderation = &domain.UserModeration{
+			author.Moderation = &domain.UserModeration{
 				IsModerated: true,
 				Model:       ev.Model,
 				IsOk:        bool(ev.Verdict),
 				Reason:      ev.Reason,
 				TimeAt:      time.Now(),
 			}
-			if _, err := userRepo.Update(ev.UserID, user); err != nil {
+			if _, err := userRepo.Update(ev.UserID, author); err != nil {
 				log.Errorf("moderation: failed to update user: %v", err)
 			}
-
 		default:
 			log.Errorf("moderation handler: unknown event type %s", ev.Type.String())
 			return event.Accepted, nil
 		}
 
+		notifyReporter(notifier, &notified, owner.UserId, *ev)
 		return event.Accepted, nil
 	}
 }
@@ -256,19 +222,27 @@ func reportMalformedVerdict(events warpnet.PeerEmitter, moderatorId string) {
 }
 
 // notifyReporter notifies the reporter, addressed by ReporterID which the
-// moderator sets only on the reporter-bound delivery.
-func notifyReporter(notifier ModerationNotifier, authRepo ModerationAuthStorer, ev event.ModerationVerdictEvent) {
-	if notifier == nil || authRepo == nil || ev.ReporterID == "" {
+// moderator sets only on the reporter-bound delivery. The chair and its
+// backup may both deliver a verdict, so a repeated one is skipped.
+func notifyReporter(
+	notifier ModerationNotifier, notified *sync.Map, ownerId string, ev event.ModerationVerdictEvent,
+) {
+	if ev.ReporterID == "" || ev.ReporterID != ownerId {
 		return
 	}
-	owner := authRepo.GetOwner()
-	if owner.UserId == "" || owner.UserId != ev.ReporterID {
+	key := ev.Type.String() + "|" + ev.UserID
+	if ev.ObjectID != nil {
+		key += "|" + *ev.ObjectID
+	}
+	if _, isDuplicate := notified.LoadOrStore(key, struct{}{}); isDuplicate {
 		return
 	}
+	time.AfterFunc(reporterVerdictWindow, func() { notified.Delete(key) })
+
 	if err := notifier.Add(domain.Notification{
 		Type:        domain.NotificationModerationType,
 		Text:        reportResultText(ev),
-		RecepientId: owner.UserId,
+		RecepientId: ownerId,
 	}); err != nil {
 		log.Errorf("moderation: notify reporter: %v", err)
 	}

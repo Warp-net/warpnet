@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/Warp-net/warpnet/core/warpnet"
+	"github.com/Warp-net/warpnet/database"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 )
@@ -22,6 +23,62 @@ func (s stubReportPublisher) PublishReport(ev event.ReportEvent) error {
 	return nil
 }
 
+type stubReportTweetStorer struct{ tweet domain.Tweet }
+
+func (s stubReportTweetStorer) Get(userId, tweetId string) (domain.Tweet, error) {
+	if s.tweet.Id != tweetId || s.tweet.UserId != userId {
+		return domain.Tweet{}, database.ErrTweetNotFound
+	}
+	return s.tweet, nil
+}
+
+type stubReportUserStorer struct{ user domain.User }
+
+func (s stubReportUserStorer) Get(userId string) (domain.User, error) {
+	if s.user.Id != userId {
+		return domain.User{}, database.ErrUserNotFound
+	}
+	return s.user, nil
+}
+
+func TestStreamReportHandler_SendsTheSignedCopy(t *testing.T) {
+	nodeId, ownStream := nodeIdentity(t)
+	owner := stubAuth{owner: domain.Owner{NodeId: nodeId.String()}}
+	tweetId := "tweet-1"
+	signedTweet := &domain.SignedRecord{Body: "tweet"}
+	signedProfile := &domain.SignedRecord{Body: "profile"}
+
+	var published event.ReportEvent
+	h := StreamReportHandler(
+		stubReportPublisher{publishFn: func(ev event.ReportEvent) error {
+			published = ev
+			return nil
+		}},
+		owner,
+		stubReportTweetStorer{domain.Tweet{Id: tweetId, UserId: "user", SignedRecord: signedTweet}},
+		stubReportUserStorer{domain.User{Id: "user", SignedRecord: signedProfile}},
+	)
+
+	for name, tc := range map[string]struct {
+		report event.ReportEvent
+		want   *domain.SignedRecord
+	}{
+		"tweet":   {event.ReportEvent{Type: domain.ModerationTweetType, TargetUserID: "user", ObjectID: &tweetId}, signedTweet},
+		"profile": {event.ReportEvent{Type: domain.ModerationUserType, TargetUserID: "user"}, signedProfile},
+		"no copy": {event.ReportEvent{Type: domain.ModerationUserType, TargetUserID: "stranger"}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tc.report.TargetNodeID, tc.report.Reason = "node", "spam"
+			if _, err := h(marshal(t, tc.report), ownStream); err != nil {
+				t.Fatalf("unexpected err: %v", err)
+			}
+			if published.SignedRecord != tc.want {
+				t.Fatalf("published %+v, want %+v", published.SignedRecord, tc.want)
+			}
+		})
+	}
+}
+
 func TestStreamReportHandler(t *testing.T) {
 	tweetID := "tweet-1"
 
@@ -29,7 +86,7 @@ func TestStreamReportHandler(t *testing.T) {
 	owner := stubAuth{owner: domain.Owner{NodeId: nodeId.String()}}
 
 	mkHandler := func(pub stubReportPublisher) func([]byte, interface{}) (any, error) {
-		h := StreamReportHandler(pub, owner)
+		h := StreamReportHandler(pub, owner, stubReportTweetStorer{}, stubReportUserStorer{})
 		return func(buf []byte, _ interface{}) (any, error) { return h(buf, ownStream) }
 	}
 
@@ -140,7 +197,7 @@ func TestStreamReportHandler(t *testing.T) {
 		h := StreamReportHandler(stubReportPublisher{publishFn: func(event.ReportEvent) error {
 			published = true
 			return nil
-		}}, owner)
+		}}, owner, stubReportTweetStorer{}, stubReportUserStorer{})
 		_, err := h(marshal(t, event.ReportEvent{
 			TargetUserID: "user",
 			TargetNodeID: "node",

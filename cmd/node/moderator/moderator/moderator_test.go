@@ -11,6 +11,7 @@ import (
 
 	"github.com/Warp-net/warpnet/cmd/node/moderator/round"
 	"github.com/Warp-net/warpnet/cmd/node/moderator/vote"
+	"github.com/Warp-net/warpnet/core/identity"
 	"github.com/Warp-net/warpnet/core/stream"
 	"github.com/Warp-net/warpnet/core/warpnet"
 	"github.com/Warp-net/warpnet/domain"
@@ -138,22 +139,60 @@ func marshal(t *testing.T, v any) []byte {
 	return b
 }
 
+func targetNodeKey() (ed25519.PrivateKey, string) {
+	privKey, err := security.GenerateKeyFromSeed([]byte("target-node"))
+	if err != nil {
+		panic(err)
+	}
+	nodeIds, err := identity.ListNodeIds(privKey)
+	if err != nil {
+		panic(err)
+	}
+	return privKey, nodeIds[0]
+}
+
+// signTweet returns the tweet the way the reported node gives it out.
+func signTweet(t *testing.T, tweet domain.Tweet) domain.Tweet {
+	t.Helper()
+	privKey, _ := targetNodeKey()
+	record, err := identity.NewSigner(privKey).SignTweet(tweet)
+	if err != nil {
+		t.Fatalf("sign tweet: %v", err)
+	}
+	tweet.SignedRecord = record
+	return tweet
+}
+
+// signUser returns the user the way the reported node gives it out.
+func signUser(t *testing.T, user domain.User) domain.User {
+	t.Helper()
+	privKey, _ := targetNodeKey()
+	record, err := identity.NewSigner(privKey).SignProfile(user)
+	if err != nil {
+		t.Fatalf("sign user: %v", err)
+	}
+	user.SignedRecord = record
+	return user
+}
+
 func tweetReport(objectID string) event.ReportEvent {
 	id := domain.ID(objectID)
+	_, targetNodeId := targetNodeKey()
 	return event.ReportEvent{
 		Type:         domain.ModerationTweetType,
-		TargetUserID: "user-1",
-		TargetNodeID: "node-1",
+		TargetUserID: "offender",
+		TargetNodeID: targetNodeId,
 		ObjectID:     &id,
 		Reason:       "Hate",
 	}
 }
 
 func userReport() event.ReportEvent {
+	_, targetNodeId := targetNodeKey()
 	return event.ReportEvent{
 		Type:           domain.ModerationUserType,
 		TargetUserID:   "user-1",
-		TargetNodeID:   "node-1",
+		TargetNodeID:   targetNodeId,
 		Reason:         "Hate",
 		ReporterID:     "reporter-1",
 		ReporterNodeID: "reporter-node-1",
@@ -206,7 +245,7 @@ func TestAssessTweetReport_ValidTweetReachesEngine(t *testing.T) {
 	withEngine(t, rec)
 
 	m := &Moderator{
-		node:     stubModeratorNode{resp: marshal(t, domain.Tweet{Id: "tweet-1", Text: "hello world", UserId: "offender"})},
+		node:     stubModeratorNode{resp: marshal(t, signTweet(t, domain.Tweet{Id: "tweet-1", Text: "hello world", UserId: "offender"}))},
 		ctx:      context.Background(),
 		retrier:  fastRetrier(),
 		isClosed: new(atomic.Bool),
@@ -238,7 +277,7 @@ func TestAssessTweetReport_EmptyTextSkipsEngine(t *testing.T) {
 	withEngine(t, rec)
 
 	m := &Moderator{
-		node:     stubModeratorNode{resp: marshal(t, domain.Tweet{Id: "tweet-1", Text: ""})},
+		node:     stubModeratorNode{resp: marshal(t, signTweet(t, domain.Tweet{Id: "tweet-1", Text: ""}))},
 		ctx:      context.Background(),
 		retrier:  fastRetrier(),
 		isClosed: new(atomic.Bool),
@@ -414,7 +453,7 @@ func TestAssessTweetReport_FetchRetriesTransientFailure(t *testing.T) {
 				if fetches < 3 {
 					return marshal(t, event.ResponseError{Code: 500, Message: "tweet not found"}), nil
 				}
-				return marshal(t, domain.Tweet{Id: "tweet-1", Text: "hello world"}), nil
+				return marshal(t, signTweet(t, domain.Tweet{Id: "tweet-1", Text: "hello world", UserId: "offender"})), nil
 			}
 			return []byte(event.Accepted), nil
 		},
@@ -432,39 +471,94 @@ func TestAssessTweetReport_FetchRetriesTransientFailure(t *testing.T) {
 	}
 }
 
-func TestAssessTweetReport_AlreadyModeratedReusesVerdict(t *testing.T) {
+// The node a reporter names answers with a verdict of its own: it is not reused.
+func TestAssessTweetReport_IgnoresTheVerdictTheNodeClaims(t *testing.T) {
+	for _, claimed := range []domain.ModerationResult{domain.OK, domain.FAIL} {
+		rec := &recordingEngine{}
+		withEngine(t, rec)
+
+		tweet := signTweet(t, domain.Tweet{Id: "tweet-1", UserId: "offender", Text: "hello world"})
+		tweet.Moderation = &domain.TweetModeration{IsOk: claimed}
+		m := &Moderator{ctx: context.Background(), node: stubModeratorNode{resp: marshal(t, tweet)}, retrier: fastRetrier(), isClosed: new(atomic.Bool)}
+
+		v, ok, err := m.assessTweetReport(tweetReport("tweet-1"))
+		if err != nil || !ok {
+			t.Fatalf("assessTweetReport: %v ok=%t", err, ok)
+		}
+		if !rec.called {
+			t.Fatal("the engine must judge the tweet")
+		}
+		if v.vote.Result != domain.OK {
+			t.Fatal("the vote must be the engine's own")
+		}
+	}
+}
+
+// Nothing but what the named node signed is judged.
+func TestAssessTweetReport_UnsignedOrForeignTextIsUnavailable(t *testing.T) {
+	tweet := domain.Tweet{Id: "tweet-1", UserId: "offender", Text: "hello world"}
+	otherKey, err := security.GenerateKeyFromSeed([]byte("other-node"))
+	if err != nil {
+		t.Fatalf("generate key: %v", err)
+	}
+	signedByOther := tweet
+	signedByOther.SignedRecord, err = identity.NewSigner(otherKey).SignTweet(tweet)
+	if err != nil {
+		t.Fatalf("sign tweet: %v", err)
+	}
+	otherTweet := signTweet(t, domain.Tweet{Id: "tweet-2", UserId: "offender", Text: "hello world"})
+	otherUser := signTweet(t, domain.Tweet{Id: "tweet-1", UserId: "somebody", Text: "hello world"})
+
+	for name, answer := range map[string]domain.Tweet{
+		"unsigned": tweet, "signed by another node": signedByOther,
+		"another tweet": otherTweet, "another user": otherUser,
+	} {
+		t.Run(name, func(t *testing.T) {
+			rec := &recordingEngine{}
+			withEngine(t, rec)
+			m := &Moderator{ctx: context.Background(), node: stubModeratorNode{resp: marshal(t, answer)}, retrier: fastRetrier(), isClosed: new(atomic.Bool)}
+
+			v, ok, err := m.assessTweetReport(tweetReport("tweet-1"))
+			if err != nil || !ok {
+				t.Fatalf("assessTweetReport: %v ok=%t", err, ok)
+			}
+			if rec.called {
+				t.Fatal("engine must not judge it")
+			}
+			assertUnavailable(t, v)
+		})
+	}
+}
+
+// The signed copy of the reporter is judged, so the offender's node is not asked
+// and can't show a clean text.
+func TestAssess_JudgesTheReportersSignedCopy(t *testing.T) {
 	rec := &recordingEngine{}
 	withEngine(t, rec)
-
-	reason := "Violent Crimes"
-	node := stubModeratorNode{
-		resp: marshal(t, domain.Tweet{
-			Id:     "tweet-1",
-			UserId: "offender",
-			Text:   "already judged",
-			Moderation: &domain.TweetModeration{
-				IsOk:   domain.FAIL,
-				Reason: &reason,
-			},
-		}),
-	}
+	node := stubModeratorNode{streamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
+		t.Fatal("the target node must not be asked")
+		return nil, nil
+	}}
 	m := &Moderator{ctx: context.Background(), node: node, retrier: fastRetrier(), isClosed: new(atomic.Bool)}
 
-	v, ok, err := m.assessTweetReport(tweetReport("tweet-1"))
-	if err != nil {
-		t.Fatalf("assessTweetReport: %v", err)
+	tweetRep := tweetReport("tweet-1")
+	tweetRep.SignedRecord = signTweet(t, domain.Tweet{Id: "tweet-1", UserId: "offender", Text: "bad text"}).SignedRecord
+	v, ok, err := m.assessTweetReport(tweetRep)
+	if err != nil || !ok {
+		t.Fatalf("assessTweetReport: %v ok=%t", err, ok)
 	}
-	if !ok {
-		t.Fatal("an already moderated tweet still yields a vote")
+	if rec.text != "bad text" || v.vote.SignedRecord != tweetRep.SignedRecord {
+		t.Fatalf("judged %q, vote %+v", rec.text, v.vote)
 	}
-	if rec.called {
-		t.Fatal("engine must not re-run on an already moderated tweet")
+
+	userRep := userReport()
+	userRep.SignedRecord = signUser(t, domain.User{Id: "user-1", Username: "troll", Bio: "bad bio"}).SignedRecord
+	v, ok, err = m.assessUserReport(userRep)
+	if err != nil || !ok {
+		t.Fatalf("assessUserReport: %v ok=%t", err, ok)
 	}
-	if v.vote.Result != domain.FAIL {
-		t.Fatal("the stored FAIL verdict must be reused")
-	}
-	if v.vote.Reason == nil || *v.vote.Reason != reason {
-		t.Fatalf("the stored reason must be reused, got %v", v.vote.Reason)
+	if rec.text != "troll\nbad bio" || v.vote.SignedRecord != userRep.SignedRecord {
+		t.Fatalf("judged %q, vote %+v", rec.text, v.vote)
 	}
 }
 
@@ -472,7 +566,7 @@ func TestAssessUserReport_ValidProfileReachesEngine(t *testing.T) {
 	rec := &recordingEngine{}
 	withEngine(t, rec)
 
-	node := stubModeratorNode{resp: marshal(t, domain.User{Id: "user-1", Username: "troll", Bio: "some bio"})}
+	node := stubModeratorNode{resp: marshal(t, signUser(t, domain.User{Id: "user-1", Username: "troll", Bio: "some bio"}))}
 	m := &Moderator{ctx: context.Background(), node: node, retrier: fastRetrier(), isClosed: new(atomic.Bool)}
 
 	v, ok, err := m.assessUserReport(userReport())
@@ -548,7 +642,7 @@ func TestAssessUserReport_EmptyProfileTextYieldsUnavailable(t *testing.T) {
 	rec := &recordingEngine{}
 	withEngine(t, rec)
 
-	m := &Moderator{ctx: context.Background(), node: stubModeratorNode{resp: marshal(t, domain.User{Id: "user-1"})}, retrier: fastRetrier(), isClosed: new(atomic.Bool)}
+	m := &Moderator{ctx: context.Background(), node: stubModeratorNode{resp: marshal(t, signUser(t, domain.User{Id: "user-1"}))}, retrier: fastRetrier(), isClosed: new(atomic.Bool)}
 
 	v, ok, err := m.assessUserReport(userReport())
 	if err != nil {
@@ -572,7 +666,7 @@ func TestVote_StampsRoundIdentity(t *testing.T) {
 
 	node := stubModeratorNode{
 		id:   "mod-self",
-		resp: marshal(t, domain.Tweet{Id: "tweet-1", Text: "hello world", UserId: "offender"}),
+		resp: marshal(t, signTweet(t, domain.Tweet{Id: "tweet-1", Text: "hello world", UserId: "offender"})),
 	}
 	m, _ := newTestModerator(t, node, stubPublisher{}, nil)
 
@@ -729,7 +823,7 @@ func TestDecided_FilesTheJudgedTextAsReference(t *testing.T) {
 
 	node := stubModeratorNode{
 		id:   "mod-self",
-		resp: marshal(t, domain.Tweet{Id: "tweet-1", Text: "the judged text", UserId: "offender"}),
+		resp: marshal(t, signTweet(t, domain.Tweet{Id: "tweet-1", Text: "the judged text", UserId: "offender"})),
 	}
 	m, _ := newTestModerator(t, node, stubPublisher{}, nil)
 
@@ -765,7 +859,7 @@ func TestHandleVote_FinalFilesTheReference(t *testing.T) {
 
 	node := stubModeratorNode{
 		id:   "mod-self",
-		resp: marshal(t, domain.Tweet{Id: "tweet-1", Text: "a clean text", UserId: "author"}),
+		resp: marshal(t, signTweet(t, domain.Tweet{Id: "tweet-1", Text: "a clean text", UserId: "offender"})),
 	}
 	m, _ := newTestModerator(t, node, stubPublisher{}, nil)
 
