@@ -249,3 +249,42 @@ func TestAnAccountSurvivesOverRealNodes(t *testing.T) {
 		}
 	})
 }
+
+// TestACutChangeIsFinishedOverRealNodes stops a change of the password on either side of
+// the new encryption of the store, and lets the next login tell a live peer.
+func TestACutChangeIsFinishedOverRealNodes(t *testing.T) {
+	if testing.Short() {
+		t.Skip("runs live nodes")
+	}
+	const oldPassword, newPassword = "Olive-Tunnel-83-Fabric", "Nylon-Rocket-19-Winter"
+	friend := startLiveApp(t)
+	friendLogin := friend.signIn(t, event.LoginEvent{Username: "bob", Password: "Copper-Island-24-Vivid"})
+	require.NotEmpty(t, friendLogin.Addresses)
+	a := startLiveApp(t, friendLogin.Addresses[0]+"/p2p/"+friendLogin.ID)
+	signUp := a.signIn(t, event.LoginEvent{Username: "alice", Password: oldPassword})
+	requireKnownOn(t, friend, signUp.UserId, signUp.ID)
+	wallet := a.repo.GetFirstNodePrivateKey()
+	oldStoreKey, err := security.DeriveDatabaseKey("alice", oldPassword)
+	require.NoError(t, err)
+	newStoreKey, err := security.DeriveDatabaseKey("carol", newPassword)
+	require.NoError(t, err)
+	a.signOut()
+
+	require.NoError(t, a.db.ChangeEncryptionKey(oldStoreKey, newStoreKey), "the app dies right after it")
+	finished := a.signIn(t, event.LoginEvent{Username: "carol", Password: newPassword})
+	require.Equal(t, signUp.UserId, finished.UserId)
+	require.NotEqual(t, signUp.ID, finished.ID)
+	requireKnownOn(t, friend, signUp.UserId, finished.ID)
+	a.signOut()
+
+	// version 0.8.166 changed the key first: the old pair still opened the store then
+	require.NoError(t, a.db.ChangeEncryptionKey(newStoreKey, oldStoreKey))
+	for range 2 {
+		freed := a.signIn(t, event.LoginEvent{Username: "alice", Password: oldPassword})
+		require.Equal(t, signUp.UserId, freed.UserId)
+		require.Equal(t, signUp.ID, freed.ID)
+		requireKnownOn(t, friend, signUp.UserId, signUp.ID)
+		require.Equal(t, wallet, a.repo.GetFirstNodePrivateKey())
+		a.signOut()
+	}
+}

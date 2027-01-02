@@ -172,7 +172,7 @@ func TestThePhraseOfAnOldAccount(t *testing.T) {
 		createAccount(t, friend, friendPair)
 		dir := t.TempDir()
 		d := startDevice(t, n, dir)
-		acc := createOldAccount(t, d, firstPair)
+		acc := createOldAccount(t, d, firstPair, nil)
 		befriend(t, d, &acc, friend)
 		shown := askPhrase(t, d, firstPair)
 		require.True(t, shown.IsOnlyForThisDevice, "the user is told that another device does not find the account by it")

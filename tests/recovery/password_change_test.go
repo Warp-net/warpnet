@@ -160,7 +160,7 @@ func TestAnOldAccountChangesItsPassword(t *testing.T) {
 		createAccount(t, friend, friendPair)
 		dir := t.TempDir()
 		d := startDevice(t, n, dir)
-		acc := createOldAccount(t, d, firstPair)
+		acc := createOldAccount(t, d, firstPair, nil)
 		befriend(t, d, &acc, friend)
 		d.shutdown()
 
@@ -218,43 +218,5 @@ func TestOldSecretsDoNotBringBackAStaleAccount(t *testing.T) {
 			other.shutdown()
 		}
 		requireAccount(t, d, acc)
-	})
-}
-
-// Version 0.8.166 could leave an account on the NodeId of a pair its user never got.
-func TestAnAccountStuckInVersion08166IsFreedByALogin(t *testing.T) {
-	t.Parallel()
-	runOnNetwork(t, func(t *testing.T, n *network) {
-		dir := t.TempDir()
-		d, friend, acc, phrase := startFriends(t, n, dir)
-		ownNodeId := d.nodeId
-		leaveOnStrayNodeId(t, d, friend, acc)
-		d.shutdown()
-
-		// as it was: the friend answers that both secrets are old ones
-		for _, secret := range []event.LoginEvent{firstPair.toPairRestore(), thirdPair.toPhraseRestore(phrase)} {
-			other := startDevice(t, n, t.TempDir())
-			_, err := other.login(secret)
-			require.NoError(t, err)
-			require.NoError(t, other.discover(friend))
-			var found event.RestoreResponse
-			require.ErrorIs(t, other.call(event.PRIVATE_POST_RESTORE, event.RestoreEvent{}, &found), identity.ErrOldNodeId)
-			other.shutdown()
-		}
-
-		d = startDevice(t, n, dir)
-		_, err := d.login(firstPair.toLogin())
-		require.NoError(t, err)
-		require.Equal(t, ownNodeId, d.nodeId)
-		requireAccount(t, d, acc)
-		requireWallet(t, d, acc)
-		requireFollowedTo(t, friend, d, acc)
-		viewTweets(t, friend, acc)
-		require.False(t, askPhrase(t, d, firstPair).IsOnlyForThisDevice)
-		d.shutdown()
-
-		d = recoverOnNewDevice(t, n, friend, acc, firstPair.toPairRestore(), event.RestoreEvent{})
-		d.shutdown()
-		recoverOnNewDevice(t, n, friend, acc, thirdPair.toPhraseRestore(phrase), event.RestoreEvent{})
 	})
 }

@@ -90,7 +90,7 @@ func TestAnOldAccountComesBackOnTheUsersWord(t *testing.T) {
 		friend := startDevice(t, n, t.TempDir())
 		createAccount(t, friend, friendPair)
 		d := startDevice(t, n, t.TempDir())
-		acc := createOldAccount(t, d, firstPair)
+		acc := createOldAccount(t, d, firstPair, nil)
 		oldNodeId := d.nodeId
 		befriend(t, d, &acc, friend)
 		d.shutdown()

@@ -41,6 +41,8 @@ import (
 
 	"github.com/Warp-net/warpnet/core/identity"
 	media_meta "github.com/Warp-net/warpnet/core/media-meta"
+	"github.com/Warp-net/warpnet/database"
+	local_store "github.com/Warp-net/warpnet/database/local-store"
 	"github.com/Warp-net/warpnet/domain"
 	"github.com/Warp-net/warpnet/event"
 	"github.com/Warp-net/warpnet/security"
@@ -137,9 +139,10 @@ func befriend(t *testing.T, d *device, acc *account, friend *device) {
 	require.NotEmpty(t, avatar.File)
 }
 
-// createOldAccount makes the store an early version left: under the simple store key,
-// with no node private key in it. The node runs on the key that version derived.
-func createOldAccount(t *testing.T, d *device, p pair) account {
+// createOldAccount makes the store an early version left, under the simple store key. The
+// first version kept no node private key in it: then storedKey is nil, and the node runs
+// on the key that version derived.
+func createOldAccount(t *testing.T, d *device, p pair, storedKey ed25519.PrivateKey) account {
 	t.Helper()
 	storeKey, err := security.DeriveSimpleDatabaseKey(p.login, p.password)
 	require.NoError(t, err)
@@ -149,14 +152,20 @@ func createOldAccount(t *testing.T, d *device, p pair) account {
 	require.NoError(t, err)
 	_, err = d.users.Create(domain.User{Id: acc.userId, Username: acc.username, CreatedAt: time.Now()})
 	require.NoError(t, err)
+	if storedKey != nil {
+		recordKey := local_store.NewPrefixBuilder(database.AuthRepoName).AddRootID("NODE_KEY").Build()
+		require.NoError(t, d.disk.Set(recordKey, storedKey))
+	}
 	d.disk.Close()
 
 	_, err = d.login(p.toLogin())
 	require.NoError(t, err)
-	oldKey, err := security.DeriveIdentityKey(p.login, p.password, networkName)
-	require.NoError(t, err)
-	require.Equal(t, oldKey, d.repo.PrivateKey(), "an old account stays on its NodeId")
-	acc.walletKey = oldKey
+	acc.walletKey = storedKey
+	if storedKey == nil {
+		acc.walletKey, err = security.DeriveIdentityKey(p.login, p.password, networkName)
+		require.NoError(t, err)
+	}
+	require.Equal(t, acc.walletKey, d.repo.PrivateKey(), "an old account stays on its NodeId")
 	fillAccount(t, d, &acc)
 	return acc
 }

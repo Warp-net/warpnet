@@ -71,6 +71,8 @@ type interruption struct {
 	hasOldRecords bool
 	// isStray: version 0.8.166 left the account on the NodeId of secondPair
 	isStray bool
+	// isOldAccount: the first version made the account and kept no node private key
+	isOldAccount bool
 	// prepare runs on the device before the interrupted part
 	prepare func(t *testing.T, d, friend *device)
 	run     func(d, friend *device) error
@@ -102,6 +104,12 @@ func listInterruptions(t *testing.T) []interruption {
 			hasOldRecords: true,
 			run:           login(firstPair.toChange(secondPair)),
 			pairs:         []pair{secondPair, firstPair},
+		},
+		{
+			name:         "password change of an old account",
+			isOldAccount: true,
+			run:          login(firstPair.toChange(secondPair)),
+			pairs:        []pair{secondPair, firstPair},
 		},
 		{
 			name:    "login after a change cut short by version 0.8.166",
@@ -201,7 +209,11 @@ func buildWorld(t *testing.T, i interruption) world {
 		friend := startDevice(t, n, filepath.Join(w.dir, friendDir))
 		createAccount(t, friend, friendPair)
 		d := startDevice(t, n, filepath.Join(w.dir, deviceDir))
-		w.acc, _ = createAccount(t, d, firstPair)
+		if i.isOldAccount {
+			w.acc = createOldAccount(t, d, firstPair, nil)
+		} else {
+			w.acc, _ = createAccount(t, d, firstPair)
+		}
 		befriend(t, d, &w.acc, friend)
 		d.shutdown()
 		if i.hasOldRecords {
@@ -220,7 +232,7 @@ func buildWorld(t *testing.T, i interruption) world {
 			d = startDevice(t, n, filepath.Join(w.dir, deviceDir))
 			_, err := d.login(firstPair.toLogin())
 			require.NoError(t, err)
-			leaveOnStrayNodeId(t, d, friend, w.acc)
+			leaveOnStrayNodeId(t, d, w.acc, friend)
 			d.shutdown()
 		}
 		if !i.isOnEmpty {
@@ -257,8 +269,8 @@ func keepKeysAsOlderVersions(t *testing.T, d *device) {
 
 // leaveOnStrayNodeId makes the store that version 0.8.166 left when a change to
 // secondPair stopped before the store was encrypted anew: the login with firstPair then
-// told the friend of the NodeId of secondPair.
-func leaveOnStrayNodeId(t *testing.T, d, friend *device, acc account) {
+// told the peers of the NodeId of secondPair.
+func leaveOnStrayNodeId(t *testing.T, d *device, acc account, peers ...*device) {
 	t.Helper()
 	strayStoreKey, err := security.DeriveDatabaseKey(secondPair.login, secondPair.password)
 	require.NoError(t, err)
@@ -271,11 +283,11 @@ func leaveOnStrayNodeId(t *testing.T, d, friend *device, acc account) {
 	chain, err := identity.Chain(nil).Extend(acc.userId, nodeIdChangeKey, ownKey, strayKey)
 	require.NoError(t, err)
 	require.NoError(t, d.repo.SetNodeIdChanges(chain))
-	for _, users := range []*database.UserRepo{d.users, friend.users} {
-		user, err := users.Get(acc.userId)
+	for _, device := range append(peers, d) {
+		user, err := device.users.Get(acc.userId)
 		require.NoError(t, err)
 		user.NodeId, user.NodeIdChanges = chain[0].To, chain
-		moved, err := identity.NewIdentity(users).UpdateNodeId(user)
+		moved, err := identity.NewIdentity(device.users).UpdateNodeId(user)
 		require.NoError(t, err)
 		require.Equal(t, chain[0].To, moved.NodeId)
 	}
@@ -382,8 +394,9 @@ func (w world) requireNotLost(t *testing.T, i interruption) {
 		}
 
 		// now the device is lost for good
-		require.False(t, recovery.IsOnlyForThisDevice, "THE ACCOUNT IS LOST: another device does not find it by the phrase")
-		d = recoverOnNewDevice(t, n, friend, w.acc, current.toPairRestore(), event.RestoreEvent{})
+		isStillOld := i.isOldAccount && current == firstPair
+		require.Equal(t, isStillOld, recovery.IsOnlyForThisDevice, "THE ACCOUNT IS LOST: another device does not find it by the phrase")
+		d = recoverOnNewDevice(t, n, friend, w.acc, current.toPairRestore(), event.RestoreEvent{IsOldAccount: isStillOld})
 		d.shutdown()
 	})
 }
@@ -425,25 +438,19 @@ func TestACrashNeverLosesTheAccount(t *testing.T) {
 	}
 }
 
-// isDangerous picks the writes around the change of the encryption key, where the login
-// and password, the key of the store and the key of the node may part. An operation that
-// does not change it is dangerous from its start.
+// isDangerous picks the change of the encryption key and the writes next to it, where the
+// login and password, the key of the store and the key of the node may part. An operation
+// that does not change it is dangerous from its start. To open the store changes nothing.
 func isDangerous(operations []string, index int) bool {
-	if !writes[operations[index]] {
-		return false
-	}
-	keyChange := max(slices.Index(operations, "ChangeEncryptionKey"), 0)
-	first, last := min(index, keyChange), max(index, keyChange)
-	writesBetween := 0
-	for _, operation := range operations[first:last] {
-		if writes[operation] {
-			writesBetween++
+	var changes []int
+	for i, operation := range operations {
+		if writes[operation] && operation != "Run" {
+			changes = append(changes, i)
 		}
 	}
-	if index < keyChange {
-		return writesBetween <= 1
-	}
-	return writesBetween <= 3
+	keyChange := max(slices.Index(changes, slices.Index(operations, "ChangeEncryptionKey")), 0)
+	position := slices.Index(changes, index)
+	return position >= 0 && position >= keyChange-1 && position <= keyChange+1
 }
 
 // die runs the operation in another process, which kills itself after the write.
@@ -492,7 +499,8 @@ func TestAFailingDiskNeverLosesTheAccount(t *testing.T) {
 		t.Skip("a crash leaves the same on the disk")
 	}
 	for _, i := range listInterruptions(t) {
-		if isSlow && i.isOnEmpty {
+		isOnOldStore := i.hasOldRecords || i.isOldAccount || i.isStray
+		if isSlow && (i.isOnEmpty || isOnOldStore) {
 			continue
 		}
 		t.Run(i.name, func(t *testing.T) {
