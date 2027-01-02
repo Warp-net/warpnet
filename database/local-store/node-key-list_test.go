@@ -26,84 +26,118 @@ resulting from the use or misuse of this software.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //nolint:all
-package database
+package local_store
 
 import (
 	"crypto/ed25519"
+	"crypto/rand"
+	"errors"
 	"testing"
 
-	local_store "github.com/Warp-net/warpnet/database/local-store"
 	"github.com/Warp-net/warpnet/json"
 	"github.com/stretchr/testify/require"
 )
 
-// deleteNodeKeys leaves the store as the first versions did, with no key in it.
-func deleteNodeKeys(t *testing.T, db *local_store.DB) {
+const nodeKeyNamespace = "/KEYS"
+
+func newNodeKey(t *testing.T) ed25519.PrivateKey {
 	t.Helper()
-	list := nodeKeyList{db: db}
-	require.NoError(t, db.Delete(list.buildHeadKey()))
-	require.NoError(t, db.Delete(list.buildLinkKey(1)))
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	return key
 }
 
-func requireNodeKeys(t *testing.T, list nodeKeyList, newestFirst ...ed25519.PrivateKey) {
+var errBrokenTxn = errors.New("the transaction failed")
+
+// brokenTxnStore gives transactions that fail on the named method.
+type brokenTxnStore struct {
+	*DB
+	method string
+}
+
+type brokenTxn struct {
+	WarpTransactioner
+	method string
+}
+
+func (s brokenTxnStore) NewTxn() (WarpTransactioner, error) {
+	txn, err := s.DB.NewTxn()
+	return brokenTxn{WarpTransactioner: txn, method: s.method}, err
+}
+
+func (t brokenTxn) Set(key DatabaseKey, value []byte) error {
+	if t.method == "Set" {
+		return errBrokenTxn
+	}
+	return t.WarpTransactioner.Set(key, value)
+}
+
+func (t brokenTxn) Commit() error {
+	if t.method == "Commit" {
+		return errBrokenTxn
+	}
+	return t.WarpTransactioner.Commit()
+}
+
+func requireNodeKeys(t *testing.T, list NodeKeyList, newestFirst ...ed25519.PrivateKey) {
 	t.Helper()
-	keys, err := list.list()
+	keys, err := list.List()
 	require.NoError(t, err)
 	require.Equal(t, newestFirst, keys)
 }
 
 func TestNodeKeyListMovesOnlyToTheKeyOfTheOpenStore(t *testing.T) {
-	first, second, third := newNodePrivateKey(t), newNodePrivateKey(t), newNodePrivateKey(t)
+	first, second, third := newNodeKey(t), newNodeKey(t), newNodeKey(t)
 	db := newTestDB(t)
-	list := nodeKeyList{db: db}
+	list := NewNodeKeyList(db, nodeKeyNamespace)
 	requireNodeKeys(t, list)
-	isChanged, err := list.finishChange(first)
+	isChanged, err := list.FinishChange(first)
 	require.NoError(t, err)
 	require.False(t, isChanged)
 
-	require.NoError(t, list.setCurrent(first))
+	require.NoError(t, list.SetCurrent(first))
 	requireNodeKeys(t, list, first)
 
-	require.NoError(t, list.prepareChange(first, second))
+	require.NoError(t, list.PrepareChange(first, second))
 	requireNodeKeys(t, list, first)
 	for _, other := range []ed25519.PrivateKey{first, third} {
-		isChanged, err = list.finishChange(other)
+		isChanged, err = list.FinishChange(other)
 		require.NoError(t, err)
 		require.False(t, isChanged, "the store never moved to the prepared pair")
 	}
 	requireNodeKeys(t, list, first)
 
-	require.NoError(t, list.prepareChange(first, third), "another change takes the place of the one cut short")
-	isChanged, err = list.finishChange(second)
+	require.NoError(t, list.PrepareChange(first, third), "another change takes the place of the one cut short")
+	isChanged, err = list.FinishChange(second)
 	require.NoError(t, err)
 	require.False(t, isChanged)
-	isChanged, err = list.finishChange(third)
+	isChanged, err = list.FinishChange(third)
 	require.NoError(t, err)
 	require.True(t, isChanged)
 	requireNodeKeys(t, list, third, first)
-	isChanged, err = list.finishChange(third)
+	isChanged, err = list.FinishChange(third)
 	require.NoError(t, err)
 	require.False(t, isChanged, "a change finishes once")
 }
 
 func TestNodeKeyListNeverRewritesTheOlderKeys(t *testing.T) {
-	first, second := newNodePrivateKey(t), newNodePrivateKey(t)
+	first, second := newNodeKey(t), newNodeKey(t)
 	db := newTestDB(t)
-	list := nodeKeyList{db: db}
-	require.NoError(t, list.setCurrent(first))
+	list := NewNodeKeyList(db, nodeKeyNamespace)
+	require.NoError(t, list.SetCurrent(first))
 	written, err := db.Get(list.buildLinkKey(1))
 	require.NoError(t, err)
 
 	for _, change := range [][2]ed25519.PrivateKey{{first, second}, {second, first}} {
-		require.NoError(t, list.prepareChange(change[0], change[1]))
-		isChanged, err := list.finishChange(change[1])
+		require.NoError(t, list.PrepareChange(change[0], change[1]))
+		isChanged, err := list.FinishChange(change[1])
 		require.NoError(t, err)
 		require.True(t, isChanged)
 	}
 	requireNodeKeys(t, list, first, second, first)
 
-	replaced := newNodePrivateKey(t)
-	require.NoError(t, list.setCurrent(replaced))
+	replaced := newNodeKey(t)
+	require.NoError(t, list.SetCurrent(replaced))
 	requireNodeKeys(t, list, replaced, second, first)
 	kept, err := db.Get(list.buildLinkKey(1))
 	require.NoError(t, err)
@@ -111,13 +145,13 @@ func TestNodeKeyListNeverRewritesTheOlderKeys(t *testing.T) {
 }
 
 func TestNodeKeyListTakesOverTheRecordsOfOlderVersions(t *testing.T) {
-	first, second, third, next := newNodePrivateKey(t), newNodePrivateKey(t), newNodePrivateKey(t), newNodePrivateKey(t)
-	currentKey := local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodePrivateKeyName).Build()
-	oldKeysKey := local_store.NewPrefixBuilder(AuthRepoName).AddRootID(oldNodePrivateKeysName).Build()
+	first, second, third, next := newNodeKey(t), newNodeKey(t), newNodeKey(t), newNodeKey(t)
+	currentKey := NewPrefixBuilder(nodeKeyNamespace).AddRootID(nodePrivateKeyName).Build()
+	oldKeysKey := NewPrefixBuilder(nodeKeyNamespace).AddRootID(oldNodePrivateKeysName).Build()
 
 	t.Run("with a history", func(t *testing.T) {
 		db := newTestDB(t)
-		list := nodeKeyList{db: db}
+		list := NewNodeKeyList(db, nodeKeyNamespace)
 		oldKeys, err := json.Marshal([]ed25519.PrivateKey{first, second})
 		require.NoError(t, err)
 		require.NoError(t, db.Set(oldKeysKey, oldKeys))
@@ -125,11 +159,11 @@ func TestNodeKeyListTakesOverTheRecordsOfOlderVersions(t *testing.T) {
 
 		requireNodeKeys(t, list, third, second, first)
 		_, err = db.Get(list.buildHeadKey())
-		require.True(t, local_store.IsNotFoundError(err), "reading writes nothing")
+		require.True(t, IsNotFoundError(err), "reading writes nothing")
 
-		require.NoError(t, list.prepareChange(third, next))
+		require.NoError(t, list.PrepareChange(third, next))
 		requireNodeKeys(t, list, third, second, first)
-		isChanged, err := list.finishChange(next)
+		isChanged, err := list.FinishChange(next)
 		require.NoError(t, err)
 		require.True(t, isChanged)
 		requireNodeKeys(t, list, next, third, second, first)
@@ -137,19 +171,20 @@ func TestNodeKeyListTakesOverTheRecordsOfOlderVersions(t *testing.T) {
 
 	t.Run("with one key", func(t *testing.T) {
 		db := newTestDB(t)
-		list := nodeKeyList{db: db}
+		list := NewNodeKeyList(db, nodeKeyNamespace)
 		require.NoError(t, db.Set(currentKey, first))
 		requireNodeKeys(t, list, first)
-		require.NoError(t, list.setCurrent(first))
+		require.NoError(t, list.SetCurrent(first))
 		requireNodeKeys(t, list, first)
 	})
 
 	t.Run("a list cut short is not half made", func(t *testing.T) {
-		store := newFaultStore(t)
-		list := nodeKeyList{db: store}
-		require.NoError(t, store.db.Set(currentKey, first))
+		db := newTestDB(t)
+		list := NewNodeKeyList(db, nodeKeyNamespace)
+		require.NoError(t, db.Set(currentKey, first))
 		for _, method := range []string{"Set", "Commit"} {
-			require.ErrorIs(t, nodeKeyList{db: store.arm(method, 1)}.prepareChange(first, next), errFault, method)
+			broken := NewNodeKeyList(brokenTxnStore{DB: db, method: method}, nodeKeyNamespace)
+			require.ErrorIs(t, broken.PrepareChange(first, next), errBrokenTxn, method)
 			requireNodeKeys(t, list, first)
 		}
 	})

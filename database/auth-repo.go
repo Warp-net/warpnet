@@ -83,7 +83,7 @@ type AuthStorer interface {
 
 type AuthRepo struct {
 	db           AuthStorer
-	nodeKeys     nodeKeyList
+	nodeKeys     local_store.NodeKeyList
 	owner        domain.Owner
 	mx           sync.RWMutex
 	sessionToken string
@@ -92,7 +92,7 @@ type AuthRepo struct {
 }
 
 func NewAuthRepo(db AuthStorer, network string) *AuthRepo {
-	return &AuthRepo{db: db, nodeKeys: nodeKeyList{db: db}, privateKey: nil, network: network}
+	return &AuthRepo{db: db, nodeKeys: local_store.NewNodeKeyList(db, AuthRepoName), privateKey: nil, network: network}
 }
 
 func (repo *AuthRepo) Authenticate(username, password string) (err error) {
@@ -123,7 +123,7 @@ func (repo *AuthRepo) Authenticate(username, password string) (err error) {
 		if err != nil {
 			return err
 		}
-		if err = repo.nodeKeys.setCurrent(nodePrivateKey); err != nil {
+		if err = repo.nodeKeys.SetCurrent(nodePrivateKey); err != nil {
 			return err
 		}
 	}
@@ -200,7 +200,7 @@ func (repo *AuthRepo) RestoreAccess(phrase, login, password string) error {
 		return err
 	}
 	var oldKey ed25519.PrivateKey
-	nodeKeys, err := repo.nodeKeys.list()
+	nodeKeys, err := repo.nodeKeys.List()
 	if len(nodeKeys) > 0 {
 		oldKey = nodeKeys[0]
 	}
@@ -208,7 +208,7 @@ func (repo *AuthRepo) RestoreAccess(phrase, login, password string) error {
 	// an empty device, or a restore on one cut short
 	if err == nil && owner.UserId == "" && len(oldKey) == 0 {
 		if oldKey, err = security.DeriveNodePrivateKey(oldStoreKey, repo.network); err == nil {
-			err = repo.nodeKeys.setCurrent(oldKey)
+			err = repo.nodeKeys.SetCurrent(oldKey)
 		}
 	}
 	if err == nil && owner.UserId == "" && owner.Login == "" {
@@ -297,7 +297,7 @@ func (repo *AuthRepo) GetRecoveryPhrase(login, password string) (string, error) 
 		return "", local_store.ErrWrongPassword
 	}
 	// once the password changes, it no longer derives this key
-	if err = repo.nodeKeys.setCurrent(repo.PrivateKey()); err != nil {
+	if err = repo.nodeKeys.SetCurrent(repo.PrivateKey()); err != nil {
 		return "", err
 	}
 	return security.EncodeMnemonic(masterKey)
@@ -389,7 +389,7 @@ func (repo *AuthRepo) startSession(username, password string) error {
 	if err != nil {
 		return err
 	}
-	isChanged, err := repo.nodeKeys.finishChange(derivedKey)
+	isChanged, err := repo.nodeKeys.FinishChange(derivedKey)
 	if err != nil {
 		return fmt.Errorf("change node private key: %w", err)
 	}
@@ -398,7 +398,7 @@ func (repo *AuthRepo) startSession(username, password string) error {
 		repo.privateKey = derivedKey
 		repo.mx.Unlock()
 	}
-	nodeKeys, err := repo.nodeKeys.list()
+	nodeKeys, err := repo.nodeKeys.List()
 	if err != nil {
 		return fmt.Errorf("read node private keys: %w", err)
 	}
@@ -460,7 +460,7 @@ func (repo *AuthRepo) prepareNodePrivateKeyChange(oldKey ed25519.PrivateKey, new
 	if oldKey.Equal(newKey) {
 		return nil // a change cut short has already changed the NodeId
 	}
-	return repo.nodeKeys.prepareChange(oldKey, newKey)
+	return repo.nodeKeys.PrepareChange(oldKey, newKey)
 }
 
 // DeriveNodePrivateKey returns the node private key of the open store's key, the
@@ -511,7 +511,7 @@ func (repo *AuthRepo) SetNodePrivateKey(key ed25519.PrivateKey) error {
 	if len(key) != ed25519.PrivateKeySize {
 		return ErrNoNodePrivateKey
 	}
-	if err := repo.nodeKeys.setCurrent(key); err != nil {
+	if err := repo.nodeKeys.SetCurrent(key); err != nil {
 		return err
 	}
 	repo.mx.Lock()
@@ -572,7 +572,7 @@ func (repo *AuthRepo) GetFirstNodePrivateKey() ed25519.PrivateKey {
 // ListNodePrivateKeys returns the current node private key, then the older ones,
 // newest first: copies sold before a change were sealed with the key of that time.
 func (repo *AuthRepo) ListNodePrivateKeys() []ed25519.PrivateKey {
-	keys, err := repo.nodeKeys.list()
+	keys, err := repo.nodeKeys.List()
 	if err != nil || len(keys) == 0 {
 		return []ed25519.PrivateKey{repo.PrivateKey()}
 	}
@@ -635,7 +635,7 @@ func (repo *AuthRepo) prepareRestore(storeKey []byte, login, password string) er
 		return err
 	}
 	defer txn.Rollback()
-	if _, err = repo.nodeKeys.writeCurrent(txn, nodePrivateKey); err != nil {
+	if _, err = repo.nodeKeys.WriteCurrent(txn, nodePrivateKey); err != nil {
 		return err
 	}
 	for name, data := range map[string][]byte{

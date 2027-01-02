@@ -850,6 +850,17 @@ func TestNodeIdChangesAreKeptInTheStore(t *testing.T) {
 	relogged.Logout()
 }
 
+// deleteNodeKeys leaves the store as the first versions did, with no key in it.
+func deleteNodeKeys(t *testing.T, db *local_store.DB) {
+	t.Helper()
+	for _, id := range []string{"HEAD", "1"} {
+		recordKey := local_store.NewPrefixBuilder(AuthRepoName).AddRootID("NODE_KEYS").AddParentId(id).Build()
+		_, err := db.Get(recordKey)
+		require.NoError(t, err)
+		require.NoError(t, db.Delete(recordKey))
+	}
+}
+
 func mustStoreKey(t *testing.T, login, password string) []byte {
 	t.Helper()
 	key, err := security.DeriveDatabaseKey(login, password)

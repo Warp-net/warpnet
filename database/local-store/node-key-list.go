@@ -25,14 +25,13 @@ resulting from the use or misuse of this software.
 // Copyright 2025 Vadim Filin
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package database
+package local_store
 
 import (
 	"crypto/ed25519"
 	"slices"
 	"strconv"
 
-	"github.com/Warp-net/warpnet/database/local-store"
 	"github.com/Warp-net/warpnet/json"
 )
 
@@ -46,21 +45,27 @@ const (
 )
 
 type NodeKeyStorer interface {
-	Get(key local_store.DatabaseKey) ([]byte, error)
-	Set(key local_store.DatabaseKey, value []byte) error
-	NewTxn() (local_store.WarpTransactioner, error)
+	Get(key DatabaseKey) ([]byte, error)
+	Set(key DatabaseKey, value []byte) error
+	NewTxn() (WarpTransactioner, error)
 }
 
 type recordGetter interface {
-	Get(key local_store.DatabaseKey) ([]byte, error)
+	Get(key DatabaseKey) ([]byte, error)
 }
 
-// nodeKeyList is a linked list of the node private keys the account had on this
+// NodeKeyList is a linked list of the node private keys the account had on this
 // device. The head is the current key. A link after the head is a change of the login
 // and password that has not finished: the head moves to it once the store opens under
 // the new pair.
-type nodeKeyList struct {
-	db NodeKeyStorer
+type NodeKeyList struct {
+	db        NodeKeyStorer
+	namespace string
+}
+
+// NewNodeKeyList keeps the list, and finds the records of older versions, under namespace.
+func NewNodeKeyList(db NodeKeyStorer, namespace string) NodeKeyList {
+	return NodeKeyList{db: db, namespace: namespace}
 }
 
 type nodeKeyLink struct {
@@ -68,8 +73,8 @@ type nodeKeyLink struct {
 	Prev uint64             `json:"prev"` // 0 before the first key
 }
 
-// list returns the keys from the current one to the first.
-func (l nodeKeyList) list() ([]ed25519.PrivateKey, error) {
+// List returns the keys from the current one to the first.
+func (l NodeKeyList) List() ([]ed25519.PrivateKey, error) {
 	head, err := l.readHead(l.db)
 	if err != nil {
 		return nil, err
@@ -91,27 +96,27 @@ func (l nodeKeyList) list() ([]ed25519.PrivateKey, error) {
 	return keys, nil
 }
 
-// setCurrent replaces the current key, or starts the list with it.
-func (l nodeKeyList) setCurrent(key ed25519.PrivateKey) error {
+// SetCurrent replaces the current key, or starts the list with it.
+func (l NodeKeyList) SetCurrent(key ed25519.PrivateKey) error {
 	txn, err := l.db.NewTxn()
 	if err != nil {
 		return err
 	}
 	defer txn.Rollback()
-	if _, err = l.writeCurrent(txn, key); err != nil {
+	if _, err = l.WriteCurrent(txn, key); err != nil {
 		return err
 	}
 	return txn.Commit()
 }
 
-// prepareChange adds next after the current key. The head stays.
-func (l nodeKeyList) prepareChange(current, next ed25519.PrivateKey) error {
+// PrepareChange adds next after the current key. The head stays.
+func (l NodeKeyList) PrepareChange(current, next ed25519.PrivateKey) error {
 	txn, err := l.db.NewTxn()
 	if err != nil {
 		return err
 	}
 	defer txn.Rollback()
-	head, err := l.writeCurrent(txn, current)
+	head, err := l.WriteCurrent(txn, current)
 	if err != nil {
 		return err
 	}
@@ -121,15 +126,15 @@ func (l nodeKeyList) prepareChange(current, next ed25519.PrivateKey) error {
 	return txn.Commit()
 }
 
-// finishChange moves the head to the prepared key if it is the one the open store
+// FinishChange moves the head to the prepared key if it is the one the open store
 // derives. Any other prepared key is left of a change that was cut short.
-func (l nodeKeyList) finishChange(derivedKey ed25519.PrivateKey) (isChanged bool, err error) {
+func (l NodeKeyList) FinishChange(derivedKey ed25519.PrivateKey) (isChanged bool, err error) {
 	head, err := l.readHead(l.db)
 	if err != nil || head == 0 {
 		return false, err
 	}
 	next, err := l.readLink(l.db, head+1)
-	if local_store.IsNotFoundError(err) {
+	if IsNotFoundError(err) {
 		return false, nil
 	}
 	if err != nil || !derivedKey.Equal(next.Key) {
@@ -139,9 +144,9 @@ func (l nodeKeyList) finishChange(derivedKey ed25519.PrivateKey) (isChanged bool
 	return err == nil, err
 }
 
-// writeCurrent makes key the current one and returns the number of its link. Keys of
+// WriteCurrent makes key the current one and returns the number of its link. Keys of
 // an older version move into the list first.
-func (l nodeKeyList) writeCurrent(txn local_store.WarpTransactioner, key ed25519.PrivateKey) (head uint64, err error) {
+func (l NodeKeyList) WriteCurrent(txn WarpTransactioner, key ed25519.PrivateKey) (head uint64, err error) {
 	if head, err = l.readHead(txn); err != nil {
 		return 0, err
 	}
@@ -171,9 +176,9 @@ func (l nodeKeyList) writeCurrent(txn local_store.WarpTransactioner, key ed25519
 }
 
 // readHead returns 0 when there is no list yet.
-func (l nodeKeyList) readHead(db recordGetter) (uint64, error) {
+func (l NodeKeyList) readHead(db recordGetter) (uint64, error) {
 	data, err := db.Get(l.buildHeadKey())
-	if local_store.IsNotFoundError(err) {
+	if IsNotFoundError(err) {
 		return 0, nil
 	}
 	if err != nil {
@@ -182,7 +187,7 @@ func (l nodeKeyList) readHead(db recordGetter) (uint64, error) {
 	return strconv.ParseUint(string(data), 10, 64)
 }
 
-func (l nodeKeyList) readLink(db recordGetter, number uint64) (link nodeKeyLink, err error) {
+func (l NodeKeyList) readLink(db recordGetter, number uint64) (link nodeKeyLink, err error) {
 	data, err := db.Get(l.buildLinkKey(number))
 	if err != nil {
 		return link, err
@@ -190,7 +195,7 @@ func (l nodeKeyList) readLink(db recordGetter, number uint64) (link nodeKeyLink,
 	return link, json.Unmarshal(data, &link)
 }
 
-func (l nodeKeyList) writeLink(txn local_store.WarpTransactioner, number uint64, link nodeKeyLink) error {
+func (l NodeKeyList) writeLink(txn WarpTransactioner, number uint64, link nodeKeyLink) error {
 	data, err := json.Marshal(link)
 	if err != nil {
 		return err
@@ -199,17 +204,17 @@ func (l nodeKeyList) writeLink(txn local_store.WarpTransactioner, number uint64,
 }
 
 // readOldRecords returns the keys an older version kept, the first one first.
-func (l nodeKeyList) readOldRecords(db recordGetter) ([]ed25519.PrivateKey, error) {
-	current, err := db.Get(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodePrivateKeyName).Build())
-	if local_store.IsNotFoundError(err) {
+func (l NodeKeyList) readOldRecords(db recordGetter) ([]ed25519.PrivateKey, error) {
+	current, err := db.Get(NewPrefixBuilder(l.namespace).AddRootID(nodePrivateKeyName).Build())
+	if IsNotFoundError(err) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
 	keys := make([]ed25519.PrivateKey, 0, 1)
-	data, err := db.Get(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(oldNodePrivateKeysName).Build())
-	if err != nil && !local_store.IsNotFoundError(err) {
+	data, err := db.Get(NewPrefixBuilder(l.namespace).AddRootID(oldNodePrivateKeysName).Build())
+	if err != nil && !IsNotFoundError(err) {
 		return nil, err
 	}
 	if err == nil {
@@ -220,10 +225,10 @@ func (l nodeKeyList) readOldRecords(db recordGetter) ([]ed25519.PrivateKey, erro
 	return append(keys, current), nil
 }
 
-func (l nodeKeyList) buildHeadKey() local_store.DatabaseKey {
-	return local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodeKeyListName).AddParentId(nodeKeyHeadName).Build()
+func (l NodeKeyList) buildHeadKey() DatabaseKey {
+	return NewPrefixBuilder(l.namespace).AddRootID(nodeKeyListName).AddParentId(nodeKeyHeadName).Build()
 }
 
-func (l nodeKeyList) buildLinkKey(number uint64) local_store.DatabaseKey {
-	return local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodeKeyListName).AddParentId(strconv.FormatUint(number, 10)).Build()
+func (l NodeKeyList) buildLinkKey(number uint64) DatabaseKey {
+	return NewPrefixBuilder(l.namespace).AddRootID(nodeKeyListName).AddParentId(strconv.FormatUint(number, 10)).Build()
 }
