@@ -351,16 +351,6 @@ type TweetModeration struct {
 	TimeAt      time.Time        `json:"time_at"`
 }
 
-// childExploitationReason is the moderation engine's name for hazard class S4.
-const childExploitationReason = "Child Exploitation"
-
-// IsRevealable tells whether the owner may open a tweet moderators hid on
-// their own device. A verdict naming no class or naming child exploitation
-// is never opened.
-func (m *TweetModeration) IsRevealable() bool {
-	return m.Reason != nil && *m.Reason != "" && !strings.Contains(*m.Reason, childExploitationReason)
-}
-
 type FilterContext string
 
 const (

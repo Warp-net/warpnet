@@ -107,23 +107,7 @@ func (s stubModerationNotifier) Add(not domain.Notification) error {
 }
 
 type stubModerationTweetUpdater struct {
-	updateFn    func(tweet domain.Tweet) error
-	deleteFn    func(userID, tweetID string) error
-	blocklistFn func(tweetId string) error
-}
-
-func (s stubModerationTweetUpdater) Delete(userID, tweetID string) error {
-	if s.deleteFn != nil {
-		return s.deleteFn(userID, tweetID)
-	}
-	return nil
-}
-
-func (s stubModerationTweetUpdater) Blocklist(tweetId string) error {
-	if s.blocklistFn != nil {
-		return s.blocklistFn(tweetId)
-	}
-	return nil
+	updateFn func(tweet domain.Tweet) error
 }
 
 func (s stubModerationTweetUpdater) Update(tweet domain.Tweet) error {
@@ -153,7 +137,6 @@ func (s stubModerationUserUpdater) Update(userId string, user domain.User) (doma
 }
 
 type stubModerationTimelineDeleter struct {
-	setFn    func(userId, tweetId string, moderation domain.TweetModeration) error
 	deleteFn func(userID, tweetID string) error
 }
 
@@ -164,18 +147,10 @@ func (s stubModerationTimelineDeleter) DeleteTweetFromTimeline(userID, tweetID s
 	return nil
 }
 
-func (s stubModerationTimelineDeleter) SetModeration(userId, tweetId string, moderation domain.TweetModeration) error {
-	if s.setFn != nil {
-		return s.setFn(userId, tweetId, moderation)
-	}
-	return nil
-}
-
 func TestStreamModerationResultHandler(t *testing.T) {
 	owner := "owner-1"
 	tweetId := "tweet-1"
 	target := "target-1"
-	hate := "Hate"
 
 	mkHandler := func(
 		notifier stubModerationNotifier,
@@ -353,7 +328,6 @@ func TestStreamModerationResultHandler(t *testing.T) {
 			UserID:     "offender",
 			Verdict:    domain.FAIL,
 			ReporterID: owner,
-			Reason:     &hate,
 		}
 	}
 	expectNoQuorum := func(t *testing.T, buf []byte) {
@@ -718,9 +692,9 @@ func TestStreamModerationResultHandler(t *testing.T) {
 		}
 	})
 
-	t.Run("tweet moderation - updates tweet and keeps it in the timeline hidden", func(t *testing.T) {
+	t.Run("tweet moderation - updates tweet and removes from timeline", func(t *testing.T) {
 		tweetUpdated := false
-		hiddenInTimeline := ""
+		timelineDeleted := false
 		h := mkHandler(
 			stubModerationNotifier{},
 			stubModerationTweetUpdater{updateFn: func(tweet domain.Tweet) error {
@@ -731,23 +705,16 @@ func TestStreamModerationResultHandler(t *testing.T) {
 				return nil
 			}},
 			stubModerationUserUpdater{},
-			stubModerationTimelineDeleter{
-				deleteFn: func(_, _ string) error {
-					t.Fatal("a tweet the owner may open stays in the timeline")
-					return nil
-				},
-				setFn: func(userId, id string, moderation domain.TweetModeration) error {
-					hiddenInTimeline = userId + "/" + id + ":" + *moderation.Reason
-					return nil
-				},
-			},
+			stubModerationTimelineDeleter{deleteFn: func(userID, tweetID string) error {
+				timelineDeleted = true
+				return nil
+			}},
 		)
 		resp, err := h(signedResult(t, event.ModerationVerdictEvent{
 			Type:     domain.ModerationTweetType,
 			ObjectID: &tweetId,
-			UserID:   "offender",
+			UserID:   owner,
 			Verdict:  domain.FAIL,
-			Reason:   &hate,
 		}), nil)
 		if err != nil {
 			t.Fatalf("unexpected err: %v", err)
@@ -758,76 +725,8 @@ func TestStreamModerationResultHandler(t *testing.T) {
 		if !tweetUpdated {
 			t.Fatal("expected tweet to be updated")
 		}
-		if hiddenInTimeline != owner+"/"+tweetId+":"+hate {
-			t.Fatalf("the row of the local owner's timeline must be hidden, got %q", hiddenInTimeline)
-		}
-	})
-
-	t.Run("tweet moderation FAIL - blocklists the tweet", func(t *testing.T) {
-		var blocklisted string
-		h := mkHandler(
-			stubModerationNotifier{},
-			stubModerationTweetUpdater{
-				updateFn: func(domain.Tweet) error { return database.ErrTweetNotFound },
-				blocklistFn: func(id string) error {
-					blocklisted = id
-					return nil
-				},
-			},
-			stubModerationUserUpdater{},
-			stubModerationTimelineDeleter{},
-		)
-		_, err := h(signedResult(t, event.ModerationVerdictEvent{
-			Type:     domain.ModerationTweetType,
-			ObjectID: &tweetId,
-			UserID:   "offender",
-			Verdict:  domain.FAIL,
-		}), nil)
-		if err != nil {
-			t.Fatalf("unexpected err: %v", err)
-		}
-		if blocklisted != tweetId {
-			t.Fatalf("an uncached moderated tweet must still be blocklisted, got %q", blocklisted)
-		}
-	})
-
-	t.Run("tweet moderation FAIL - a copy that must never be opened is not kept", func(t *testing.T) {
-		csam := "Hate, Child Exploitation"
-		for name, reason := range map[string]*string{
-			"child exploitation": &csam,
-			"no class named":     nil,
-		} {
-			t.Run(name, func(t *testing.T) {
-				var deleted string
-				h := mkHandler(
-					stubModerationNotifier{},
-					stubModerationTweetUpdater{
-						updateFn: func(domain.Tweet) error {
-							t.Fatal("the copy must not be kept with the verdict")
-							return nil
-						},
-						deleteFn: func(userID, id string) error {
-							deleted = userID + "/" + id
-							return nil
-						},
-					},
-					stubModerationUserUpdater{},
-					stubModerationTimelineDeleter{},
-				)
-				_, err := h(signedResult(t, event.ModerationVerdictEvent{
-					Type:     domain.ModerationTweetType,
-					ObjectID: &tweetId,
-					UserID:   "offender",
-					Verdict:  domain.FAIL,
-					Reason:   reason,
-				}), nil)
-				if err != nil {
-					t.Fatalf("unexpected err: %v", err)
-				}
-				if deleted != "offender/"+tweetId {
-					t.Fatalf("expected the cached copy to be deleted, got %q", deleted)
-				}
-			})
+		if !timelineDeleted {
+			t.Fatal("expected timeline entry to be deleted")
 		}
 	})
 

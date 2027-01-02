@@ -175,7 +175,6 @@ object WarpnetMapper {
             pinned = pinned,
             acceptsReplies = WarpnetNetworks.acceptsReplies(network, userId),
             hiddenReason = hiddenReason,
-            hiddenText = if (hiddenReason == null) "" else text,
             sponsoredTeaser = hiddenReason == null && price != null && text.isEmpty() &&
                 imageKeys.orEmpty().all { it.isBlank() } && videoKey.isNullOrBlank(),
             isSponsored = price != null,

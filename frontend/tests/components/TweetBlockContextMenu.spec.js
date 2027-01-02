@@ -105,10 +105,10 @@ describe('TweetBlock context menu', () => {
     expect(await screen.findByText('Delete tweet?')).toBeInTheDocument();
   });
 
-  it('offers nothing that passes on what a moderator hid', async () => {
+  it('does not offer the text a moderator hid', async () => {
     renderReply(reply({ moderation: { is_ok: false, reason: 'spam' } }));
 
-    expect(labels(await offered(await screen.findByText(/Moderated/)))).toEqual([]);
+    expect(labels(await offered(await screen.findByText(/Moderated/)))).toEqual(['Reply', 'Retweet']);
   });
 
   it('offers nothing inside its own dialog', async () => {

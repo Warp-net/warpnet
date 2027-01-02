@@ -588,16 +588,11 @@ func StreamGetTweetHandler(
 		if ev.TweetId == "" {
 			return nil, warpnet.WarpError("empty tweet id")
 		}
-		owner := authRepo.GetOwner()
 		if repo.IsBlocklisted(ev.TweetId) {
-			// Only the owner may open a hidden tweet, from the copy kept here.
-			tweet, err := localTweet(repo, *ev)
-			isPeer := warpnet.VerifyAuthorship(s, owner.NodeId) != nil
-			if isPeer || err != nil || tweet.Moderation == nil || !tweet.Moderation.IsRevealable() {
-				return nil, warpnet.WarpError("tweet is moderated")
-			}
-			return tweet, nil
+			return nil, warpnet.WarpError("tweet is moderated")
 		}
+
+		owner := authRepo.GetOwner()
 
 		isMyOwnTweet := ev.UserId == owner.UserId
 		if isMyOwnTweet {
@@ -812,25 +807,12 @@ func StreamGetTweetsHandler(
 			)
 		}
 
-		// A copy this node knows moderated, a retweet of one included, goes
-		// to no other node; the owner gets only one marked revealable.
-		// Another node gets no paid content either.
-		isPeer := warpnet.VerifyAuthorship(s, streamer.NodeInfo().ID.String()) != nil
-		served := tweets[:0]
-		for _, tweet := range tweets {
-			isHidden := repo.IsBlocklisted(strings.TrimPrefix(tweet.Id, domain.RetweetPrefix)) ||
-				(tweet.Moderation != nil && !bool(tweet.Moderation.IsOk))
-			isRevealable := tweet.Moderation != nil && tweet.Moderation.IsRevealable()
-			if isHidden && (isPeer || !isRevealable) {
-				continue
+		if warpnet.VerifyAuthorship(s, streamer.NodeInfo().ID.String()) != nil {
+			for i := range tweets {
+				teaser := tweets[i].Teaser()
+				tweets[i] = signOwnTweet(authRepo, teaser)
 			}
-			if isPeer {
-				teaser := tweet.Teaser()
-				tweet = signOwnTweet(authRepo, teaser)
-			}
-			served = append(served, tweet)
 		}
-		tweets = served
 
 		return event.TweetsResponse{
 			Cursor: cursor,
@@ -890,7 +872,7 @@ func refreshTweetsBackground(
 	}
 
 	for _, tweet := range tweetsResp.Tweets {
-		if repo.IsBlocklisted(strings.TrimPrefix(tweet.Id, domain.RetweetPrefix)) {
+		if repo.IsBlocklisted(tweet.Id) {
 			continue
 		}
 		// Cache under the list's owner: a retweet in it carries the source

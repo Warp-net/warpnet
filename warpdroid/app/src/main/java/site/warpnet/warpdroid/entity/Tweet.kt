@@ -81,8 +81,6 @@ data class Tweet(
     @Json(name = "accepts_replies") val acceptsReplies: Boolean = true,
     /** Set when Warpnet moderators hid the post: their reason, "" when none was given. */
     @Json(name = "hidden_reason") val hiddenReason: String? = null,
-    /** The text of a post that [hiddenReason] hides, for the reader who asks to see it. */
-    @Json(name = "hidden_text") val hiddenText: String = "",
     /** A sponsored post's teaser: its content is sold and can't be opened here. */
     @Json(name = "sponsored_teaser") val sponsoredTeaser: Boolean = false,
     @Json(name = "is_sponsored") val isSponsored: Boolean = false

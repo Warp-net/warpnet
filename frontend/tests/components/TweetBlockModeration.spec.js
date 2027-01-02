@@ -42,14 +42,11 @@ const hiddenTweet = {
   id: 't1',
   user_id: 'author1',
   username: 'author',
-  text: 'banned words https://example.com https://youtu.be/dQw4w9WgXcQ',
+  text: 'banned words https://example.com',
   created_at: '2026-05-04T00:00:00Z',
   parent_id: '',
   root_id: '',
   retweeted_by: '',
-  image_keys: ['img-1'],
-  quoted_tweet_id: 'q1',
-  quoted_user_id: 'author2',
   moderation: { is_ok: false, reason: 'Hate' },
 };
 
@@ -76,46 +73,26 @@ beforeEach(() => {
 });
 
 describe('TweetBlock hidden by moderation', () => {
-  it('shows only the verdict and loads none of the content', async () => {
-    const { getByText, queryByText, container } = renderTweet({ ...hiddenTweet });
-    await waitFor(() => expect(getByText(/Hate/)).toBeInTheDocument());
-
+  it('opens and hides the text, links left inert', async () => {
+    const { getByText, findByRole, getByRole, queryByText, container } = renderTweet({ ...hiddenTweet });
+    const show = await findByRole('button', { name: 'Show' });
     expect(queryByText(/banned words/)).toBeNull();
-    expect(container.querySelector('iframe')).toBeNull();
-    expect(container.querySelector('.fa-retweet')).toBeNull();
-    expect(warpnetService.getImage).not.toHaveBeenCalled();
-    expect(warpnetService.getTweet).not.toHaveBeenCalled();
-    expect(warpnetService.viewTweet).not.toHaveBeenCalled();
-  });
 
-  it('opens the text on this device only, links left inert', async () => {
-    const { getByText, getByRole, queryByText, container } = renderTweet({ ...hiddenTweet });
-    const calls = () => Object.values(warpnetService).reduce((n, fn) => n + fn.mock.calls.length, 0);
-    await waitFor(() => expect(getByText(/Hate/)).toBeInTheDocument());
-    await new Promise((r) => setTimeout(r, 0));
-    const before = calls();
-
-    await fireEvent.click(getByRole('button', { name: 'Show' }));
-
+    await fireEvent.click(show);
     expect(getByText(/banned words/)).toBeInTheDocument();
     expect(container.querySelector('a[href^="https://example.com"]')).toBeNull();
-    expect(container.querySelector('iframe')).toBeNull();
-    expect(calls()).toBe(before);
 
     await fireEvent.click(getByRole('button', { name: 'Hide' }));
     expect(queryByText(/banned words/)).toBeNull();
   });
 
-  it('offers nothing to open when the node sent no text', async () => {
-    const { getByText, queryByRole } = renderTweet({ ...hiddenTweet, text: '' });
-    await waitFor(() => expect(getByText(/Hate/)).toBeInTheDocument());
+  it.each([
+    ['child exploitation', { moderation: { is_ok: false, reason: 'Hate, Child Exploitation' } }],
+    ['a verdict without a reason', { moderation: { is_ok: false } }],
+    ['a tweet without text', { text: '' }],
+  ])('has no button for %s', async (_, override) => {
+    const { findByText, queryByRole } = renderTweet({ ...hiddenTweet, ...override });
+    await findByText(/Moderated:/);
     expect(queryByRole('button', { name: 'Show' })).toBeNull();
-  });
-
-  it('does not quote a hidden tweet', async () => {
-    warpnetService.getTweet.mockResolvedValue({ ...hiddenTweet, id: 'q1' });
-    const { findByText, queryByText } = renderTweet({ ...hiddenTweet, text: 'my quote', moderation: null });
-    await findByText('Quoted tweet unavailable');
-    expect(queryByText(/banned words/)).toBeNull();
   });
 });

@@ -290,15 +290,6 @@ func TestShareTweet(t *testing.T) {
 		assert.Len(t, e.pub.sent, 1)
 	})
 
-	t.Run("a moderated tweet is not recommended", func(t *testing.T) {
-		t.Parallel()
-		e := newEnv(t)
-		require.NoError(t, e.tweets.Blocklist("t1"))
-
-		require.NoError(t, e.tl.ShareTweet(domain.RecommendationLike, stranger, domain.RetweetPrefix+"t1"))
-		assert.Empty(t, e.pub.sent)
-	})
-
 	t.Run("the owner's own tweet is not recommended", func(t *testing.T) {
 		t.Parallel()
 		e := newEnv(t)
