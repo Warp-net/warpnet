@@ -46,7 +46,6 @@ const (
 
 type NodeKeyStorer interface {
 	Get(key DatabaseKey) ([]byte, error)
-	Set(key DatabaseKey, value []byte) error
 	NewTxn() (WarpTransactioner, error)
 }
 
@@ -55,9 +54,7 @@ type recordGetter interface {
 }
 
 // NodeKeyList is a linked list of the node private keys the account had on this
-// device. The head is the current key. A link after the head is a change of the login
-// and password that has not finished: the head moves to it once the store opens under
-// the new pair.
+// device. The head is the current key.
 type NodeKeyList struct {
 	db        NodeKeyStorer
 	namespace string
@@ -96,6 +93,23 @@ func (l NodeKeyList) List() ([]ed25519.PrivateKey, error) {
 	return keys, nil
 }
 
+// Append makes key the current one and keeps the others.
+func (l NodeKeyList) Append(key ed25519.PrivateKey) error {
+	txn, err := l.db.NewTxn()
+	if err != nil {
+		return err
+	}
+	defer txn.Rollback()
+	head, err := l.moveOldRecords(txn)
+	if err != nil {
+		return err
+	}
+	if err = l.writeHead(txn, head+1, nodeKeyLink{Key: key, Prev: head}); err != nil {
+		return err
+	}
+	return txn.Commit()
+}
+
 // SetCurrent replaces the current key, or starts the list with it.
 func (l NodeKeyList) SetCurrent(key ed25519.PrivateKey) error {
 	txn, err := l.db.NewTxn()
@@ -103,76 +117,45 @@ func (l NodeKeyList) SetCurrent(key ed25519.PrivateKey) error {
 		return err
 	}
 	defer txn.Rollback()
-	if _, err = l.WriteCurrent(txn, key); err != nil {
+	if err = l.WriteCurrent(txn, key); err != nil {
 		return err
 	}
 	return txn.Commit()
 }
 
-// PrepareChange adds next after the current key. The head stays.
-func (l NodeKeyList) PrepareChange(current, next ed25519.PrivateKey) error {
-	txn, err := l.db.NewTxn()
+// WriteCurrent is SetCurrent in a transaction with other records.
+func (l NodeKeyList) WriteCurrent(txn WarpTransactioner, key ed25519.PrivateKey) error {
+	head, err := l.moveOldRecords(txn)
 	if err != nil {
 		return err
 	}
-	defer txn.Rollback()
-	head, err := l.WriteCurrent(txn, current)
+	if head == 0 {
+		return l.writeHead(txn, 1, nodeKeyLink{Key: key})
+	}
+	current, err := l.readLink(txn, head)
 	if err != nil {
 		return err
 	}
-	if err = l.writeLink(txn, head+1, nodeKeyLink{Key: next, Prev: head}); err != nil {
-		return err
-	}
-	return txn.Commit()
+	return l.writeHead(txn, head, nodeKeyLink{Key: key, Prev: current.Prev})
 }
 
-// FinishChange moves the head to the prepared key if it is the one the open store
-// derives. Any other prepared key is left of a change that was cut short.
-func (l NodeKeyList) FinishChange(derivedKey ed25519.PrivateKey) (isChanged bool, err error) {
-	head, err := l.readHead(l.db)
-	if err != nil || head == 0 {
-		return false, err
+// moveOldRecords puts the keys of an older version into the list, unless there is one,
+// and returns the number of the head.
+func (l NodeKeyList) moveOldRecords(txn WarpTransactioner) (head uint64, err error) {
+	if head, err = l.readHead(txn); err != nil || head > 0 {
+		return head, err
 	}
-	next, err := l.readLink(l.db, head+1)
-	if IsNotFoundError(err) {
-		return false, nil
-	}
-	if err != nil || !derivedKey.Equal(next.Key) {
-		return false, err
-	}
-	err = l.db.Set(l.buildHeadKey(), []byte(strconv.FormatUint(head+1, 10)))
-	return err == nil, err
-}
-
-// WriteCurrent makes key the current one and returns the number of its link. Keys of
-// an older version move into the list first.
-func (l NodeKeyList) WriteCurrent(txn WarpTransactioner, key ed25519.PrivateKey) (head uint64, err error) {
-	if head, err = l.readHead(txn); err != nil {
-		return 0, err
-	}
-	if head > 0 {
-		current, err := l.readLink(txn, head)
-		if err != nil {
-			return 0, err
-		}
-		return head, l.writeLink(txn, head, nodeKeyLink{Key: key, Prev: current.Prev})
-	}
-
 	keys, err := l.readOldRecords(txn)
 	if err != nil {
 		return 0, err
 	}
-	if len(keys) == 0 {
-		keys = []ed25519.PrivateKey{nil}
-	}
-	keys[len(keys)-1] = key
-	for _, oldKey := range keys {
-		if err = l.writeLink(txn, head+1, nodeKeyLink{Key: oldKey, Prev: head}); err != nil {
+	for _, key := range keys {
+		if err = l.writeHead(txn, head+1, nodeKeyLink{Key: key, Prev: head}); err != nil {
 			return 0, err
 		}
 		head++
 	}
-	return head, txn.Set(l.buildHeadKey(), []byte(strconv.FormatUint(head, 10)))
+	return head, nil
 }
 
 // readHead returns 0 when there is no list yet.
@@ -195,12 +178,15 @@ func (l NodeKeyList) readLink(db recordGetter, number uint64) (link nodeKeyLink,
 	return link, json.Unmarshal(data, &link)
 }
 
-func (l NodeKeyList) writeLink(txn WarpTransactioner, number uint64, link nodeKeyLink) error {
+func (l NodeKeyList) writeHead(txn WarpTransactioner, number uint64, link nodeKeyLink) error {
 	data, err := json.Marshal(link)
 	if err != nil {
 		return err
 	}
-	return txn.Set(l.buildLinkKey(number), data)
+	if err = txn.Set(l.buildLinkKey(number), data); err != nil {
+		return err
+	}
+	return txn.Set(l.buildHeadKey(), []byte(strconv.FormatUint(number, 10)))
 }
 
 // readOldRecords returns the keys an older version kept, the first one first.

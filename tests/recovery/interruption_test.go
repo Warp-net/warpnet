@@ -42,6 +42,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Warp-net/warpnet/core/identity"
 	"github.com/Warp-net/warpnet/database"
 	local_store "github.com/Warp-net/warpnet/database/local-store"
 	"github.com/Warp-net/warpnet/event"
@@ -68,6 +69,8 @@ type interruption struct {
 	isOnEmpty bool // it runs on a device that has no account yet
 	// hasOldRecords: an older version kept the node private keys of two changes
 	hasOldRecords bool
+	// isStray: version 0.8.166 left the account on the NodeId of secondPair
+	isStray bool
 	// prepare runs on the device before the interrupted part
 	prepare func(t *testing.T, d, friend *device)
 	run     func(d, friend *device) error
@@ -99,6 +102,12 @@ func listInterruptions(t *testing.T) []interruption {
 			hasOldRecords: true,
 			run:           login(firstPair.toChange(secondPair)),
 			pairs:         []pair{secondPair, firstPair},
+		},
+		{
+			name:    "login after a change cut short by version 0.8.166",
+			isStray: true,
+			run:     login(firstPair.toLogin()),
+			pairs:   []pair{firstPair},
 		},
 		{
 			name:  "password recovery",
@@ -207,6 +216,13 @@ func buildWorld(t *testing.T, i interruption) world {
 				d.shutdown()
 			}
 		}
+		if i.isStray {
+			d = startDevice(t, n, filepath.Join(w.dir, deviceDir))
+			_, err := d.login(firstPair.toLogin())
+			require.NoError(t, err)
+			leaveOnStrayNodeId(t, d, friend, w.acc)
+			d.shutdown()
+		}
 		if !i.isOnEmpty {
 			return
 		}
@@ -237,6 +253,42 @@ func keepKeysAsOlderVersions(t *testing.T, d *device) {
 		require.NoError(t, d.disk.Delete(recordKey))
 	}
 	require.Equal(t, keys, d.repo.ListNodePrivateKeys())
+}
+
+// leaveOnStrayNodeId makes the store that version 0.8.166 left when a change to
+// secondPair stopped before the store was encrypted anew: the login with firstPair then
+// told the friend of the NodeId of secondPair.
+func leaveOnStrayNodeId(t *testing.T, d, friend *device, acc account) {
+	t.Helper()
+	strayStoreKey, err := security.DeriveDatabaseKey(secondPair.login, secondPair.password)
+	require.NoError(t, err)
+	strayKey, err := security.DeriveNodePrivateKey(strayStoreKey, networkName)
+	require.NoError(t, err)
+	ownKey := d.repo.PrivateKey()
+
+	nodeIdChangeKey, err := d.repo.GetNodeIdChangeKey()
+	require.NoError(t, err)
+	chain, err := identity.Chain(nil).Extend(acc.userId, nodeIdChangeKey, ownKey, strayKey)
+	require.NoError(t, err)
+	require.NoError(t, d.repo.SetNodeIdChanges(chain))
+	for _, users := range []*database.UserRepo{d.users, friend.users} {
+		user, err := users.Get(acc.userId)
+		require.NoError(t, err)
+		user.NodeId, user.NodeIdChanges = chain[0].To, chain
+		moved, err := identity.NewIdentity(users).UpdateNodeId(user)
+		require.NoError(t, err)
+		require.Equal(t, chain[0].To, moved.NodeId)
+	}
+
+	records := local_store.NewPrefixBuilder(database.AuthRepoName)
+	oldKeys, err := json.Marshal([]ed25519.PrivateKey{ownKey})
+	require.NoError(t, err)
+	require.NoError(t, d.disk.Set(records.AddRootID("OLD_NODE_KEYS").Build(), oldKeys))
+	require.NoError(t, d.disk.Set(records.AddRootID("NODE_KEY").Build(), strayKey))
+	for _, id := range []string{"HEAD", "1"} {
+		require.NoError(t, d.disk.Delete(records.AddRootID("NODE_KEYS").AddParentId(id).Build()))
+	}
+	require.Equal(t, []ed25519.PrivateKey{strayKey, ownKey}, d.repo.ListNodePrivateKeys())
 }
 
 func (w world) copy(t *testing.T) world {
@@ -374,12 +426,13 @@ func TestACrashNeverLosesTheAccount(t *testing.T) {
 }
 
 // isDangerous picks the writes around the change of the encryption key, where the login
-// and password, the key of the store and the key of the node may part.
+// and password, the key of the store and the key of the node may part. An operation that
+// does not change it is dangerous from its start.
 func isDangerous(operations []string, index int) bool {
 	if !writes[operations[index]] {
 		return false
 	}
-	keyChange := slices.Index(operations, "ChangeEncryptionKey")
+	keyChange := max(slices.Index(operations, "ChangeEncryptionKey"), 0)
 	first, last := min(index, keyChange), max(index, keyChange)
 	writesBetween := 0
 	for _, operation := range operations[first:last] {
