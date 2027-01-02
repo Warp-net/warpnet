@@ -52,6 +52,8 @@ const (
 	databaseKeyMemory  = 128 * 1024
 	databaseKeyThreads = 4
 	databaseKeySize    = 32
+
+	testKeyMemory = 64
 )
 
 func DeriveIdentityKey(username, password, network string) (ed25519.PrivateKey, error) {
@@ -70,8 +72,8 @@ func DeriveDatabaseKey(username, password string) ([]byte, error) {
 		return nil, ErrEmptyPassword
 	}
 	salt := derivationSalt(databaseKeyContext, username)
-	if testing.Testing() { // tests derive hundreds of keys
-		return deriveKey([]byte(password), salt), nil
+	if testing.Testing() { // tests derive thousands of keys
+		return argon2.IDKey([]byte(password), salt, 1, testKeyMemory, 1, databaseKeySize), nil
 	}
 	return argon2.IDKey(
 		[]byte(password), salt, databaseKeyPasses, databaseKeyMemory, databaseKeyThreads, databaseKeySize,
