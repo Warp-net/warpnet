@@ -124,6 +124,7 @@ type Options struct {
 	intervalGC     time.Duration
 	sleepGC        time.Duration
 	isInMemory     bool
+	valueLogSize   int64
 }
 
 func DefaultOptions() *Options {
@@ -152,6 +153,13 @@ func (opt *Options) WithSleepGC(sleep time.Duration) *Options {
 
 func (opt *Options) WithInMemory(v bool) *Options {
 	opt.isInMemory = v
+	return opt
+}
+
+// WithValueLogSize limits a value log file. An open store reserves twice as much, and
+// Windows takes that from the disk at once.
+func (opt *Options) WithValueLogSize(size int64) *Options {
+	opt.valueLogSize = size
 	return opt
 }
 
@@ -208,6 +216,9 @@ func New(
 			WithBlockCacheSize(512 << 20)
 	}
 
+	if o.valueLogSize != 0 {
+		badgerOpts = badgerOpts.WithValueLogFileSize(o.valueLogSize)
+	}
 	if o.intervalGC == 0 {
 		o.intervalGC = defaultIntervalGC
 	}

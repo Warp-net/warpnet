@@ -308,3 +308,21 @@ func TestListingInAClosedStoreFailsInsteadOfPanicking(t *testing.T) {
 		})
 	}
 }
+
+func TestAStoreReservesNoMoreThanItsValueLogSize(t *testing.T) {
+	const size = 8 << 20
+	dir := t.TempDir()
+	db, err := New(dir, DefaultOptions().WithValueLogSize(size))
+	require.NoError(t, err)
+	require.NoError(t, db.Run(testKey("user", "password")))
+	t.Cleanup(db.Close)
+
+	logs, err := filepath.Glob(filepath.Join(db.Path(), "*.vlog"))
+	require.NoError(t, err)
+	require.NotEmpty(t, logs)
+	for _, log := range logs {
+		info, err := os.Stat(log)
+		require.NoError(t, err)
+		require.LessOrEqual(t, info.Size(), int64(2*size))
+	}
+}

@@ -56,7 +56,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const networkName = "testnet"
+const (
+	networkName = "testnet"
+	// dozens of stores are open at once
+	valueLogSize = 8 << 20
+)
 
 // network carries requests between the devices of a test in place of libp2p.
 type network struct {
@@ -154,7 +158,7 @@ func startDevice(t *testing.T, n *network, dir string) *device {
 
 func startDeviceOn(t *testing.T, n *network, dir string, wrap func(*local_store.DB) store) *device {
 	t.Helper()
-	disk, err := local_store.New(dir, local_store.DefaultOptions())
+	disk, err := local_store.New(dir, local_store.DefaultOptions().WithValueLogSize(valueLogSize))
 	require.NoError(t, err)
 	db := wrap(disk)
 	ctx, cancel := context.WithCancel(context.Background())

@@ -281,22 +281,25 @@ func (w world) requireNotLost(t *testing.T, i interruption) {
 		dir := filepath.Join(w.dir, deviceDir)
 
 		var (
-			d       *device
-			current pair
+			d         *device
+			current   pair
+			loginErrs []error
 		)
 		for _, candidate := range i.pairs {
 			d = startDevice(t, n, dir)
 			if d.disk.IsFirstRun() {
 				break // the app offers a sign-up or a restore
 			}
-			if _, err := d.login(candidate.toLogin()); err == nil {
+			_, err := d.login(candidate.toLogin())
+			if err == nil {
 				current = candidate
 				break
 			}
+			loginErrs = append(loginErrs, err)
 			d.shutdown()
 		}
 		if current == (pair{}) {
-			require.True(t, i.isOnEmpty, "THE ACCOUNT IS LOST: no login and password open it")
+			require.True(t, i.isOnEmpty, "THE ACCOUNT IS LOST: no login and password open it: %v", loginErrs)
 			d.shutdown()
 			d = startDevice(t, n, dir)
 			_, err := d.login(i.restoreBy)
