@@ -393,8 +393,7 @@ func TestAFirstStartCutShortStartsAgain(t *testing.T) {
 	require.NoError(t, pairRepo.Authenticate("carol", "New1234$"), "and may pick another login")
 	pairRepo.Logout()
 	require.NoError(t, db.Run(mustStoreKey(t, "carol", "New1234$")))
-	recordKey := local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodePrivateKeyName).Build()
-	require.NoError(t, db.Delete(recordKey))
+	deleteNodeKeys(t, db)
 	require.NoError(t, db.Set(local_store.NewPrefixBuilder("/TWEETS").AddRootID("kept").Build(), []byte("tweet")))
 	db.Close()
 	require.NotErrorIs(t, pairRepo.Authenticate("carol", "New1234$"), ErrFirstStartCutShort, "a store with any record is never erased")
@@ -797,7 +796,7 @@ func TestNewAccountsTakeTheirNodePrivateKeyFromTheStoreKey(t *testing.T) {
 func TestAV1AccountMovesToV2OnItsFirstChange(t *testing.T) {
 	db, _ := newDiskAccount(t)
 	require.NoError(t, db.Run(mustStoreKey(t, "alice", "Old1234$")))
-	require.NoError(t, db.Delete(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodePrivateKeyName).Build()))
+	deleteNodeKeys(t, db)
 	db.Close()
 
 	v1Repo := NewAuthRepo(db, "testnet")

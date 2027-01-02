@@ -29,6 +29,7 @@ resulting from the use or misuse of this software.
 package recovery
 
 import (
+	"crypto/ed25519"
 	"errors"
 	"fmt"
 	"os"
@@ -40,8 +41,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Warp-net/warpnet/database"
 	local_store "github.com/Warp-net/warpnet/database/local-store"
 	"github.com/Warp-net/warpnet/event"
+	"github.com/Warp-net/warpnet/json"
 	"github.com/Warp-net/warpnet/security"
 	"github.com/stretchr/testify/require"
 )
@@ -62,6 +65,8 @@ var errFault = errors.New("the disk failed")
 type interruption struct {
 	name      string
 	isOnEmpty bool // it runs on a device that has no account yet
+	// hasOldRecords: an older version kept the node private keys of two changes
+	hasOldRecords bool
 	// prepare runs on the device before the interrupted part
 	prepare func(t *testing.T, d, friend *device)
 	run     func(d, friend *device) error
@@ -87,6 +92,12 @@ func listInterruptions(t *testing.T) []interruption {
 			name:  "password change",
 			run:   login(firstPair.toChange(secondPair)),
 			pairs: []pair{secondPair, firstPair},
+		},
+		{
+			name:          "password change on an older store",
+			hasOldRecords: true,
+			run:           login(firstPair.toChange(secondPair)),
+			pairs:         []pair{secondPair, firstPair},
 		},
 		{
 			name:  "password recovery",
@@ -183,6 +194,18 @@ func buildWorld(t *testing.T, i interruption) world {
 		w.acc, _ = createAccount(t, d, firstPair)
 		befriend(t, d, &w.acc, friend)
 		d.shutdown()
+		if i.hasOldRecords {
+			for _, change := range []event.LoginEvent{firstPair.toChange(thirdPair), thirdPair.toChange(firstPair)} {
+				d = startDevice(t, n, filepath.Join(w.dir, deviceDir))
+				_, err := d.login(change)
+				require.NoError(t, err)
+				requireFollowedTo(t, friend, d, w.acc)
+				if change.NewLogin == firstPair.login {
+					keepKeysAsOlderVersions(t, d)
+				}
+				d.shutdown()
+			}
+		}
 		if !i.isOnEmpty {
 			return
 		}
@@ -193,6 +216,26 @@ func buildWorld(t *testing.T, i interruption) world {
 		}
 	})
 	return w
+}
+
+// keepKeysAsOlderVersions puts the node private keys where the versions before the
+// linked list kept them.
+func keepKeysAsOlderVersions(t *testing.T, d *device) {
+	t.Helper()
+	records := local_store.NewPrefixBuilder(database.AuthRepoName)
+	keys := d.repo.ListNodePrivateKeys()
+	require.Len(t, keys, 3)
+	require.NoError(t, d.disk.Set(records.AddRootID("NODE_KEY").Build(), keys[0]))
+	oldKeys, err := json.Marshal([]ed25519.PrivateKey{keys[2], keys[1]})
+	require.NoError(t, err)
+	require.NoError(t, d.disk.Set(records.AddRootID("OLD_NODE_KEYS").Build(), oldKeys))
+	for _, id := range []string{"HEAD", "1", "2", "3"} {
+		recordKey := records.AddRootID("NODE_KEYS").AddParentId(id).Build()
+		_, err := d.disk.Get(recordKey)
+		require.NoError(t, err)
+		require.NoError(t, d.disk.Delete(recordKey))
+	}
+	require.Equal(t, keys, d.repo.ListNodePrivateKeys())
 }
 
 func (w world) copy(t *testing.T) world {
