@@ -38,7 +38,7 @@ type liveApp struct {
 
 func startLiveApp(t *testing.T, bootstrap ...string) *liveApp {
 	t.Helper()
-	db, err := local_store.New(t.TempDir(), local_store.DefaultOptions().WithValueLogSize(8<<20))
+	db, err := local_store.New(t.TempDir(), local_store.DefaultOptions().WithSmallFiles())
 	require.NoError(t, err)
 	psk, err := security.GeneratePSK(recoveryNetwork, config.Config().Version)
 	require.NoError(t, err)

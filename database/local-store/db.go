@@ -82,6 +82,7 @@ import (
 
 const (
 	discardRatio     = 0.5
+	smallFileSize    = 8 << 20
 	firstRunLockFile = "run.lock"
 	version0         = "v0" // protect database state in case of schema changes
 	sequenceKey      = "/SEQUENCE"
@@ -124,7 +125,7 @@ type Options struct {
 	intervalGC     time.Duration
 	sleepGC        time.Duration
 	isInMemory     bool
-	valueLogSize   int64
+	hasSmallFiles  bool
 }
 
 func DefaultOptions() *Options {
@@ -156,10 +157,11 @@ func (opt *Options) WithInMemory(v bool) *Options {
 	return opt
 }
 
-// WithValueLogSize limits a value log file. An open store reserves twice as much, and
-// Windows takes that from the disk at once.
-func (opt *Options) WithValueLogSize(size int64) *Options {
-	opt.valueLogSize = size
+// WithSmallFiles suits a test that keeps many stores open. By default an open store
+// reserves two gigabytes for its value log, which Windows takes from the disk at once,
+// and more than 80 MB of memory for new records.
+func (opt *Options) WithSmallFiles() *Options {
+	opt.hasSmallFiles = true
 	return opt
 }
 
@@ -216,8 +218,8 @@ func New(
 			WithBlockCacheSize(512 << 20)
 	}
 
-	if o.valueLogSize != 0 {
-		badgerOpts = badgerOpts.WithValueLogFileSize(o.valueLogSize)
+	if o.hasSmallFiles {
+		badgerOpts = badgerOpts.WithValueLogFileSize(smallFileSize).WithMemTableSize(smallFileSize)
 	}
 	if o.intervalGC == 0 {
 		o.intervalGC = defaultIntervalGC

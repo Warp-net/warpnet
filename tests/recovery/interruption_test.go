@@ -36,6 +36,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"sync/atomic"
 	"testing"
@@ -336,8 +337,9 @@ func (w world) requireNotLost(t *testing.T, i interruption) {
 }
 
 // Each interruption stops at every operation in turn, which takes hundreds of logins.
-// With -short or -race only a device with an account is interrupted, and with both
-// only by crashes. Run without them to make every stop.
+// With -short or -race only a device with an account is interrupted, with both only by
+// crashes, and -race makes only the stops of isDangerous. Run without them to make
+// every stop.
 func TestACrashNeverLosesTheAccount(t *testing.T) {
 	if os.Getenv(crashScenarioEnv) != "" {
 		t.Skip("this is the process that dies")
@@ -358,6 +360,9 @@ func TestACrashNeverLosesTheAccount(t *testing.T) {
 			require.NotEmpty(t, operations)
 
 			for index, operation := range operations {
+				if isSlow && !isDangerous(operations, index) {
+					continue
+				}
 				t.Run(fmt.Sprintf("after write %d %s", index+1, operation), func(t *testing.T) {
 					crashed := w.copy(t)
 					crashed.die(t, i, index+1)
@@ -366,6 +371,26 @@ func TestACrashNeverLosesTheAccount(t *testing.T) {
 			}
 		})
 	}
+}
+
+// isDangerous picks the writes around the change of the encryption key, where the login
+// and password, the key of the store and the key of the node may part.
+func isDangerous(operations []string, index int) bool {
+	if !writes[operations[index]] {
+		return false
+	}
+	keyChange := slices.Index(operations, "ChangeEncryptionKey")
+	first, last := min(index, keyChange), max(index, keyChange)
+	writesBetween := 0
+	for _, operation := range operations[first:last] {
+		if writes[operation] {
+			writesBetween++
+		}
+	}
+	if index < keyChange {
+		return writesBetween <= 1
+	}
+	return writesBetween <= 3
 }
 
 // die runs the operation in another process, which kills itself after the write.
@@ -427,7 +452,7 @@ func TestAFailingDiskNeverLosesTheAccount(t *testing.T) {
 			}, nil))
 
 			for index, operation := range operations {
-				if isSlow && !writes[operation] {
+				if isSlow && !isDangerous(operations, index) {
 					continue
 				}
 				t.Run(fmt.Sprintf("operation %d %s", index+1, operation), func(t *testing.T) {
