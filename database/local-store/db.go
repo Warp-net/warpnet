@@ -662,7 +662,13 @@ const endCursor = EndCursor
 
 type IterKeysFunc func(key string) error
 
-func (t *warpTxn) IterateKeys(prefix DatabaseKey, handler IterKeysFunc) error {
+func (t *warpTxn) IterateKeys(prefix DatabaseKey, handler IterKeysFunc) (err error) {
+	defer func() { // badger panics when a logout has closed the store
+		if r := recover(); r != nil {
+			err = fmt.Errorf("%w: %v", ErrNotRunning, r)
+		}
+	}()
+
 	if strings.Contains(prefix.String(), FixedKey) {
 		return DBError("cannot iterate thru fixed key")
 	}
@@ -687,7 +693,13 @@ func (t *warpTxn) IterateKeys(prefix DatabaseKey, handler IterKeysFunc) error {
 	return nil
 }
 
-func (t *warpTxn) ReverseIterateKeys(prefix DatabaseKey, handler IterKeysFunc) error {
+func (t *warpTxn) ReverseIterateKeys(prefix DatabaseKey, handler IterKeysFunc) (err error) {
+	defer func() { // badger panics when a logout has closed the store
+		if r := recover(); r != nil {
+			err = fmt.Errorf("%w: %v", ErrNotRunning, r)
+		}
+	}()
+
 	if strings.Contains(prefix.String(), FixedKey) {
 		return DBError("cannot iterate thru fixed key")
 	}
@@ -803,6 +815,12 @@ func iterate(
 	reverse bool,
 	handler iterKeysValuesFunc,
 ) (cursor string, err error) {
+	defer func() { // badger panics when a logout has closed the store
+		if r := recover(); r != nil {
+			err = fmt.Errorf("%w: %v", ErrNotRunning, r)
+		}
+	}()
+
 	if strings.Contains(prefix.String(), FixedKey) {
 		return "", DBError("cannot iterate thru fixed keys")
 	}

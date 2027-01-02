@@ -40,6 +40,7 @@ import (
 
 	"github.com/Warp-net/warpnet/database/local-store"
 	"github.com/Warp-net/warpnet/domain"
+	"github.com/Warp-net/warpnet/json"
 	"github.com/Warp-net/warpnet/security"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -393,8 +394,7 @@ func TestAFirstStartCutShortStartsAgain(t *testing.T) {
 	require.NoError(t, pairRepo.Authenticate("carol", "New1234$"), "and may pick another login")
 	pairRepo.Logout()
 	require.NoError(t, db.Run(mustStoreKey(t, "carol", "New1234$")))
-	recordKey := local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodePrivateKeyName).Build()
-	require.NoError(t, db.Delete(recordKey))
+	deleteNodeKeys(t, db)
 	require.NoError(t, db.Set(local_store.NewPrefixBuilder("/TWEETS").AddRootID("kept").Build(), []byte("tweet")))
 	db.Close()
 	require.NotErrorIs(t, pairRepo.Authenticate("carol", "New1234$"), ErrFirstStartCutShort, "a store with any record is never erased")
@@ -797,7 +797,7 @@ func TestNewAccountsTakeTheirNodePrivateKeyFromTheStoreKey(t *testing.T) {
 func TestAV1AccountMovesToV2OnItsFirstChange(t *testing.T) {
 	db, _ := newDiskAccount(t)
 	require.NoError(t, db.Run(mustStoreKey(t, "alice", "Old1234$")))
-	require.NoError(t, db.Delete(local_store.NewPrefixBuilder(AuthRepoName).AddRootID(nodePrivateKeyName).Build()))
+	deleteNodeKeys(t, db)
 	db.Close()
 
 	v1Repo := NewAuthRepo(db, "testnet")
@@ -813,25 +813,106 @@ func TestAV1AccountMovesToV2OnItsFirstChange(t *testing.T) {
 	require.Equal(t, v1, changedRepo.GetFirstNodePrivateKey(), "the v1 wallet stays")
 }
 
-// The node private key is changed while the store is still under the old key.
-// If the change stops right after that, running it again finishes it with one link.
-func TestAChangeCutShortIsHealedByRunningItAgain(t *testing.T) {
+// Nothing tells of a change before the store is encrypted anew, and nothing else has to
+// be written for the first login under the new pair to finish it.
+func TestAChangeCutShortIsFinishedByTheNextLogin(t *testing.T) {
 	db, _ := newDiskAccount(t)
 	repo := NewAuthRepo(db, "testnet")
 	require.NoError(t, repo.Authenticate("alice", "Old1234$"))
 	firstKey := repo.PrivateKey()
-	require.NoError(t, repo.rotateNodePrivateKey(firstKey, mustStoreKey(t, "carol", "New1234$")))
-	repo.Logout() // the registry was never re-encrypted
+	repo.Logout()
+	require.NoError(t, db.ChangeEncryptionKey(mustStoreKey(t, "alice", "Old1234$"), mustStoreKey(t, "carol", "New1234$")))
 
-	halfway := NewAuthRepo(db, "testnet")
-	require.NoError(t, halfway.Authenticate("alice", "Old1234$"), "the old pair still opens the store")
-	halfway.Logout()
+	relogged := NewAuthRepo(db, "testnet")
+	require.NoError(t, relogged.Authenticate("carol", "New1234$"))
+	requireNodeIdChange(t, relogged, firstKey, "carol", "New1234$")
+	require.NoError(t, relogged.Authenticate("carol", "New1234$"), "a second login on the open store")
+	require.Len(t, relogged.ListNodePrivateKeys(), 2, "the key is added once")
+	require.Equal(t, firstKey, relogged.GetFirstNodePrivateKey(), "the wallet stays")
+	relogged.Logout()
+}
 
-	retried := NewAuthRepo(db, "testnet")
-	require.NoError(t, retried.ChangePassword("alice", "Old1234$", "carol", "New1234$"))
-	requireNodeIdChange(t, retried, firstKey, "carol", "New1234$")
-	require.Len(t, retried.ListNodePrivateKeys(), 2, "the retry adds no second key")
-	require.Equal(t, firstKey, retried.GetFirstNodePrivateKey())
+func TestALoginThatCannotAddTheNewKeyIsRepeated(t *testing.T) {
+	disk, _ := newDiskAccount(t)
+	require.NoError(t, disk.ChangeEncryptionKey(mustStoreKey(t, "alice", "Old1234$"), mustStoreKey(t, "carol", "New1234$")))
+	oldKey, err := security.DeriveNodePrivateKey(mustStoreKey(t, "alice", "Old1234$"), "testnet")
+	require.NoError(t, err)
+
+	store := (&faultStore{db: disk, failOn: map[string]int{}, counts: map[string]int{}}).arm("Commit", 1)
+	repo := NewAuthRepo(store, "testnet")
+	require.ErrorIs(t, repo.Authenticate("carol", "New1234$"), errFault)
+	require.NoError(t, repo.Authenticate("carol", "New1234$"), "in the same process too")
+	requireNodeIdChange(t, repo, oldKey, "carol", "New1234$")
+	require.Len(t, repo.ListNodePrivateKeys(), 2)
+}
+
+// An account of an older version stays on its key as long as its pair is the same.
+func TestALoginNeverMovesAnAccountWithItsOwnPair(t *testing.T) {
+	storeKey := mustStoreKey(t, "alice", "Old1234$")
+	simpleStoreKey, err := security.DeriveSimpleDatabaseKey("alice", "Old1234$")
+	require.NoError(t, err)
+	currentKey, err := security.DeriveNodePrivateKey(storeKey, "testnet")
+	require.NoError(t, err)
+	simpleKey, err := security.DeriveNodePrivateKey(simpleStoreKey, "testnet")
+	require.NoError(t, err)
+	identityKey, err := security.DeriveIdentityKey("alice", "Old1234$", "testnet")
+	require.NoError(t, err)
+
+	for name, tc := range map[string]struct {
+		storeKey, stored, want []byte
+	}{
+		"a new account":                     {storeKey, currentKey, currentKey},
+		"a simple store":                    {simpleStoreKey, simpleKey, simpleKey},
+		"a simple store on the first key":   {simpleStoreKey, identityKey, identityKey},
+		"a simple store that kept no key":   {simpleStoreKey, nil, identityKey},
+		"restored on a new device":          {storeKey, simpleKey, simpleKey},
+		"the first version restored on one": {storeKey, identityKey, identityKey},
+	} {
+		t.Run(name, func(t *testing.T) {
+			db, err := local_store.New(t.TempDir(), local_store.DefaultOptions())
+			require.NoError(t, err)
+			t.Cleanup(db.Close)
+			require.NoError(t, db.Run(bytes.Clone(tc.storeKey)))
+			repo := NewAuthRepo(db, "testnet")
+			_, err = repo.SetOwner(domain.Owner{UserId: "user", Login: "alice"})
+			require.NoError(t, err)
+			if tc.stored != nil {
+				require.NoError(t, repo.SetNodePrivateKey(tc.stored))
+			}
+			db.Close()
+
+			relogged := NewAuthRepo(db, "testnet")
+			require.NoError(t, relogged.Authenticate("alice", "Old1234$"))
+			require.Equal(t, ed25519.PrivateKey(tc.want), relogged.PrivateKey())
+			require.Equal(t, []ed25519.PrivateKey{tc.want}, relogged.ListNodePrivateKeys())
+			relogged.Logout()
+		})
+	}
+}
+
+// Version 0.8.166 changed the key before the store: a change cut short left the old pair
+// on the NodeId of the new one.
+func TestAnAccountLeftOnTheNodeIdOfAnotherPairGoesBackToItsOwn(t *testing.T) {
+	db, _ := newDiskAccount(t)
+	ownKey, err := security.DeriveNodePrivateKey(mustStoreKey(t, "alice", "Old1234$"), "testnet")
+	require.NoError(t, err)
+	strayKey, err := security.DeriveNodePrivateKey(mustStoreKey(t, "carol", "New1234$"), "testnet")
+	require.NoError(t, err)
+	require.NoError(t, db.Run(mustStoreKey(t, "alice", "Old1234$")))
+	deleteNodeKeys(t, db)
+	records := local_store.NewPrefixBuilder(AuthRepoName)
+	oldKeys, err := json.Marshal([]ed25519.PrivateKey{ownKey})
+	require.NoError(t, err)
+	require.NoError(t, db.Set(records.AddRootID("OLD_NODE_KEYS").Build(), oldKeys))
+	require.NoError(t, db.Set(records.AddRootID("NODE_KEY").Build(), strayKey))
+	db.Close()
+
+	repo := NewAuthRepo(db, "testnet")
+	require.NoError(t, repo.Authenticate("alice", "Old1234$"))
+	require.Equal(t, []ed25519.PrivateKey{ownKey, strayKey, ownKey}, repo.ListNodePrivateKeys())
+	require.Equal(t, ownKey, repo.PrivateKey())
+	require.Equal(t, ownKey, repo.GetFirstNodePrivateKey())
+	repo.Logout()
 }
 
 func TestNodeIdChangesAreKeptInTheStore(t *testing.T) {
@@ -848,6 +929,17 @@ func TestNodeIdChangesAreKeptInTheStore(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, chain, kept)
 	relogged.Logout()
+}
+
+// deleteNodeKeys leaves the store as the first versions did, with no key in it.
+func deleteNodeKeys(t *testing.T, db *local_store.DB) {
+	t.Helper()
+	for _, id := range []string{"HEAD", "1"} {
+		recordKey := local_store.NewPrefixBuilder(AuthRepoName).AddRootID("NODE_KEYS").AddParentId(id).Build()
+		_, err := db.Get(recordKey)
+		require.NoError(t, err)
+		require.NoError(t, db.Delete(recordKey))
+	}
 }
 
 func mustStoreKey(t *testing.T, login, password string) []byte {

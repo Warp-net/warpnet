@@ -283,3 +283,28 @@ func TestEraseRemovesDataAndBackups(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, fresh.IsFirstRun())
 }
+
+// A logout closes the store while a request still holds a transaction.
+func TestListingInAClosedStoreFailsInsteadOfPanicking(t *testing.T) {
+	prefix := NewPrefixBuilder("/LATE").AddRootID("user").Build()
+	skipKey := func(string) error { return nil }
+	for name, list := range map[string]func(txn WarpTransactioner) error{
+		"list":                 func(txn WarpTransactioner) error { _, _, err := txn.List(prefix, nil, nil); return err },
+		"reverse list":         func(txn WarpTransactioner) error { _, _, err := txn.ReverseList(prefix, nil, nil); return err },
+		"list keys":            func(txn WarpTransactioner) error { _, _, err := txn.ListKeys(prefix, nil, nil); return err },
+		"iterate keys":         func(txn WarpTransactioner) error { return txn.IterateKeys(prefix, skipKey) },
+		"reverse iterate keys": func(txn WarpTransactioner) error { return txn.ReverseIterateKeys(prefix, skipKey) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			db, err := New(t.TempDir(), DefaultOptions())
+			require.NoError(t, err)
+			require.NoError(t, db.Run(testKey("user", "password")))
+			txn, err := db.NewTxn()
+			require.NoError(t, err)
+			defer txn.Rollback()
+			db.Close()
+
+			require.NotPanics(t, func() { require.ErrorIs(t, list(txn), ErrNotRunning) })
+		})
+	}
+}

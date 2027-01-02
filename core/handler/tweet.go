@@ -875,6 +875,13 @@ func refreshTweetsBackground(
 		if repo.IsBlocklisted(tweet.Id) {
 			continue
 		}
+		// A node gives its tweets unsigned while it restores its account: keep the
+		// signed copy for the next restore, unless this is a later edit.
+		stored, err := repo.Get(ev.UserId, tweet.Id)
+		isEdited := tweet.UpdatedAt != nil && (stored.UpdatedAt == nil || tweet.UpdatedAt.After(*stored.UpdatedAt))
+		if err == nil && stored.SignedRecord != nil && tweet.SignedRecord == nil && !isEdited {
+			tweet = stored
+		}
 		// Cache under the list's owner: a retweet in it carries the source
 		// author's UserId and does not belong to that author's own tweets.
 		_, _ = repo.CreateWithTTL(ev.UserId, tweet, time.Hour*24*30) //nolint:mnd
