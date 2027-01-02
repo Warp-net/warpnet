@@ -434,6 +434,22 @@ func TestTweetsRefreshBackground(t *testing.T) {
 		require.Equal(t, []string{"other-user", "other-user"}, namespaces)
 	})
 
+	t.Run("keeps a tweet hidden by a verdict", func(t *testing.T) {
+		tweet := domain.Tweet{Id: "hidden", UserId: "other-user", Text: "bad", CreatedAt: time.Now()}
+		repo, _ := newRetweetRepos(t)
+		_, err := repo.Create(tweet.UserId, tweet)
+		require.NoError(t, err)
+		require.NoError(t, repo.Update(domain.Tweet{Id: tweet.Id, UserId: tweet.UserId, Moderation: &domain.TweetModeration{}}))
+		streamer := stubStreamer{nodeInfo: selfInfo, genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {
+			return json.Marshal(event.TweetsResponse{Tweets: []domain.Tweet{tweet}})
+		}}
+		refreshTweetsBackground(repo, otherNodeRepo, ev, streamer, &stubImageHashes{})
+		stored, err := repo.Get(tweet.UserId, tweet.Id)
+		require.NoError(t, err)
+		require.NotNil(t, stored.Moderation)
+		require.False(t, bool(stored.Moderation.IsOk))
+	})
+
 	t.Run("keeps the image hashes of the profile owner's sponsored teasers", func(t *testing.T) {
 		price := &domain.Price{Amount: "1.5", Units: big.NewInt(1500000)}
 		streamer := stubStreamer{nodeInfo: selfInfo, genericStreamFn: func(string, stream.WarpRoute, any) ([]byte, error) {

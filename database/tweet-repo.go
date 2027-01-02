@@ -174,11 +174,14 @@ func (repo *TweetRepo) CreateWithTTL(userId string, tweet domain.Tweet, duration
 
 	// Peers' tweets are cached again on every profile refresh: only a tweet
 	// new to this namespace may count.
-	_, _, getErr := get(txn, userId, tweet.Id)
+	stored, _, getErr := get(txn, userId, tweet.Id)
 	if getErr != nil && !errors.Is(getErr, ErrTweetNotFound) {
 		return tweet, getErr
 	}
 	isNew := getErr != nil
+	if stored.Moderation != nil && !bool(stored.Moderation.IsOk) {
+		tweet.Moderation = stored.Moderation
+	}
 
 	newTweet, err := storeTweet(txn, userId, tweet, duration, false)
 	if err != nil {
