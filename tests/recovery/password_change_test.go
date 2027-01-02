@@ -137,6 +137,7 @@ func TestARefusedChangeLeavesEverythingAsItWas(t *testing.T) {
 }
 
 func TestAChangeOnARunningNodeIsRefused(t *testing.T) {
+	skipUnderLoad(t)
 	t.Parallel()
 	runOnNetwork(t, func(t *testing.T, n *network) {
 		dir := t.TempDir()

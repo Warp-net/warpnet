@@ -90,12 +90,12 @@ var slots = func() chan struct{} {
 	return make(chan struct{}, runtime.GOMAXPROCS(0))
 }()
 
-// skipUnderLoad leaves a variant out with -short -race, where a login takes seconds and
+// skipUnderLoad leaves a scenario out with -short -race, where a login takes seconds and
 // the other packages wait for the same few cores. Any other run makes it.
 func skipUnderLoad(t *testing.T) {
 	t.Helper()
 	if testing.Short() && isSlow {
-		t.Skip("-short -race runs the main scenarios only")
+		t.Skip("-short -race only runs the change of the password")
 	}
 }
 

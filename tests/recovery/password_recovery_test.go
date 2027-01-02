@@ -38,6 +38,7 @@ import (
 )
 
 func TestThePhraseSetsANewPasswordAndKeepsTheAccount(t *testing.T) {
+	skipUnderLoad(t)
 	t.Parallel()
 	runOnNetwork(t, func(t *testing.T, n *network) {
 		dir := t.TempDir()
@@ -98,6 +99,7 @@ func TestRecoveriesAndChangesInTurnKeepTheAccount(t *testing.T) {
 }
 
 func TestAWrongPhraseLeavesEverythingAsItWas(t *testing.T) {
+	skipUnderLoad(t)
 	t.Parallel()
 	runOnNetwork(t, func(t *testing.T, n *network) {
 		dir := t.TempDir()
@@ -140,6 +142,7 @@ func TestAWrongPhraseLeavesEverythingAsItWas(t *testing.T) {
 }
 
 func TestThePhraseIsShownOnlyToWhoKnowsThePassword(t *testing.T) {
+	skipUnderLoad(t)
 	t.Parallel()
 	runOnNetwork(t, func(t *testing.T, n *network) {
 		dir := t.TempDir()

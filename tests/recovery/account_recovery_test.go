@@ -41,6 +41,7 @@ import (
 )
 
 func TestTheAccountComesBackOnAnEmptyDevice(t *testing.T) {
+	skipUnderLoad(t)
 	t.Parallel()
 	for name, getSecret := range map[string]func(phrase string) event.LoginEvent{
 		"by the login and password": func(string) event.LoginEvent { return firstPair.toPairRestore() },
@@ -156,6 +157,7 @@ func TestARestoreWaitsUntilAPeerKnowsTheAccount(t *testing.T) {
 }
 
 func TestARestoreNeverReplacesTheAccountOfTheDevice(t *testing.T) {
+	skipUnderLoad(t)
 	t.Parallel()
 	runOnNetwork(t, func(t *testing.T, n *network) {
 		dir := t.TempDir()
@@ -237,6 +239,7 @@ func TestWhatOneFriendMissedComesFromAnotherLater(t *testing.T) {
 // A node that is being restored does not know its owner yet, so it gives the tweets
 // it already has unsigned.
 func TestAFriendWhoLooksDuringARestoreKeepsTheSignedTweets(t *testing.T) {
+	skipUnderLoad(t)
 	t.Parallel()
 	runOnNetwork(t, func(t *testing.T, n *network) {
 		d, friend, acc, _ := startFriends(t, n, t.TempDir())

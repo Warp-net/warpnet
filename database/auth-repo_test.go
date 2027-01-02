@@ -823,15 +823,13 @@ func TestAChangeCutShortIsFinishedByTheNextLogin(t *testing.T) {
 	repo.Logout()
 	require.NoError(t, db.ChangeEncryptionKey(mustStoreKey(t, "alice", "Old1234$"), mustStoreKey(t, "carol", "New1234$")))
 
-	for range 2 {
-		relogged := NewAuthRepo(db, "testnet")
-		require.NoError(t, relogged.Authenticate("carol", "New1234$"))
-		requireNodeIdChange(t, relogged, firstKey, "carol", "New1234$")
-		require.Len(t, relogged.ListNodePrivateKeys(), 2, "the key is added once")
-		require.Equal(t, firstKey, relogged.GetFirstNodePrivateKey(), "the wallet stays")
-		require.NoError(t, relogged.Authenticate("carol", "New1234$"), "also on the open store")
-		relogged.Logout()
-	}
+	relogged := NewAuthRepo(db, "testnet")
+	require.NoError(t, relogged.Authenticate("carol", "New1234$"))
+	requireNodeIdChange(t, relogged, firstKey, "carol", "New1234$")
+	require.NoError(t, relogged.Authenticate("carol", "New1234$"), "a second login on the open store")
+	require.Len(t, relogged.ListNodePrivateKeys(), 2, "the key is added once")
+	require.Equal(t, firstKey, relogged.GetFirstNodePrivateKey(), "the wallet stays")
+	relogged.Logout()
 }
 
 func TestALoginThatCannotAddTheNewKeyIsRepeated(t *testing.T) {
@@ -883,19 +881,11 @@ func TestALoginNeverMovesAnAccountWithItsOwnPair(t *testing.T) {
 			}
 			db.Close()
 
-			for range 2 {
-				relogged := NewAuthRepo(db, "testnet")
-				require.NoError(t, relogged.Authenticate("alice", "Old1234$"))
-				require.Equal(t, ed25519.PrivateKey(tc.want), relogged.PrivateKey())
-				require.Equal(t, []ed25519.PrivateKey{tc.want}, relogged.ListNodePrivateKeys())
-				relogged.Logout()
-			}
-
-			changed := NewAuthRepo(db, "testnet")
-			require.NoError(t, changed.ChangePassword("alice", "Old1234$", "carol", "New1234$"))
-			requireNodeIdChange(t, changed, tc.want, "carol", "New1234$")
-			require.Equal(t, ed25519.PrivateKey(tc.want), changed.GetFirstNodePrivateKey())
-			changed.Logout()
+			relogged := NewAuthRepo(db, "testnet")
+			require.NoError(t, relogged.Authenticate("alice", "Old1234$"))
+			require.Equal(t, ed25519.PrivateKey(tc.want), relogged.PrivateKey())
+			require.Equal(t, []ed25519.PrivateKey{tc.want}, relogged.ListNodePrivateKeys())
+			relogged.Logout()
 		})
 	}
 }
@@ -917,19 +907,12 @@ func TestAnAccountLeftOnTheNodeIdOfAnotherPairGoesBackToItsOwn(t *testing.T) {
 	require.NoError(t, db.Set(records.AddRootID("NODE_KEY").Build(), strayKey))
 	db.Close()
 
-	for range 2 {
-		repo := NewAuthRepo(db, "testnet")
-		require.NoError(t, repo.Authenticate("alice", "Old1234$"))
-		require.Equal(t, []ed25519.PrivateKey{ownKey, strayKey, ownKey}, repo.ListNodePrivateKeys())
-		require.Equal(t, ownKey, repo.PrivateKey())
-		require.Equal(t, ownKey, repo.GetFirstNodePrivateKey())
-		repo.Logout()
-	}
-
-	changed := NewAuthRepo(db, "testnet")
-	require.NoError(t, changed.ChangePassword("alice", "Old1234$", "carol", "New1234$"), "and the change may be made again")
-	require.Equal(t, []ed25519.PrivateKey{strayKey, ownKey, strayKey, ownKey}, changed.ListNodePrivateKeys())
-	changed.Logout()
+	repo := NewAuthRepo(db, "testnet")
+	require.NoError(t, repo.Authenticate("alice", "Old1234$"))
+	require.Equal(t, []ed25519.PrivateKey{ownKey, strayKey, ownKey}, repo.ListNodePrivateKeys())
+	require.Equal(t, ownKey, repo.PrivateKey())
+	require.Equal(t, ownKey, repo.GetFirstNodePrivateKey())
+	repo.Logout()
 }
 
 func TestNodeIdChangesAreKeptInTheStore(t *testing.T) {

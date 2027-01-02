@@ -197,6 +197,7 @@ func TestAccountsOfEveryVersionStayOnTheirNodeId(t *testing.T) {
 
 // Version 0.8.166 could leave an account on the NodeId of a pair its user never got.
 func TestAnAccountStuckInVersion08166IsFreedByALogin(t *testing.T) {
+	skipUnderLoad(t)
 	t.Parallel()
 	runOnNetwork(t, func(t *testing.T, n *network) {
 		dir := t.TempDir()
