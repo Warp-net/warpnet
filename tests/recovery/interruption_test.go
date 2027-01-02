@@ -81,6 +81,11 @@ type interruption struct {
 	pairs     []pair // one of them must open the account afterwards
 }
 
+// isOnOldStore: an older version made the store.
+func (i interruption) isOnOldStore() bool {
+	return i.hasOldRecords || i.isOldAccount || i.isStray
+}
+
 func listInterruptions(t *testing.T) []interruption {
 	t.Helper()
 	phrase := buildPhrase(t, firstPair)
@@ -196,7 +201,7 @@ const (
 
 func runOnDay(t *testing.T, day int, test func(t *testing.T, n *network)) {
 	t.Helper()
-	runOnNetwork(t, func(t *testing.T, n *network) {
+	runInBubble(t, func(t *testing.T, n *network) {
 		time.Sleep(time.Duration(day) * 24 * time.Hour)
 		test(t, n)
 	})
@@ -402,19 +407,19 @@ func (w world) requireNotLost(t *testing.T, i interruption) {
 }
 
 // Each interruption stops at every operation in turn, which takes hundreds of logins.
-// With -short or -race only a device with an account is interrupted, with both only by
-// crashes, and -race makes only the stops of isDangerous. Run without them to make
-// every stop.
+// With -short only crashes on a current store are made, and -race makes only the stops of
+// isDangerous on a device with an account. Run without them to make every stop.
 func TestACrashNeverLosesTheAccount(t *testing.T) {
 	if os.Getenv(crashScenarioEnv) != "" {
 		t.Skip("this is the process that dies")
 	}
 	for _, i := range listInterruptions(t) {
-		if (testing.Short() || isSlow) && i.isOnEmpty {
+		if (testing.Short() || isSlow) && i.isOnEmpty || testing.Short() && i.isOnOldStore() {
 			continue
 		}
 		t.Run(i.name, func(t *testing.T) {
 			t.Parallel()
+			takeSlot(t)
 			w := buildWorld(t, i)
 			var operations []string
 			require.NoError(t, w.copy(t).play(t, i, nil, func(operation string) {
@@ -499,12 +504,12 @@ func TestAFailingDiskNeverLosesTheAccount(t *testing.T) {
 		t.Skip("a crash leaves the same on the disk")
 	}
 	for _, i := range listInterruptions(t) {
-		isOnOldStore := i.hasOldRecords || i.isOldAccount || i.isStray
-		if isSlow && (i.isOnEmpty || isOnOldStore) {
+		if isSlow && (i.isOnEmpty || i.isOnOldStore()) {
 			continue
 		}
 		t.Run(i.name, func(t *testing.T) {
 			t.Parallel()
+			takeSlot(t)
 			w := buildWorld(t, i)
 			var operations []string
 			require.NoError(t, w.copy(t).play(t, i, func(operation string) error {

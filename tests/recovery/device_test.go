@@ -80,8 +80,25 @@ var startCompressor = sync.OnceFunc(func() {
 	}
 })
 
+// slots limits the tests that keep stores open at once: an open store, and one a dead
+// process left, takes two gigabytes of the disk on Windows.
+var slots = make(chan struct{}, 2)
+
+// takeSlot waits for a slot and keeps it until the files of the test are gone.
+func takeSlot(t *testing.T) {
+	t.Helper()
+	slots <- struct{}{}
+	t.Cleanup(func() { <-slots })
+}
+
 // runOnNetwork runs a test in virtual time: a search for an account takes two minutes.
 func runOnNetwork(t *testing.T, test func(t *testing.T, n *network)) {
+	t.Helper()
+	takeSlot(t)
+	runInBubble(t, test)
+}
+
+func runInBubble(t *testing.T, test func(t *testing.T, n *network)) {
 	t.Helper()
 	startCompressor()
 	n := &network{devices: map[string]*device{}, tasks: make(chan func()), done: make(chan struct{})}
@@ -154,7 +171,7 @@ func startDevice(t *testing.T, n *network, dir string) *device {
 
 func startDeviceOn(t *testing.T, n *network, dir string, wrap func(*local_store.DB) store) *device {
 	t.Helper()
-	disk, err := local_store.New(dir, local_store.DefaultOptions().WithSmallFiles())
+	disk, err := local_store.New(dir, local_store.DefaultOptions())
 	require.NoError(t, err)
 	db := wrap(disk)
 	ctx, cancel := context.WithCancel(context.Background())

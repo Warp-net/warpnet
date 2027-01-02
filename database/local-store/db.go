@@ -82,7 +82,6 @@ import (
 
 const (
 	discardRatio     = 0.5
-	smallFileSize    = 8 << 20
 	firstRunLockFile = "run.lock"
 	version0         = "v0" // protect database state in case of schema changes
 	sequenceKey      = "/SEQUENCE"
@@ -125,7 +124,6 @@ type Options struct {
 	intervalGC     time.Duration
 	sleepGC        time.Duration
 	isInMemory     bool
-	hasSmallFiles  bool
 }
 
 func DefaultOptions() *Options {
@@ -154,14 +152,6 @@ func (opt *Options) WithSleepGC(sleep time.Duration) *Options {
 
 func (opt *Options) WithInMemory(v bool) *Options {
 	opt.isInMemory = v
-	return opt
-}
-
-// WithSmallFiles suits a test that keeps many stores open. By default an open store
-// reserves two gigabytes for its value log, which Windows takes from the disk at once,
-// and more than 80 MB of memory for new records.
-func (opt *Options) WithSmallFiles() *Options {
-	opt.hasSmallFiles = true
 	return opt
 }
 
@@ -218,9 +208,6 @@ func New(
 			WithBlockCacheSize(512 << 20)
 	}
 
-	if o.hasSmallFiles {
-		badgerOpts = badgerOpts.WithValueLogFileSize(smallFileSize).WithMemTableSize(smallFileSize)
-	}
 	if o.intervalGC == 0 {
 		o.intervalGC = defaultIntervalGC
 	}
@@ -676,6 +663,12 @@ const endCursor = EndCursor
 type IterKeysFunc func(key string) error
 
 func (t *warpTxn) IterateKeys(prefix DatabaseKey, handler IterKeysFunc) (err error) {
+	defer func() { // badger panics when a logout has closed the store
+		if r := recover(); r != nil {
+			err = fmt.Errorf("%w: %v", ErrNotRunning, r)
+		}
+	}()
+
 	if strings.Contains(prefix.String(), FixedKey) {
 		return DBError("cannot iterate thru fixed key")
 	}
@@ -683,11 +676,6 @@ func (t *warpTxn) IterateKeys(prefix DatabaseKey, handler IterKeysFunc) (err err
 	opts := badger.DefaultIteratorOptions
 	opts.PrefetchValues = false
 	opts.Prefix = p
-	defer func() { // badger panics when a logout has closed the store
-		if r := recover(); r != nil {
-			err = fmt.Errorf("%w: %v", ErrNotRunning, r)
-		}
-	}()
 	it := t.txn.NewIterator(opts)
 	defer it.Close()
 
@@ -706,6 +694,12 @@ func (t *warpTxn) IterateKeys(prefix DatabaseKey, handler IterKeysFunc) (err err
 }
 
 func (t *warpTxn) ReverseIterateKeys(prefix DatabaseKey, handler IterKeysFunc) (err error) {
+	defer func() { // badger panics when a logout has closed the store
+		if r := recover(); r != nil {
+			err = fmt.Errorf("%w: %v", ErrNotRunning, r)
+		}
+	}()
+
 	if strings.Contains(prefix.String(), FixedKey) {
 		return DBError("cannot iterate thru fixed key")
 	}
@@ -714,11 +708,6 @@ func (t *warpTxn) ReverseIterateKeys(prefix DatabaseKey, handler IterKeysFunc) (
 	opts.PrefetchValues = false
 	opts.Reverse = true
 	opts.Prefix = p
-	defer func() { // badger panics when a logout has closed the store
-		if r := recover(); r != nil {
-			err = fmt.Errorf("%w: %v", ErrNotRunning, r)
-		}
-	}()
 	it := t.txn.NewIterator(opts)
 	defer it.Close()
 	seek := append(append([]byte{}, p...), 0xFF)
@@ -826,6 +815,12 @@ func iterate(
 	reverse bool,
 	handler iterKeysValuesFunc,
 ) (cursor string, err error) {
+	defer func() { // badger panics when a logout has closed the store
+		if r := recover(); r != nil {
+			err = fmt.Errorf("%w: %v", ErrNotRunning, r)
+		}
+	}()
+
 	if strings.Contains(prefix.String(), FixedKey) {
 		return "", DBError("cannot iterate thru fixed keys")
 	}
@@ -838,11 +833,6 @@ func iterate(
 	opts.Reverse = reverse
 	opts.Prefix = prefixBytes
 
-	defer func() { // badger panics when a logout has closed the store
-		if r := recover(); r != nil {
-			err = fmt.Errorf("%w: %v", ErrNotRunning, r)
-		}
-	}()
 	it := txn.NewIterator(opts)
 	defer it.Close()
 

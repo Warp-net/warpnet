@@ -871,7 +871,7 @@ func TestALoginNeverMovesAnAccountWithItsOwnPair(t *testing.T) {
 		"the first version restored on one": {storeKey, identityKey, identityKey},
 	} {
 		t.Run(name, func(t *testing.T) {
-			db, err := local_store.New(t.TempDir(), local_store.DefaultOptions().WithSmallFiles())
+			db, err := local_store.New(t.TempDir(), local_store.DefaultOptions())
 			require.NoError(t, err)
 			t.Cleanup(db.Close)
 			require.NoError(t, db.Run(bytes.Clone(tc.storeKey)))

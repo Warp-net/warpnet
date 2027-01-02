@@ -50,6 +50,14 @@ func cutChange(t *testing.T, d *device, from, to pair) {
 	require.NoError(t, d.disk.ChangeEncryptionKey(oldStoreKey, newStoreKey))
 }
 
+// skipWhenShort leaves out the variants: a login under the race detector takes seconds.
+func skipWhenShort(t *testing.T) {
+	t.Helper()
+	if testing.Short() {
+		t.Skip("another variant of a test that runs")
+	}
+}
+
 func requireNodeIdChanges(t *testing.T, d *device, acc account, count int) {
 	t.Helper()
 	own, err := d.users.Get(acc.userId)
@@ -89,6 +97,7 @@ func TestTheNextLoginFinishesACutChange(t *testing.T) {
 }
 
 func TestTheUserGoesOnAfterACutChange(t *testing.T) {
+	skipWhenShort(t)
 	t.Parallel()
 	for name, tc := range map[string]struct {
 		next         func(t *testing.T) event.LoginEvent
@@ -128,6 +137,7 @@ func TestTheUserGoesOnAfterACutChange(t *testing.T) {
 
 // Logins tell a new pair by the key it gives, and every older version gave another one.
 func TestAccountsOfEveryVersionStayOnTheirNodeId(t *testing.T) {
+	skipWhenShort(t)
 	t.Parallel()
 	simpleStoreKey, err := security.DeriveSimpleDatabaseKey(firstPair.login, firstPair.password)
 	require.NoError(t, err)
@@ -232,6 +242,7 @@ func TestAnAccountStuckInVersion08166IsFreedByALogin(t *testing.T) {
 }
 
 func TestAStuckAccountGoesOnInAnyWay(t *testing.T) {
+	skipWhenShort(t)
 	t.Parallel()
 	for name, tc := range map[string]struct {
 		login        func(phrase string) event.LoginEvent
@@ -281,6 +292,7 @@ func TestAStuckAccountGoesOnInAnyWay(t *testing.T) {
 
 // The device dies before it gets this version: only the pair of the cut change is left.
 func TestAStuckAccountOfALostDeviceComesBackByTheCutPair(t *testing.T) {
+	skipWhenShort(t)
 	t.Parallel()
 	runOnNetwork(t, func(t *testing.T, n *network) {
 		d, friend, acc, _ := startFriends(t, n, t.TempDir())

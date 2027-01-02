@@ -117,7 +117,7 @@ func TestNodeKeyListKeepsEveryKey(t *testing.T) {
 
 func TestNodeKeyListIsReadAgainFromTheDisk(t *testing.T) {
 	first, second := newNodeKey(t), newNodeKey(t)
-	db, err := New(t.TempDir(), DefaultOptions().WithSmallFiles())
+	db, err := New(t.TempDir(), DefaultOptions())
 	require.NoError(t, err)
 	t.Cleanup(db.Close)
 	key := testKey("user", "password")
