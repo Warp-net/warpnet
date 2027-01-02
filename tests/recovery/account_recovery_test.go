@@ -58,6 +58,7 @@ func TestTheAccountComesBackOnAnEmptyDevice(t *testing.T) {
 
 // Every device dies in turn, and each is replaced in another way.
 func TestTheAccountMovesThroughManyDevices(t *testing.T) {
+	skipUnderLoad(t)
 	t.Parallel()
 	runOnNetwork(t, func(t *testing.T, n *network) {
 		d, friend, acc, phrase := startFriends(t, n, t.TempDir())
@@ -85,6 +86,7 @@ func TestTheAccountMovesThroughManyDevices(t *testing.T) {
 }
 
 func TestAnOldAccountComesBackOnTheUsersWord(t *testing.T) {
+	skipUnderLoad(t)
 	t.Parallel()
 	runOnNetwork(t, func(t *testing.T, n *network) {
 		friend := startDevice(t, n, t.TempDir())
@@ -118,6 +120,7 @@ func TestAnOldAccountComesBackOnTheUsersWord(t *testing.T) {
 }
 
 func TestARestoreWaitsUntilAPeerKnowsTheAccount(t *testing.T) {
+	skipUnderLoad(t)
 	t.Parallel()
 	runOnNetwork(t, func(t *testing.T, n *network) {
 		old, friend, acc, _ := startFriends(t, n, t.TempDir())
@@ -176,6 +179,7 @@ func TestARestoreNeverReplacesTheAccountOfTheDevice(t *testing.T) {
 }
 
 func TestAMistypedRestoreStartsOverOnceTheDataIsDeleted(t *testing.T) {
+	skipUnderLoad(t)
 	t.Parallel()
 	runOnNetwork(t, func(t *testing.T, n *network) {
 		old, friend, acc, _ := startFriends(t, n, t.TempDir())
@@ -197,6 +201,7 @@ func TestAMistypedRestoreStartsOverOnceTheDataIsDeleted(t *testing.T) {
 }
 
 func TestWhatOneFriendMissedComesFromAnotherLater(t *testing.T) {
+	skipUnderLoad(t)
 	t.Parallel()
 	runOnNetwork(t, func(t *testing.T, n *network) {
 		old, friend, acc, _ := startFriends(t, n, t.TempDir())
@@ -262,6 +267,7 @@ func TestAFriendWhoLooksDuringARestoreKeepsTheSignedTweets(t *testing.T) {
 
 // A backup keeps the account with the login and password it had that day.
 func TestABackupOpensWithThePairOfItsDay(t *testing.T) {
+	skipUnderLoad(t)
 	t.Parallel()
 	runOnNetwork(t, func(t *testing.T, n *network) {
 		dir := t.TempDir()

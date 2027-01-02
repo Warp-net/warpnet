@@ -34,6 +34,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"runtime"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -80,9 +81,23 @@ var startCompressor = sync.OnceFunc(func() {
 	}
 })
 
-// slots limits the tests that keep stores open at once: an open store, and one a dead
-// process left, takes two gigabytes of the disk on Windows.
-var slots = make(chan struct{}, 2)
+// slots limits the tests that keep stores open at once. Windows takes two gigabytes of
+// the disk for every open store, and for one a dead process left.
+var slots = func() chan struct{} {
+	if runtime.GOOS == "windows" {
+		return make(chan struct{}, 2)
+	}
+	return make(chan struct{}, runtime.GOMAXPROCS(0))
+}()
+
+// skipUnderLoad leaves a variant out with -short -race, where a login takes seconds and
+// the other packages wait for the same few cores. Any other run makes it.
+func skipUnderLoad(t *testing.T) {
+	t.Helper()
+	if testing.Short() && isSlow {
+		t.Skip("-short -race runs the main scenarios only")
+	}
+}
 
 // takeSlot waits for a slot and keeps it until the files of the test are gone.
 func takeSlot(t *testing.T) {

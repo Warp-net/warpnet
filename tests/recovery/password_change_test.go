@@ -70,6 +70,7 @@ func TestChangedPasswordKeepsTheAccount(t *testing.T) {
 }
 
 func TestAFriendWhoMissedSeveralChangesCatchesUp(t *testing.T) {
+	skipUnderLoad(t)
 	t.Parallel()
 	runOnNetwork(t, func(t *testing.T, n *network) {
 		dir := t.TempDir()
@@ -97,6 +98,7 @@ func TestAFriendWhoMissedSeveralChangesCatchesUp(t *testing.T) {
 }
 
 func TestARefusedChangeLeavesEverythingAsItWas(t *testing.T) {
+	skipUnderLoad(t)
 	t.Parallel()
 	refused := map[string]event.LoginEvent{
 		"wrong password":    pair{firstPair.login, secondPair.password}.toChange(secondPair),
@@ -154,6 +156,7 @@ func TestAChangeOnARunningNodeIsRefused(t *testing.T) {
 }
 
 func TestAnOldAccountChangesItsPassword(t *testing.T) {
+	skipUnderLoad(t)
 	t.Parallel()
 	runOnNetwork(t, func(t *testing.T, n *network) {
 		friend := startDevice(t, n, t.TempDir())
@@ -180,6 +183,7 @@ func TestAnOldAccountChangesItsPassword(t *testing.T) {
 // The device is lost before a friend hears of the change: the friend still knows the
 // account by the old login and password.
 func TestAChangeNobodyHeardOfIsRecoveredByTheOldPair(t *testing.T) {
+	skipUnderLoad(t)
 	t.Parallel()
 	runOnNetwork(t, func(t *testing.T, n *network) {
 		dir := t.TempDir()
@@ -195,6 +199,7 @@ func TestAChangeNobodyHeardOfIsRecoveredByTheOldPair(t *testing.T) {
 }
 
 func TestOldSecretsDoNotBringBackAStaleAccount(t *testing.T) {
+	skipUnderLoad(t)
 	t.Parallel()
 	runOnNetwork(t, func(t *testing.T, n *network) {
 		dir := t.TempDir()

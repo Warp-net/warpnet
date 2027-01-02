@@ -71,6 +71,7 @@ func TestThePhraseSetsANewPasswordAndKeepsTheAccount(t *testing.T) {
 }
 
 func TestRecoveriesAndChangesInTurnKeepTheAccount(t *testing.T) {
+	skipUnderLoad(t)
 	t.Parallel()
 	runOnNetwork(t, func(t *testing.T, n *network) {
 		dir := t.TempDir()
@@ -166,6 +167,7 @@ func TestThePhraseIsShownOnlyToWhoKnowsThePassword(t *testing.T) {
 }
 
 func TestThePhraseOfAnOldAccount(t *testing.T) {
+	skipUnderLoad(t)
 	t.Parallel()
 	runOnNetwork(t, func(t *testing.T, n *network) {
 		friend := startDevice(t, n, t.TempDir())
